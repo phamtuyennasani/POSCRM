@@ -457,12 +457,22 @@ export const bulkSchema = z.object({
   categoryId: id.optional(),
   taxRate: z.enum(TAX_RATE_CODES).optional(),
   active: z.boolean().optional(),
+  // null: theo khu chế biến của nhóm món (1A.3.1)
+  stationId: id.nullable().optional(),
 });
 
-/** Thao tác hàng loạt trên danh sách món: đổi nhóm, đổi thuế, ngừng bán, mở bán (1A.1.11). */
+/**
+ * Thao tác hàng loạt trên danh sách món: đổi nhóm, đổi thuế, ngừng bán, mở bán (1A.1.11),
+ * đổi khu chế biến (1A.3.1).
+ */
 export async function bulkUpdateProducts(actor: AuditActor, input: z.infer<typeof bulkSchema>) {
-  const data: { categoryId?: string; taxRate?: (typeof TAX_RATE_CODES)[number]; active?: boolean } =
-    {};
+  const data: {
+    categoryId?: string;
+    taxRate?: (typeof TAX_RATE_CODES)[number];
+    active?: boolean;
+    stationId?: string | null;
+  } = {};
+  let stationName: string | null = null;
   if (input.categoryId) {
     const c = await prisma.category.findFirst({
       where: { id: input.categoryId, branchId: actor.branchId, deletedAt: null },
@@ -472,6 +482,16 @@ export async function bulkUpdateProducts(actor: AuditActor, input: z.infer<typeo
   }
   if (input.taxRate) data.taxRate = input.taxRate;
   if (input.active !== undefined) data.active = input.active;
+  if (input.stationId !== undefined) {
+    if (input.stationId) {
+      const st = await prisma.station.findFirst({
+        where: { id: input.stationId, branchId: actor.branchId, deletedAt: null },
+      });
+      if (!st) throw badRequest("Không tìm thấy khu chế biến");
+      stationName = st.name;
+    }
+    data.stationId = input.stationId;
+  }
   if (Object.keys(data).length === 0) throw badRequest("Chưa chọn thay đổi");
   return transaction(async (tx) => {
     const r = await tx.product.updateMany({
@@ -486,6 +506,7 @@ export async function bulkUpdateProducts(actor: AuditActor, input: z.infer<typeo
         ...(data.categoryId ? { nhom: data.categoryId } : {}),
         ...(data.taxRate ? { thue: TAX_RATE_LABELS[data.taxRate] } : {}),
         ...(data.active !== undefined ? { dang_ban: data.active } : {}),
+        ...(data.stationId !== undefined ? { khu: stationName ?? "theo nhóm món" } : {}),
       },
     });
     return { count: r.count };

@@ -526,7 +526,10 @@ async function insertItems(
             quantity: milliToDecimalString(Math.round((c.quantity * d.quantity) / 1000)),
             taxRateCode: parent.taxRateCode,
             taxRateBp: parent.taxRateBp,
-            stationId: stationOf(c.product),
+            // Tắt "tách món combo" thì cả combo về khu của combo (khu riêng của món con nếu combo chưa gán khu)
+            stationId: settings["kitchen.splitCombo"]
+              ? stationOf(c.product)
+              : (stationOf(p) ?? stationOf(c.product)),
             note,
             priority,
             takeaway,

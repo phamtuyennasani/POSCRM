@@ -1,10 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
-import { notFound } from "@/lib/errors";
+import { prisma, transaction } from "@/lib/db";
+import { badRequest, notFound } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 
-// Máy in và khu chế biến (một phần 1A.3.1, 1A.3.2; cần sớm để in thử ở 0.9.4).
+// Máy in và khu chế biến (1A.3.1, 1A.3.2, 1A.3.3).
 
 export const PRINTER_PURPOSES = [
   { value: "receipt", label: "Hóa đơn, tạm tính" },
@@ -26,12 +26,19 @@ export const printerSchema = z.object({
   active: z.boolean().default(true),
 });
 
+const id = z.string().length(26);
+
 export const stationSchema = z.object({
   name: z.string().trim().min(1, "Chưa nhập tên khu").max(100),
-  printerId: z.string().length(26).nullable(),
-  backupPrinterId: z.string().length(26).nullable(),
+  printerId: id.nullable(),
+  backupPrinterId: id.nullable(),
   sortOrder: z.number().int().default(0),
   active: z.boolean().default(true),
+  // Tùy chọn in bếp (1A.3.3)
+  copies: z.number().int().min(1, "Ít nhất 1 bản").max(5, "Tối đa 5 bản").default(1),
+  oneItemPerTicket: z.boolean().default(false),
+  // Nhóm món về khu này (1A.3.1). Không gửi thì giữ nguyên cách gán hiện tại.
+  categoryIds: z.array(id).max(500).optional(),
 });
 
 export async function listPrintersAndStations(branchId: string) {
@@ -46,6 +53,57 @@ export async function listPrintersAndStations(branchId: string) {
     }),
   ]);
   return { printers, stations };
+}
+
+/**
+ * Trang khu chế biến (1A.3.1): mỗi khu có nhóm món nào, bao nhiêu món gán riêng;
+ * món nào chưa về khu nào thì không ra phiếu bếp.
+ */
+export async function stationsOverview(branchId: string) {
+  const [{ printers, stations }, categories, products] = await Promise.all([
+    listPrintersAndStations(branchId),
+    prisma.category.findMany({
+      where: { branchId, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, parentId: true, stationId: true, active: true },
+    }),
+    prisma.product.findMany({
+      where: { branchId, deletedAt: null, active: true, kind: { not: "COMBO" } },
+      select: { id: true, stationId: true, categoryId: true },
+    }),
+  ]);
+  const catMap = new Map(categories.map((c) => [c.id, c]));
+  const resolve = (p: { stationId: string | null; categoryId: string }) => {
+    if (p.stationId) return p.stationId;
+    let cur: string | null = p.categoryId;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const c = catMap.get(cur);
+      if (!c) break;
+      if (c.stationId) return c.stationId;
+      cur = c.parentId;
+    }
+    return null;
+  };
+  const resolved = products.map((p) => ({ ...p, station: resolve(p) }));
+  return {
+    printers,
+    stations: stations.map((s) => ({
+      ...s,
+      categoryIds: categories.filter((c) => c.stationId === s.id).map((c) => c.id),
+      directProductCount: products.filter((p) => p.stationId === s.id).length,
+      productCount: resolved.filter((p) => p.station === s.id).length,
+    })),
+    categories: categories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      parentId: c.parentId,
+      stationId: c.stationId,
+      active: c.active,
+    })),
+    unassignedCount: resolved.filter((p) => !p.station).length,
+  };
 }
 
 export async function savePrinter(
@@ -92,8 +150,11 @@ export async function savePrinter(
 export async function saveStation(
   actor: AuditActor,
   id: string | null,
-  input: z.infer<typeof stationSchema>,
+  raw: z.input<typeof stationSchema>,
 ) {
+  const { categoryIds, ...input } = stationSchema.parse(raw);
+  if (input.backupPrinterId && input.backupPrinterId === input.printerId)
+    throw badRequest("Máy in dự phòng phải khác máy in chính");
   for (const pid of [input.printerId, input.backupPrinterId]) {
     if (
       pid &&
@@ -104,28 +165,59 @@ export async function saveStation(
       throw notFound("Máy in không tồn tại");
     }
   }
-  if (id) {
-    const before = await prisma.station.findFirst({
-      where: { id, branchId: actor.branchId, deletedAt: null },
+  if (categoryIds?.length) {
+    const found = await prisma.category.count({
+      where: { id: { in: categoryIds }, branchId: actor.branchId, deletedAt: null },
     });
-    if (!before) throw notFound("Không tìm thấy khu chế biến");
-    const s = await prisma.station.update({ where: { id }, data: input });
-    await writeAudit(prisma, actor, {
+    if (found !== new Set(categoryIds).size) throw notFound("Có nhóm món không tồn tại");
+  }
+  const before = id
+    ? await prisma.station.findFirst({ where: { id, branchId: actor.branchId, deletedAt: null } })
+    : null;
+  if (id && !before) throw notFound("Không tìm thấy khu chế biến");
+
+  return transaction(async (tx) => {
+    const s = id
+      ? await tx.station.update({ where: { id }, data: input })
+      : await tx.station.create({ data: { ...input, branchId: actor.branchId } });
+    let groups: { them: number; bo: number } | null = null;
+    if (categoryIds) {
+      const current = await tx.category.findMany({
+        where: { branchId: actor.branchId, stationId: s.id, deletedAt: null },
+        select: { id: true },
+      });
+      const want = new Set(categoryIds);
+      const removed = current.filter((c) => !want.has(c.id)).map((c) => c.id);
+      const added = categoryIds.filter((cid) => !current.some((c) => c.id === cid));
+      if (removed.length)
+        await tx.category.updateMany({ where: { id: { in: removed } }, data: { stationId: null } });
+      if (added.length)
+        await tx.category.updateMany({ where: { id: { in: added } }, data: { stationId: s.id } });
+      if (removed.length || added.length) groups = { them: added.length, bo: removed.length };
+    }
+    await writeAudit(tx, actor, {
       action: "station.save",
       entityType: "station",
-      entityId: id,
+      entityId: s.id,
       entityLabel: s.name,
-      before: { ten: before.name, may_in: before.printerId, du_phong: before.backupPrinterId },
-      after: { ten: s.name, may_in: s.printerId, du_phong: s.backupPrinterId },
+      before: before
+        ? {
+            ten: before.name,
+            may_in: before.printerId,
+            du_phong: before.backupPrinterId,
+            so_ban: before.copies,
+            moi_mon_mot_phieu: before.oneItemPerTicket,
+          }
+        : undefined,
+      after: {
+        ten: s.name,
+        may_in: s.printerId,
+        du_phong: s.backupPrinterId,
+        so_ban: s.copies,
+        moi_mon_mot_phieu: s.oneItemPerTicket,
+        ...(groups ? { nhom_them: groups.them, nhom_bo: groups.bo } : {}),
+      },
     });
     return s;
-  }
-  const s = await prisma.station.create({ data: { ...input, branchId: actor.branchId } });
-  await writeAudit(prisma, actor, {
-    action: "station.save",
-    entityType: "station",
-    entityId: s.id,
-    entityLabel: s.name,
   });
-  return s;
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { searchKey } from "@/lib/text";
 import { displayText } from "@/lib/display-text";
+import { getSetting } from "@/modules/settings/settings";
 
 // Thực đơn cho màn gọi món (thu ngân, ứng dụng phục vụ GĐ7): chỉ món đang bán, đã tính sẵn
 // khu chế biến, nhóm lựa chọn, ghi chú mẫu áp cho từng món (gồm cả phần gắn theo nhóm món).
@@ -74,56 +75,58 @@ export interface Catalog {
 export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog> {
   const now = new Date();
   const since = new Date(now.getTime() - 14 * 24 * 3600_000);
-  const [categories, products, modifierGroups, noteGroups, stations, sales] = await Promise.all([
-    prisma.category.findMany({
-      where: { branchId, deletedAt: null, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: { modifierLinks: { orderBy: { sortOrder: "asc" } }, noteLinks: true },
-    }),
-    prisma.product.findMany({
-      where: { branchId, deletedAt: null, active: true, kind: { in: ["NORMAL", "COMBO"] } },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: {
-        variants: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
-        modifierLinks: { orderBy: { sortOrder: "asc" } },
-        noteLinks: true,
-        comboItems: { orderBy: { sortOrder: "asc" } },
-        comboGroups: {
-          orderBy: { sortOrder: "asc" },
-          include: { items: { orderBy: { sortOrder: "asc" } } },
+  const [categories, products, modifierGroups, noteGroups, stations, sales, splitCombo] =
+    await Promise.all([
+      prisma.category.findMany({
+        where: { branchId, deletedAt: null, active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: { modifierLinks: { orderBy: { sortOrder: "asc" } }, noteLinks: true },
+      }),
+      prisma.product.findMany({
+        where: { branchId, deletedAt: null, active: true, kind: { in: ["NORMAL", "COMBO"] } },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: {
+          variants: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
+          modifierLinks: { orderBy: { sortOrder: "asc" } },
+          noteLinks: true,
+          comboItems: { orderBy: { sortOrder: "asc" } },
+          comboGroups: {
+            orderBy: { sortOrder: "asc" },
+            include: { items: { orderBy: { sortOrder: "asc" } } },
+          },
+          _count: { select: { images: true } },
         },
-        _count: { select: { images: true } },
-      },
-    }),
-    prisma.modifierGroup.findMany({
-      where: { branchId, deletedAt: null, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: {
-        modifiers: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
-      },
-    }),
-    prisma.noteGroup.findMany({
-      where: { branchId, deletedAt: null, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: { notes: { orderBy: { sortOrder: "asc" } } },
-    }),
-    prisma.station.findMany({
-      where: { branchId, deletedAt: null, active: true },
-      orderBy: { sortOrder: "asc" },
-    }),
-    // Món hay bán: đếm số dòng đã gọi 14 ngày gần nhất (không tính món hủy, dòng con combo)
-    prisma.orderItem.groupBy({
-      by: ["productId"],
-      where: {
-        order: { branchId },
-        createdAt: { gte: since },
-        parentId: null,
-        status: { not: "CANCELLED" },
-        productId: { not: null },
-      },
-      _count: { _all: true },
-    }),
-  ]);
+      }),
+      prisma.modifierGroup.findMany({
+        where: { branchId, deletedAt: null, active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: {
+          modifiers: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
+        },
+      }),
+      prisma.noteGroup.findMany({
+        where: { branchId, deletedAt: null, active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: { notes: { orderBy: { sortOrder: "asc" } } },
+      }),
+      prisma.station.findMany({
+        where: { branchId, deletedAt: null, active: true },
+        orderBy: { sortOrder: "asc" },
+      }),
+      // Món hay bán: đếm số dòng đã gọi 14 ngày gần nhất (không tính món hủy, dòng con combo)
+      prisma.orderItem.groupBy({
+        by: ["productId"],
+        where: {
+          order: { branchId },
+          createdAt: { gte: since },
+          parentId: null,
+          status: { not: "CANCELLED" },
+          productId: { not: null },
+        },
+        _count: { _all: true },
+      }),
+      getSetting(branchId, "kitchen.splitCombo"),
+    ]);
   const popularity = new Map(sales.map((r) => [r.productId, r._count._all]));
 
   // Nhóm món đang ngừng thì món bên trong cũng ẩn ở thu ngân.
@@ -173,6 +176,9 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
     .map((p) => {
       const cats = chain(p.categoryId);
       const stationId = p.stationId ?? cats.find((c) => c.stationId)?.stationId ?? null;
+      // Món trong combo về khu của từng món, hoặc cả combo về khu của combo (1A.3.3)
+      const childStation = (productId: string) =>
+        splitCombo ? stationOf(productId) : (stationId ?? stationOf(productId));
       const modIds = [
         ...p.modifierLinks.map((l) => l.groupId),
         ...cats.flatMap((c) => c.modifierLinks.map((l) => l.groupId)),
@@ -212,7 +218,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
                   variantId: c.variantId,
                   quantity: Number(c.quantity),
                   name: label(c.productId, c.variantId),
-                  stationId: stationOf(c.productId),
+                  stationId: childStation(c.productId),
                 })),
                 groups: p.comboGroups.map((g) => ({
                   id: g.id,
@@ -224,7 +230,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
                     variantId: i.variantId,
                     extraPrice: i.extraPrice,
                     name: label(i.productId, i.variantId),
-                    stationId: stationOf(i.productId),
+                    stationId: childStation(i.productId),
                     soldOut: soldOutOf(i.productId),
                   })),
                 })),

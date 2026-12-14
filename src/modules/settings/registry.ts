@@ -81,6 +81,12 @@ export const SETTINGS = {
     default: true,
     label: "Tự gửi bếp món chưa gửi khi thanh toán",
   },
+  // Tùy chọn in bếp (1A.3.3): món trong combo về khu chế biến của từng món, hay cả combo về một khu
+  "kitchen.splitCombo": {
+    schema: z.boolean(),
+    default: true,
+    label: "Tách món trong combo về đúng khu chế biến",
+  },
   "kitchen.remindMinutes": {
     schema: z.number().int().min(0).max(240),
     default: 20,

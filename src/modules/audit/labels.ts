@@ -120,6 +120,13 @@ export const FIELD_LABELS: Record<string, string> = {
   cap_nhat: "Cập nhật",
   khu_vuc: "Khu vực",
   so_ghe: "Số ghế",
+  so_ban: "Số bản in",
+  moi_mon_mot_phieu: "Mỗi món một phiếu",
+  nhom_them: "Thêm nhóm món",
+  nhom_bo: "Bỏ nhóm món",
+  khu: "Khu chế biến",
+  mau: "Mẫu in",
+  thay_doi: "Thay đổi",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

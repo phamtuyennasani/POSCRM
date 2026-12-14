@@ -52,12 +52,12 @@ Chia hai chặng, nghiệm thu từng chặng.
 
 ### 1A.3 Khu chế biến, máy in, mẫu in
 
-- [ ] 1A.3.1 Khu chế biến: thêm, sửa; gán nhóm món hoặc từng món về khu
-- [ ] 1A.3.2 Máy in: địa chỉ, khổ giấy, dùng cho việc gì; máy in dự phòng cho mỗi khu
-- [ ] 1A.3.3 Tùy chọn in bếp: số bản, in riêng từng món một phiếu, tách món combo về đúng khu
-- [ ] 1A.3.4 Migration `print_templates`; mẫu in hóa đơn, tạm tính, phiếu bếp, phiếu hủy, phiếu bàn giao ca
-- [ ] 1A.3.5 Trang chỉnh mẫu in: bật tắt từng dòng, logo, lời chào, cỡ chữ; xem trước; in thử
-- [ ] 1A.3.6 Mẫu in hóa đơn và tạm tính: bảng thuế GTGT theo từng thuế suất (giá chưa thuế, tiền thuế), ký hiệu mức thuế cạnh từng món; bật tắt được
+- [x] 1A.3.1 Khu chế biến: thêm, sửa; gán nhóm món hoặc từng món về khu (14/12/2026)
+- [x] 1A.3.2 Máy in: địa chỉ, khổ giấy, dùng cho việc gì; máy in dự phòng cho mỗi khu (14/12/2026)
+- [x] 1A.3.3 Tùy chọn in bếp: số bản, in riêng từng món một phiếu, tách món combo về đúng khu (14/12/2026)
+- [x] 1A.3.4 Migration `print_templates`; mẫu in hóa đơn, tạm tính, phiếu bếp, phiếu hủy, phiếu bàn giao ca (14/12/2026)
+- [x] 1A.3.5 Trang chỉnh mẫu in: bật tắt từng dòng, logo, lời chào, cỡ chữ; xem trước; in thử (14/12/2026)
+- [x] 1A.3.6 Mẫu in hóa đơn và tạm tính: bảng thuế GTGT theo từng thuế suất (giá chưa thuế, tiền thuế), ký hiệu mức thuế cạnh từng món; bật tắt được (14/12/2026)
 
 ### 1A.4 Lõi đơn hàng
 

@@ -97,7 +97,7 @@ export const ADMIN_NAV: NavGroup[] = [
         permission: P.MENU,
         ready: true,
       },
-      { label: "Mẫu in", href: "/quan-ly/mau-in", permission: P.MENU, ready: false, phase: "GĐ1" },
+      { label: "Mẫu in", href: "/quan-ly/mau-in", permission: P.MENU, ready: true },
     ],
   },
   { key: "customers", label: "Khách hàng", icon: "users", phase: "GĐ3" },

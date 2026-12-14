@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { pageUserWith } from "@/server/auth";
 import { P } from "@/modules/auth/permissions";
-import { listPrintersAndStations } from "@/modules/system/printers";
+import { stationsOverview } from "@/modules/system/printers";
 import { StationsClient } from "./stations-client";
 
 export const metadata: Metadata = { title: "Khu chế biến, máy in" };
 
 export default async function StationsPage() {
   const me = await pageUserWith(P.MENU);
-  const { printers, stations } = await listPrintersAndStations(me.branchId);
+  const { printers, stations, categories, unassignedCount } = await stationsOverview(me.branchId);
   return (
     <StationsClient
       printers={printers.map((p) => ({
@@ -29,7 +29,14 @@ export default async function StationsPage() {
         backupPrinterId: s.backupPrinterId,
         sortOrder: s.sortOrder,
         active: s.active,
+        copies: s.copies,
+        oneItemPerTicket: s.oneItemPerTicket,
+        categoryIds: s.categoryIds,
+        productCount: s.productCount,
+        directProductCount: s.directProductCount,
       }))}
+      categories={categories}
+      unassignedCount={unassignedCount}
     />
   );
 }

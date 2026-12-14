@@ -203,6 +203,22 @@ export function MenuClient(props: {
                   </option>
                 ))}
               </Select>
+              <Select
+                className="h-9 w-auto text-[13px] text-ink"
+                value=""
+                onChange={(e) =>
+                  e.target.value &&
+                  void bulk({ stationId: e.target.value === "group" ? null : e.target.value })
+                }
+              >
+                <option value="">Đổi khu chế biến…</option>
+                <option value="group">Theo nhóm món</option>
+                {stations.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
               <Button size="sm" variant="outline" onClick={() => void bulk({ active: false })}>
                 Ngừng bán
               </Button>

@@ -47,6 +47,11 @@ export function OrderingTab({
             onChange={(v) => set("order.autoSendOnPayment", v)}
             text="Thanh toán thì tự gửi bếp món chưa gửi"
           />
+          <Switch
+            checked={s["kitchen.splitCombo"]}
+            onChange={(v) => set("kitchen.splitCombo", v)}
+            text="Tách món trong combo về đúng khu chế biến của từng món (tắt: cả combo in về khu của combo)"
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nhắc món làm lâu sau (phút)" hint="0 là không nhắc">
               <Input

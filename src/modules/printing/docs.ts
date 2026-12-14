@@ -1,0 +1,535 @@
+// Dựng nội dung phiếu in theo mẫu (1A.3.4, 1A.3.6): hóa đơn, tạm tính, phiếu bếp, phiếu hủy,
+// phiếu bàn giao ca. Hàm thuần: nhận dữ liệu và tùy chọn mẫu, trả về PrintDoc để dựng ảnh và in.
+// Dùng được cả ở máy chủ và trong kiểm thử, không đọc cơ sở dữ liệu.
+import { formatDateTime, formatMoney } from "@/lib/format";
+import type { TaxBucket, TaxMethod } from "@/modules/orders/pricing";
+import { taxRateLabel } from "@/modules/orders/pricing";
+import type { PrintBlock, PrintDoc } from "./document";
+import {
+  FONT_SCALES,
+  type BillOptions,
+  type FontScale,
+  type KitchenOptions,
+  type ShiftOptions,
+} from "./templates";
+
+export interface StoreInfo {
+  name: string;
+  address?: string;
+  phone?: string;
+  taxCode?: string;
+  logo?: string; // ảnh dạng data URL
+}
+
+// ───────────────────────────── Ký hiệu mức thuế (1A.3.6) ─────────────────────────────
+
+const TAX_SYMBOLS: Record<string, string> = {
+  "1000": "A",
+  "800": "B",
+  "500": "C",
+  "0": "D",
+  none: "K",
+};
+
+/** Ký hiệu in cạnh từng món để đối chiếu với bảng thuế: A 10%, B 8%, C 5%, D 0%, K không chịu thuế. */
+export function taxSymbol(rateBp: number | null): string {
+  return TAX_SYMBOLS[rateBp === null ? "none" : String(rateBp)] ?? taxRateLabel(rateBp);
+}
+
+function qtyText(q: number) {
+  return Number.isInteger(q) ? String(q) : q.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+}
+
+function minus(amount: number) {
+  return `−${formatMoney(Math.abs(amount))}`;
+}
+
+function signed(amount: number) {
+  return amount < 0 ? minus(amount) : `+${formatMoney(amount)}`;
+}
+
+/** Đổi cỡ chữ của mọi dòng theo tùy chọn cỡ chữ của mẫu. */
+function scaled(blocks: PrintBlock[], scale: FontScale): PrintBlock[] {
+  const f = FONT_SCALES[scale] ?? 1;
+  if (f === 1) return blocks;
+  return blocks.map((b) => {
+    if (b.type === "text" || b.type === "row" || b.type === "cols") {
+      return { ...b, size: Math.round((b.size ?? (b.type === "cols" ? 22 : 24)) * f) };
+    }
+    return b;
+  });
+}
+
+// ───────────────────────────── Hóa đơn và tạm tính ─────────────────────────────
+
+export interface BillLine {
+  name: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number; // đơn giá gồm topping
+  amount: number; // thành tiền sau giảm giá dòng
+  discount?: number;
+  taxRateBp: number | null;
+  modifiers?: { name: string; quantity: number }[];
+  children?: { name: string; quantity: number }[]; // món trong combo
+  note?: string | null;
+}
+
+export interface BillData {
+  code: string;
+  tables: string; // để trống nếu mang về
+  queueNumber?: number | null;
+  guestCount: number;
+  cashier: string | null;
+  at: string; // ISO
+  lines: BillLine[];
+  itemsTotal: number;
+  orderDiscount: number;
+  orderDiscountLabel?: string | null; // ví dụ "Giảm giá 10%"
+  surcharges: { name: string; amount: number }[];
+  taxAdded: number;
+  rounding: number;
+  total: number;
+  taxBuckets: TaxBucket[];
+  tax: { method: TaxMethod; pricesIncludeTax: boolean };
+  payments?: { label: string; amount: number }[];
+  received?: number | null; // tiền khách đưa
+  change?: number | null; // tiền thừa
+  paymentQr?: { data: string; caption: string } | null;
+  lookup?: { url: string; code: string } | null;
+  customer?: {
+    name?: string | null;
+    phone?: string | null;
+    company?: string | null;
+    taxCode?: string | null;
+    address?: string | null;
+  } | null;
+  printCount?: number; // tạm tính in lần thứ mấy
+  reprint?: boolean;
+}
+
+export function billDoc(
+  kind: "RECEIPT" | "PROVISIONAL",
+  data: BillData,
+  o: BillOptions,
+  store: StoreInfo,
+): PrintDoc {
+  const deduction = data.tax.method === "DEDUCTION";
+  const withSymbol = o.showTaxSymbol && deduction;
+  const b: PrintBlock[] = [];
+
+  // Đầu phiếu
+  if (o.showLogo && store.logo) b.push({ type: "image", dataUrl: store.logo, width: 220 });
+  if (o.showStoreName && store.name)
+    b.push({ type: "text", text: store.name, align: "center", size: 30, bold: true });
+  if (o.showAddress && store.address)
+    b.push({ type: "text", text: store.address, align: "center", size: 20 });
+  const contact = [
+    o.showPhone && store.phone ? `ĐT: ${store.phone}` : "",
+    o.showTaxCode && store.taxCode ? `MST: ${store.taxCode}` : "",
+  ].filter(Boolean);
+  if (contact.length)
+    b.push({ type: "text", text: contact.join(" · "), align: "center", size: 20 });
+  b.push({ type: "space", height: 6 });
+  if (o.title) b.push({ type: "text", text: o.title, align: "center", size: 26, bold: true });
+  if (data.reprint)
+    b.push({ type: "text", text: "(IN LẠI)", align: "center", size: 22, bold: true });
+  else if (kind === "PROVISIONAL" && (data.printCount ?? 1) > 1)
+    b.push({ type: "text", text: `(In lần ${data.printCount})`, align: "center", size: 20 });
+
+  // Thông tin đơn
+  const where = data.tables
+    ? data.tables
+    : data.queueNumber
+      ? `Mang về · Số ${data.queueNumber}`
+      : "Mang về";
+  const left1 = [
+    o.showTable ? where : "",
+    o.showGuestCount && data.tables ? `${data.guestCount} khách` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const right1 = o.showOrderCode ? data.code : "";
+  if (left1 || right1) b.push({ type: "row", left: left1, right: right1, size: 20 });
+  const left2 = o.showCashier && data.cashier ? `Thu ngân: ${data.cashier}` : "";
+  const right2 = o.showTime ? formatDateTime(data.at) : "";
+  if (left2 || right2) b.push({ type: "row", left: left2, right: right2, size: 20 });
+  if (o.showCustomer && data.customer) {
+    const c = data.customer;
+    if (c.name || c.phone)
+      b.push({
+        type: "text",
+        text: `Khách: ${[c.name, c.phone].filter(Boolean).join(" · ")}`,
+        size: 20,
+      });
+    if (c.company) b.push({ type: "text", text: `Đơn vị: ${c.company}`, size: 20 });
+    if (c.taxCode) b.push({ type: "text", text: `MST người mua: ${c.taxCode}`, size: 20 });
+    if (c.address) b.push({ type: "text", text: `Địa chỉ: ${c.address}`, size: 20 });
+  }
+  b.push({ type: "divider" });
+
+  // Danh sách món. Cột số lượng đủ rộng cho số cân lẻ (1,35) cả ở khổ 58mm.
+  // Có đơn giá thì mỗi món hai dòng (tên; số lượng x đơn giá, thành tiền) để khổ 58mm không vỡ cột.
+  const cols = (name: string, qty: string, amount: string) => [
+    { text: name, width: 47 },
+    { text: qty, width: 16, align: "center" as const },
+    { text: amount, width: 37, align: "right" as const },
+  ];
+  if (o.showUnitPrice)
+    b.push({ type: "row", left: "Món · SL x Đơn giá", right: "Thành tiền", size: 20, bold: true });
+  else b.push({ type: "cols", bold: true, size: 20, cols: cols("Món", "SL", "Thành tiền") });
+  for (const l of data.lines) {
+    const name = l.unit === "kg" ? `${l.name} (kg)` : l.name;
+    const amount =
+      formatMoney(l.amount + (l.discount ?? 0)) + (withSymbol ? ` ${taxSymbol(l.taxRateBp)}` : "");
+    if (o.showUnitPrice) {
+      b.push({ type: "text", text: name, size: 22 });
+      b.push({
+        type: "row",
+        left: `   ${qtyText(l.quantity)} x ${formatMoney(l.unitPrice)}`,
+        right: amount,
+        size: 22,
+      });
+    } else {
+      b.push({ type: "cols", size: 22, cols: cols(name, qtyText(l.quantity), amount) });
+    }
+    if (o.showModifiers)
+      for (const m of l.modifiers ?? [])
+        b.push({
+          type: "text",
+          text: `   + ${m.name}${m.quantity > 1 ? ` x${m.quantity}` : ""}`,
+          size: 20,
+        });
+    if (o.showComboItems)
+      for (const c of l.children ?? [])
+        b.push({ type: "text", text: `   · ${c.name} x${qtyText(c.quantity)}`, size: 20 });
+    if (o.showNotes && l.note) b.push({ type: "text", text: `   * ${l.note}`, size: 20 });
+    if (l.discount)
+      b.push({ type: "row", left: "   Giảm giá món", right: minus(l.discount), size: 20 });
+  }
+  b.push({ type: "divider" });
+
+  // Các khoản
+  b.push({ type: "row", left: "Tiền hàng", right: formatMoney(data.itemsTotal), size: 22 });
+  if (data.orderDiscount)
+    b.push({
+      type: "row",
+      left: data.orderDiscountLabel || "Giảm giá",
+      right: minus(data.orderDiscount),
+      size: 22,
+    });
+  for (const s of data.surcharges)
+    if (s.amount) b.push({ type: "row", left: s.name, right: formatMoney(s.amount), size: 22 });
+  if (data.taxAdded)
+    b.push({ type: "row", left: "Thuế GTGT", right: formatMoney(data.taxAdded), size: 22 });
+  if (data.rounding)
+    b.push({ type: "row", left: "Làm tròn", right: signed(data.rounding), size: 22 });
+  b.push({
+    type: "row",
+    left: kind === "RECEIPT" ? "TỔNG THANH TOÁN" : "TỔNG TẠM TÍNH",
+    right: `${formatMoney(data.total)}đ`,
+    size: 28,
+    bold: true,
+  });
+
+  if (kind === "RECEIPT" && o.showPayments && data.payments?.length) {
+    b.push({ type: "divider", style: "dashed" });
+    for (const p of data.payments)
+      b.push({ type: "row", left: p.label, right: formatMoney(p.amount), size: 22 });
+    if (data.received != null)
+      b.push({ type: "row", left: "Khách đưa", right: formatMoney(data.received), size: 22 });
+    if (data.change)
+      b.push({ type: "row", left: "Tiền thừa", right: formatMoney(data.change), size: 22 });
+  }
+
+  // Bảng thuế GTGT theo từng thuế suất (1A.3.6, KE-HOACH 5.3)
+  if (o.showTaxTable && deduction && data.taxBuckets.length) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({
+      type: "text",
+      text: data.tax.pricesIncludeTax ? "Thuế GTGT (đã gồm trong giá)" : "Thuế GTGT",
+      size: 20,
+      bold: true,
+    });
+    const taxCols = (a: string, base: string, tax: string) => [
+      { text: a, width: 30 },
+      { text: base, width: 38, align: "right" as const },
+      { text: tax, width: 32, align: "right" as const },
+    ];
+    b.push({
+      type: "cols",
+      size: 20,
+      bold: true,
+      cols: taxCols("Thuế suất", "Chưa thuế", "Tiền thuế"),
+    });
+    for (const t of data.taxBuckets) {
+      const label = t.rateBp === null ? "KCT" : taxRateLabel(t.rateBp);
+      b.push({
+        type: "cols",
+        size: 20,
+        cols: taxCols(
+          withSymbol ? `${taxSymbol(t.rateBp)} ${label}` : label,
+          formatMoney(t.base),
+          formatMoney(t.tax),
+        ),
+      });
+    }
+    if (data.taxBuckets.length > 1)
+      b.push({
+        type: "cols",
+        size: 20,
+        bold: true,
+        cols: taxCols(
+          "Cộng",
+          formatMoney(data.taxBuckets.reduce((s, t) => s + t.base, 0)),
+          formatMoney(data.taxBuckets.reduce((s, t) => s + t.tax, 0)),
+        ),
+      });
+  }
+
+  // Mã QR
+  if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr) {
+    b.push({ type: "space", height: 6 });
+    b.push({ type: "qr", data: data.paymentQr.data, size: 240, caption: data.paymentQr.caption });
+  }
+  if (kind === "RECEIPT" && o.showLookupQr && data.lookup) {
+    b.push({ type: "space", height: 6 });
+    b.push({
+      type: "qr",
+      data: data.lookup.url,
+      size: 200,
+      caption: `Tra cứu hóa đơn điện tử: ${data.lookup.code}`,
+    });
+  }
+
+  if (o.greeting) b.push({ type: "text", text: o.greeting, align: "center", size: 22, bold: true });
+  if (o.footer) b.push({ type: "text", text: o.footer, align: "center", size: 20 });
+
+  const name = kind === "RECEIPT" ? "Hóa đơn" : "Tạm tính";
+  return { title: `${name} ${data.code}`, blocks: scaled(b, o.fontScale) };
+}
+
+// ───────────────────────────── Phiếu bếp, phiếu hủy ─────────────────────────────
+
+export type TicketKind = "ORDER" | "CANCEL" | "REMIND" | "NOTICE";
+
+export interface TicketLine {
+  name: string;
+  quantity: number;
+  unit: string;
+  modifiers: string[];
+  note: string | null;
+  priority: boolean;
+  takeaway: boolean;
+  combo: string | null; // thuộc combo nào
+}
+
+export interface TicketContent {
+  orderCode: string;
+  orderType: string;
+  tables: string;
+  queueNumber: number | null;
+  guestCount: number;
+  staff: string | null;
+  station: string;
+  at: string; // ISO
+  reason: string | null;
+  items: TicketLine[];
+}
+
+const KIND_TITLE: Record<Exclude<TicketKind, "ORDER" | "CANCEL">, string> = {
+  REMIND: "NHẮC MÓN",
+  NOTICE: "THÔNG BÁO",
+};
+
+/** Tiêu đề phiếu: phiếu chế biến và phiếu hủy lấy theo mẫu, nhắc món và thông báo cố định. */
+export function ticketTitle(kind: TicketKind, o: KitchenOptions): string {
+  if (kind === "ORDER" || kind === "CANCEL")
+    return o.title || (kind === "ORDER" ? "PHIẾU CHẾ BIẾN" : "HỦY MÓN");
+  return KIND_TITLE[kind];
+}
+
+export function kitchenTicketDoc(
+  kind: TicketKind,
+  c: TicketContent,
+  o: KitchenOptions,
+  opts: { reprint?: boolean } = {},
+): PrintDoc {
+  const d = new Date(c.at);
+  const time = formatDateTime(d).replace(/^(\d{2}\/\d{2})\/\d{4} (.+)$/, "$2 $1");
+  const where = c.tables || (c.queueNumber ? `Mang về · Số ${c.queueNumber}` : "Mang về");
+  const title = ticketTitle(kind, o);
+  const blocks: PrintBlock[] = [
+    { type: "text", text: title, align: "center", size: 26, bold: true, invert: kind !== "ORDER" },
+  ];
+  if (o.showStation) blocks.push({ type: "text", text: c.station, align: "center", size: 20 });
+  blocks.push({ type: "text", text: where, align: "center", size: 40, bold: true });
+  const left = [o.showOrderCode ? c.orderCode : "", o.showGuestCount ? `${c.guestCount} khách` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const right = o.showTime ? time : "";
+  if (left || right) blocks.push({ type: "row", left, right, size: 20 });
+  if (o.showStaff && c.staff)
+    blocks.push({
+      type: "text",
+      text: `${kind === "CANCEL" ? "Người hủy" : kind === "REMIND" ? "Người nhắc" : "Người gọi"}: ${c.staff}`,
+      size: 20,
+    });
+  if (opts.reprint)
+    blocks.push({ type: "text", text: "(IN LẠI)", align: "center", size: 22, bold: true });
+  blocks.push({ type: "divider" });
+  for (const it of c.items) {
+    const flags = [it.priority ? "ƯU TIÊN" : "", it.takeaway ? "MANG VỀ" : ""]
+      .filter(Boolean)
+      .join(" · ");
+    if (flags) blocks.push({ type: "text", text: flags, size: 20, bold: true, invert: true });
+    blocks.push({
+      type: "cols",
+      size: 30,
+      bold: true,
+      cols: [
+        { text: qtyText(it.quantity), width: 16 },
+        { text: it.name, width: 84 },
+      ],
+    });
+    if (o.showComboName && it.combo)
+      blocks.push({ type: "text", text: `   thuộc ${it.combo}`, size: 20 });
+    if (o.showModifiers)
+      for (const m of it.modifiers) blocks.push({ type: "text", text: `   + ${m}`, size: 24 });
+    if (o.showNotes && it.note)
+      blocks.push({ type: "text", text: `   * ${it.note}`, size: 24, bold: true });
+    blocks.push({ type: "space", height: 6 });
+  }
+  if (c.reason) {
+    blocks.push({ type: "divider", style: "dashed" });
+    blocks.push({ type: "text", text: `Lý do: ${c.reason}`, size: 22, bold: true });
+  }
+  return { title: `${title} ${c.station} · ${c.orderCode}`, blocks: scaled(blocks, o.fontScale) };
+}
+
+// ───────────────────────────── Phiếu bàn giao ca ─────────────────────────────
+
+export interface ShiftData {
+  code: string; // mã ca
+  cashier: string;
+  openedAt: string; // ISO
+  closedAt: string | null;
+  receiptCount: number;
+  revenue: number; // doanh thu (tổng các hóa đơn)
+  discountTotal: number;
+  payments: { label: string; amount: number }[]; // theo hình thức
+  openingCash: number;
+  cashIn: { label: string; amount: number }[]; // phiếu thu
+  cashOut: { label: string; amount: number }[]; // phiếu chi
+  expectedCash: number; // tiền mặt lý thuyết
+  countedCash: number | null; // tiền đếm được
+  cancelledItems: number;
+  cancelledOrders: number;
+  note?: string | null;
+}
+
+export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): PrintDoc {
+  const b: PrintBlock[] = [];
+  if (o.showStoreName && store.name)
+    b.push({ type: "text", text: store.name, align: "center", size: 26, bold: true });
+  if (o.title) b.push({ type: "text", text: o.title, align: "center", size: 26, bold: true });
+  b.push({
+    type: "row",
+    left: `Ca ${data.code}`,
+    right: o.showCashier ? data.cashier : "",
+    size: 20,
+  });
+  if (o.showTime) {
+    b.push({ type: "row", left: "Mở ca", right: formatDateTime(data.openedAt), size: 20 });
+    b.push({
+      type: "row",
+      left: "Kết ca",
+      right: data.closedAt ? formatDateTime(data.closedAt) : "chưa kết",
+      size: 20,
+    });
+  }
+  b.push({ type: "divider" });
+  if (o.showSales) {
+    b.push({ type: "row", left: "Số hóa đơn", right: String(data.receiptCount), size: 22 });
+    b.push({
+      type: "row",
+      left: "Doanh thu",
+      right: formatMoney(data.revenue),
+      size: 22,
+      bold: true,
+    });
+    if (data.discountTotal)
+      b.push({
+        type: "row",
+        left: "Đã giảm giá",
+        right: formatMoney(data.discountTotal),
+        size: 22,
+      });
+  }
+  if (o.showPaymentMethods && data.payments.length) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Theo hình thức", size: 20, bold: true });
+    for (const p of data.payments)
+      b.push({ type: "row", left: p.label, right: formatMoney(p.amount), size: 22 });
+  }
+  if (o.showCashTransactions && (data.cashIn.length || data.cashOut.length)) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Thu chi trong ca", size: 20, bold: true });
+    for (const t of data.cashIn)
+      b.push({
+        type: "row",
+        left: `Thu: ${t.label}`,
+        right: `+${formatMoney(t.amount)}`,
+        size: 20,
+      });
+    for (const t of data.cashOut)
+      b.push({ type: "row", left: `Chi: ${t.label}`, right: minus(t.amount), size: 20 });
+  }
+  if (o.showCashCount) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "row", left: "Tiền đầu ca", right: formatMoney(data.openingCash), size: 22 });
+    b.push({
+      type: "row",
+      left: "Tiền mặt lý thuyết",
+      right: formatMoney(data.expectedCash),
+      size: 22,
+      bold: true,
+    });
+    if (data.countedCash != null) {
+      b.push({
+        type: "row",
+        left: "Tiền đếm được",
+        right: formatMoney(data.countedCash),
+        size: 22,
+      });
+      const diff = data.countedCash - data.expectedCash;
+      b.push({
+        type: "row",
+        left: "Chênh lệch",
+        right: diff === 0 ? "0" : signed(diff),
+        size: 22,
+        bold: true,
+      });
+    }
+  }
+  if (o.showCancellations && (data.cancelledItems || data.cancelledOrders)) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "row", left: "Món hủy", right: String(data.cancelledItems), size: 20 });
+    b.push({ type: "row", left: "Đơn hủy", right: String(data.cancelledOrders), size: 20 });
+  }
+  if (data.note) b.push({ type: "text", text: `Ghi chú: ${data.note}`, size: 20 });
+  if (o.showSignatures) {
+    b.push({ type: "space", height: 10 });
+    b.push({
+      type: "cols",
+      size: 20,
+      bold: true,
+      cols: [
+        { text: "Người giao", width: 50, align: "center" },
+        { text: "Người nhận", width: 50, align: "center" },
+      ],
+    });
+    b.push({ type: "space", height: 70 });
+  }
+  return { title: `Bàn giao ca ${data.code}`, blocks: scaled(b, o.fontScale) };
+}
