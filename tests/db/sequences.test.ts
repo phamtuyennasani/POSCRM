@@ -10,7 +10,9 @@ describe("T0.3 bộ đếm mã chứng từ", () => {
   });
 
   it("50 yêu cầu cùng lúc không trùng, liên tục từ 1 tới 50", async () => {
-    const results = await Promise.all(Array.from({ length: 50 }, () => nextSequence(branchId, "TEST", "20261214")));
+    const results = await Promise.all(
+      Array.from({ length: 50 }, () => nextSequence(branchId, "TEST", "20261214")),
+    );
     expect(new Set(results).size).toBe(50);
     expect([...results].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
   });

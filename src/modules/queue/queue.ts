@@ -77,7 +77,10 @@ async function claim(limit: number): Promise<OutboxJob[]> {
     WHERE status IN ('PENDING', 'RETRYING') AND run_at <= ${now}
     ORDER BY run_at ASC
     LIMIT ${limit}`;
-  return prisma.outboxJob.findMany({ where: { lockedBy: claimId, status: "RUNNING" }, orderBy: { runAt: "asc" } });
+  return prisma.outboxJob.findMany({
+    where: { lockedBy: claimId, status: "RUNNING" },
+    orderBy: { runAt: "asc" },
+  });
 }
 
 async function runJob(job: OutboxJob) {
@@ -138,7 +141,13 @@ export async function recoverStaleJobs(olderThanMs = 0): Promise<number> {
 export async function retryJob(id: string) {
   const job = await prisma.outboxJob.update({
     where: { id },
-    data: { status: "PENDING", runAt: new Date(), lockedAt: null, lockedBy: null, finishedAt: null },
+    data: {
+      status: "PENDING",
+      runAt: new Date(),
+      lockedAt: null,
+      lockedBy: null,
+      finishedAt: null,
+    },
   });
   publish({ type: "queue.changed", branchId: job.branchId, data: { id } });
   kickWorker();
@@ -146,7 +155,9 @@ export async function retryJob(id: string) {
 }
 
 // ── Vòng chạy nền ──
-const state = globalThis as unknown as { __poscrmWorker?: { timer: NodeJS.Timeout | null; running: boolean; started: boolean } };
+const state = globalThis as unknown as {
+  __poscrmWorker?: { timer: NodeJS.Timeout | null; running: boolean; started: boolean };
+};
 const worker = state.__poscrmWorker ?? { timer: null, running: false, started: false };
 state.__poscrmWorker = worker;
 

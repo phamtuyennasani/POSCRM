@@ -1,0 +1,103 @@
+// Tên tiếng Việt của các thao tác trong nhật ký (dùng chung máy chủ và giao diện).
+
+export const ACTION_LABELS: Record<string, string> = {
+  "auth.login": "Đăng nhập",
+  "auth.logout": "Đăng xuất",
+  "auth.login_failed": "Đăng nhập sai mã",
+  "auth.locked": "Bị khóa tạm do nhập sai",
+  "user.create": "Thêm người dùng",
+  "user.update": "Sửa người dùng",
+  "user.update_secret": "Sửa người dùng, đổi PIN",
+  "user.activate": "Mở lại người dùng",
+  "user.deactivate": "Ngừng người dùng",
+  "user.unlock": "Mở khóa người dùng",
+  "role.create": "Tạo vai trò",
+  "role.copy": "Sao chép vai trò",
+  "role.rename": "Đổi tên vai trò",
+  "role.delete": "Xóa vai trò",
+  "role.permissions": "Đổi quyền vai trò",
+  "settings.update": "Đổi cài đặt",
+  "printer.save": "Lưu máy in",
+  "station.save": "Lưu khu chế biến",
+  "print.test": "In thử",
+  "queue.retry": "Chạy lại việc trong hàng đợi",
+  "backup.run": "Sao lưu thủ công",
+  "data.export": "Xuất dữ liệu",
+};
+
+export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string[] }[] = [
+  { value: "auth", label: "Đăng nhập", prefixes: ["auth."] },
+  { value: "staff", label: "Nhân viên, quyền", prefixes: ["user.", "role."] },
+  {
+    value: "settings",
+    label: "Cài đặt",
+    prefixes: ["settings.", "printer.", "station.", "template."],
+  },
+  {
+    value: "menu",
+    label: "Thực đơn, bàn",
+    prefixes: ["menu.", "product.", "category.", "table.", "area."],
+  },
+  { value: "order", label: "Bán hàng", prefixes: ["order.", "table_ops."] },
+  { value: "payment", label: "Thu tiền, ca", prefixes: ["payment.", "shift.", "cash."] },
+  { value: "system", label: "Hệ thống", prefixes: ["queue.", "backup.", "print.", "data."] },
+];
+
+export function actionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? action;
+}
+
+/** Tên tiếng Việt của các trường ghi trong trước/sau (khóa lưu không dấu cho gọn). */
+export const FIELD_LABELS: Record<string, string> = {
+  lan_sai: "Lần sai",
+  khoa_den: "Khóa đến",
+  ket_qua: "Kết quả",
+  so_quyen: "Số quyền",
+  trang_thai: "Trạng thái",
+  so_lan: "Số lần",
+  dia_chi: "Địa chỉ",
+  kho: "Khổ",
+  dang_dung: "Đang dùng",
+  ten: "Tên",
+  may_in: "Máy in",
+  du_phong: "Dự phòng",
+  vai_tro: "Vai trò",
+  gia: "Giá",
+  so_luong: "Số lượng",
+  ly_do: "Lý do",
+};
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function valueText(val: unknown): string {
+  if (val === true) return "có";
+  if (val === false) return "không";
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "string" && ISO_DATE.test(val)) {
+    const d = new Date(val);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+      });
+    }
+  }
+  if (typeof val === "object") return JSON.stringify(val);
+  return String(val);
+}
+
+/** Hiển thị gọn giá trị trước/sau trong bảng nhật ký. */
+export function describeValue(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v !== "object") return valueText(v);
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length === 0) return "—";
+  if (entries.length === 1 && (entries[0][0] === "ket_qua" || entries[0][0] === "so_quyen"))
+    return valueText(entries[0][1]);
+  return entries
+    .map(([k, val]) => `${FIELD_LABELS[k] ?? k.replace(/_/g, " ")}: ${valueText(val)}`)
+    .join(" · ");
+}

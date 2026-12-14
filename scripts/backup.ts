@@ -8,7 +8,9 @@ async function main() {
   const dir = process.env.BACKUP_DIR ?? "./backups";
   const r = await backupDatabase(url, dir, "thu-cong");
   const removed = await pruneBackups(dir, 30);
-  console.log(`Đã sao lưu: ${r.file} (${(r.bytes / 1024).toFixed(0)} KB, ${r.seconds} giây). Xóa ${removed.length} bản cũ.`);
+  console.log(
+    `Đã sao lưu: ${r.file} (${(r.bytes / 1024).toFixed(0)} KB, ${r.seconds} giây). Xóa ${removed.length} bản cũ.`,
+  );
 }
 
 main().catch((e) => {

@@ -1,0 +1,162 @@
+import { P } from "@/modules/auth/permissions";
+
+// Menu trang Quản lý, xếp theo bộ giao diện. Mục của giai đoạn sau hiện mờ kèm nhãn giai đoạn.
+export interface NavLeaf {
+  label: string;
+  href: string;
+  permission: string;
+  ready: boolean;
+  phase?: string;
+}
+
+export interface NavGroup {
+  key: string;
+  label: string;
+  icon:
+    | "dashboard"
+    | "receipt"
+    | "menu"
+    | "store"
+    | "users"
+    | "box"
+    | "wallet"
+    | "staff"
+    | "chart"
+    | "gear";
+  href?: string;
+  permission?: string;
+  ready?: boolean;
+  phase?: string;
+  children?: NavLeaf[];
+}
+
+export const ADMIN_NAV: NavGroup[] = [
+  {
+    key: "dashboard",
+    label: "Tổng quan",
+    icon: "dashboard",
+    href: "/quan-ly",
+    permission: P.REPORT,
+    ready: true,
+  },
+  {
+    key: "sales",
+    label: "Bán hàng",
+    icon: "receipt",
+    children: [
+      {
+        label: "Hóa đơn và ca",
+        href: "/quan-ly/hoa-don",
+        permission: P.REPORT,
+        ready: false,
+        phase: "GĐ1",
+      },
+    ],
+  },
+  {
+    key: "menu",
+    label: "Thực đơn",
+    icon: "menu",
+    children: [
+      { label: "Món", href: "/quan-ly/mon", permission: P.MENU, ready: false, phase: "GĐ1" },
+      {
+        label: "Nhóm món, ghi chú mẫu",
+        href: "/quan-ly/nhom-mon",
+        permission: P.MENU,
+        ready: false,
+        phase: "GĐ1",
+      },
+      {
+        label: "Topping, lựa chọn",
+        href: "/quan-ly/topping",
+        permission: P.MENU,
+        ready: false,
+        phase: "GĐ1",
+      },
+      { label: "Combo", href: "/quan-ly/combo", permission: P.MENU, ready: false, phase: "GĐ1" },
+      {
+        label: "Nhập từ Excel",
+        href: "/quan-ly/nhap-thuc-don",
+        permission: P.MENU,
+        ready: false,
+        phase: "GĐ1",
+      },
+    ],
+  },
+  {
+    key: "store",
+    label: "Quán",
+    icon: "store",
+    children: [
+      {
+        label: "Khu vực, bàn",
+        href: "/quan-ly/ban",
+        permission: P.MENU,
+        ready: false,
+        phase: "GĐ1",
+      },
+      {
+        label: "Khu chế biến, máy in",
+        href: "/quan-ly/khu-che-bien",
+        permission: P.MENU,
+        ready: true,
+      },
+      { label: "Mẫu in", href: "/quan-ly/mau-in", permission: P.MENU, ready: false, phase: "GĐ1" },
+    ],
+  },
+  { key: "customers", label: "Khách hàng", icon: "users", phase: "GĐ3" },
+  { key: "stock", label: "Kho", icon: "box", phase: "GĐ4" },
+  { key: "finance", label: "Tài chính", icon: "wallet", phase: "GĐ4" },
+  {
+    key: "staff",
+    label: "Nhân viên",
+    icon: "staff",
+    children: [
+      { label: "Người dùng", href: "/quan-ly/nguoi-dung", permission: P.SYSTEM, ready: true },
+      { label: "Vai trò, quyền", href: "/quan-ly/vai-tro", permission: P.SYSTEM, ready: true },
+      {
+        label: "Lịch làm việc",
+        href: "/quan-ly/lich-lam-viec",
+        permission: P.SYSTEM,
+        ready: false,
+        phase: "GĐ5",
+      },
+      {
+        label: "Chấm công",
+        href: "/quan-ly/cham-cong",
+        permission: P.SYSTEM,
+        ready: false,
+        phase: "GĐ5",
+      },
+      {
+        label: "Bảng lương",
+        href: "/quan-ly/bang-luong",
+        permission: P.PAYROLL,
+        ready: false,
+        phase: "GĐ5",
+      },
+    ],
+  },
+  {
+    key: "reports",
+    label: "Báo cáo",
+    icon: "chart",
+    href: "/quan-ly/bao-cao",
+    permission: P.REPORT,
+    ready: false,
+    phase: "GĐ1",
+  },
+  {
+    key: "system",
+    label: "Hệ thống",
+    icon: "gear",
+    children: [
+      { label: "Cài đặt chung", href: "/quan-ly/cai-dat", permission: P.SYSTEM, ready: true },
+      { label: "Nhật ký thao tác", href: "/quan-ly/nhat-ky", permission: P.SYSTEM, ready: true },
+      { label: "Hàng đợi, sao lưu", href: "/quan-ly/he-thong", permission: P.SYSTEM, ready: true },
+    ],
+  },
+];
+
+/** Trang Quản lý được vào nếu có ít nhất một quyền quản lý. */
+export const ADMIN_PERMISSIONS = [P.REPORT, P.MENU, P.SYSTEM, P.INVENTORY, P.CUSTOMER, P.PAYROLL];

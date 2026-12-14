@@ -24,7 +24,10 @@ export function request(
   url: string,
   init: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {},
 ) {
-  const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers ?? {}) };
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(init.headers ?? {}),
+  };
   if (init.token) headers.cookie = `${SESSION_COOKIE}=${init.token}`;
   return new Request(`http://localhost${url}`, {
     method: init.method ?? (init.body ? "POST" : "GET"),

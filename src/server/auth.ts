@@ -3,7 +3,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { AppError, forbidden, unauthorized } from "@/lib/errors";
-import { findSession, SESSION_COOKIE, DEVICE_COOKIE, type SessionUser } from "@/modules/auth/session";
+import {
+  findSession,
+  SESSION_COOKIE,
+  DEVICE_COOKIE,
+  type SessionUser,
+} from "@/modules/auth/session";
 import { checkCredentials } from "@/modules/auth/login";
 import { type Scope } from "@/modules/auth/permissions";
 import type { AuditActor } from "@/modules/audit/audit";
@@ -11,7 +16,10 @@ import type { AuditActor } from "@/modules/audit/audit";
 // Kiểm tra đăng nhập và quyền phía máy chủ (0.3.6). Mọi thao tác đều đi qua đây;
 // giao diện ẩn nút chỉ để gọn mắt, không thay cho việc kiểm tra ở máy chủ.
 
-export function tokenFrom(authorization: string | null, cookieValue: string | undefined): string | null {
+export function tokenFrom(
+  authorization: string | null,
+  cookieValue: string | undefined,
+): string | null {
   if (authorization?.startsWith("Bearer ")) return authorization.slice(7).trim() || null;
   return cookieValue ?? null;
 }
@@ -33,7 +41,10 @@ function parseCookies(header: string | null): Record<string, string> {
   return out;
 }
 
-function buildMeta(get: (name: string) => string | null, cookie: (name: string) => string | undefined): RequestMeta {
+function buildMeta(
+  get: (name: string) => string | null,
+  cookie: (name: string) => string | undefined,
+): RequestMeta {
   const device = get("x-device-name") ?? cookie(DEVICE_COOKIE) ?? null;
   let deviceName: string | null = null;
   if (device) {
@@ -54,14 +65,20 @@ function buildMeta(get: (name: string) => string | null, cookie: (name: string) 
 /** Thông tin thiết bị và mã phiên từ một yêu cầu API (dùng được cả trong kiểm thử). */
 export function metaFromRequest(req: Request): RequestMeta {
   const cookies = parseCookies(req.headers.get("cookie"));
-  return buildMeta((n) => req.headers.get(n), (n) => cookies[n]);
+  return buildMeta(
+    (n) => req.headers.get(n),
+    (n) => cookies[n],
+  );
 }
 
 /** Thông tin thiết bị và mã phiên khi đang dựng trang. */
 export async function readRequestMeta(): Promise<RequestMeta> {
   const h = await headers();
   const c = await cookies();
-  return buildMeta((n) => h.get(n), (n) => c.get(n)?.value);
+  return buildMeta(
+    (n) => h.get(n),
+    (n) => c.get(n)?.value,
+  );
 }
 
 /** Người dùng hiện tại, hoặc null. Dùng trong trang và trong API. */
@@ -124,7 +141,9 @@ export async function authorize(
   if (!scope) throw forbidden();
   if (scope !== "APPROVAL") return { scope, approvedBy: null };
   if (!approval) {
-    throw new AppError("APPROVAL_REQUIRED", "Cần quản lý nhập PIN để duyệt thao tác này", { permission });
+    throw new AppError("APPROVAL_REQUIRED", "Cần quản lý nhập PIN để duyệt thao tác này", {
+      permission,
+    });
   }
   const approver = await verifyApprover(user.branchId, permission, approval, meta);
   return { scope, approvedBy: approver };

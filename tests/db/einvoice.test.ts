@@ -18,7 +18,17 @@ function sample(id: string): EInvoiceInput {
     issuedAt: new Date().toISOString(),
     seller: { name: "Nhà hàng Thử", taxCode: "0101234567", address: "Hà Nội" },
     buyer: null,
-    lines: [{ name: "Lẩu thái", unit: "nồi", quantity: 2, unitPrice: 180000, amount: 333333, vatRate: 8, vatAmount: 26667 }],
+    lines: [
+      {
+        name: "Lẩu thái",
+        unit: "nồi",
+        quantity: 2,
+        unitPrice: 180000,
+        amount: 333333,
+        vatRate: 8,
+        vatAmount: 26667,
+      },
+    ],
     totalBeforeTax: 333333,
     totalTax: 26667,
     total: 360000,
@@ -38,7 +48,10 @@ describe("T0.12 hóa đơn điện tử qua hàng đợi", () => {
     expect(j.lastError).toContain("mất internet");
 
     mock.mode = "success";
-    await prisma.outboxJob.update({ where: { id: job.id }, data: { runAt: new Date(Date.now() - 1000) } });
+    await prisma.outboxJob.update({
+      where: { id: job.id },
+      data: { runAt: new Date(Date.now() - 1000) },
+    });
     await processOnce();
     j = await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(j.status).toBe("DONE");

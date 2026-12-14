@@ -9,7 +9,8 @@ for f in docs/plans/GD*.md; do
   awk -v name="$(basename "$f" .md)" '
     /^- \[[ xX]\] / {
       done = ($0 ~ /^- \[[xX]\]/)
-      id = $4
+      rest = $0; sub(/^- \[[ xX]\] /, "", rest)
+      split(rest, parts, " "); id = parts[1]
       if (id ~ /^T[0-9]/)      k = "T"
       else if (id ~ /^M[0-9]/) k = "M"
       else if (id ~ /^N[0-9]/) k = "N"

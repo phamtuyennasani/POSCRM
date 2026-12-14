@@ -42,7 +42,8 @@ export class AppError extends Error {
 export const badRequest = (m: string, d?: unknown) => new AppError("BAD_REQUEST", m, d);
 export const unauthorized = (m = "Phiên đăng nhập đã hết, vui lòng đăng nhập lại") =>
   new AppError("UNAUTHORIZED", m);
-export const forbidden = (m = "Bạn không có quyền làm thao tác này") => new AppError("FORBIDDEN", m);
+export const forbidden = (m = "Bạn không có quyền làm thao tác này") =>
+  new AppError("FORBIDDEN", m);
 export const notFound = (m = "Không tìm thấy dữ liệu") => new AppError("NOT_FOUND", m);
 export const conflict = (m: string, d?: unknown) => new AppError("CONFLICT", m, d);
 export const ruleViolation = (m: string, d?: unknown) => new AppError("RULE_VIOLATION", m, d);

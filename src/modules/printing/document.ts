@@ -6,7 +6,12 @@ export type Align = "left" | "center" | "right";
 export type PrintBlock =
   | { type: "text"; text: string; align?: Align; size?: number; bold?: boolean; invert?: boolean }
   | { type: "row"; left: string; right: string; size?: number; bold?: boolean; leftWidth?: number }
-  | { type: "cols"; cols: { text: string; width: number; align?: Align }[]; size?: number; bold?: boolean }
+  | {
+      type: "cols";
+      cols: { text: string; width: number; align?: Align }[];
+      size?: number;
+      bold?: boolean;
+    }
   | { type: "divider"; style?: "solid" | "dashed" }
   | { type: "space"; height?: number }
   | { type: "qr"; data: string; size?: number; caption?: string }

@@ -7,7 +7,12 @@ import path from "node:path";
 
 export class PrinterError extends Error {}
 
-export function sendToNetworkPrinter(host: string, port: number, data: Uint8Array, timeoutMs = 8000): Promise<void> {
+export function sendToNetworkPrinter(
+  host: string,
+  port: number,
+  data: Uint8Array,
+  timeoutMs = 8000,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = new net.Socket();
     let settled = false;
@@ -19,7 +24,9 @@ export function sendToNetworkPrinter(host: string, port: number, data: Uint8Arra
       else resolve();
     };
     socket.setTimeout(timeoutMs);
-    socket.on("timeout", () => done(new PrinterError(`Máy in ${host}:${port} không phản hồi sau ${timeoutMs / 1000} giây`)));
+    socket.on("timeout", () =>
+      done(new PrinterError(`Máy in ${host}:${port} không phản hồi sau ${timeoutMs / 1000} giây`)),
+    );
     socket.on("error", (e: NodeJS.ErrnoException) => {
       const reason =
         e.code === "ECONNREFUSED"

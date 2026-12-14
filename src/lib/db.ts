@@ -45,7 +45,10 @@ function isRetryableLockError(e: unknown): boolean {
  * Chạy một giao dịch, tự thử lại tối đa 4 lần nếu MySQL báo khóa chéo.
  * Mọi thao tác ghi nghiệp vụ nên đi qua hàm này.
  */
-export async function transaction<T>(fn: (tx: Tx) => Promise<T>, opts?: { timeout?: number }): Promise<T> {
+export async function transaction<T>(
+  fn: (tx: Tx) => Promise<T>,
+  opts?: { timeout?: number },
+): Promise<T> {
   let attempt = 0;
   for (;;) {
     try {

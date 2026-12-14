@@ -8,20 +8,30 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const started = Date.now();
   let db: "ok" | "error" = "ok";
-  let queue: { pending: number; retrying: number; failed: number; oldestPendingMinutes: number | null } | null = null;
+  let queue: {
+    pending: number;
+    retrying: number;
+    failed: number;
+    oldestPendingMinutes: number | null;
+  } | null = null;
   try {
     await prisma.$queryRaw`SELECT 1`;
     const [pending, retrying, failed, oldest] = await Promise.all([
       prisma.outboxJob.count({ where: { status: "PENDING" } }),
       prisma.outboxJob.count({ where: { status: "RETRYING" } }),
       prisma.outboxJob.count({ where: { status: "FAILED" } }),
-      prisma.outboxJob.findFirst({ where: { status: { in: ["PENDING", "RETRYING"] } }, orderBy: { createdAt: "asc" } }),
+      prisma.outboxJob.findFirst({
+        where: { status: { in: ["PENDING", "RETRYING"] } },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
     queue = {
       pending,
       retrying,
       failed,
-      oldestPendingMinutes: oldest ? Math.round((Date.now() - oldest.createdAt.getTime()) / 60_000) : null,
+      oldestPendingMinutes: oldest
+        ? Math.round((Date.now() - oldest.createdAt.getTime()) / 60_000)
+        : null,
     };
   } catch {
     db = "error";

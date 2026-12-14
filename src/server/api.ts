@@ -3,7 +3,14 @@ import { NextResponse } from "next/server";
 import { z, ZodError, type ZodType } from "zod";
 import { AppError, isAppError } from "@/lib/errors";
 import { Prisma } from "@/generated/prisma/client";
-import { authorize, actorOf, metaFromRequest, type Approval, type AuthorizeResult, type RequestMeta } from "./auth";
+import {
+  authorize,
+  actorOf,
+  metaFromRequest,
+  type Approval,
+  type AuthorizeResult,
+  type RequestMeta,
+} from "./auth";
 import { findSession } from "@/modules/auth/session";
 import type { AuditActor } from "@/modules/audit/audit";
 import { unauthorized } from "@/lib/errors";
@@ -24,7 +31,9 @@ export function errorResponse(e: unknown) {
       {
         error: {
           code: "BAD_REQUEST",
-          message: first ? `${first.path.join(".") || "Dữ liệu"}: ${first.message}` : "Dữ liệu không hợp lệ",
+          message: first
+            ? `${first.path.join(".") || "Dữ liệu"}: ${first.message}`
+            : "Dữ liệu không hợp lệ",
           details: e.issues,
         },
       },
@@ -33,13 +42,25 @@ export function errorResponse(e: unknown) {
   }
   if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
     return NextResponse.json(
-      { error: { code: "CONFLICT", message: "Dữ liệu bị trùng với bản ghi đã có", details: e.meta ?? null } },
+      {
+        error: {
+          code: "CONFLICT",
+          message: "Dữ liệu bị trùng với bản ghi đã có",
+          details: e.meta ?? null,
+        },
+      },
       { status: 409 },
     );
   }
   console.error("[api] lỗi không mong đợi", e);
   return NextResponse.json(
-    { error: { code: "INTERNAL", message: "Máy chủ gặp lỗi. Thử lại, nếu vẫn lỗi hãy báo quản lý.", details: null } },
+    {
+      error: {
+        code: "INTERNAL",
+        message: "Máy chủ gặp lỗi. Thử lại, nếu vẫn lỗi hãy báo quản lý.",
+        details: null,
+      },
+    },
     { status: 500 },
   );
 }
@@ -117,4 +138,7 @@ export function approvalFromHeaders(req: Request): Approval | null {
   }
 }
 
-export const approvalSchema = z.object({ userId: z.string().length(26), pin: z.string().min(4).max(64) });
+export const approvalSchema = z.object({
+  userId: z.string().length(26),
+  pin: z.string().min(4).max(64),
+});

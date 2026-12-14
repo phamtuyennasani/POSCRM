@@ -29,10 +29,17 @@ export interface BackupResult {
 }
 
 /** Xuất toàn bộ cơ sở dữ liệu ra file .sql.gz trong thư mục sao lưu. */
-export async function backupDatabase(url: string, dir: string, reason = "thu-cong"): Promise<BackupResult> {
+export async function backupDatabase(
+  url: string,
+  dir: string,
+  reason = "thu-cong",
+): Promise<BackupResult> {
   const db = dbParts(url);
   await mkdir(dir, { recursive: true });
-  const file = path.resolve(dir, `poscrm_${db.database}_${stamp()}_${reason.replace(/[^a-z0-9-]/gi, "")}.sql.gz`);
+  const file = path.resolve(
+    dir,
+    `poscrm_${db.database}_${stamp()}_${reason.replace(/[^a-z0-9-]/gi, "")}.sql.gz`,
+  );
   const started = Date.now();
   const child = spawn(
     "mysqldump",
@@ -71,7 +78,13 @@ export async function restoreDatabase(url: string, file: string): Promise<void> 
   const db = dbParts(url);
   const child = spawn(
     "mysql",
-    [`--host=${db.host}`, `--port=${db.port}`, `--user=${db.user}`, "--default-character-set=utf8mb4", db.database],
+    [
+      `--host=${db.host}`,
+      `--port=${db.port}`,
+      `--user=${db.user}`,
+      "--default-character-set=utf8mb4",
+      db.database,
+    ],
     { env: { ...process.env, MYSQL_PWD: db.password }, stdio: ["pipe", "inherit", "pipe"] },
   );
   let stderr = "";
@@ -81,14 +94,20 @@ export async function restoreDatabase(url: string, file: string): Promise<void> 
     child.on("close", (code) => resolve(code ?? 1));
   });
   const input = createReadStream(file);
-  await pipeline(input, file.endsWith(".gz") ? createGunzip() : new (await import("node:stream")).PassThrough(), child.stdin);
+  await pipeline(
+    input,
+    file.endsWith(".gz") ? createGunzip() : new (await import("node:stream")).PassThrough(),
+    child.stdin,
+  );
   const code = await exited;
   if (code !== 0) throw new Error(`Khôi phục lỗi (mã ${code}): ${stderr.trim().slice(0, 500)}`);
 }
 
 /** Giữ lại `keep` bản mới nhất, xóa các bản cũ hơn. */
 export async function pruneBackups(dir: string, keep: number): Promise<string[]> {
-  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.startsWith("poscrm_") && f.endsWith(".sql.gz"));
+  const files = (await readdir(dir).catch(() => [] as string[])).filter(
+    (f) => f.startsWith("poscrm_") && f.endsWith(".sql.gz"),
+  );
   files.sort().reverse();
   const removed: string[] = [];
   for (const f of files.slice(keep)) {
@@ -99,7 +118,9 @@ export async function pruneBackups(dir: string, keep: number): Promise<string[]>
 }
 
 export async function listBackups(dir: string) {
-  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".sql.gz"));
+  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) =>
+    f.endsWith(".sql.gz"),
+  );
   const out = [];
   for (const f of files) {
     const s = await stat(path.join(dir, f));

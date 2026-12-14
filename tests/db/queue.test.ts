@@ -1,6 +1,13 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { enqueue, processOnce, registerJobHandler, PermanentJobError, recoverStaleJobs, backoffMs } from "@/modules/queue/queue";
+import {
+  enqueue,
+  processOnce,
+  registerJobHandler,
+  PermanentJobError,
+  recoverStaleJobs,
+  backoffMs,
+} from "@/modules/queue/queue";
 import { ensureSeed } from "./helpers";
 
 let branchId = "";
@@ -73,8 +80,18 @@ describe("T0.8 thử lại khi lỗi", () => {
 // T0.9 Hàng đợi: cùng mã chống trùng chỉ chạy một lần
 describe("T0.9 mã chống trùng", () => {
   it("gửi hai lần cùng mã chỉ có một việc và chạy một lần", async () => {
-    const a = await enqueue({ branchId, type: "test.ok", payload: { n: 1 }, dedupeKey: "test:print:K-0417" });
-    const b = await enqueue({ branchId, type: "test.ok", payload: { n: 2 }, dedupeKey: "test:print:K-0417" });
+    const a = await enqueue({
+      branchId,
+      type: "test.ok",
+      payload: { n: 1 },
+      dedupeKey: "test:print:K-0417",
+    });
+    const b = await enqueue({
+      branchId,
+      type: "test.ok",
+      payload: { n: 2 },
+      dedupeKey: "test:print:K-0417",
+    });
     expect(b.id).toBe(a.id);
     await Promise.all([processOnce(), processOnce(), processOnce()]);
     expect(calls["test:print:K-0417"]).toBe(1);
@@ -84,9 +101,14 @@ describe("T0.9 mã chống trùng", () => {
 
   it("việc đang chạy dở khi tắt máy được đưa về hàng chờ", async () => {
     const job = await enqueue({ branchId, type: "test.ok", payload: {} });
-    await prisma.outboxJob.update({ where: { id: job.id }, data: { status: "RUNNING", lockedAt: new Date(), lockedBy: "may-cu" } });
+    await prisma.outboxJob.update({
+      where: { id: job.id },
+      data: { status: "RUNNING", lockedAt: new Date(), lockedBy: "may-cu" },
+    });
     expect(await recoverStaleJobs(0)).toBeGreaterThanOrEqual(1);
     await processOnce();
-    expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DONE");
+    expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
+      "DONE",
+    );
   });
 });

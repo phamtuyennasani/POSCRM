@@ -14,9 +14,15 @@ function ensureFonts() {
   if (fontsLoaded) return;
   const dir = path.join(process.cwd(), "node_modules/@fontsource/be-vietnam-pro/files");
   // Mỗi độ đậm một tên riêng để chữ thường và chữ đậm khác nhau rõ trên giấy in.
-  for (const [weight, family] of [[500, FONT], [700, FONT_BOLD]] as const) {
+  for (const [weight, family] of [
+    [500, FONT],
+    [700, FONT_BOLD],
+  ] as const) {
     for (const sub of ["latin", "latin-ext", "vietnamese"]) {
-      GlobalFonts.registerFromPath(path.join(dir, `be-vietnam-pro-${sub}-${weight}-normal.woff2`), family);
+      GlobalFonts.registerFromPath(
+        path.join(dir, `be-vietnam-pro-${sub}-${weight}-normal.woff2`),
+        family,
+      );
     }
   }
   fontsLoaded = true;
@@ -86,7 +92,11 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
             c.fillStyle = "#fff";
           }
           lines.forEach((l, i) => {
-            c.fillText(l, xFor(block.align, width, c.measureText(l).width), y + (block.invert ? 4 : 0) + i * lh + size);
+            c.fillText(
+              l,
+              xFor(block.align, width, c.measureText(l).width),
+              y + (block.invert ? 4 : 0) + i * lh + size,
+            );
           });
           c.fillStyle = "#000";
         },
@@ -130,7 +140,11 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
             cell.lines.forEach((l, i) => {
               const tw = c.measureText(l).width;
               const cx =
-                cell.align === "right" ? cell.x + cell.w - 6 - tw : cell.align === "center" ? cell.x + (cell.w - tw) / 2 : cell.x;
+                cell.align === "right"
+                  ? cell.x + cell.w - 6 - tw
+                  : cell.align === "center"
+                    ? cell.x + (cell.w - tw) / 2
+                    : cell.x;
               c.fillText(l, cx, y + i * lh + size);
             });
           }
@@ -164,7 +178,8 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
           c.fillStyle = "#000";
           for (let r = 0; r < n; r++)
             for (let col = 0; col < n; col++)
-              if (qr.modules.get(r, col)) c.fillRect(x0 + (col + 2) * cell, y + (r + 2) * cell, cell, cell);
+              if (qr.modules.get(r, col))
+                c.fillRect(x0 + (col + 2) * cell, y + (r + 2) * cell, cell, cell);
           if (block.caption) {
             c.font = font(captionSize);
             const tw = c.measureText(block.caption).width;

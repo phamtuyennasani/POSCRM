@@ -34,10 +34,25 @@ export type PermissionCode = (typeof P)[keyof typeof P];
 export const PERMISSIONS: PermissionDef[] = [
   { code: P.ORDER, label: "Gọi món, gửi bếp", group: "Bán hàng", scopes: [] },
   { code: P.PAYMENT, label: "Thu tiền, mở và kết ca", group: "Bán hàng", scopes: [] },
-  { code: P.VOID_DISCOUNT, label: "Hủy món đã gửi bếp, giảm giá", group: "Bán hàng", scopes: ["APPROVAL"] },
-  { code: P.PRICE_EDIT, label: "Sửa giá món tại thu ngân", group: "Bán hàng", scopes: ["APPROVAL"] },
+  {
+    code: P.VOID_DISCOUNT,
+    label: "Hủy món đã gửi bếp, giảm giá",
+    group: "Bán hàng",
+    scopes: ["APPROVAL"],
+  },
+  {
+    code: P.PRICE_EDIT,
+    label: "Sửa giá món tại thu ngân",
+    group: "Bán hàng",
+    scopes: ["APPROVAL"],
+  },
   { code: P.REFUND, label: "Hoàn tiền, hủy đơn đã trả", group: "Bán hàng", scopes: ["APPROVAL"] },
-  { code: P.DRAWER_OPEN, label: "Mở két không có giao dịch", group: "Bán hàng", scopes: ["APPROVAL"] },
+  {
+    code: P.DRAWER_OPEN,
+    label: "Mở két không có giao dịch",
+    group: "Bán hàng",
+    scopes: ["APPROVAL"],
+  },
   { code: P.KITCHEN, label: "Cập nhật trạng thái món, báo hết món", group: "Bếp", scopes: [] },
   { code: P.MENU, label: "Sửa thực đơn, giá, bàn", group: "Quản lý", scopes: [] },
   { code: P.INVENTORY, label: "Kho, nhập hàng", group: "Quản lý", scopes: [] },
@@ -59,10 +74,16 @@ export const SCOPE_LABEL: Record<Scope, string> = {
 export type RoleCode = "OWNER" | "MANAGER" | "CASHIER" | "WAITER" | "KITCHEN";
 
 /** Bộ quyền mặc định của 5 vai trò, theo bảng ở KE-HOACH mục 5.6. */
-export const DEFAULT_ROLES: Record<RoleCode, { name: string; grants: Partial<Record<PermissionCode, Scope>> }> = {
+export const DEFAULT_ROLES: Record<
+  RoleCode,
+  { name: string; grants: Partial<Record<PermissionCode, Scope>> }
+> = {
   OWNER: {
     name: "Chủ quán",
-    grants: Object.fromEntries(PERMISSIONS.map((p) => [p.code, "ALL"])) as Record<PermissionCode, Scope>,
+    grants: Object.fromEntries(PERMISSIONS.map((p) => [p.code, "ALL"])) as Record<
+      PermissionCode,
+      Scope
+    >,
   },
   MANAGER: {
     name: "Quản lý",

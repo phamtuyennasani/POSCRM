@@ -114,5 +114,8 @@ export async function revokeSession(sessionId: string) {
 }
 
 export async function revokeUserSessions(userId: string) {
-  await prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+  await prisma.session.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 }

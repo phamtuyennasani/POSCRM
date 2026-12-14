@@ -10,12 +10,22 @@ export const POST = publicApi(async ({ req }) => {
   const user = await findSession(meta.token);
   if (user) {
     await revokeSession(user.sessionId);
-    await writeAudit(prisma, { branchId: user.branchId, userId: user.userId, userName: user.displayName, deviceName: meta.deviceName, ip: meta.ip }, {
-      action: "auth.logout",
-      entityType: "user",
-      entityId: user.userId,
-      entityLabel: user.roleName,
-    });
+    await writeAudit(
+      prisma,
+      {
+        branchId: user.branchId,
+        userId: user.userId,
+        userName: user.displayName,
+        deviceName: meta.deviceName,
+        ip: meta.ip,
+      },
+      {
+        action: "auth.logout",
+        entityType: "user",
+        entityId: user.userId,
+        entityLabel: user.roleName,
+      },
+    );
   }
   const res = NextResponse.json({ ok: true });
   res.cookies.delete(SESSION_COOKIE);

@@ -67,7 +67,11 @@ export function percentOf(amount: Money, percent: number): Money {
  * Làm tròn tổng tiền tới bội số `step` (ví dụ 1000đ).
  * mode: "nearest" gần nhất, "up" lên, "down" xuống.
  */
-export function roundTo(amount: Money, step: number, mode: "nearest" | "up" | "down" = "nearest"): Money {
+export function roundTo(
+  amount: Money,
+  step: number,
+  mode: "nearest" | "up" | "down" = "nearest",
+): Money {
   assertMoney(amount);
   if (step <= 1) return amount;
   const lower = Math.floor(amount / step) * step;
@@ -84,7 +88,8 @@ export function roundTo(amount: Money, step: number, mode: "nearest" | "up" | "d
  */
 export function splitEven(amount: Money, parts: number): Money[] {
   assertMoney(amount);
-  if (!Number.isInteger(parts) || parts < 1) throw new MoneyError("Số phần phải là số nguyên dương");
+  if (!Number.isInteger(parts) || parts < 1)
+    throw new MoneyError("Số phần phải là số nguyên dương");
   const base = Math.floor(amount / parts);
   let rest = amount - base * parts;
   return Array.from({ length: parts }, () => {

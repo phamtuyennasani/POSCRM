@@ -106,7 +106,12 @@ export function tzOffsetMinutes(at: Date, timeZone = DEFAULT_TIMEZONE): number {
 }
 
 /** "HH:mm" có nằm trong khoảng [from, to] không (hỗ trợ khoảng qua nửa đêm). */
-export function isWithinTimeWindow(at: Date, from: string, to: string, timeZone = DEFAULT_TIMEZONE) {
+export function isWithinTimeWindow(
+  at: Date,
+  from: string,
+  to: string,
+  timeZone = DEFAULT_TIMEZONE,
+) {
   const p = localParts(at, timeZone);
   const now = p.hour * 60 + p.minute;
   const f = parseCutoff(from);

@@ -1,11 +1,7 @@
 // Xử lý chữ tiếng Việt cho tìm kiếm: gõ không dấu vẫn ra ("pho bo" → "Phở bò").
 
 export function removeDiacritics(input: string): string {
-  return input
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D");
+  return input.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
 }
 
 /** Chuẩn hóa để so khớp: bỏ dấu, chữ thường, gộp khoảng trắng. */

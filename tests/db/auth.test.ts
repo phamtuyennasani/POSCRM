@@ -20,14 +20,18 @@ describe("T0.4 đăng nhập bằng PIN", () => {
     const s = await findSession(ok.token);
     expect(s?.displayName).toBe("Mai");
     expect(s?.roleCode).toBe("CASHIER");
-    await expect(login({ userId: id, secret: "9999" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(login({ userId: id, secret: "9999" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 
   it("sai 5 lần thì bị khóa tạm, đúng PIN cũng không vào được", async () => {
     await resetUser("tuan");
     const id = await userId("tuan");
     for (let i = 0; i < 4; i++) {
-      await expect(login({ userId: id, secret: "0000" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await expect(login({ userId: id, secret: "0000" })).rejects.toMatchObject({
+        code: "UNAUTHORIZED",
+      });
     }
     await expect(login({ userId: id, secret: "0000" })).rejects.toMatchObject({ code: "LOCKED" });
     await expect(login({ userId: id, secret: "3333" })).rejects.toMatchObject({ code: "LOCKED" });
@@ -47,7 +51,10 @@ describe("T0.4 đăng nhập bằng PIN", () => {
 
   it("API dùng được mã phiên qua tiêu đề Bearer (cho ứng dụng phục vụ)", async () => {
     const token = await loginAs("mai", "1111");
-    const res = await me(request("/api/auth/me", { headers: { authorization: `Bearer ${token}` } }), noParams);
+    const res = await me(
+      request("/api/auth/me", { headers: { authorization: `Bearer ${token}` } }),
+      noParams,
+    );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.user.name).toBe("Mai");
@@ -66,18 +73,24 @@ describe("T0.6 duyệt bằng PIN quản lý", () => {
   it("thu ngân cần PIN quản lý để giảm giá; quản lý duyệt được, phục vụ thì không", async () => {
     const cashier = (await findSession(await loginAs("mai", "1111")))!;
     expect(cashier.grants[P.VOID_DISCOUNT]).toBe("APPROVAL");
-    await expect(authorize(cashier, P.VOID_DISCOUNT)).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    await expect(authorize(cashier, P.VOID_DISCOUNT)).rejects.toMatchObject({
+      code: "APPROVAL_REQUIRED",
+    });
 
     const manager = await userId("hoa");
     const r = await authorize(cashier, P.VOID_DISCOUNT, { userId: manager, pin: "2222" });
     expect(r.approvedBy?.name).toBe("Hòa");
 
-    await expect(authorize(cashier, P.VOID_DISCOUNT, { userId: manager, pin: "0000" })).rejects.toMatchObject({
+    await expect(
+      authorize(cashier, P.VOID_DISCOUNT, { userId: manager, pin: "0000" }),
+    ).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
     await resetUser("hoa");
     const waiter = await userId("tuan");
-    await expect(authorize(cashier, P.VOID_DISCOUNT, { userId: waiter, pin: "3333" })).rejects.toMatchObject({
+    await expect(
+      authorize(cashier, P.VOID_DISCOUNT, { userId: waiter, pin: "3333" }),
+    ).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
   });

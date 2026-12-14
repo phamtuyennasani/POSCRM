@@ -41,7 +41,12 @@ describe("T0.11 dựng hóa đơn thành ảnh", () => {
 describe("in qua hàng đợi", () => {
   it("máy in ra file lưu được ảnh phiếu", async () => {
     const printer = await prisma.printer.findFirstOrThrow({ where: { branchId, host: "file" } });
-    const job = await queuePrint({ branchId, printerId: printer.id, doc: sampleReceipt({ name: "Thử" }), dedupeKey: `test:sample:${Date.now()}` });
+    const job = await queuePrint({
+      branchId,
+      printerId: printer.id,
+      doc: sampleReceipt({ name: "Thử" }),
+      dedupeKey: `test:sample:${Date.now()}`,
+    });
     await processOnce();
     const done = await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(done.status).toBe("DONE");
@@ -56,31 +61,62 @@ describe("in qua hàng đợi", () => {
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const port = (server.address() as net.AddressInfo).port;
     const printer = await prisma.printer.create({
-      data: { branchId, name: "Máy in giả TCP", host: "127.0.0.1", port, paperWidth: 58, purposes: ["receipt"] },
+      data: {
+        branchId,
+        name: "Máy in giả TCP",
+        host: "127.0.0.1",
+        port,
+        paperWidth: 58,
+        purposes: ["receipt"],
+      },
     });
-    const job = await queuePrint({ branchId, printerId: printer.id, doc: sampleReceipt({ name: "Thử" }), openDrawer: true });
+    const job = await queuePrint({
+      branchId,
+      printerId: printer.id,
+      doc: sampleReceipt({ name: "Thử" }),
+      openDrawer: true,
+    });
     await processOnce();
     await new Promise((r) => setTimeout(r, 100));
     server.close();
     const all = Buffer.concat(received);
-    expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DONE");
+    expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
+      "DONE",
+    );
     expect([...all.subarray(0, 2)]).toEqual([0x1b, 0x40]); // khởi tạo
     expect(all.includes(Buffer.from([0x1b, 0x70, 0x00]))).toBe(true); // mở két
     expect(all.includes(Buffer.from([0x1d, 0x56, 0x42]))).toBe(true); // cắt giấy
-    await prisma.printer.update({ where: { id: printer.id }, data: { deletedAt: new Date(), active: false } });
+    await prisma.printer.update({
+      where: { id: printer.id },
+      data: { deletedAt: new Date(), active: false },
+    });
   });
 
   it("máy in không kết nối được thì việc in chờ thử lại, báo lỗi rõ", async () => {
     const printer = await prisma.printer.create({
-      data: { branchId, name: "Máy in tắt", host: "127.0.0.1", port: 1, paperWidth: 80, purposes: ["kitchen"] },
+      data: {
+        branchId,
+        name: "Máy in tắt",
+        host: "127.0.0.1",
+        port: 1,
+        paperWidth: 80,
+        purposes: ["kitchen"],
+      },
     });
-    const job = await queuePrint({ branchId, printerId: printer.id, doc: sampleReceipt({ name: "Thử" }) });
+    const job = await queuePrint({
+      branchId,
+      printerId: printer.id,
+      doc: sampleReceipt({ name: "Thử" }),
+    });
     await processOnce();
     const j = await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(j.status).toBe("RETRYING");
     expect(j.lastError).toMatch(/Máy in 127\.0\.0\.1:1/);
     const p = await prisma.printer.findUniqueOrThrow({ where: { id: printer.id } });
     expect(p.lastStatus).toBe("error");
-    await prisma.printer.update({ where: { id: printer.id }, data: { deletedAt: new Date(), active: false } });
+    await prisma.printer.update({
+      where: { id: printer.id },
+      data: { deletedAt: new Date(), active: false },
+    });
   });
 });

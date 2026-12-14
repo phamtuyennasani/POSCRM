@@ -27,7 +27,12 @@ function connect() {
   });
 }
 
-const argon = { algorithm: 2 /* Argon2id */ as const, memoryCost: 19456, timeCost: 2, parallelism: 1 };
+const argon = {
+  algorithm: 2 /* Argon2id */ as const,
+  memoryCost: 19456,
+  timeCost: 2,
+  parallelism: 1,
+};
 
 export async function seedBase(prisma: PrismaClient) {
   const branch = await prisma.branch.upsert({
@@ -37,7 +42,10 @@ export async function seedBase(prisma: PrismaClient) {
   });
 
   const roles: Record<string, string> = {};
-  for (const [code, def] of Object.entries(DEFAULT_ROLES) as [RoleCode, (typeof DEFAULT_ROLES)[RoleCode]][]) {
+  for (const [code, def] of Object.entries(DEFAULT_ROLES) as [
+    RoleCode,
+    (typeof DEFAULT_ROLES)[RoleCode],
+  ][]) {
     const existing = await prisma.role.findFirst({ where: { branchId: branch.id, code } });
     const role =
       existing ??
@@ -47,12 +55,22 @@ export async function seedBase(prisma: PrismaClient) {
     roles[code] = role.id;
     if (!existing) {
       await prisma.rolePermission.createMany({
-        data: Object.entries(def.grants).map(([permission, scope]) => ({ roleId: role.id, permission, scope: scope! })),
+        data: Object.entries(def.grants).map(([permission, scope]) => ({
+          roleId: role.id,
+          permission,
+          scope: scope!,
+        })),
       });
     }
   }
 
-  const users: { username: string; name: string; role: RoleCode; pin?: string; password?: string }[] = [
+  const users: {
+    username: string;
+    name: string;
+    role: RoleCode;
+    pin?: string;
+    password?: string;
+  }[] = [
     { username: "minh", name: "Minh", role: "OWNER", password: "chuquan123" },
     { username: "hoa", name: "Hòa", role: "MANAGER", pin: "2222" },
     { username: "mai", name: "Mai", role: "CASHIER", pin: "1111" },
@@ -94,7 +112,9 @@ export async function seedBase(prisma: PrismaClient) {
 
   // Máy in "ra file" để thử khi chưa có máy in thật: phiếu in thành ảnh trong thư mục tmp/print.
   const printer =
-    (await prisma.printer.findFirst({ where: { branchId: branch.id, name: "Máy in thử (ra file)" } })) ??
+    (await prisma.printer.findFirst({
+      where: { branchId: branch.id, name: "Máy in thử (ra file)" },
+    })) ??
     (await prisma.printer.create({
       data: {
         branchId: branch.id,
@@ -108,7 +128,9 @@ export async function seedBase(prisma: PrismaClient) {
   for (const [i, name] of ["Bếp nóng", "Bếp lạnh", "Quầy bar"].entries()) {
     const exists = await prisma.station.findFirst({ where: { branchId: branch.id, name } });
     if (!exists) {
-      await prisma.station.create({ data: { branchId: branch.id, name, sortOrder: i, printerId: printer.id } });
+      await prisma.station.create({
+        data: { branchId: branch.id, name, sortOrder: i, printerId: printer.id },
+      });
     }
   }
   return { branch, roles };

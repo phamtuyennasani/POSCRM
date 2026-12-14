@@ -21,7 +21,9 @@ export async function GET(req: Request) {
           cleanup();
         }
       };
-      send(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ userId: user.userId, at: new Date().toISOString() })}\n\n`);
+      send(
+        `retry: 2000\nevent: hello\ndata: ${JSON.stringify({ userId: user.userId, at: new Date().toISOString() })}\n\n`,
+      );
       const unsubscribe = subscribe((e: ServerEvent) => {
         if (e.branchId !== user.branchId) return;
         send(`event: message\ndata: ${JSON.stringify(e)}\n\n`);

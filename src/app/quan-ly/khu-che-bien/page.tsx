@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { pageUserWith } from "@/server/auth";
+import { P } from "@/modules/auth/permissions";
+import { listPrintersAndStations } from "@/modules/system/printers";
+import { StationsClient } from "./stations-client";
+
+export const metadata: Metadata = { title: "Khu chế biến, máy in" };
+
+export default async function StationsPage() {
+  const me = await pageUserWith(P.MENU);
+  const { printers, stations } = await listPrintersAndStations(me.branchId);
+  return (
+    <StationsClient
+      printers={printers.map((p) => ({
+        id: p.id,
+        name: p.name,
+        host: p.host,
+        port: p.port,
+        paperWidth: p.paperWidth as 58 | 80,
+        purposes: (p.purposes as string[]) ?? [],
+        active: p.active,
+        lastStatus: p.lastStatus,
+        lastError: p.lastError,
+      }))}
+      stations={stations.map((s) => ({
+        id: s.id,
+        name: s.name,
+        printerId: s.printerId,
+        backupPrinterId: s.backupPrinterId,
+        sortOrder: s.sortOrder,
+        active: s.active,
+      }))}
+    />
+  );
+}

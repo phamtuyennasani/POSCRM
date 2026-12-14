@@ -17,7 +17,12 @@ async function bump(tx: Tx, branchId: string, key: string, period: string): Prom
  * Lấy số kế tiếp. Nếu truyền `tx` thì dùng chung giao dịch của lệnh gọi
  * (mã chỉ được giữ khi cả giao dịch thành công).
  */
-export async function nextSequence(branchId: string, key: string, period = "", tx?: Tx): Promise<number> {
+export async function nextSequence(
+  branchId: string,
+  key: string,
+  period = "",
+  tx?: Tx,
+): Promise<number> {
   if (tx) return bump(tx, branchId, key, period);
   return transaction((t) => bump(t, branchId, key, period));
 }

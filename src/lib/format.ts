@@ -26,7 +26,9 @@ export function formatQty(milli: Milli): string {
   const negative = milli < 0;
   const abs = Math.abs(milli);
   const int = Math.floor(abs / QTY_SCALE);
-  const frac = String(abs % QTY_SCALE).padStart(3, "0").replace(/0+$/, "");
+  const frac = String(abs % QTY_SCALE)
+    .padStart(3, "0")
+    .replace(/0+$/, "");
   const s = frac ? `${vnd.format(int)},${frac}` : vnd.format(int);
   return negative ? `−${s}` : s;
 }

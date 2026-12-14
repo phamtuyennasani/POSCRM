@@ -17,10 +17,26 @@ export const SETTINGS = {
   "day.cutoff": { schema: hhmm, default: "04:00", label: "Giờ cắt ngày bán hàng" },
   "day.timezone": { schema: z.string(), default: "Asia/Ho_Chi_Minh", label: "Múi giờ" },
   // Đăng nhập (0.3.4)
-  "auth.maxFailedAttempts": { schema: z.number().int().min(3).max(20), default: 5, label: "Số lần nhập sai PIN trước khi khóa" },
-  "auth.lockMinutes": { schema: z.number().int().min(1).max(240), default: 15, label: "Số phút khóa tạm" },
-  "auth.sessionHours": { schema: z.number().int().min(1).max(720), default: 24, label: "Phiên đăng nhập kéo dài (giờ)" },
-  "auth.idleLockMinutes": { schema: z.number().int().min(0).max(240), default: 0, label: "Tự khóa màn hình sau (phút, 0 là không)" },
+  "auth.maxFailedAttempts": {
+    schema: z.number().int().min(3).max(20),
+    default: 5,
+    label: "Số lần nhập sai PIN trước khi khóa",
+  },
+  "auth.lockMinutes": {
+    schema: z.number().int().min(1).max(240),
+    default: 15,
+    label: "Số phút khóa tạm",
+  },
+  "auth.sessionHours": {
+    schema: z.number().int().min(1).max(720),
+    default: 24,
+    label: "Phiên đăng nhập kéo dài (giờ)",
+  },
+  "auth.idleLockMinutes": {
+    schema: z.number().int().min(0).max(240),
+    default: 0,
+    label: "Tự khóa màn hình sau (phút, 0 là không)",
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

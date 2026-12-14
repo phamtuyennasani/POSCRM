@@ -1,11 +1,21 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/db";
 import { badRequest } from "@/lib/errors";
-import { defaultSettings, isSettingKey, SETTINGS, type SettingKey, type SettingValue, type SettingsMap } from "./registry";
+import {
+  defaultSettings,
+  isSettingKey,
+  SETTINGS,
+  type SettingKey,
+  type SettingValue,
+  type SettingsMap,
+} from "./registry";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 
 /** Đọc toàn bộ cài đặt của chi nhánh, khóa chưa lưu thì lấy giá trị mặc định. */
-export async function getSettings(branchId: string, db: Tx | typeof prisma = prisma): Promise<SettingsMap> {
+export async function getSettings(
+  branchId: string,
+  db: Tx | typeof prisma = prisma,
+): Promise<SettingsMap> {
   const rows = await db.setting.findMany({ where: { branchId } });
   const out = defaultSettings() as Record<string, unknown>;
   for (const r of rows) {
@@ -38,7 +48,10 @@ export async function updateSettings(
   for (const [key, value] of Object.entries(changes)) {
     if (!isSettingKey(key)) throw badRequest(`Không có cài đặt "${key}"`);
     const r = SETTINGS[key].schema.safeParse(value);
-    if (!r.success) throw badRequest(`${SETTINGS[key].label}: ${r.error.issues[0]?.message ?? "giá trị không hợp lệ"}`);
+    if (!r.success)
+      throw badRequest(
+        `${SETTINGS[key].label}: ${r.error.issues[0]?.message ?? "giá trị không hợp lệ"}`,
+      );
     parsed[key] = r.data;
   }
   return prisma.$transaction(async (tx) => {
@@ -47,8 +60,10 @@ export async function updateSettings(
     const after: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parsed) as [SettingKey, unknown][]) {
       if (JSON.stringify(current[key]) === JSON.stringify(value)) continue;
-      before[key] = key === "store.logo" ? "(ảnh)" : current[key];
-      after[key] = key === "store.logo" ? "(ảnh mới)" : value;
+      // Ghi nhật ký theo tên tiếng Việt của cài đặt để người xem đọc được ngay.
+      const label = SETTINGS[key].label;
+      before[label] = key === "store.logo" ? "(ảnh)" : current[key];
+      after[label] = key === "store.logo" ? "(ảnh mới)" : value;
       await tx.setting.upsert({
         where: { branchId_key: { branchId: actor.branchId, key } },
         create: { branchId: actor.branchId, key, value: value as never, updatedBy: actor.userId },
@@ -59,7 +74,7 @@ export async function updateSettings(
       await writeAudit(tx, actor, {
         action: "settings.update",
         entityType: "settings",
-        entityLabel: Object.keys(after).map((k) => SETTINGS[k as SettingKey].label).join(", "),
+        entityLabel: Object.keys(after).join(", "),
         before,
         after,
       });
