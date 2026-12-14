@@ -1,0 +1,69 @@
+# Kế hoạch code theo từng giai đoạn
+
+Mỗi giai đoạn một file. Mỗi file có danh sách công việc và danh sách kiểm thử dạng ô đánh dấu; làm xong mục nào thì đánh dấu mục đó.
+
+Tài liệu gốc về nghiệp vụ và thiết kế: [KE-HOACH.md](../KE-HOACH.md). Bảng đối chiếu chức năng: [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md).
+
+## Các file
+
+| Giai đoạn | File | Mốc |
+|---|---|---|
+| 0 | [GD0-nen-tang.md](GD0-nen-tang.md) | Nền tảng, thử máy in và hóa đơn điện tử |
+| 1 | [GD1-ban-hang.md](GD1-ban-hang.md) | Bán hàng cốt lõi, chạy thử song song |
+| 2 | [GD2-hoa-don-dien-tu-van-hanh.md](GD2-hoa-don-dien-tu-van-hanh.md) | **Quán dùng chính thức** |
+| 3 | [GD3-khach-hang.md](GD3-khach-hang.md) | Khách hàng, khuyến mại, đặt bàn |
+| 4 | [GD4-kho-tai-chinh.md](GD4-kho-tai-chinh.md) | Kho, giá vốn, sổ quỹ, lãi lỗ |
+| 5 | [GD5-nhan-vien-ket-noi.md](GD5-nhan-vien-ket-noi.md) | Nhân viên, truy cập từ xa, khách tự gọi món |
+| 6 | [GD6-mo-rong.md](GD6-mo-rong.md) | Tám nhóm mở rộng |
+| 7 | [GD7-ung-dung-phuc-vu-flutter.md](GD7-ung-dung-phuc-vu-flutter.md) | Ứng dụng phục vụ viết bằng Flutter, làm sau cùng |
+
+Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạn 3, 4 làm theo thứ tự nào cũng được; 5 và 6 có điều kiện riêng ghi ở đầu từng file. Giai đoạn 7 (ứng dụng phục vụ Flutter) làm sau cùng, khi các giai đoạn khác đã xong.
+
+## Tiến độ
+
+Cập nhật: 14/12/2026, chưa bắt đầu. Số ở dạng "đã xong / tổng số".
+
+| Giai đoạn | Công việc | Kiểm thử tự động | Kiểm thử thủ công | Nghiệm thu | Cần từ bạn |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 0. Nền tảng | 0/56 | 0/13 | 0/7 | 0/4 | 0/2 |
+| 1. Bán hàng | 0/119 | 0/36 | 0/14 | 0/9 | 0/6 |
+| 2. Hóa đơn điện tử, vận hành | 0/60 | 0/15 | 0/8 | 0/6 | 0/4 |
+| 3. Khách hàng | 0/38 | 0/13 | 0/4 | 0/4 | 0/5 |
+| 4. Kho, tài chính | 0/37 | 0/15 | 0/4 | 0/4 | 0/5 |
+| 5. Nhân viên, kết nối | 0/38 | 0/14 | 0/7 | 0/5 | 0/5 |
+| 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
+| **Tổng** | **0/400** | **0/134** | **0/51** | **0/40** | **0/27** |
+
+Bảng này lấy từ lệnh đếm tự động, không điền tay:
+
+```bash
+bash scripts/tien-do.sh
+```
+
+## Năm loại ô đánh dấu
+
+| Mã | Loại | Ai đánh dấu | Đánh dấu khi nào |
+|---|---|---|---|
+| số (ví dụ `1A.4.10`) | Công việc code | Claude | Code xong, kiểm thử tự động liên quan đã qua, không còn lỗi kiểm tra kiểu và quy tắc code |
+| `T` | Kiểm thử tự động | Claude | Bài kiểm thử đã viết và chạy qua. Phải còn chạy qua ở mọi lần chạy sau |
+| `M` | Kiểm thử thủ công | Claude hoặc bạn | Đã làm trên thiết bị thật của quán, ghi ngày bên cạnh |
+| `N` | Nghiệm thu | **Chỉ bạn** | Bạn tự thử và xác nhận. Claude không tự đánh dấu loại này |
+| `C` | Cần từ bạn | Claude | Bạn đã cung cấp thông tin hoặc thiết bị |
+
+## Quy tắc làm việc
+
+1. **Làm theo thứ tự trong file.** Mỗi lần chỉ làm một mục, xong mới sang mục kế.
+2. **Kiểm thử đi cùng code.** Mục công việc nào có bài kiểm thử tương ứng thì viết bài kiểm thử trước hoặc cùng lúc, không để dồn cuối giai đoạn.
+3. **Đánh dấu ngay khi xong**, kèm ngày: `- [x] 0.2.4 Thư viện tiền ... (12/12/2026)`.
+4. **Không đánh dấu khi chưa đạt.** Nếu kiểm thử chưa qua thì mục vẫn để trống và ghi lý do bên dưới.
+5. **Mục bị chặn** ghi thêm `⛔ chờ: <lý do>` ở cuối dòng và chuyển sang mục kế không phụ thuộc.
+6. **Mỗi mục xong là một lần lưu mã nguồn**, lời ghi bắt đầu bằng mã mục (ví dụ `1A.4.10: hàm tính tiền`), để sau này tra được mục nào làm ở đâu.
+7. **Toàn bộ kiểm thử tự động của các giai đoạn trước phải còn chạy qua** trước khi nghiệm thu giai đoạn mới.
+8. **Yêu cầu phát sinh giữa chừng**: ghi vào mục 10 của KE-HOACH.md, rồi thêm mục mới với mã mới vào file giai đoạn phù hợp. Không sửa lặng lẽ một mục đã đánh dấu.
+9. **Đổi nghiệp vụ**: sửa KE-HOACH.md trước, rồi mới sửa file giai đoạn và code.
+10. **Một giai đoạn kết thúc** khi mọi ô công việc, `T`, `M` đã đánh dấu và bạn đã đánh dấu hết các ô `N`. Sau đó cập nhật bảng tiến độ ở trên.
+
+## Mức chi tiết của từng file
+
+- Giai đoạn 0 và 1 đã chia tới từng việc nhỏ, làm được ngay.
+- Giai đoạn 2 đến 6 chia tới từng chức năng. Trước khi bắt đầu mỗi giai đoạn, Claude rà lại file đó với thông tin bạn cung cấp ở phần "Cần từ bạn" và chia nhỏ thêm nếu cần. Việc rà lại chỉ thêm mục, không bỏ mục, trừ khi bạn đồng ý.

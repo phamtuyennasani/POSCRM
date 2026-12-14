@@ -1,0 +1,276 @@
+// Cấu trúc dữ liệu PosCRM. Tài liệu gốc: docs/KE-HOACH.md mục 4 và 6.
+// Quy ước chung:
+//   - Mã định danh là chuỗi ULID 26 ký tự (không dùng số tự tăng).
+//   - Mọi bảng nghiệp vụ có branch_id.
+//   - Tiền là số nguyên VND (Int). Số lượng là DECIMAL(10,3).
+//   - Không xóa cứng: danh mục dùng deleted_at hoặc active, giao dịch chỉ hủy kèm lý do.
+//   - Tên bảng, tên cột tiếng Anh dạng snake_case.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ───────────────────────────── Hệ thống (GĐ0) ─────────────────────────────
+
+model Branch {
+  id        String    @id @default(ulid()) @db.Char(26)
+  code      String    @unique @db.VarChar(10) // tiền tố mã chứng từ, ví dụ "CN1"
+  name      String    @db.VarChar(191)
+  address   String?   @db.VarChar(255)
+  phone     String?   @db.VarChar(30)
+  taxCode   String?   @map("tax_code") @db.VarChar(20)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  userRoles  UserBranchRole[]
+  roles      Role[]
+  sessions   Session[]
+  settings   Setting[]
+  auditLogs  AuditLog[]
+  sequences  Sequence[]
+  outboxJobs OutboxJob[]
+  stations   Station[]
+  printers   Printer[]
+
+  @@map("branches")
+}
+
+enum LoginMethod {
+  PIN
+  PASSWORD
+}
+
+model User {
+  id             String      @id @default(ulid()) @db.Char(26)
+  username       String      @unique @db.VarChar(50)
+  displayName    String      @map("display_name") @db.VarChar(100)
+  loginMethod    LoginMethod @default(PIN) @map("login_method")
+  pinHash        String?     @map("pin_hash") @db.VarChar(255)
+  passwordHash   String?     @map("password_hash") @db.VarChar(255)
+  active         Boolean     @default(true)
+  failedAttempts Int         @default(0) @map("failed_attempts")
+  lockedUntil    DateTime?   @map("locked_until")
+  // Giờ được đăng nhập, dạng "HH:mm"; để trống là không giới hạn (1B.6.1)
+  loginFrom      String?     @map("login_from") @db.VarChar(5)
+  loginTo        String?     @map("login_to") @db.VarChar(5)
+  // Chỉ xem giao dịch và báo cáo của chính mình (1B.6.2)
+  ownDataOnly    Boolean     @default(false) @map("own_data_only")
+  lastLoginAt    DateTime?   @map("last_login_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  deletedAt      DateTime?   @map("deleted_at")
+
+  branchRoles UserBranchRole[]
+  sessions    Session[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  code        String?   @db.VarChar(30) // vai trò mặc định: OWNER, MANAGER, CASHIER, WAITER, KITCHEN
+  name        String    @db.VarChar(100)
+  description String?   @db.VarChar(255)
+  isSystem    Boolean   @default(false) @map("is_system") // vai trò Chủ quán không sửa được quyền
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  branch      Branch           @relation(fields: [branchId], references: [id])
+  permissions RolePermission[]
+  userRoles   UserBranchRole[]
+
+  @@unique([branchId, name])
+  @@map("roles")
+}
+
+// Phạm vi của một quyền trong vai trò:
+//   ALL      được làm
+//   OWN      chỉ với dữ liệu của chính mình (ví dụ: báo cáo ca của mình)
+//   APPROVAL được làm nếu có quản lý nhập PIN duyệt
+enum PermissionScope {
+  ALL
+  OWN
+  APPROVAL
+}
+
+model RolePermission {
+  roleId     String          @map("role_id") @db.Char(26)
+  permission String          @db.VarChar(60)
+  scope      PermissionScope @default(ALL)
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
+}
+
+model UserBranchRole {
+  userId    String   @map("user_id") @db.Char(26)
+  branchId  String   @map("branch_id") @db.Char(26)
+  roleId    String   @map("role_id") @db.Char(26)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@id([userId, branchId])
+  @@map("user_branch_roles")
+}
+
+model Session {
+  id         String    @id @default(ulid()) @db.Char(26)
+  tokenHash  String    @unique @map("token_hash") @db.Char(64) // SHA-256 của mã phiên, không lưu mã gốc
+  userId     String    @map("user_id") @db.Char(26)
+  branchId   String    @map("branch_id") @db.Char(26)
+  deviceName String?   @map("device_name") @db.VarChar(100)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  user   User   @relation(fields: [userId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Setting {
+  branchId  String   @map("branch_id") @db.Char(26)
+  key       String   @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Char(26)
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, key])
+  @@map("settings")
+}
+
+model AuditLog {
+  id             String   @id @default(ulid()) @db.Char(26)
+  branchId       String   @map("branch_id") @db.Char(26)
+  userId         String?  @map("user_id") @db.Char(26)
+  userName       String?  @map("user_name") @db.VarChar(100) // chụp lại tên lúc thao tác
+  deviceName     String?  @map("device_name") @db.VarChar(100)
+  ip             String?  @db.VarChar(64)
+  action         String   @db.VarChar(60) // mã thao tác, ví dụ "auth.login", "role.permissions"
+  entityType     String?  @map("entity_type") @db.VarChar(60)
+  entityId       String?  @map("entity_id") @db.VarChar(64)
+  entityLabel    String?  @map("entity_label") @db.VarChar(255)
+  before         Json?
+  after          Json?
+  reason         String?  @db.VarChar(500)
+  approvedById   String?  @map("approved_by_id") @db.Char(26)
+  approvedByName String?  @map("approved_by_name") @db.VarChar(100)
+  sensitive      Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}
+
+model Sequence {
+  branchId String @map("branch_id") @db.Char(26)
+  key      String @db.VarChar(30) // loại chứng từ, ví dụ "HD" (hóa đơn), "K" (phiếu bếp)
+  period   String @default("") @db.VarChar(10) // "" là đếm liên tục; "20261214" là đếm theo ngày
+  value    Int    @default(0)
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, key, period])
+  @@map("sequences")
+}
+
+enum JobStatus {
+  PENDING // đang chờ
+  RUNNING // đang chạy
+  RETRYING // lỗi tạm, chờ thử lại
+  DONE // xong
+  FAILED // lỗi, cần người xử lý
+}
+
+model OutboxJob {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  type        String    @db.VarChar(40) // "print", "einvoice.issue", "backup"...
+  label       String?   @db.VarChar(255) // mô tả cho người xem, ví dụ "K-0417 · Bếp lạnh"
+  payload     Json
+  dedupeKey   String?   @unique @map("dedupe_key") @db.VarChar(191) // mã chống trùng
+  status      JobStatus @default(PENDING)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(8) @map("max_attempts")
+  runAt       DateTime  @default(now()) @map("run_at")
+  lockedAt    DateTime? @map("locked_at")
+  lockedBy    String?   @map("locked_by") @db.VarChar(64)
+  lastError   String?   @map("last_error") @db.Text
+  result      Json?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  finishedAt  DateTime? @map("finished_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([status, runAt])
+  @@index([branchId, type, createdAt])
+  @@map("outbox_jobs")
+}
+
+model Station {
+  id              String    @id @default(ulid()) @db.Char(26)
+  branchId        String    @map("branch_id") @db.Char(26)
+  name            String    @db.VarChar(100)
+  printerId       String?   @map("printer_id") @db.Char(26)
+  backupPrinterId String?   @map("backup_printer_id") @db.Char(26)
+  sortOrder       Int       @default(0) @map("sort_order")
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  branch        Branch   @relation(fields: [branchId], references: [id])
+  printer       Printer? @relation("StationPrinter", fields: [printerId], references: [id])
+  backupPrinter Printer? @relation("StationBackupPrinter", fields: [backupPrinterId], references: [id])
+
+  @@map("stations")
+}
+
+model Printer {
+  id         String    @id @default(ulid()) @db.Char(26)
+  branchId   String    @map("branch_id") @db.Char(26)
+  name       String    @db.VarChar(100)
+  host       String    @db.VarChar(100) // địa chỉ IP trong mạng quán
+  port       Int       @default(9100)
+  paperWidth Int       @default(80) @map("paper_width") // 58 hoặc 80 (mm)
+  purposes   Json // ["receipt", "kitchen", "label"]
+  active     Boolean   @default(true)
+  lastStatus String?   @map("last_status") @db.VarChar(20) // "ok" | "error"
+  lastError  String?   @map("last_error") @db.VarChar(500)
+  lastSeenAt DateTime? @map("last_seen_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  stations       Station[] @relation("StationPrinter")
+  backupStations Station[] @relation("StationBackupPrinter")
+
+  @@map("printers")
+}

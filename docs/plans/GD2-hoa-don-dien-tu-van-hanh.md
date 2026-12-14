@@ -1,0 +1,152 @@
+# Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
+
+Trạng thái: chưa bắt đầu. Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.5, 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
+
+## Kết quả cần đạt
+
+Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện tử, bếp làm việc trên màn hình, có hoàn tiền, đơn giao hàng và báo cáo vận hành. Phục vụ gọi món bằng điện thoại chuyển sang GĐ7 (KE-HOACH quyết định 18); ở giai đoạn này thu ngân gọi món thay phục vụ.
+
+## Cần từ bạn
+
+- [ ] C2.1 Tài khoản thật của nhà cung cấp hóa đơn điện tử, mẫu hóa đơn đã đăng ký
+- [ ] C2.2 Kế toán xác nhận cách tính thuế và nội dung hóa đơn
+- [ ] C2.3 Các kênh bán của quán, bảng giá và % chiết khấu của từng app giao đồ ăn
+- [ ] C2.4 Thiết bị cho bếp (tablet, tivi hoặc màn hình); thiết bị cho phục vụ hỏi ở GĐ7
+
+## Công việc
+
+### 2.1 Hóa đơn điện tử
+
+- [ ] 2.1.1 Hoàn thiện bộ kết nối với nhà cung cấp trên môi trường thật
+- [ ] 2.1.2 Ánh xạ dữ liệu đơn sang hóa đơn: người bán, món, đơn giá, số lượng, thu khác, giảm giá, thuế theo phương pháp của quán
+- [ ] 2.1.3 Đơn trả đủ tự phát hành qua hàng đợi; trạng thái chờ gửi, đã phát hành, lỗi
+- [ ] 2.1.4 Tự thử lại khi lỗi mạng; lỗi dữ liệu thì dừng và báo người xử lý
+- [ ] 2.1.5 In mã tra cứu hoặc mã QR tra cứu lên hóa đơn giấy; in lại sau khi phát hành
+- [ ] 2.1.6 Cảnh báo hóa đơn sắp quá hạn gửi cơ quan thuế
+- [ ] 2.1.7 Màn theo dõi: lọc theo trạng thái, xem lỗi, phát hành lại từng cái hoặc hàng loạt
+- [ ] 2.1.8 Tra cứu mã số thuế tự điền tên và địa chỉ người mua (khi có internet)
+- [ ] 2.1.9 Nhật ký thời gian mất kết nối để làm chứng cứ khi gửi trễ
+- [ ] 2.1.10 Hủy, điều chỉnh, thay thế hóa đơn đã phát hành
+
+### 2.2 Hoàn tiền
+
+- [ ] 2.2.1 Migration: `refunds`, `refund_items`
+- [ ] 2.2.2 Hoàn theo hóa đơn: toàn bộ hoặc một số món; hoàn cả khoản thu khác
+- [ ] 2.2.3 Chọn hình thức hoàn; ghi vào ca; cần quyền quản lý; bắt buộc lý do
+- [ ] 2.2.4 Kéo theo xử lý hóa đơn điện tử tương ứng
+- [ ] 2.2.5 In phiếu hoàn; danh sách phiếu hoàn
+
+### 2.3 Màn hình bếp
+
+- [ ] 2.3.1 Hai cột: chờ chế biến, đã xong chờ mang ra
+- [ ] 2.3.2 Ba cách xem: theo thứ tự ưu tiên, gộp theo món, theo bàn
+- [ ] 2.3.3 Hoàn thành một suất hoặc tất cả; đánh dấu đã mang ra
+- [ ] 2.3.4 Đồng hồ chờ từng món, đổi màu khi quá ngưỡng cài đặt
+- [ ] 2.3.5 Hiện yêu cầu hủy món kèm người hủy và giờ
+- [ ] 2.3.6 Báo hết món, ngừng nhận gọi thêm: tự khóa món ở thu ngân (và ở ứng dụng phục vụ khi có GĐ7)
+- [ ] 2.3.7 Nhập số cân cho món theo cân ngay tại bếp
+- [ ] 2.3.8 Lọc theo khu chế biến, nhóm món, bàn; tìm món; ẩn một số món khỏi bếp
+- [ ] 2.3.9 Chuông báo món mới; chạy được trên tablet ngang, tivi, máy tính (không làm bố cục riêng cho điện thoại, KE-HOACH quyết định 17)
+
+### 2.4 Phục vụ trên điện thoại (chuyển sang GĐ7 ngày 14/12/2026)
+
+Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD7-ung-dung-phuc-vu-flutter.md) mục 7.2 đến 7.4, theo KE-HOACH quyết định 18. Nội dung cũ giữ dưới đây để tra cứu, không đánh dấu ở file này.
+
+- 2.4.1 (chuyển sang GĐ7) Danh sách bàn, mở bàn, gọi món (cỡ, topping, ghi chú, combo tự chọn, món theo cân nhập số kg ước tính), gửi bếp
+- 2.4.2 (chuyển sang GĐ7) Xem trạng thái từng món; nhận thông báo món xong và món hết
+- 2.4.3 (chuyển sang GĐ7) Chuyển bàn, ghép, tách theo quyền
+- 2.4.4 (chuyển sang GĐ7) Xem và in tạm tính; gửi yêu cầu thanh toán cho thu ngân kèm hình thức khách muốn trả và việc cần hóa đơn công ty; hủy yêu cầu; phục vụ không thu tiền (KE-HOACH quyết định 16)
+- 2.4.5 (chuyển sang GĐ7) Giữ màn hình sáng; dùng được một tay
+- 2.4.6 (chuyển sang GĐ7) Bố cục tablet hai cột (sơ đồ bàn hoặc thực đơn bên trái, đơn bên phải), đủ chức năng như điện thoại; thông báo và tài khoản ở thanh bên
+- 2.4.7 (chuyển sang GĐ7) "Bàn của tôi": lọc bàn mình phụ trách; thông báo chia nhóm khách gọi, món xong, món hết, có số chưa đọc trên biểu tượng chuông
+- 2.4.8 (chuyển sang GĐ7) Mang món ra theo số lượng (mang ra 1 hoặc hết); món bếp báo hết thì đổi món ngay trên đơn; kiểm đồ trả lại và ghi chú cả bàn (dùng chung quy tắc 1A.4.19, 1A.4.2)
+- 2.4.9 (chuyển sang GĐ7) Mất wifi: hiện cảnh báo, giữ món nháp trên máy, gửi bếp khi có mạng lại; máy khác vừa sửa cùng bàn thì báo và cập nhật mà không mất món đang ghi
+
+### 2.5 Thông báo trên thu ngân
+
+- 2.5.1 (chuyển sang GĐ7) Migration `payment_requests`; thu ngân nhận yêu cầu thanh toán có chuông, bàn đổi trạng thái
+- [ ] 2.5.2 Thông báo từ bếp: món xong, món hết
+- 2.5.3 (chuyển sang GĐ7) Yêu cầu thanh toán trên thu ngân: bàn "Gọi thanh toán" màu đỏ trên sơ đồ và thẻ đơn, băng thông báo trên sơ đồ bàn (để sau, mở thanh toán), danh sách ở chuông; mở thẳng màn thanh toán đã điền hình thức và hóa đơn công ty; phục vụ nhận báo "thu ngân đã nhận" và "đã thu xong"
+
+### 2.6 Kênh bán và bảng giá
+
+- [ ] 2.6.1 Migration: `sales_channels`, `price_lists`, `price_list_items`
+- [ ] 2.6.2 Bảng giá: thời gian hiệu lực, khung giờ, phạm vi theo khu vực bàn, kênh, nhóm khách
+- [ ] 2.6.3 Nhập giá theo công thức; so sánh các bảng giá
+- [ ] 2.6.4 Tự áp bảng giá khi chỉ có một bảng khớp; đổi bảng giá cho đơn tại thu ngân
+- [ ] 2.6.5 Sửa giá niêm yết từ thu ngân (cần quyền quản lý, ghi nhật ký)
+
+### 2.7 Đơn từ app giao đồ ăn (nhập tay)
+
+- [ ] 2.7.1 Tạo đơn theo kênh: nhập mã đơn của app, giá theo bảng giá kênh
+- [ ] 2.7.2 Hình thức thanh toán "app đối soát": không tính vào tiền trong két
+- [ ] 2.7.3 Ghi % chiết khấu và phí của app theo kênh
+- [ ] 2.7.4 Màn đối soát: tổng phải nhận từ từng app theo kỳ, đánh dấu đã nhận
+
+### 2.8 Giao đi do quán tự giao
+
+- [ ] 2.8.1 Migration: `delivery_partners`, `deliveries`
+- [ ] 2.8.2 Đơn giao đi: địa chỉ, người giao, phí giao, tiền thu hộ
+- [ ] 2.8.3 Trạng thái: mới, đang chuẩn bị, đang giao, hoàn thành, hủy chuyến
+- [ ] 2.8.4 Đối soát với người giao: thu hộ và phí giao
+
+### 2.9 Màn hình phụ, tem ly, tiền tip
+
+- [ ] 2.9.1 Trang màn hình phụ cho khách: đơn đang ghi, tổng tiền, mã QR, ảnh quảng cáo khi chờ
+- [ ] 2.9.2 In tem dán ly (chỉ làm nếu quán có máy in tem)
+- [ ] 2.9.3 Migration `tips`; ghi nhận tiền tip tách khỏi doanh thu
+
+### 2.10 Báo cáo vận hành
+
+- [ ] 2.10.1 Bán hàng theo thời gian, nhân viên, món, phòng bàn, kênh bán
+- [ ] 2.10.2 Báo cáo hủy món, giảm giá, hoàn tiền
+- [ ] 2.10.3 Báo cáo dấu hiệu bất thường: hủy món sau khi in tạm tính, in tạm tính nhiều lần, tỷ lệ hủy và giảm giá theo nhân viên, đơn mở quá lâu, mở két không có giao dịch
+- [ ] 2.10.4 Lãi theo kênh sau khi trừ chiết khấu app (phần giá vốn bổ sung ở GĐ4)
+
+### 2.11 Đưa vào dùng chính thức
+
+- [ ] 2.11.1 Tài liệu hướng dẫn một trang cho thu ngân, phục vụ, bếp
+- [ ] 2.11.2 Buổi tập cho nhân viên với dữ liệu thử
+- [ ] 2.11.3 Xóa dữ liệu thử, đặt lại bộ đếm mã chứng từ
+- [ ] 2.11.4 Kế hoạch dự phòng nếu phần mềm lỗi trong giờ bán
+
+## Kiểm thử
+
+### Tự động
+
+- [ ] T2.1 Hóa đơn điện tử: dữ liệu gửi đi khớp từng dòng và tổng tiền của đơn
+- [ ] T2.2 Mất kết nối 10 lần liên tiếp rồi có lại: mỗi đơn đúng một hóa đơn, không trùng, không sót
+- [ ] T2.3 Lỗi dữ liệu từ nhà cung cấp: dừng thử lại, hiện trong danh sách lỗi
+- [ ] T2.4 Cảnh báo quá hạn bật đúng theo thời hạn cài đặt
+- [ ] T2.5 Hoàn tiền một phần: tiền hoàn đúng, ca ghi nhận đúng, đơn gốc không bị sửa
+- [ ] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử
+- [ ] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái
+- [ ] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được
+- [ ] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp
+- [ ] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu
+- [ ] T2.11 Giao đi: tiền thu hộ và phí giao đối soát đúng
+- [ ] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có 3 trường hợp, báo cáo bắt đủ cả 3
+- [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
+- T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
+- T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
+
+### Thủ công trên thiết bị thật
+
+- [ ] M2.1 Phát hành hóa đơn thật, tra cứu được trên cổng của nhà cung cấp
+- [ ] M2.2 Rút internet 30 phút trong lúc bán rồi cắm lại: hóa đơn chờ tự gửi hết
+- [ ] M2.3 Thu ngân gửi bếp, màn hình bếp hiện trong vòng 2 giây
+- [ ] M2.4 Màn hình bếp chạy cả ca trên thiết bị của bếp, không tắt màn hình, không treo
+- [ ] M2.5 Hoàn tiền một hóa đơn thật trên môi trường thử, kiểm tra hóa đơn điều chỉnh
+- [ ] M2.6 Màn hình phụ hiện đúng đơn và mã QR
+- [ ] M2.7 Một buổi bán thật có đủ thu ngân và bếp cùng dùng
+- M2.8 (chuyển sang GĐ7) Phục vụ dùng tablet trọn một ca: gọi món, mang ra, kiểm đồ, gửi yêu cầu thanh toán
+
+## Nghiệm thu với bạn
+
+- [ ] N2.1 Mỗi đơn trả đủ có hóa đơn điện tử, hoặc nằm trong danh sách chờ với lý do rõ
+- [ ] N2.2 Kế toán của quán xác nhận hóa đơn đúng yêu cầu
+- [ ] N2.3 Bếp làm việc được không cần giấy gọi món
+- [ ] N2.4 Bạn đọc báo cáo bất thường và thấy hữu ích
+- [ ] N2.5 Chạy trọn một ngày bán thật không phải quay về cách cũ
+- [ ] N2.6 Bạn quyết định ngày dùng chính thức
