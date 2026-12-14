@@ -25,9 +25,7 @@ export async function verifySecret(
   }
 }
 
-export function isValidPin(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin);
-}
+export { isValidPin } from "./pin";
 
 export function isValidPassword(pw: string): boolean {
   return pw.length >= 8;

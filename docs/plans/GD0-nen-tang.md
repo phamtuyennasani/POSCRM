@@ -47,6 +47,7 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 - [x] 0.3.8 Trang quản lý người dùng: thêm, sửa, ngừng, đổi PIN (14/12/2026)
 - [x] 0.3.9 Trang quản lý vai trò: tạo, sửa, tích chọn từng quyền (14/12/2026)
 - [x] 0.3.10 Mã phiên dùng được cả qua cookie (trình duyệt) và qua tiêu đề `Authorization: Bearer` (ứng dụng phục vụ GĐ7); API trả lỗi dạng JSON thống nhất (thêm 14/12/2026, KE-HOACH quyết định 18) (14/12/2026)
+- [x] 0.3.11 Mã PIN đúng 4 chữ số: bàn phím chỉ nhận 4 số, đủ 4 số tự đăng nhập hoặc tự duyệt; trang người dùng chỉ cho đặt PIN 4 số (thêm 14/12/2026 theo yêu cầu, KE-HOACH mục 10 #17) (14/12/2026)
 
 ### 0.4 Nhật ký thao tác
 

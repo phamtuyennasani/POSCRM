@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { ShieldCheck } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { PinDots, PinPad } from "@/components/ui/pin-pad";
+import { PIN_LENGTH } from "@/modules/auth/pin";
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiError, type Approval } from "@/lib/client/api";
@@ -187,14 +188,14 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
               </form>
             ) : (
               <div className="flex flex-col items-center gap-3">
-                <PinDots length={Math.max(4, pin.length)} filled={pin.length} error={!!error} />
+                <PinDots length={PIN_LENGTH} filled={pin.length} error={!!error} />
                 <PinPad
                   value={pin}
                   disabled={busy || approvers.length === 0}
                   onChange={(v) => {
                     setPin(v);
                     setError(null);
-                    if (v.length === 6) void submit(v);
+                    if (v.length === PIN_LENGTH) void submit(v);
                   }}
                   onSubmit={(v) => void submit(v)}
                 />
@@ -202,7 +203,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
                   variant="primary"
                   size="lg"
                   className="w-full"
-                  disabled={pin.length < 4}
+                  disabled={pin.length < PIN_LENGTH}
                   loading={busy}
                   onClick={() => void submit(pin)}
                 >

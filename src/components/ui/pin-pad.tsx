@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Delete } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { PIN_LENGTH } from "@/modules/auth/pin";
 
 // Bàn phím số dùng chung: đăng nhập PIN, mở khóa màn hình, duyệt bằng PIN quản lý.
 export function PinDots({
@@ -34,7 +35,7 @@ export function PinPad({
   value,
   onChange,
   onSubmit,
-  maxLength = 6,
+  maxLength = PIN_LENGTH,
   disabled,
   size = "md",
   keyboard = true,

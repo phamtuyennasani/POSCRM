@@ -777,6 +777,12 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 |---|---|---|
 | 16 | Màn đăng nhập, thu ngân, bếp, quản lý chỉ làm cho máy tính và tablet; trang cho khách vẫn làm cho điện thoại | GĐ0: sửa mục tiêu, 0.8.4, M0.1, M0.2, N0.1; GĐ5: sửa 5.3.4, M5.3 |
 
+**14/12/2026: mã PIN đúng 4 chữ số** (trước đó nhận 4 đến 6 số).
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 17 | Mã PIN của nhân viên gồm đúng 4 chữ số; bàn phím không nhận số thứ năm; đủ 4 số tự đăng nhập hoặc tự duyệt | GĐ0: thêm 0.3.11 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:

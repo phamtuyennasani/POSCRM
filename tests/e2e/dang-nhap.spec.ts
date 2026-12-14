@@ -41,11 +41,24 @@ test("sai PIN báo lỗi và vẫn ở màn đăng nhập", async ({ page }) => 
     .first()
     .click();
   for (const d of "9999") await page.getByRole("button", { name: d, exact: true }).click();
-  await page.getByRole("button", { name: "Vào", exact: true }).click();
   await expect(page.getByText(/PIN không đúng|không đúng/i).first()).toBeVisible();
   await expect(page).toHaveURL(/\/dang-nhap/);
   // Đăng nhập đúng ngay sau đó để xóa đếm sai.
   await loginWithPin(page, SEED.waiter.name, SEED.waiter.pin);
+});
+
+test("mã PIN chỉ nhận 4 số, đủ 4 số thì tự đăng nhập", async ({ page }) => {
+  await page.goto("/dang-nhap");
+  await page
+    .getByRole("button", { name: new RegExp(SEED.manager.name) })
+    .first()
+    .click();
+  // Ba số đầu: bốn chấm, ba chấm tô; số thứ tư đúng PIN thì vào luôn, không có chỗ cho số thứ năm.
+  for (const d of SEED.manager.pin.slice(0, 3))
+    await page.getByRole("button", { name: d, exact: true }).click();
+  await expect(page).toHaveURL(/\/dang-nhap/);
+  await page.getByRole("button", { name: SEED.manager.pin[3], exact: true }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/dang-nhap"));
 });
 
 test("chủ quán đăng nhập bằng mật khẩu, mở được các trang quản lý", async ({ page }) => {

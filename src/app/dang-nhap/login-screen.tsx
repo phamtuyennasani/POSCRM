@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { MonitorSmartphone } from "lucide-react";
 import { LogoMark } from "@/components/ui/logo";
 import { PinDots, PinPad } from "@/components/ui/pin-pad";
+import { PIN_LENGTH } from "@/modules/auth/pin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
@@ -63,7 +64,7 @@ export function LoginScreen() {
 
   async function submit(value = secret) {
     if (!user || busy) return;
-    if (!isPassword && value.length < 4) return;
+    if (!isPassword && value.length < PIN_LENGTH) return;
     setBusy(true);
     setError(null);
     try {
@@ -243,11 +244,7 @@ export function LoginScreen() {
                 </form>
               ) : (
                 <>
-                  <PinDots
-                    length={Math.max(4, secret.length)}
-                    filled={secret.length}
-                    error={!!error}
-                  />
+                  <PinDots length={PIN_LENGTH} filled={secret.length} error={!!error} />
                   <PinPad
                     size="lg"
                     value={secret}
@@ -255,7 +252,7 @@ export function LoginScreen() {
                     onChange={(v) => {
                       setSecret(v);
                       setError(null);
-                      if (v.length === 6) void submit(v);
+                      if (v.length === PIN_LENGTH) void submit(v);
                     }}
                     onSubmit={(v) => void submit(v)}
                   />
@@ -263,7 +260,7 @@ export function LoginScreen() {
                     variant="dark"
                     size="lg"
                     className="w-[248px]"
-                    disabled={secret.length < 4}
+                    disabled={secret.length < PIN_LENGTH}
                     loading={busy}
                     onClick={() => void submit()}
                   >

@@ -14,6 +14,7 @@ import { apiFetch, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
 import { initials, matchesSearch } from "@/lib/text";
 import { formatShortDate, formatTime } from "@/lib/format";
+import { PIN_LENGTH } from "@/modules/auth/pin";
 
 export interface UserRow {
   id: string;
@@ -311,7 +312,7 @@ export function UsersClient({
                 draft.id
                   ? "Để trống nếu không đổi"
                   : draft.loginMethod === "PIN"
-                    ? "4 đến 6 chữ số"
+                    ? `Đúng ${PIN_LENGTH} chữ số`
                     : "Ít nhất 8 ký tự"
               }
             >
@@ -325,11 +326,11 @@ export function UsersClient({
                     ...draft,
                     secret:
                       draft.loginMethod === "PIN"
-                        ? e.target.value.replace(/\D/g, "").slice(0, 6)
+                        ? e.target.value.replace(/\D/g, "").slice(0, PIN_LENGTH)
                         : e.target.value,
                   })
                 }
-                placeholder={draft.loginMethod === "PIN" ? "4–6 số" : "Mật khẩu"}
+                placeholder={draft.loginMethod === "PIN" ? `${PIN_LENGTH} số` : "Mật khẩu"}
               />
             </Field>
             <Field label="Giờ được đăng nhập từ" hint="Để trống là không giới hạn">

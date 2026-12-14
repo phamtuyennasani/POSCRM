@@ -4,6 +4,7 @@ import { prisma, transaction } from "@/lib/db";
 import { badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { hashSecret, isValidPassword, isValidPin } from "@/modules/auth/password";
+import { PIN_LENGTH } from "@/modules/auth/pin";
 import { revokeUserSessions } from "@/modules/auth/session";
 
 // Quản lý người dùng (0.3.8): thêm, sửa, ngừng, đổi PIN, mở khóa.
@@ -31,7 +32,8 @@ export const userInputSchema = z.object({
 export type UserInput = z.infer<typeof userInputSchema>;
 
 function checkSecret(method: "PIN" | "PASSWORD", secret: string) {
-  if (method === "PIN" && !isValidPin(secret)) throw badRequest("Mã PIN phải gồm 4 đến 6 chữ số");
+  if (method === "PIN" && !isValidPin(secret))
+    throw badRequest(`Mã PIN phải gồm đúng ${PIN_LENGTH} chữ số`);
   if (method === "PASSWORD" && !isValidPassword(secret))
     throw badRequest("Mật khẩu phải dài ít nhất 8 ký tự");
 }

@@ -16,8 +16,8 @@ export async function loginWithPin(page: Page, name: string, pin: string) {
     .getByRole("button", { name: new RegExp(`^${initialsOf(name)}?\\s*${name}`) })
     .first()
     .click();
+  // Đủ 4 số thì tự đăng nhập, không cần bấm "Vào".
   for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click();
-  await page.getByRole("button", { name: "Vào", exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/dang-nhap"));
 }
 
