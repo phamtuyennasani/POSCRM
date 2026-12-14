@@ -1,0 +1,594 @@
+"use client";
+
+import { useMemo } from "react";
+import {
+  Info,
+  Minus,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Scale,
+  Send,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useNow } from "@/lib/client/clock";
+import { formatDuration, formatMoney, formatQty } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { taxRateLabel } from "@/modules/orders/pricing";
+import { needsOptions, useOrderTitle, usePos } from "./pos-app";
+import { usePosPrefs } from "./prefs";
+import type { OrderLine } from "./types";
+
+export const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
+  PENDING_CONFIRM: { text: "Chờ xác nhận", cls: "bg-qr-50 text-qr-700" },
+  DRAFT: { text: "Chưa gửi", cls: "bg-warn-100 text-warn-900" },
+  SENT: { text: "Đã gửi bếp", cls: "bg-info-50 text-info-700" },
+  PREPARING: { text: "Đang làm", cls: "bg-warn-100 text-warn-900" },
+  READY: { text: "Xong · chờ mang ra", cls: "bg-brand-100 text-brand-700" },
+  SERVED: { text: "Đã ra món", cls: "bg-sunk-2 text-muted" },
+  CANCELLED: { text: "Đã hủy", cls: "bg-danger-50 text-danger-700" },
+};
+
+export function modifierText(line: Pick<OrderLine, "modifiers">) {
+  return line.modifiers
+    .map((m) => (m.quantity > 1 ? `${m.name} x${m.quantity}` : m.name))
+    .join(", ");
+}
+
+const qtyOf = (n: number) => formatQty(Math.round(n * 1000));
+
+// Vùng đơn hiện tại (1A.5.9, 1A.5.11, 1A.5.13): món chưa gửi sửa được ngay, món đã gửi qua nút Thao tác.
+export function OrderPanel() {
+  const {
+    order,
+    blockers,
+    conflict,
+    clearConflict,
+    setDialog,
+    sendKitchen,
+    selectedLineId,
+    setSelectedLineId,
+    catalog,
+    patchItem,
+    floor,
+  } = usePos();
+  const [prefs] = usePosPrefs();
+  const title = useOrderTitle();
+  const now = useNow();
+
+  const groups = useMemo(() => {
+    const items = order?.items ?? [];
+    return {
+      drafts: items.filter((i) => i.status === "DRAFT"),
+      sent: items.filter((i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status)),
+      cancelled: items.filter((i) => i.status === "CANCELLED"),
+    };
+  }, [order]);
+
+  if (!order) {
+    return (
+      <aside className="flex w-[340px] shrink-0 flex-col items-center justify-center gap-3 border-l border-line bg-white px-8 text-center lg:w-[390px] xl:w-[420px]">
+        <div className="text-lg font-bold">Chưa chọn đơn</div>
+        <p className="text-sm text-subtle">
+          Chạm một bàn ở Phòng bàn để mở bàn hoặc xem đơn. Khách mua mang về thì bấm Bán mang về
+          (F2).
+        </p>
+        {floor.orders.length ? (
+          <p className="text-xs text-faint">
+            Đang có {floor.orders.length} đơn mở, xem ở nút danh sách đơn trên thanh trên cùng.
+          </p>
+        ) : null}
+      </aside>
+    );
+  }
+
+  const minutes = now ? (now.getTime() - new Date(order.openedAt).getTime()) / 60_000 : 0;
+  const selected = groups.drafts.find((l) => l.id === selectedLineId) ?? null;
+  const selectedProduct = selected
+    ? catalog.products.find((p) => p.id === selected.productId)
+    : undefined;
+  const quickNotes = selectedProduct
+    ? catalog.noteGroups
+        .filter((g) => selectedProduct.noteGroupIds.includes(g.id))
+        .flatMap((g) => g.notes)
+    : [];
+  const notesOf = (l: OrderLine) => (l.note ? l.note.split(/,\s*/).filter(Boolean) : []);
+  const toggleNote = (l: OrderLine, text: string) => {
+    const cur = notesOf(l);
+    const next = cur.includes(text) ? cur.filter((x) => x !== text) : [...cur, text];
+    void patchItem(l, { note: next.join(", ") || null });
+  };
+  const t = order.totals;
+  const area = order.tables[0]?.area;
+
+  return (
+    <aside
+      className="flex w-[340px] shrink-0 flex-col border-l border-line bg-white lg:w-[390px] xl:w-[420px]"
+      data-testid="vung-don"
+    >
+      <div className="border-b border-line-soft px-4 pt-4 pb-3 lg:px-5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-[24px] leading-tight font-bold">{title}</h2>
+              <span className="rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
+                {order.type === "DINE_IN" ? "Tại bàn" : "Mang về"}
+              </span>
+            </div>
+            <div className="mt-1 text-[13px] text-subtle">
+              {[
+                order.type === "DINE_IN" ? `${order.guestCount} khách` : null,
+                `vào ${new Date(order.openedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · ${formatDuration(minutes)}`,
+                area,
+                order.staff ? `NV: ${order.staff}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          </div>
+          <span className="shrink-0 text-xs text-subtle">{order.code}</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+          <button
+            type="button"
+            className="text-brand-700 hover:underline"
+            onClick={() => setDialog({ kind: "history" })}
+          >
+            Lịch sử gửi bếp
+          </button>
+          <button
+            type="button"
+            className="text-danger-700 hover:underline"
+            onClick={() => setDialog({ kind: "cancel-order" })}
+          >
+            Hủy đơn
+          </button>
+        </div>
+      </div>
+
+      {conflict ? (
+        <div className="mx-4 mt-3 flex gap-2 rounded-[12px] border border-info-700/30 bg-info-50 px-3 py-2.5 text-[13px] text-info-700">
+          <Info size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{conflict}</span>
+          <button type="button" aria-label="Đóng" onClick={clearConflict}>
+            <X size={15} />
+          </button>
+        </div>
+      ) : null}
+
+      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3 lg:px-5">
+        {order.items.length === 0 ? (
+          <div className="py-10 text-center text-sm text-subtle">
+            Đơn chưa có món. Chọn món ở Thực đơn
+            {order.note ? (
+              <div className="mt-2 text-gold-900">Ghi chú đơn: {order.note}</div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {groups.drafts.length ? (
+          <div className="mb-3">
+            <div className="mb-2 text-[11px] font-bold tracking-wide text-warn-900 uppercase">
+              Chưa gửi bếp · {groups.drafts.length}
+            </div>
+            <div className="flex flex-col gap-2">
+              {groups.drafts.map((l) => (
+                <DraftLine
+                  key={l.id}
+                  line={l}
+                  selected={l.id === selectedLineId}
+                  onSelect={() => setSelectedLineId(l.id)}
+                  showParts={prefs.showComboParts}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {groups.sent.length ? (
+          <div className="mb-3">
+            <div className="mb-1 text-[11px] font-bold tracking-wide text-subtle uppercase">
+              Đã gửi bếp
+            </div>
+            {groups.sent.map((l) => (
+              <SentLine key={l.id} line={l} showParts={prefs.showComboParts} />
+            ))}
+          </div>
+        ) : null}
+
+        {groups.cancelled.length ? (
+          <details className="mb-2 text-[13px] text-subtle">
+            <summary className="cursor-pointer py-1 font-semibold">
+              Đã hủy · {groups.cancelled.length}
+            </summary>
+            {groups.cancelled.map((l) => (
+              <div key={l.id} className="flex justify-between gap-2 py-1">
+                <span className="line-through">
+                  {qtyOf(l.quantity)} × {l.name}
+                </span>
+                <span className="text-right text-xs">{l.cancelReason}</span>
+              </div>
+            ))}
+          </details>
+        ) : null}
+      </div>
+
+      {selected ? (
+        <div className="border-t border-line-soft px-4 pt-2.5 pb-3 lg:px-5">
+          <div className="mb-2 text-[13px] text-subtle">
+            Ghi chú nhanh cho <b className="text-ink">{selected.name}</b>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {quickNotes.map((n) => {
+              const on = notesOf(selected).includes(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleNote(selected, n)}
+                  className={cn(
+                    "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                    on
+                      ? "border-brand-700 bg-brand-700 text-white"
+                      : "border-line-2 bg-white hover:bg-sunk",
+                  )}
+                >
+                  {n}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              aria-pressed={selected.takeaway}
+              onClick={() => void patchItem(selected, { takeaway: !selected.takeaway })}
+              className={cn(
+                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                selected.takeaway
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-line-2 bg-white hover:bg-sunk",
+              )}
+            >
+              Mang về
+            </button>
+            <button
+              type="button"
+              aria-pressed={selected.priority}
+              onClick={() => void patchItem(selected, { priority: !selected.priority })}
+              className={cn(
+                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                selected.priority
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-line-2 bg-white hover:bg-sunk",
+              )}
+            >
+              Làm trước
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="border-t border-line-soft px-4 pt-3 pb-4 lg:px-5">
+        <dl className="flex flex-col gap-1 text-sm text-ink-2">
+          <Row label="Tiền hàng" value={formatMoney(t.itemsTotal)} />
+          {t.orderDiscount ? (
+            <Row label="Giảm giá đơn" value={`−${formatMoney(t.orderDiscount)}`} />
+          ) : null}
+          {t.surcharges.map((s) =>
+            s.amount ? (
+              <Row key={s.name} label={s.name} value={`+${formatMoney(s.amount)}`} />
+            ) : null,
+          )}
+          {t.taxAdded ? (
+            <Row label="Thuế GTGT cộng thêm" value={`+${formatMoney(t.taxAdded)}`} />
+          ) : null}
+          {t.rounding ? (
+            <Row
+              label="Làm tròn"
+              value={`${t.rounding > 0 ? "+" : "−"}${formatMoney(Math.abs(t.rounding))}`}
+            />
+          ) : null}
+        </dl>
+        <div className="mt-2 flex items-end justify-between">
+          <span className="text-[15px] font-semibold">Tổng thanh toán</span>
+          <span
+            className="num text-[28px] leading-none font-bold text-brand-700"
+            data-testid="tong-tien"
+          >
+            {formatMoney(t.total)}đ
+          </span>
+        </div>
+        {t.taxTotal && !t.taxAdded ? (
+          <div className="mt-1 text-right text-xs text-subtle">
+            Đã gồm thuế GTGT {formatMoney(t.taxTotal)} (
+            {t.taxBuckets
+              .filter((b) => b.tax)
+              .map((b) => taxRateLabel(b.rateBp))
+              .join(", ")}
+            )
+          </div>
+        ) : null}
+        <div className="mt-3 grid grid-cols-[1fr_1.4fr] gap-2.5">
+          <button
+            type="button"
+            onClick={() => void sendKitchen()}
+            disabled={order.counts.draft === 0}
+            className="flex h-14 items-center justify-center gap-2 rounded-[14px] border-2 border-gold-500 bg-gold-50 text-[17px] font-bold text-gold-900 hover:bg-[#f5ecd9] disabled:border-line disabled:bg-sunk disabled:text-ghost"
+          >
+            <Send size={18} /> Gửi bếp
+            {order.counts.draft ? (
+              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-gold-600 px-1.5 text-sm text-white">
+                {order.counts.draft}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            disabled
+            title="Thanh toán làm ở chặng 1B"
+            className="flex h-14 flex-col items-center justify-center rounded-[14px] bg-sunk-2 text-[17px] font-bold text-faint"
+          >
+            Thanh toán
+            <span className="text-[11px] font-semibold">
+              {blockers.length ? "Còn món chờ cân" : "Có ở chặng 1B"}
+            </span>
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between">
+      <dt>{label}</dt>
+      <dd className="num">{value}</dd>
+    </div>
+  );
+}
+
+function Flags({ line }: { line: OrderLine }) {
+  if (!line.priority && !line.takeaway && !line.note && !line.modifiers.length) return null;
+  return (
+    <div className="mt-0.5 flex flex-col gap-0.5 text-xs">
+      {line.modifiers.length ? <span className="text-subtle">+ {modifierText(line)}</span> : null}
+      {line.note ? <span className="font-semibold text-gold-900">* {line.note}</span> : null}
+      {line.priority || line.takeaway ? (
+        <span className="flex gap-1.5">
+          {line.priority ? (
+            <span className="flex items-center gap-0.5 font-semibold text-gold-600">
+              <Star size={11} fill="currentColor" /> Ưu tiên
+            </span>
+          ) : null}
+          {line.takeaway ? <span className="font-semibold text-info-700">Mang về</span> : null}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function ComboParts({ line }: { line: OrderLine }) {
+  if (!line.children.length) return null;
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5 text-xs text-subtle">
+      {line.children.map((c) => (
+        <li key={c.id}>
+          · {qtyOf(c.quantity)} × {c.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftLine({
+  line,
+  selected,
+  onSelect,
+  showParts,
+}: {
+  line: OrderLine;
+  selected: boolean;
+  onSelect: () => void;
+  showParts: boolean;
+}) {
+  const { patchItem, removeItem, setDialog, catalog } = usePos();
+  const product = catalog.products.find((p) => p.id === line.productId);
+  const step = (d: number) => {
+    const next = line.quantity + d;
+    if (next <= 0) void removeItem(line);
+    else void patchItem(line, { quantity: next });
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => e.key === "Enter" && onSelect()}
+      data-testid="dong-nhap"
+      className={cn(
+        "rounded-[14px] border px-3 py-2.5 transition-colors",
+        line.pendingWeight
+          ? "border-danger-100 bg-danger-50/50"
+          : selected
+            ? "border-brand-700 bg-brand-50"
+            : "border-line hover:border-line-strong",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold">
+            {line.name}
+            {line.byWeight ? (
+              <span className="num text-xs font-normal text-subtle">
+                {" "}
+                · {formatMoney(line.unitPrice + line.modifierTotal)}/{line.unit}
+              </span>
+            ) : null}
+          </div>
+          <Flags line={line} />
+          {showParts ? <ComboParts line={line} /> : null}
+        </div>
+        <div className="num shrink-0 font-semibold">
+          {line.pendingWeight ? "≈ " : ""}
+          {formatMoney(line.amount)}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        {line.byWeight ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setDialog({ kind: "qty", line, weight: true })}
+              title="Sửa số ước tính"
+              className="num h-9 shrink-0 rounded-[10px] border border-line-2 bg-white px-3 text-sm font-semibold whitespace-nowrap"
+            >
+              {qtyOf(line.quantity)} {line.unit}
+            </button>
+            {line.pendingWeight ? (
+              <span className="shrink-0 rounded-[7px] bg-danger-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-danger-700">
+                Chờ cân
+              </span>
+            ) : (
+              <span className="shrink-0 rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-brand-700">
+                Đã cân
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setDialog({ kind: "weight", line })}
+              className="flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-danger-600 bg-white px-2.5 text-[13px] font-semibold whitespace-nowrap text-danger-700"
+            >
+              <Scale size={14} /> Nhập cân
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center rounded-[11px] border border-line-2 bg-white">
+            <button
+              type="button"
+              aria-label="Bớt một"
+              onClick={() => step(-1)}
+              className="flex h-9 w-9 items-center justify-center"
+            >
+              <Minus size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDialog({ kind: "qty", line, weight: false })}
+              className="num h-9 min-w-9 px-1 text-[15px] font-bold"
+              aria-label="Nhập số lượng"
+            >
+              {qtyOf(line.quantity)}
+            </button>
+            <button
+              type="button"
+              aria-label="Thêm một"
+              onClick={() => step(1)}
+              className="flex h-9 w-9 items-center justify-center"
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+        )}
+        {line.byWeight ? null : (
+          <span className="num truncate text-xs text-subtle">
+            {formatMoney(line.unitPrice + line.modifierTotal)}
+          </span>
+        )}
+        <span className="ml-auto flex gap-1">
+          {product &&
+          (needsOptions(product) || product.noteGroupIds.length) &&
+          product.kind !== "COMBO" ? (
+            <button
+              type="button"
+              aria-label="Sửa lựa chọn, ghi chú"
+              onClick={() => setDialog({ kind: "options", product, edit: line })}
+              className="flex h-9 w-9 items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+            >
+              <Pencil size={15} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label="Xóa món"
+            onClick={() => void removeItem(line)}
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] text-danger-700 hover:bg-danger-50"
+          >
+            <Trash2 size={15} />
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function SentLine({ line, showParts }: { line: OrderLine; showParts: boolean }) {
+  const { setDialog } = usePos();
+  const st = STATUS_LABEL[line.status] ?? STATUS_LABEL.SENT;
+  return (
+    <div
+      className={cn(
+        "flex gap-3 border-b border-line-soft py-2.5 last:border-0",
+        line.pendingWeight && "-mx-2 rounded-[12px] border-danger-100 bg-danger-50/60 px-2",
+      )}
+    >
+      <span className="num flex h-9 min-w-9 shrink-0 items-center justify-center rounded-[10px] bg-sunk px-1.5 text-sm font-bold">
+        {qtyOf(line.quantity - line.returnedQty)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">
+          {line.name}
+          {line.byWeight ? <span className="font-normal text-subtle"> · {line.unit}</span> : null}
+        </div>
+        <Flags line={line} />
+        {showParts ? <ComboParts line={line} /> : null}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {line.pendingWeight ? (
+            <span className="rounded-[7px] bg-danger-50 px-2 py-0.5 text-xs font-semibold text-danger-700">
+              Chờ cân
+            </span>
+          ) : (
+            <span className={cn("rounded-[7px] px-2 py-0.5 text-xs font-semibold", st.cls)}>
+              {st.text}
+            </span>
+          )}
+          {line.returnedQty ? (
+            <span className="rounded-[7px] bg-sunk-2 px-2 py-0.5 text-xs font-semibold text-muted">
+              trả lại {qtyOf(line.returnedQty)}
+            </span>
+          ) : null}
+          <span className="num text-xs text-subtle">
+            {formatMoney(line.unitPrice + line.modifierTotal)}{" "}
+            {line.byWeight ? `/ ${line.unit}` : `× ${qtyOf(line.quantity - line.returnedQty)}`}
+          </span>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <span className="num font-semibold">
+          {line.pendingWeight ? "≈ " : ""}
+          {formatMoney(line.amount)}
+        </span>
+        {line.pendingWeight ? (
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "weight", line })}
+            className="flex h-8 items-center gap-1 rounded-[9px] border border-danger-600 px-2 text-xs font-semibold text-danger-700"
+          >
+            <Scale size={13} /> Nhập cân
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "actions", line })}
+            className="flex h-8 items-center gap-1 rounded-[9px] border border-line-2 px-2 text-xs font-semibold hover:bg-sunk"
+            aria-label={`Thao tác ${line.name}`}
+          >
+            Thao tác <MoreHorizontal size={13} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

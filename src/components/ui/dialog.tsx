@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -27,6 +27,7 @@ export function Dialog({
   dismissable?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
@@ -67,6 +68,7 @@ export function Dialog({
         ref={panel}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={cn(
           "animate-pop flex max-h-[calc(100vh-32px)] w-full flex-col overflow-hidden rounded-[18px] bg-white shadow-pop",
           width,
@@ -76,7 +78,9 @@ export function Dialog({
         {title ? (
           <div className="flex items-start gap-3 border-b border-line-soft px-5 py-4">
             <div className="min-w-0 flex-1">
-              <h2 className="text-[17px] font-bold">{title}</h2>
+              <h2 id={titleId} className="text-[17px] font-bold">
+                {title}
+              </h2>
               {description ? <p className="mt-0.5 text-[13px] text-subtle">{description}</p> : null}
             </div>
             {dismissable ? (

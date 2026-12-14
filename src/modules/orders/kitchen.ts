@@ -253,6 +253,7 @@ export async function listKitchenTickets(branchId: string, orderId: string) {
       createdAt: t.createdAt.toISOString(),
       items: c.items,
       reason: c.reason,
+      staff: c.staff,
       print: job ? { status: job.status, error: job.lastError } : null,
     };
   });

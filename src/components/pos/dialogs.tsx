@@ -1,0 +1,78 @@
+"use client";
+
+import { usePos } from "./pos-app";
+import { ChooseOrderDialog, OpenTableDialog } from "./open-table-dialog";
+import { ComboDialog, NumberDialog, OptionsDialog } from "./item-dialogs";
+import { ActionsDialog, CancelItemDialog, CancelOrderDialog, ReturnDialog } from "./item-actions";
+import { HistoryDrawer } from "./kitchen-history";
+import {
+  CustomItemDialog,
+  HelpDialog,
+  LeaveDialog,
+  PrefsDialog,
+  PrintersDialog,
+  SoldOutDialog,
+} from "./misc-dialogs";
+import type { CatalogProduct, OrderLine } from "./types";
+
+export type PosDialog =
+  | { kind: "open-table"; tableId: string }
+  | { kind: "choose-order"; tableId: string }
+  | { kind: "options"; product: CatalogProduct; edit?: OrderLine }
+  | { kind: "combo"; product: CatalogProduct }
+  | { kind: "weight"; line: OrderLine }
+  | { kind: "qty"; line: OrderLine; weight: boolean }
+  | { kind: "actions"; line: OrderLine }
+  | { kind: "cancel-item"; line: OrderLine }
+  | { kind: "return"; line: OrderLine }
+  | { kind: "cancel-order" }
+  | { kind: "history" }
+  | { kind: "leave"; next: () => void }
+  | { kind: "help" }
+  | { kind: "prefs" }
+  | { kind: "sold-out" }
+  | { kind: "custom-item" }
+  | { kind: "printers" };
+
+/** Mọi hộp thoại của màn thu ngân, mở một cái một lúc. */
+export function PosDialogs() {
+  const { dialog: d, setDialog } = usePos();
+  if (!d) return null;
+  const close = () => setDialog(null);
+  switch (d.kind) {
+    case "open-table":
+      return <OpenTableDialog tableId={d.tableId} onClose={close} />;
+    case "choose-order":
+      return <ChooseOrderDialog tableId={d.tableId} onClose={close} />;
+    case "options":
+      return <OptionsDialog product={d.product} edit={d.edit} onClose={close} />;
+    case "combo":
+      return <ComboDialog product={d.product} onClose={close} />;
+    case "weight":
+      return <NumberDialog line={d.line} mode="weight" onClose={close} />;
+    case "qty":
+      return <NumberDialog line={d.line} mode={d.weight ? "estimate" : "qty"} onClose={close} />;
+    case "actions":
+      return <ActionsDialog line={d.line} onClose={close} />;
+    case "cancel-item":
+      return <CancelItemDialog line={d.line} onClose={close} />;
+    case "return":
+      return <ReturnDialog line={d.line} onClose={close} />;
+    case "cancel-order":
+      return <CancelOrderDialog onClose={close} />;
+    case "history":
+      return <HistoryDrawer onClose={close} />;
+    case "leave":
+      return <LeaveDialog next={d.next} onClose={close} />;
+    case "help":
+      return <HelpDialog onClose={close} />;
+    case "prefs":
+      return <PrefsDialog onClose={close} />;
+    case "sold-out":
+      return <SoldOutDialog onClose={close} />;
+    case "custom-item":
+      return <CustomItemDialog onClose={close} />;
+    case "printers":
+      return <PrintersDialog onClose={close} />;
+  }
+}

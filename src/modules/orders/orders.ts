@@ -35,6 +35,10 @@ export const openOrderSchema = z.object({
   note: z.string().max(500).optional().nullable(),
   // Bàn đang có đơn: tạo thêm một hóa đơn ở cùng bàn (tách hóa đơn, 1B.1.6)
   allowShared: z.boolean().default(false),
+  // Nhân viên phụ trách; để trống là người mở đơn
+  staffId: id.nullable().optional(),
+  // Món tự thêm khi mở đơn: bỏ chọn món nào thì không thêm món đó (theo id dòng cài đặt)
+  skipDefaultItemIds: z.array(id).max(20).default([]),
 });
 
 export const newItemSchema = z.object({
@@ -185,6 +189,12 @@ export async function openOrder(
           orderId: busy.orderId,
         });
     }
+    if (input.staffId) {
+      const staff = await tx.userBranchRole.findFirst({
+        where: { userId: input.staffId, branchId, user: { active: true, deletedAt: null } },
+      });
+      if (!staff) throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
+    }
     const n = await nextSequence(branchId, "DH", "", tx);
     const queueNumber =
       input.type === "TAKEAWAY" ? await nextSequence(branchId, "STT", day, tx) : null;
@@ -197,14 +207,17 @@ export async function openOrder(
         guestCount: input.guestCount,
         note: input.note || null,
         queueNumber,
-        staffId: actor.userId,
+        staffId: input.staffId ?? actor.userId,
         createdBy: actor.userId,
         tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
       },
     });
     // Món tự thêm khi mở đơn (1A.4.8)
     const defaults = await tx.defaultOrderItem.findMany({ where: { branchId, active: true } });
-    const auto = defaults.filter((d) => (d.orderTypes as string[]).includes(input.type));
+    const auto = defaults.filter(
+      (d) =>
+        (d.orderTypes as string[]).includes(input.type) && !input.skipDefaultItemIds.includes(d.id),
+    );
     if (auto.length) {
       await insertItems(
         tx,
@@ -544,6 +557,84 @@ export async function addItems(
       const ids = await insertItems(tx, actor, orderId, order.businessDay, items);
       await recalcOrder(tx, orderId);
       return { itemIds: ids, version: order.version };
+    },
+  );
+  notify(actor.branchId, orderId, result.version);
+  return result;
+}
+
+export const customItemSchema = z.object({
+  name: z.string().trim().min(1, "Chưa nhập tên món").max(200),
+  price: z.number().int().min(0).max(1_000_000_000),
+  quantity: qtySchema.default(1000),
+  unit: z.string().trim().min(1).max(20).default("phần"),
+  stationId: id.nullable().optional(),
+  note: z.string().trim().max(255).nullable().optional(),
+});
+
+/**
+ * Món ngoài thực đơn chỉ dùng cho đơn này (1A.5.12): cần quyền sửa giá tại thu ngân (hoặc PIN quản lý).
+ * Thuế suất theo cài đặt chung; ghi nhật ký vì là giá do người bán tự nhập.
+ */
+export async function addCustomItem(
+  actor: AuditActor,
+  orderId: string,
+  raw: z.input<typeof customItemSchema>,
+  approvedBy: { id: string; name: string } | null,
+  idempotencyKey?: string | null,
+) {
+  const input = customItemSchema.parse(raw);
+  const result = await runIdempotent(
+    idempotencyKey,
+    actor.branchId,
+    "order.custom_item",
+    async (tx) => {
+      const order = await lockOrder(tx, actor.branchId, orderId, null);
+      if (input.stationId) {
+        const st = await tx.station.findFirst({
+          where: { id: input.stationId, branchId: actor.branchId, deletedAt: null },
+        });
+        if (!st) throw badRequest("Khu chế biến không còn");
+      }
+      const s = await pricingSettings(actor.branchId);
+      const settings = await getSettings(actor.branchId);
+      const edge = await tx.orderItem.aggregate({
+        where: { orderId },
+        _max: { sortOrder: true },
+        _min: { sortOrder: true },
+      });
+      const item = await tx.orderItem.create({
+        data: {
+          orderId,
+          name: input.name,
+          unit: input.unit,
+          unitPrice: input.price,
+          quantity: milliToDecimalString(input.quantity),
+          taxRateBp: resolveTaxRate(
+            { taxRate: "DEFAULT", alcoholTobacco: false },
+            s.tax,
+            order.businessDay,
+          ),
+          stationId: input.stationId ?? null,
+          note: input.note || null,
+          createdBy: actor.userId,
+          sortOrder: settings["order.newItemsFirst"]
+            ? (edge._min.sortOrder ?? 0) - 1
+            : (edge._max.sortOrder ?? 0) + 1,
+        },
+      });
+      await writeAudit(tx, actor, {
+        action: "order.price_edit",
+        entityType: "order",
+        entityId: orderId,
+        entityLabel: `Đơn ${order.code} · ${input.name}`,
+        after: { mon: input.name, gia: input.price, so_luong: input.quantity / 1000 },
+        reason: "Món ngoài thực đơn",
+        approvedBy,
+        sensitive: true,
+      });
+      await recalcOrder(tx, orderId);
+      return { itemIds: [item.id], version: order.version };
     },
   );
   notify(actor.branchId, orderId, result.version);

@@ -87,34 +87,34 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1A.5 Màn hình thu ngân
 
-- [ ] 1A.5.1 Bố cục theo mục 7.1: thanh trên, vùng trái (phòng bàn, thực đơn), vùng phải (đơn hiện tại)
-- [ ] 1A.5.2 Thẻ các đơn đang mở ở thanh trên, chuyển qua lại
-- [ ] 1A.5.3 Sơ đồ bàn dạng lưới theo khu vực; lọc khu vực và trạng thái; bộ đếm bàn đang dùng
-- [ ] 1A.5.4 Ô bàn hiện số khách, thời gian ngồi, tạm tính; trạng thái "đã in tạm tính", "đã gộp"
-- [ ] 1A.5.5 Tìm bàn theo tên; tùy chọn chọn bàn xong nhảy sang thực đơn
-- [ ] 1A.5.6 Mở bàn, nhập số khách; bàn "Mang về"
-- [ ] 1A.5.7 Thực đơn: lọc nhóm, món hay bán lên đầu, món hết hiện mờ
-- [ ] 1A.5.8 Tìm món theo tên gõ không dấu hoặc mã; quét mã vạch
-- [ ] 1A.5.9 Vùng đơn: danh sách món, tăng giảm và nhập nhanh số lượng, xóa dòng
-- [ ] 1A.5.10 Hộp chọn cỡ, topping, ghi chú; hộp chọn món cho combo tùy chọn
-- [ ] 1A.5.11 Nhập số cân cho món theo cân; hiện rõ dòng "chờ cân"
-- [ ] 1A.5.12 Tạo món nhanh tại thu ngân (cần quyền)
-- [ ] 1A.5.13 Nút gửi bếp; cảnh báo khi rời đơn còn món chưa gửi
-- [ ] 1A.5.14 Lịch sử gửi bếp của đơn: món, giờ, trạng thái in, nút in lại
-- [ ] 1A.5.15 Bật tắt hết món tạm thời ngay trên thu ngân
-- [ ] 1A.5.16 Đơn tự cập nhật khi thiết bị khác thay đổi; báo khi có xung đột phiên bản
-- [ ] 1A.5.17 Phím tắt: tìm món, tìm bàn, gửi bếp, thanh toán; bảng trợ giúp phím tắt
-- [ ] 1A.5.18 Tùy chọn hiển thị: xếp món, hiện thành phần combo, cỡ ô món
-- [ ] 1A.5.19 Dùng trọn bằng cảm ứng trên tablet: nút đủ to, không cần rê chuột
-- [ ] 1A.5.20 Thanh đơn đang mở hiện tối đa 4 thẻ gần nhất; nút "+N đơn" mở danh sách mọi đơn đang mở, chia tại bàn và mang về, tìm theo bàn, khu; chấm màu cho đơn đã in tạm tính
-- [ ] 1A.5.21 Mọi thao tác bán hàng (mở đơn, gọi món, gửi bếp, thao tác bàn, thanh toán) đi qua API JSON trong `src/app/api`, màn thu ngân chỉ gọi API; ứng dụng phục vụ GĐ7 dùng lại đúng các API này (thêm 14/12/2026, KE-HOACH quyết định 18)
+- [x] 1A.5.1 Bố cục theo mục 7.1: thanh trên, vùng trái (phòng bàn, thực đơn), vùng phải (đơn hiện tại) (14/12/2026)
+- [x] 1A.5.2 Thẻ các đơn đang mở ở thanh trên, chuyển qua lại (14/12/2026)
+- [x] 1A.5.3 Sơ đồ bàn dạng lưới theo khu vực; lọc khu vực và trạng thái; bộ đếm bàn đang dùng (14/12/2026)
+- [ ] 1A.5.4 Ô bàn hiện số khách, thời gian ngồi, tạm tính; trạng thái "đã in tạm tính", "đã gộp" ⛔ chờ: trạng thái "đã gộp" cần chức năng gộp bàn 1B.1.4; số khách, thời gian ngồi, tạm tính, "đã in tạm tính" đã xong 14/12/2026
+- [x] 1A.5.5 Tìm bàn theo tên; tùy chọn chọn bàn xong nhảy sang thực đơn (14/12/2026)
+- [x] 1A.5.6 Mở bàn, nhập số khách; bàn "Mang về" (14/12/2026)
+- [x] 1A.5.7 Thực đơn: lọc nhóm, món hay bán lên đầu, món hết hiện mờ (14/12/2026)
+- [x] 1A.5.8 Tìm món theo tên gõ không dấu hoặc mã; quét mã vạch (14/12/2026)
+- [x] 1A.5.9 Vùng đơn: danh sách món, tăng giảm và nhập nhanh số lượng, xóa dòng (14/12/2026)
+- [x] 1A.5.10 Hộp chọn cỡ, topping, ghi chú; hộp chọn món cho combo tùy chọn (14/12/2026)
+- [x] 1A.5.11 Nhập số cân cho món theo cân; hiện rõ dòng "chờ cân" (14/12/2026)
+- [x] 1A.5.12 Tạo món nhanh tại thu ngân (cần quyền) (14/12/2026)
+- [x] 1A.5.13 Nút gửi bếp; cảnh báo khi rời đơn còn món chưa gửi (14/12/2026)
+- [x] 1A.5.14 Lịch sử gửi bếp của đơn: món, giờ, trạng thái in, nút in lại (14/12/2026)
+- [x] 1A.5.15 Bật tắt hết món tạm thời ngay trên thu ngân (14/12/2026)
+- [x] 1A.5.16 Đơn tự cập nhật khi thiết bị khác thay đổi; báo khi có xung đột phiên bản (14/12/2026)
+- [x] 1A.5.17 Phím tắt: tìm món, tìm bàn, gửi bếp, thanh toán; bảng trợ giúp phím tắt (14/12/2026)
+- [x] 1A.5.18 Tùy chọn hiển thị: xếp món, hiện thành phần combo, cỡ ô món (14/12/2026)
+- [x] 1A.5.19 Dùng trọn bằng cảm ứng trên tablet: nút đủ to, không cần rê chuột (14/12/2026)
+- [x] 1A.5.20 Thanh đơn đang mở hiện tối đa 4 thẻ gần nhất; nút "+N đơn" mở danh sách mọi đơn đang mở, chia tại bàn và mang về, tìm theo bàn, khu; chấm màu cho đơn đã in tạm tính (14/12/2026)
+- [x] 1A.5.21 Mọi thao tác bán hàng (mở đơn, gọi món, gửi bếp, thao tác bàn, thanh toán) đi qua API JSON trong `src/app/api`, màn thu ngân chỉ gọi API; ứng dụng phục vụ GĐ7 dùng lại đúng các API này (thêm 14/12/2026, KE-HOACH quyết định 18) (14/12/2026)
 
 ### 1A.6 In bếp
 
 - [x] 1A.6.1 Phiếu chế biến theo khu: bàn, giờ, món, số lượng, topping, ghi chú, dấu ưu tiên (14/12/2026)
 - [x] 1A.6.2 Phiếu hủy món; phiếu nhắc bếp (14/12/2026)
 - [x] 1A.6.3 In qua hàng đợi, có mã chống trùng để không in lặp (14/12/2026)
-- [ ] 1A.6.4 Máy in lỗi: báo trên thu ngân, tự chuyển máy dự phòng nếu có, cho in lại
+- [x] 1A.6.4 Máy in lỗi: báo trên thu ngân, tự chuyển máy dự phòng nếu có, cho in lại (14/12/2026)
 
 ## Kiểm thử chặng 1A
 
@@ -134,8 +134,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1A.12 Hết món tạm thời: món hết không thêm được vào đơn; qua giờ cài đặt thì tự mở lại (14/12/2026)
 - [x] T1A.13 Nhập Excel: file có dòng lỗi thì không nhập dòng nào và báo đúng dòng lỗi (14/12/2026)
 - [x] T1A.14 Tìm món: gõ "pho bo" ra "Phở bò" (14/12/2026)
-- [ ] T1A.15 Luồng: mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai
-- [ ] T1A.16 Luồng: hai trình duyệt cùng mở một bàn, thêm món ở máy này thấy ở máy kia
+- [x] T1A.15 Luồng: mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai (14/12/2026)
+- [x] T1A.16 Luồng: hai trình duyệt cùng mở một bàn, thêm món ở máy này thấy ở máy kia (14/12/2026)
 
 ### Thủ công trên thiết bị thật
 

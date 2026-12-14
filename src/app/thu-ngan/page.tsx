@@ -1,15 +1,34 @@
-import { pageUser } from "@/server/auth";
-import Link from "next/link";
+import type { Metadata } from "next";
+import { pageUserWith } from "@/server/auth";
+import { P } from "@/modules/auth/permissions";
+import { ApprovalProvider } from "@/components/auth/approval";
+import { IdleLock } from "@/components/auth/idle-lock";
+import { PosApp } from "@/components/pos/pos-app";
+import { getCatalog } from "@/modules/menu/catalog";
+import { getFloor } from "@/modules/orders/queries";
+import { getPosSetup } from "@/modules/orders/pos-setup";
+import { getSetting } from "@/modules/settings/settings";
 
+export const metadata: Metadata = { title: "Thu ngân" };
+
+// Màn thu ngân (1A.5): dựng sẵn thực đơn, sơ đồ bàn; sau đó mọi thao tác đi qua API.
 export default async function PosPage() {
-  const me = await pageUser();
+  const me = await pageUserWith(P.ORDER);
+  const [catalog, floor, setup, idle] = await Promise.all([
+    getCatalog(me.branchId),
+    getFloor(me.branchId),
+    getPosSetup(me.branchId),
+    getSetting(me.branchId, "auth.idleLockMinutes"),
+  ]);
   return (
-    <main className="p-10">
-      <h1 className="text-2xl font-bold">Thu ngân</h1>
-      <p className="mt-2">Xin chào {me.displayName}. Màn thu ngân đang được dựng (Giai đoạn 1).</p>
-      <Link className="mt-4 inline-block font-semibold text-brand-700" href="/quan-ly">
-        Mở trang quản lý
-      </Link>
-    </main>
+    <ApprovalProvider>
+      <IdleLock minutes={idle} />
+      <PosApp
+        me={{ id: me.userId, name: me.displayName, roleName: me.roleName, grants: me.grants }}
+        catalog={catalog}
+        floor={floor}
+        setup={setup}
+      />
+    </ApprovalProvider>
   );
 }

@@ -20,7 +20,14 @@ export interface CatalogComboGroup {
   name: string;
   minSelect: number;
   maxSelect: number;
-  items: { productId: string; variantId: string | null; extraPrice: number; name: string }[];
+  items: {
+    productId: string;
+    variantId: string | null;
+    extraPrice: number;
+    name: string;
+    stationId: string | null;
+    soldOut: boolean;
+  }[];
 }
 
 export interface CatalogProduct {
@@ -36,6 +43,8 @@ export interface CatalogProduct {
   alcoholTobacco: boolean;
   stationId: string | null;
   soldOut: boolean;
+  soldOutUntil: string | null; // hết đến lúc nào (tự mở lại)
+  popularity: number; // số phần bán 14 ngày gần nhất, để xếp "hay bán"
   barcode: string | null;
   searchKey: string;
   hasImage: boolean;
@@ -43,7 +52,13 @@ export interface CatalogProduct {
   modifierGroupIds: string[];
   noteGroupIds: string[];
   combo: {
-    items: { productId: string; variantId: string | null; quantity: number; name: string }[];
+    items: {
+      productId: string;
+      variantId: string | null;
+      quantity: number;
+      name: string;
+      stationId: string | null;
+    }[];
     groups: CatalogComboGroup[];
   } | null;
 }
@@ -58,7 +73,8 @@ export interface Catalog {
 
 export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog> {
   const now = new Date();
-  const [categories, products, modifierGroups, noteGroups, stations] = await Promise.all([
+  const since = new Date(now.getTime() - 14 * 24 * 3600_000);
+  const [categories, products, modifierGroups, noteGroups, stations, sales] = await Promise.all([
     prisma.category.findMany({
       where: { branchId, deletedAt: null, active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -95,7 +111,20 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
       where: { branchId, deletedAt: null, active: true },
       orderBy: { sortOrder: "asc" },
     }),
+    // Món hay bán: đếm số dòng đã gọi 14 ngày gần nhất (không tính món hủy, dòng con combo)
+    prisma.orderItem.groupBy({
+      by: ["productId"],
+      where: {
+        order: { branchId },
+        createdAt: { gte: since },
+        parentId: null,
+        status: { not: "CANCELLED" },
+        productId: { not: null },
+      },
+      _count: { _all: true },
+    }),
   ]);
+  const popularity = new Map(sales.map((r) => [r.productId, r._count._all]));
 
   // Nhóm món đang ngừng thì món bên trong cũng ẩn ở thu ngân.
   const activeCats = new Map(categories.map((c) => [c.id, c]));
@@ -126,6 +155,16 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
   const variantNames = new Map(
     products.flatMap((p) => p.variants.map((v) => [v.id, v.name] as const)),
   );
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const stationOf = (productId: string) => {
+    const p = byId.get(productId);
+    if (!p) return null;
+    return p.stationId ?? chain(p.categoryId).find((c) => c.stationId)?.stationId ?? null;
+  };
+  const soldOutOf = (productId: string) => {
+    const p = byId.get(productId);
+    return !p || (!!p.soldOutUntil && p.soldOutUntil > now);
+  };
   const label = (productId: string, variantId: string | null) =>
     `${names.get(productId) ?? "Món đã ngừng"}${variantId && variantNames.get(variantId) ? ` (${variantNames.get(variantId)})` : ""}`;
 
@@ -157,6 +196,8 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
         alcoholTobacco: p.alcoholTobacco,
         stationId,
         soldOut: !!p.soldOutUntil && p.soldOutUntil > now,
+        soldOutUntil: p.soldOutUntil && p.soldOutUntil > now ? p.soldOutUntil.toISOString() : null,
+        popularity: popularity.get(p.id) ?? 0,
         barcode: p.barcode,
         searchKey: searchKey(`${name} ${p.code}`),
         hasImage: p._count.images > 0,
@@ -171,6 +212,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
                   variantId: c.variantId,
                   quantity: Number(c.quantity),
                   name: label(c.productId, c.variantId),
+                  stationId: stationOf(c.productId),
                 })),
                 groups: p.comboGroups.map((g) => ({
                   id: g.id,
@@ -182,6 +224,8 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
                     variantId: i.variantId,
                     extraPrice: i.extraPrice,
                     name: label(i.productId, i.variantId),
+                    stationId: stationOf(i.productId),
+                    soldOut: soldOutOf(i.productId),
                   })),
                 })),
               }

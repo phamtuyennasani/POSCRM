@@ -152,6 +152,12 @@ export async function getFloor(branchId: string) {
     version: o.version,
   });
   const visibleAreas = areas.filter((a) => tables.some((t) => t.areaId === a.id));
+  // Bàn xếp theo thứ tự khu vực rồi thứ tự bàn trong khu
+  const areaRank = new Map(visibleAreas.map((a, i) => [a.id, i]));
+  tables.sort(
+    (a, b) =>
+      (areaRank.get(a.areaId) ?? 99) - (areaRank.get(b.areaId) ?? 99) || a.sortOrder - b.sortOrder,
+  );
   return {
     areas: visibleAreas.map((a) => ({ id: a.id, name: a.name })),
     tables: tables

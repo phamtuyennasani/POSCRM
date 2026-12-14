@@ -69,7 +69,10 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
       `/api/auth/approvers?permission=${encodeURIComponent(opts.permission)}`,
     );
     setApprovers(list.approvers);
-    setSelected(list.approvers[0]?.userId ?? "");
+    // Ưu tiên người duyệt bằng PIN (quản lý đứng quầy), chủ quán dùng mật khẩu xếp sau
+    setSelected(
+      (list.approvers.find((a) => a.loginMethod === "PIN") ?? list.approvers[0])?.userId ?? "",
+    );
     setPin("");
     setError(null);
     return new Promise((resolve, reject) => {

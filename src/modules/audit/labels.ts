@@ -47,6 +47,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "order.item_void": "Hủy món đã gửi bếp",
   "order.item_return": "Kiểm đồ, khách trả lại",
   "order.cancel": "Hủy đơn",
+  "order.price_edit": "Món ngoài thực đơn, sửa giá",
   "cancel_reason.save": "Sửa lý do hủy",
   "default_item.save": "Sửa món tự thêm khi mở đơn",
   "table.import": "Nhập bàn từ Excel",
