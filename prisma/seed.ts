@@ -1,5 +1,5 @@
 // Dữ liệu mẫu (0.2.8): 1 chi nhánh, 5 vai trò mặc định, 5 người dùng mẫu.
-// Chạy lại nhiều lần không tạo trùng. Lệnh: pnpm db:seed
+// Chạy lại nhiều lần không tạo trùng. Lệnh: pnpm db:seed (thêm "-- --demo" để có thực đơn, bàn mẫu)
 //
 // Tài khoản mẫu để thử (chỉ dùng trên máy lập trình, đổi hết trước khi dùng thật):
 //   Chủ quán   minh   mật khẩu  chuquan123
@@ -12,6 +12,7 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { hash } from "@node-rs/argon2";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { DEFAULT_ROLES, type RoleCode } from "../src/modules/auth/permissions";
+import { seedDemo } from "./seed-demo";
 
 function connect() {
   const u = new URL(process.env.DATABASE_URL!);
@@ -141,6 +142,11 @@ async function main() {
   try {
     const { branch } = await seedBase(prisma);
     console.log(`Đã tạo dữ liệu mẫu cho ${branch.name} (${branch.code}).`);
+    // pnpm db:seed -- --demo: thêm thực đơn và sơ đồ bàn mẫu để thử màn thu ngân
+    if (process.argv.includes("--demo")) {
+      const added = await seedDemo(prisma, branch.id);
+      console.log(added ? "Đã thêm thực đơn và bàn mẫu." : "Thực đơn mẫu đã có, bỏ qua.");
+    }
   } finally {
     await prisma.$disconnect();
   }

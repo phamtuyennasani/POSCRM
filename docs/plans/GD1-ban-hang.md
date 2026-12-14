@@ -1,6 +1,6 @@
 # Giai đoạn 1: Bán hàng cốt lõi
 
-Trạng thái: chưa bắt đầu. Điều kiện: Giai đoạn 0 đã nghiệm thu.
+Trạng thái: đang làm (bắt đầu 14/12/2026). Điều kiện: Giai đoạn 0 đã nghiệm thu. Trong lúc chờ nghiệm thu GĐ0 và thông tin máy in, hóa đơn điện tử, làm trước các phần không phụ thuộc hai việc đó.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.7, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F.
 
 ## Kết quả cần đạt
@@ -26,28 +26,28 @@ Chia hai chặng, nghiệm thu từng chặng.
 
 ### 1A.1 Thực đơn
 
-- [ ] 1A.1.1 Migration: `categories`, `products`, `product_variants`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `combo_items`, `combo_groups`, `combo_group_items`, `product_images`, `product_tags`, ghi chú mẫu
-- [ ] 1A.1.2 Nhóm món nhiều cấp: thêm, sửa, sắp xếp, ngừng dùng
-- [ ] 1A.1.3 Món thường: tên, mã, giá, đơn vị, thuế suất, khu chế biến, mô tả, ảnh, nhãn
-- [ ] 1A.1.4 Món theo cân: đơn vị kg, giá theo kg
-- [ ] 1A.1.5 Thuộc tính món (cỡ): mỗi cỡ có mã và giá riêng
-- [ ] 1A.1.6 Topping và nhóm lựa chọn: gắn vào món hoặc nhóm món, có cộng tiền hoặc không
-- [ ] 1A.1.7 Ghi chú mẫu theo nhóm (ít cay, không hành...), gán cho món
-- [ ] 1A.1.8 Combo cố định: món thành phần và số lượng
-- [ ] 1A.1.9 Combo tùy chọn: các nhóm món, số món chọn tối thiểu và tối đa mỗi nhóm
-- [ ] 1A.1.10 Ngừng bán, mở bán; món đã xóa vẫn giữ trong lịch sử
-- [ ] 1A.1.11 Danh sách món: tìm, lọc, thao tác hàng loạt (đổi nhóm, đổi thuế, ngừng bán)
-- [ ] 1A.1.12 Nhập thực đơn từ Excel: file mẫu, báo lỗi theo từng dòng, không nhập nửa chừng
-- [ ] 1A.1.13 Xuất thực đơn ra Excel, cùng cấu trúc với file nhập
-- [ ] 1A.1.14 Cột loại món có sẵn giá trị "tính giờ" và "vé buffet" (chưa dùng)
-- [ ] 1A.1.15 Thuế suất của món: chọn "theo cài đặt chung" hoặc 10%, 8%, 5%, 0%, không chịu thuế; sửa nhanh ngay trên danh sách món; danh sách món hiện thuế suất từng món (KE-HOACH mục 5.3)
+- [x] 1A.1.1 Migration: `categories`, `products`, `product_variants`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `combo_items`, `combo_groups`, `combo_group_items`, `product_images`, `product_tags`, ghi chú mẫu (14/12/2026)
+- [x] 1A.1.2 Nhóm món nhiều cấp: thêm, sửa, sắp xếp, ngừng dùng (14/12/2026)
+- [x] 1A.1.3 Món thường: tên, mã, giá, đơn vị, thuế suất, khu chế biến, mô tả, ảnh, nhãn (14/12/2026)
+- [x] 1A.1.4 Món theo cân: đơn vị kg, giá theo kg (14/12/2026)
+- [x] 1A.1.5 Thuộc tính món (cỡ): mỗi cỡ có mã và giá riêng (14/12/2026)
+- [x] 1A.1.6 Topping và nhóm lựa chọn: gắn vào món hoặc nhóm món, có cộng tiền hoặc không (14/12/2026)
+- [x] 1A.1.7 Ghi chú mẫu theo nhóm (ít cay, không hành...), gán cho món (14/12/2026)
+- [x] 1A.1.8 Combo cố định: món thành phần và số lượng (14/12/2026)
+- [x] 1A.1.9 Combo tùy chọn: các nhóm món, số món chọn tối thiểu và tối đa mỗi nhóm (14/12/2026)
+- [x] 1A.1.10 Ngừng bán, mở bán; món đã xóa vẫn giữ trong lịch sử (14/12/2026)
+- [x] 1A.1.11 Danh sách món: tìm, lọc, thao tác hàng loạt (đổi nhóm, đổi thuế, ngừng bán) (14/12/2026)
+- [x] 1A.1.12 Nhập thực đơn từ Excel: file mẫu, báo lỗi theo từng dòng, không nhập nửa chừng (14/12/2026)
+- [x] 1A.1.13 Xuất thực đơn ra Excel, cùng cấu trúc với file nhập (14/12/2026)
+- [x] 1A.1.14 Cột loại món có sẵn giá trị "tính giờ" và "vé buffet" (chưa dùng) (14/12/2026)
+- [x] 1A.1.15 Thuế suất của món: chọn "theo cài đặt chung" hoặc 10%, 8%, 5%, 0%, không chịu thuế; sửa nhanh ngay trên danh sách món; danh sách món hiện thuế suất từng món (KE-HOACH mục 5.3) (14/12/2026)
 
 ### 1A.2 Khu vực và bàn
 
-- [ ] 1A.2.1 Migration: `areas`, `tables`
-- [ ] 1A.2.2 Khu vực: thêm, sửa, sắp xếp, ngừng dùng
-- [ ] 1A.2.3 Bàn: tên, khu vực, số ghế, thứ tự, ngừng dùng; bàn đã có doanh thu không xóa được
-- [ ] 1A.2.4 Thêm bàn hàng loạt theo quy tắc tên và số bắt đầu; nhập, xuất Excel
+- [x] 1A.2.1 Migration: `areas`, `tables` (14/12/2026)
+- [x] 1A.2.2 Khu vực: thêm, sửa, sắp xếp, ngừng dùng (14/12/2026)
+- [x] 1A.2.3 Bàn: tên, khu vực, số ghế, thứ tự, ngừng dùng; bàn đã có doanh thu không xóa được (14/12/2026)
+- [x] 1A.2.4 Thêm bàn hàng loạt theo quy tắc tên và số bắt đầu; nhập, xuất Excel (14/12/2026)
 - 1A.2.5 (bỏ khỏi GĐ1 ngày 14/12/2026) Trình sắp xếp sơ đồ mặt bằng kéo thả: chuyển sang nhóm Nâng cấp lần sau, xem KE-HOACH.md mục 13, #14
 
 ### 1A.3 Khu chế biến, máy in, mẫu in
@@ -63,7 +63,7 @@ Chia hai chặng, nghiệm thu từng chặng.
 
 Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử không cần giao diện.
 
-- [ ] 1A.4.1 Migration: `orders`, `order_tables`, `order_items`, `order_item_modifiers`, `kitchen_tickets`, `cancel_reasons`, `default_order_items`, `item_returns`
+- [x] 1A.4.1 Migration: `orders`, `order_tables`, `order_items`, `order_item_modifiers`, `kitchen_tickets`, `cancel_reasons`, `default_order_items`, `item_returns` (14/12/2026)
 - [ ] 1A.4.2 Mở đơn: loại đơn, bàn, số khách, nhân viên phụ trách, ghi chú đơn, mã đơn, ngày bán hàng
 - [ ] 1A.4.3 Thêm, sửa, xóa dòng món ở trạng thái nháp; chụp lại tên, giá, thuế suất vào dòng
 - [ ] 1A.4.4 Cùng món khác lựa chọn thành dòng riêng; cùng món cùng lựa chọn thì cộng số lượng
@@ -132,8 +132,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [ ] T1A.10 Phiên bản: hai lệnh sửa cùng phiên bản thì lệnh sau bị từ chối, không mất món
 - [ ] T1A.11 Chống trùng: gửi lại cùng lệnh thêm món không tạo dòng thứ hai
 - [ ] T1A.12 Hết món tạm thời: món hết không thêm được vào đơn; qua giờ cài đặt thì tự mở lại
-- [ ] T1A.13 Nhập Excel: file có dòng lỗi thì không nhập dòng nào và báo đúng dòng lỗi
-- [ ] T1A.14 Tìm món: gõ "pho bo" ra "Phở bò"
+- [x] T1A.13 Nhập Excel: file có dòng lỗi thì không nhập dòng nào và báo đúng dòng lỗi (14/12/2026)
+- [x] T1A.14 Tìm món: gõ "pho bo" ra "Phở bò" (14/12/2026)
 - [ ] T1A.15 Luồng: mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai
 - [ ] T1A.16 Luồng: hai trình duyệt cùng mở một bàn, thêm món ở máy này thấy ở máy kia
 

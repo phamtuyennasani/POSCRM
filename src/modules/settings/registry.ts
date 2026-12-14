@@ -32,6 +32,12 @@ export const SETTINGS = {
     default: 24,
     label: "Phiên đăng nhập kéo dài (giờ)",
   },
+  // Thực đơn (1A.4.20): giờ tự mở lại món hết tạm thời mỗi ngày; để trống là theo giờ cắt ngày
+  "menu.soldOutResetAt": {
+    schema: z.union([hhmm, z.literal("")]),
+    default: "",
+    label: "Giờ tự mở lại món hết",
+  },
   "auth.idleLockMinutes": {
     schema: z.number().int().min(0).max(240),
     default: 0,

@@ -13,7 +13,7 @@ import {
 } from "./auth";
 import { findSession } from "@/modules/auth/session";
 import type { AuditActor } from "@/modules/audit/audit";
-import { unauthorized } from "@/lib/errors";
+import { forbidden, unauthorized } from "@/lib/errors";
 import type { SessionUser } from "@/modules/auth/session";
 
 // Bộ khung cho API JSON (0.3.10): kiểm tra đăng nhập, quyền, dữ liệu vào; trả lỗi thống nhất.
@@ -88,7 +88,7 @@ export interface ApiArgs<P> {
 
 /** API cần đăng nhập. `permission` (nếu có) được kiểm tra trước khi chạy. */
 export function api<P = Record<string, string>>(
-  opts: { permission?: string },
+  opts: { permission?: string; anyOf?: string[] },
   handler: (args: ApiArgs<P>) => Promise<unknown>,
 ) {
   return async (req: Request, ctx: Ctx<P>) => {
@@ -100,6 +100,8 @@ export function api<P = Record<string, string>>(
       if (opts.permission) {
         auth = await authorize(user, opts.permission, approvalFromHeaders(req), meta);
       }
+      // Chỉ cần một trong các quyền (ví dụ báo hết món: thu ngân, bếp hoặc quản lý thực đơn).
+      if (opts.anyOf && !opts.anyOf.some((p) => user.grants[p])) throw forbidden();
       const params = (await ctx?.params) ?? ({} as P);
       const actor = actorOf(user, meta);
       const result = await handler({ req, user, params, auth, meta, actor });
@@ -142,3 +144,22 @@ export const approvalSchema = z.object({
   userId: z.string().length(26),
   pin: z.string().min(4).max(64),
 });
+
+/** Trả file Excel để tải về. */
+export function xlsxResponse(buf: Buffer, filename: string) {
+  return new Response(new Uint8Array(buf), {
+    headers: {
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": `attachment; filename="${encodeURIComponent(filename)}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    },
+  });
+}
+
+/** Đọc file tải lên (trường "file" của form). */
+export async function readUpload(req: Request, maxBytes = 5 * 1024 * 1024): Promise<ArrayBuffer> {
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!file || typeof file === "string") throw new AppError("BAD_REQUEST", "Chưa chọn file");
+  if (file.size > maxBytes) throw new AppError("BAD_REQUEST", "File lớn quá 5 MB");
+  return file.arrayBuffer();
+}

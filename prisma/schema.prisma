@@ -39,6 +39,18 @@ model Branch {
   stations   Station[]
   printers   Printer[]
 
+  categories     Category[]
+  products       Product[]
+  modifierGroups ModifierGroup[]
+  noteGroups     NoteGroup[]
+  areas          Area[]
+  tables         DiningTable[]
+  printTemplates PrintTemplate[]
+  orders         Order[]
+  kitchenTickets KitchenTicket[]
+  cancelReasons  CancelReason[]
+  defaultItems   DefaultOrderItem[]
+
   @@map("branches")
 }
 
@@ -234,20 +246,25 @@ model OutboxJob {
 }
 
 model Station {
-  id              String    @id @default(ulid()) @db.Char(26)
-  branchId        String    @map("branch_id") @db.Char(26)
-  name            String    @db.VarChar(100)
-  printerId       String?   @map("printer_id") @db.Char(26)
-  backupPrinterId String?   @map("backup_printer_id") @db.Char(26)
-  sortOrder       Int       @default(0) @map("sort_order")
-  active          Boolean   @default(true)
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  deletedAt       DateTime? @map("deleted_at")
+  id               String    @id @default(ulid()) @db.Char(26)
+  branchId         String    @map("branch_id") @db.Char(26)
+  name             String    @db.VarChar(100)
+  printerId        String?   @map("printer_id") @db.Char(26)
+  backupPrinterId  String?   @map("backup_printer_id") @db.Char(26)
+  sortOrder        Int       @default(0) @map("sort_order")
+  // Tùy chọn in bếp (1A.3.3): số bản mỗi phiếu, in riêng từng món một phiếu
+  copies           Int       @default(1)
+  oneItemPerTicket Boolean   @default(false) @map("one_item_per_ticket")
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
-  branch        Branch   @relation(fields: [branchId], references: [id])
-  printer       Printer? @relation("StationPrinter", fields: [printerId], references: [id])
-  backupPrinter Printer? @relation("StationBackupPrinter", fields: [backupPrinterId], references: [id])
+  branch        Branch     @relation(fields: [branchId], references: [id])
+  printer       Printer?   @relation("StationPrinter", fields: [printerId], references: [id])
+  backupPrinter Printer?   @relation("StationBackupPrinter", fields: [backupPrinterId], references: [id])
+  categories    Category[]
+  products      Product[]
 
   @@map("stations")
 }
@@ -273,4 +290,617 @@ model Printer {
   backupStations Station[] @relation("StationBackupPrinter")
 
   @@map("printers")
+}
+
+// ───────────────────────────── Thực đơn (GĐ1, 1A.1) ─────────────────────────────
+
+// Loại món. TIMED (tính giờ) và BUFFET_TICKET (vé buffet) có sẵn cho GĐ6, chưa dùng (1A.1.14).
+enum ProductKind {
+  NORMAL
+  COMBO
+  TIMED
+  BUFFET_TICKET
+}
+
+// Thuế suất của món (1A.1.15): theo cài đặt chung hoặc một mức riêng.
+enum TaxRateCode {
+  DEFAULT
+  R10
+  R8
+  R5
+  R0
+  EXEMPT
+}
+
+model Category {
+  id           String    @id @default(ulid()) @db.Char(26)
+  branchId     String    @map("branch_id") @db.Char(26)
+  parentId     String?   @map("parent_id") @db.Char(26)
+  name         String    @db.VarChar(100)
+  // Khu chế biến mặc định cho món trong nhóm (món tự chọn khu riêng thì theo món)
+  stationId    String?   @map("station_id") @db.Char(26)
+  sortOrder    Int       @default(0) @map("sort_order")
+  active       Boolean   @default(true)
+  translations Json?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  branch        Branch                 @relation(fields: [branchId], references: [id])
+  parent        Category?              @relation("CategoryTree", fields: [parentId], references: [id])
+  children      Category[]             @relation("CategoryTree")
+  station       Station?               @relation(fields: [stationId], references: [id])
+  products      Product[]
+  modifierLinks ProductModifierGroup[]
+  noteLinks     NoteGroupLink[]
+
+  @@index([branchId, parentId, sortOrder])
+  @@map("categories")
+}
+
+model Product {
+  id             String      @id @default(ulid()) @db.Char(26)
+  branchId       String      @map("branch_id") @db.Char(26)
+  categoryId     String      @map("category_id") @db.Char(26)
+  code           String      @db.VarChar(30)
+  name           String      @db.VarChar(150)
+  kind           ProductKind @default(NORMAL)
+  unit           String      @default("phần") @db.VarChar(20)
+  price          Int         @default(0) // giá bán (đồng); món theo cân là giá mỗi kg
+  byWeight       Boolean     @default(false) @map("by_weight")
+  taxRate        TaxRateCode @default(DEFAULT) @map("tax_rate")
+  // Bia, rượu, thuốc lá: không được giảm thuế, luôn 10% (KE-HOACH 5.3)
+  alcoholTobacco Boolean     @default(false) @map("alcohol_tobacco")
+  stationId      String?     @map("station_id") @db.Char(26) // để trống là theo nhóm món
+  description    String?     @db.Text
+  barcode        String?     @db.VarChar(50)
+  sortOrder      Int         @default(0) @map("sort_order")
+  active         Boolean     @default(true) // false: ngừng bán
+  // Hết món tạm thời (1A.4.20): hết tới thời điểm này thì tự mở lại
+  soldOutUntil   DateTime?   @map("sold_out_until")
+  translations   Json?
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  deletedAt      DateTime?   @map("deleted_at")
+
+  branch        Branch                 @relation(fields: [branchId], references: [id])
+  category      Category               @relation(fields: [categoryId], references: [id])
+  station       Station?               @relation(fields: [stationId], references: [id])
+  variants      ProductVariant[]
+  modifierLinks ProductModifierGroup[]
+  noteLinks     NoteGroupLink[]
+  comboItems    ComboItem[]            @relation("ComboOwner")
+  inCombos      ComboItem[]            @relation("ComboComponent")
+  comboGroups   ComboGroup[]
+  inComboGroups ComboGroupItem[]
+  images        ProductImage[]
+  tags          ProductTag[]
+
+  @@unique([branchId, code])
+  @@index([branchId, categoryId, sortOrder])
+  @@map("products")
+}
+
+// Thuộc tính món (cỡ nhỏ, vừa, lớn): mỗi cỡ có mã và giá riêng (1A.1.5)
+model ProductVariant {
+  id        String    @id @default(ulid()) @db.Char(26)
+  productId String    @map("product_id") @db.Char(26)
+  name      String    @db.VarChar(50)
+  code      String?   @db.VarChar(30)
+  price     Int
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  product         Product          @relation(fields: [productId], references: [id])
+  comboItems      ComboItem[]
+  comboGroupItems ComboGroupItem[]
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// Nhóm lựa chọn và topping (1A.1.6). maxSelect = 0 là không giới hạn.
+model ModifierGroup {
+  id            String    @id @default(ulid()) @db.Char(26)
+  branchId      String    @map("branch_id") @db.Char(26)
+  name          String    @db.VarChar(100)
+  minSelect     Int       @default(0) @map("min_select")
+  maxSelect     Int       @default(0) @map("max_select")
+  // Cho chọn một topping nhiều lần (thêm 2 trứng)
+  allowQuantity Boolean   @default(false) @map("allow_quantity")
+  sortOrder     Int       @default(0) @map("sort_order")
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  branch    Branch                 @relation(fields: [branchId], references: [id])
+  modifiers Modifier[]
+  links     ProductModifierGroup[]
+
+  @@map("modifier_groups")
+}
+
+model Modifier {
+  id        String    @id @default(ulid()) @db.Char(26)
+  groupId   String    @map("group_id") @db.Char(26)
+  name      String    @db.VarChar(100)
+  price     Int       @default(0) // 0 là không cộng tiền
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  group ModifierGroup @relation(fields: [groupId], references: [id])
+
+  @@index([groupId])
+  @@map("modifiers")
+}
+
+// Gắn nhóm lựa chọn vào một món hoặc một nhóm món
+model ProductModifierGroup {
+  id         String  @id @default(ulid()) @db.Char(26)
+  groupId    String  @map("group_id") @db.Char(26)
+  productId  String? @map("product_id") @db.Char(26)
+  categoryId String? @map("category_id") @db.Char(26)
+  sortOrder  Int     @default(0) @map("sort_order")
+
+  group    ModifierGroup @relation(fields: [groupId], references: [id])
+  product  Product?      @relation(fields: [productId], references: [id])
+  category Category?     @relation(fields: [categoryId], references: [id])
+
+  @@index([productId])
+  @@index([categoryId])
+  @@map("product_modifier_groups")
+}
+
+// Ghi chú mẫu (1A.1.7): nhóm ghi chú gắn cho tất cả món, một nhóm món hoặc từng món
+model NoteGroup {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  name        String    @db.VarChar(100)
+  // true: gắn cho mọi món (không cần dòng trong note_group_links)
+  allProducts Boolean   @default(false) @map("all_products")
+  sortOrder   Int       @default(0) @map("sort_order")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  branch Branch          @relation(fields: [branchId], references: [id])
+  notes  NoteTemplate[]
+  links  NoteGroupLink[]
+
+  @@map("note_groups")
+}
+
+model NoteTemplate {
+  id        String @id @default(ulid()) @db.Char(26)
+  groupId   String @map("group_id") @db.Char(26)
+  text      String @db.VarChar(100)
+  sortOrder Int    @default(0) @map("sort_order")
+
+  group NoteGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@map("note_templates")
+}
+
+model NoteGroupLink {
+  id         String  @id @default(ulid()) @db.Char(26)
+  groupId    String  @map("group_id") @db.Char(26)
+  productId  String? @map("product_id") @db.Char(26)
+  categoryId String? @map("category_id") @db.Char(26)
+
+  group    NoteGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  product  Product?  @relation(fields: [productId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@index([productId])
+  @@index([categoryId])
+  @@map("note_group_links")
+}
+
+// Combo cố định (1A.1.8): món thành phần và số lượng
+model ComboItem {
+  id        String  @id @default(ulid()) @db.Char(26)
+  comboId   String  @map("combo_id") @db.Char(26)
+  productId String  @map("product_id") @db.Char(26)
+  variantId String? @map("variant_id") @db.Char(26)
+  quantity  Decimal @default(1) @db.Decimal(10, 3)
+  sortOrder Int     @default(0) @map("sort_order")
+
+  combo   Product         @relation("ComboOwner", fields: [comboId], references: [id])
+  product Product         @relation("ComboComponent", fields: [productId], references: [id])
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([comboId])
+  @@map("combo_items")
+}
+
+// Combo tùy chọn (1A.1.9): các nhóm món, số món chọn tối thiểu và tối đa mỗi nhóm
+model ComboGroup {
+  id        String @id @default(ulid()) @db.Char(26)
+  comboId   String @map("combo_id") @db.Char(26)
+  name      String @db.VarChar(100)
+  minSelect Int    @default(1) @map("min_select")
+  maxSelect Int    @default(1) @map("max_select")
+  sortOrder Int    @default(0) @map("sort_order")
+
+  combo Product          @relation(fields: [comboId], references: [id])
+  items ComboGroupItem[]
+
+  @@index([comboId])
+  @@map("combo_groups")
+}
+
+model ComboGroupItem {
+  id         String  @id @default(ulid()) @db.Char(26)
+  groupId    String  @map("group_id") @db.Char(26)
+  productId  String  @map("product_id") @db.Char(26)
+  variantId  String? @map("variant_id") @db.Char(26)
+  extraPrice Int     @default(0) @map("extra_price") // phụ thu khi chọn món này
+  sortOrder  Int     @default(0) @map("sort_order")
+
+  group   ComboGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([groupId])
+  @@map("combo_group_items")
+}
+
+model ProductImage {
+  id        String   @id @default(ulid()) @db.Char(26)
+  productId String   @map("product_id") @db.Char(26)
+  data      String   @db.MediumText // ảnh dạng data URL, đã thu nhỏ ở trình duyệt
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model ProductTag {
+  productId String @map("product_id") @db.Char(26)
+  tag       String @db.VarChar(30)
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@id([productId, tag])
+  @@map("product_tags")
+}
+
+// ───────────────────────────── Khu vực, bàn (GĐ1, 1A.2) ─────────────────────────────
+
+model Area {
+  id        String    @id @default(ulid()) @db.Char(26)
+  branchId  String    @map("branch_id") @db.Char(26)
+  name      String    @db.VarChar(100)
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  branch Branch        @relation(fields: [branchId], references: [id])
+  tables DiningTable[]
+
+  @@map("areas")
+}
+
+model DiningTable {
+  id        String    @id @default(ulid()) @db.Char(26)
+  branchId  String    @map("branch_id") @db.Char(26)
+  areaId    String    @map("area_id") @db.Char(26)
+  name      String    @db.VarChar(50)
+  seats     Int       @default(4)
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  area        Area         @relation(fields: [areaId], references: [id])
+  orderTables OrderTable[]
+
+  @@index([branchId, areaId, sortOrder])
+  @@map("tables")
+}
+
+// ───────────────────────────── Mẫu in (GĐ1, 1A.3.4) ─────────────────────────────
+
+enum PrintTemplateKind {
+  RECEIPT // hóa đơn
+  PROVISIONAL // tạm tính
+  KITCHEN // phiếu bếp
+  CANCEL // phiếu hủy món
+  SHIFT // phiếu bàn giao ca
+}
+
+model PrintTemplate {
+  id        String            @id @default(ulid()) @db.Char(26)
+  branchId  String            @map("branch_id") @db.Char(26)
+  kind      PrintTemplateKind
+  options   Json // bật tắt từng dòng, lời chào, cỡ chữ...
+  updatedBy String?           @map("updated_by") @db.Char(26)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, kind])
+  @@map("print_templates")
+}
+
+// ───────────────────────────── Đơn hàng (GĐ1, 1A.4) ─────────────────────────────
+
+enum OrderType {
+  DINE_IN // tại bàn
+  TAKEAWAY // mang về
+  DELIVERY // giao qua app (GĐ2)
+}
+
+// Trạng thái đơn (KE-HOACH 5.1). MERGED: đã ghép vào đơn khác (5.7).
+enum OrderStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+  MERGED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+// Trạng thái dòng món (KE-HOACH 5.2). PENDING_CONFIRM dành cho món khách gọi qua QR (GĐ5).
+enum ItemStatus {
+  PENDING_CONFIRM
+  DRAFT
+  SENT
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum ItemSource {
+  CASHIER
+  WAITER
+  QR
+}
+
+model Order {
+  id            String        @id @default(ulid()) @db.Char(26)
+  branchId      String        @map("branch_id") @db.Char(26)
+  code          String        @db.VarChar(30) // mã hiển thị, ví dụ DH-000123
+  type          OrderType     @default(DINE_IN)
+  status        OrderStatus   @default(OPEN)
+  paymentStatus PaymentStatus @default(UNPAID) @map("payment_status")
+  businessDay   String        @map("business_day") @db.Char(10) // YYYY-MM-DD theo giờ cắt ngày
+  guestCount    Int           @default(1) @map("guest_count")
+  note          String?       @db.VarChar(500)
+  queueNumber   Int?          @map("queue_number") // số thứ tự đơn mang về trong ngày
+  staffId       String?       @map("staff_id") @db.Char(26) // nhân viên phụ trách
+  createdBy     String?       @map("created_by") @db.Char(26)
+  customerId    String?       @map("customer_id") @db.Char(26)
+
+  // Các bước tính tiền (KE-HOACH 5.3), mỗi bước một cột, do hàm tính tiền duy nhất ghi vào.
+  itemsTotal     Int @default(0) @map("items_total") // tiền hàng (đã trừ giảm giá từng món)
+  orderDiscount  Int @default(0) @map("order_discount") // giảm giá cả đơn
+  surchargeTotal Int @default(0) @map("surcharge_total") // thu khác
+  taxTotal       Int @default(0) @map("tax_total") // tổng tiền thuế (gồm trong giá hoặc cộng thêm)
+  taxAdded       Int @default(0) @map("tax_added") // phần thuế cộng thêm vào tổng
+  rounding       Int @default(0) // số tiền làm tròn (+/-)
+  total          Int @default(0) // tổng phải trả
+  paidTotal      Int @default(0) @map("paid_total")
+
+  provisionalCount Int       @default(0) @map("provisional_count") // số lần in tạm tính
+  provisionalAt    DateTime? @map("provisional_at")
+  mergedIntoId     String?   @map("merged_into_id") @db.Char(26)
+  cancelReason     String?   @map("cancel_reason") @db.VarChar(255)
+  cancelledBy      String?   @map("cancelled_by") @db.Char(26)
+  cancelledAt      DateTime? @map("cancelled_at")
+  completedAt      DateTime? @map("completed_at")
+  shiftId          String?   @map("shift_id") @db.Char(26)
+  version          Int       @default(1) // tăng mỗi lần sửa; máy gửi sai phiên bản bị báo tải lại
+  openedAt         DateTime  @default(now()) @map("opened_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  tables         OrderTable[]
+  items          OrderItem[]
+  kitchenTickets KitchenTicket[]
+  returns        ItemReturn[]
+
+  @@unique([branchId, code])
+  @@index([branchId, status])
+  @@index([branchId, businessDay])
+  @@map("orders")
+}
+
+// Đơn nào đang ngồi bàn nào: một đơn nhiều bàn, một bàn nhiều đơn (tách hóa đơn cùng bàn).
+model OrderTable {
+  id         String    @id @default(ulid()) @db.Char(26)
+  orderId    String    @map("order_id") @db.Char(26)
+  tableId    String    @map("table_id") @db.Char(26)
+  joinedAt   DateTime  @default(now()) @map("joined_at")
+  releasedAt DateTime? @map("released_at")
+
+  order Order       @relation(fields: [orderId], references: [id])
+  table DiningTable @relation(fields: [tableId], references: [id])
+
+  @@index([orderId])
+  @@index([tableId, releasedAt])
+  @@map("order_tables")
+}
+
+model OrderItem {
+  id               String     @id @default(ulid()) @db.Char(26)
+  orderId          String     @map("order_id") @db.Char(26)
+  productId        String?    @map("product_id") @db.Char(26)
+  variantId        String?    @map("variant_id") @db.Char(26)
+  parentId         String?    @map("parent_id") @db.Char(26) // dòng con của combo
+  splitFromId      String?    @map("split_from_id") @db.Char(26) // tách từ dòng nào (1B.1.5)
+  // Chụp lại lúc gọi món (KE-HOACH nguyên tắc 2)
+  name             String     @db.VarChar(200)
+  unit             String     @default("phần") @db.VarChar(20)
+  unitPrice        Int        @map("unit_price") // dòng con combo giá 0
+  quantity         Decimal    @db.Decimal(10, 3)
+  byWeight         Boolean    @default(false) @map("by_weight")
+  pendingWeight    Boolean    @default(false) @map("pending_weight") // chờ cân
+  modifierTotal    Int        @default(0) @map("modifier_total") // tiền topping cho một đơn vị món
+  discount         Int        @default(0) // giảm giá dòng (đồng)
+  discountReason   String?    @map("discount_reason") @db.VarChar(255)
+  amount           Int        @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
+  taxRateCode      String     @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
+  taxRateBp        Int?       @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
+  stationId        String?    @map("station_id") @db.Char(26)
+  note             String?    @db.VarChar(255)
+  priority         Boolean    @default(false)
+  takeaway         Boolean    @default(false) // món mang về trong đơn tại bàn
+  status           ItemStatus @default(DRAFT)
+  source           ItemSource @default(CASHIER)
+  kitchenTicketId  String?    @map("kitchen_ticket_id") @db.Char(26)
+  sentAt           DateTime?  @map("sent_at")
+  servedQty        Decimal    @default(0) @map("served_qty") @db.Decimal(10, 3)
+  returnedQty      Decimal    @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
+  cancelReason     String?    @map("cancel_reason") @db.VarChar(255)
+  cancelledBy      String?    @map("cancelled_by") @db.Char(26)
+  cancelApprovedBy String?    @map("cancel_approved_by") @db.Char(26)
+  cancelledAt      DateTime?  @map("cancelled_at")
+  sortOrder        Int        @default(0) @map("sort_order")
+  createdBy        String?    @map("created_by") @db.Char(26)
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  order     Order               @relation(fields: [orderId], references: [id])
+  parent    OrderItem?          @relation("ComboChildren", fields: [parentId], references: [id])
+  children  OrderItem[]         @relation("ComboChildren")
+  modifiers OrderItemModifier[]
+  ticket    KitchenTicket?      @relation(fields: [kitchenTicketId], references: [id])
+
+  @@index([orderId, status])
+  @@index([parentId])
+  @@map("order_items")
+}
+
+// Topping, lựa chọn của dòng món, chụp lại tên và giá
+model OrderItemModifier {
+  id         String  @id @default(ulid()) @db.Char(26)
+  itemId     String  @map("item_id") @db.Char(26)
+  modifierId String? @map("modifier_id") @db.Char(26)
+  groupName  String  @map("group_name") @db.VarChar(100)
+  name       String  @db.VarChar(100)
+  price      Int     @default(0)
+  quantity   Int     @default(1)
+
+  item OrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@map("order_item_modifiers")
+}
+
+enum KitchenTicketKind {
+  ORDER // phiếu chế biến
+  CANCEL // phiếu hủy món
+  REMIND // phiếu nhắc bếp
+  NOTICE // thông báo chuyển, ghép bàn
+}
+
+// Phiếu bếp: mỗi lần gửi bếp một phiếu cho mỗi khu chế biến có món (KE-HOACH 5.2)
+model KitchenTicket {
+  id         String            @id @default(ulid()) @db.Char(26)
+  branchId   String            @map("branch_id") @db.Char(26)
+  orderId    String            @map("order_id") @db.Char(26)
+  stationId  String?           @map("station_id") @db.Char(26)
+  kind       KitchenTicketKind @default(ORDER)
+  batch      Int               @default(1) // lần gửi thứ mấy của đơn
+  lines      Json // nội dung phiếu đã chụp lại để in lại đúng như lần đầu
+  printJobId String?           @map("print_job_id") @db.Char(26)
+  createdBy  String?           @map("created_by") @db.Char(26)
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  branch Branch      @relation(fields: [branchId], references: [id])
+  order  Order       @relation(fields: [orderId], references: [id])
+  items  OrderItem[]
+
+  @@index([orderId])
+  @@map("kitchen_tickets")
+}
+
+enum CancelReasonKind {
+  ITEM
+  ORDER
+}
+
+model CancelReason {
+  id        String           @id @default(ulid()) @db.Char(26)
+  branchId  String           @map("branch_id") @db.Char(26)
+  kind      CancelReasonKind @default(ITEM)
+  text      String           @db.VarChar(150)
+  sortOrder Int              @default(0) @map("sort_order")
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@map("cancel_reasons")
+}
+
+// Món tự thêm khi mở đơn (khăn lạnh, trà đá) (1A.4.8)
+model DefaultOrderItem {
+  id         String   @id @default(ulid()) @db.Char(26)
+  branchId   String   @map("branch_id") @db.Char(26)
+  productId  String   @map("product_id") @db.Char(26)
+  variantId  String?  @map("variant_id") @db.Char(26)
+  quantity   Decimal  @default(1) @db.Decimal(10, 3)
+  perGuest   Boolean  @default(false) @map("per_guest") // số lượng nhân theo số khách
+  orderTypes Json     @map("order_types") // ["DINE_IN"]
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@map("default_order_items")
+}
+
+// Kiểm đồ: món khách trả lại trước khi thanh toán (1A.4.19)
+model ItemReturn {
+  id        String   @id @default(ulid()) @db.Char(26)
+  orderId   String   @map("order_id") @db.Char(26)
+  itemId    String   @map("item_id") @db.Char(26)
+  quantity  Decimal  @db.Decimal(10, 3)
+  reason    String?  @db.VarChar(255)
+  createdBy String?  @map("created_by") @db.Char(26)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@map("item_returns")
+}
+
+// Mã chống trùng (KE-HOACH nguyên tắc 8): cùng một lệnh gửi lại chỉ chạy một lần, trả lại kết quả cũ.
+model IdempotencyKey {
+  key       String   @id @db.VarChar(100)
+  branchId  String   @map("branch_id") @db.Char(26)
+  scope     String   @db.VarChar(50)
+  response  Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }

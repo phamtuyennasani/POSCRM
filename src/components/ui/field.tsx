@@ -83,13 +83,15 @@ export function Switch({
   onChange,
   disabled,
   label,
+  text,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
-  label?: string;
+  label?: string; // chỉ cho trình đọc màn hình
+  text?: ReactNode; // chữ hiện bên cạnh, bấm vào chữ cũng bật tắt
 }) {
-  return (
+  const button = (
     <button
       type="button"
       role="switch"
@@ -109,6 +111,18 @@ export function Switch({
         )}
       />
     </button>
+  );
+  if (!text) return button;
+  return (
+    <label
+      className={cn(
+        "inline-flex items-center gap-2.5 text-sm font-semibold",
+        disabled ? "opacity-60" : "cursor-pointer",
+      )}
+    >
+      {button}
+      <span>{text}</span>
+    </label>
   );
 }
 

@@ -29,7 +29,8 @@ export async function apiFetch<T = unknown>(
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json" };
-  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
+  if (opts.body !== undefined && !isForm) headers["content-type"] = "application/json";
   if (opts.approval) headers["x-approval"] = JSON.stringify(opts.approval);
   if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
   let res: Response;
@@ -37,7 +38,11 @@ export async function apiFetch<T = unknown>(
     res = await fetch(url, {
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: isForm
+        ? (opts.body as FormData)
+        : opts.body !== undefined
+          ? JSON.stringify(opts.body)
+          : undefined,
       signal: opts.signal,
       cache: "no-store",
       credentials: "same-origin",
