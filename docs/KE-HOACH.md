@@ -165,7 +165,7 @@ Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng 
    - Thuế suất của món là "theo cài đặt chung" hoặc một mức riêng: 10%, 8%, 5%, 0%, không chịu thuế. Thuế suất chung hiện là 8% theo Nghị quyết 204/2025/QH15 và Nghị định 174/2025/NĐ-CP, áp dụng đến hết 31/12/2026; đến ngày 14/12/2026 chưa thấy văn bản gia hạn. Cài đặt lưu ngày tự đổi sang 10%; có văn bản mới thì chỉ sửa ngày. Bia, rượu, thuốc lá không được giảm, luôn 10%
    - Thuế suất được chụp vào dòng món lúc gọi; hóa đơn đã lập giữ thuế suất lúc bán. Khoản thu khác tính thuế theo thuế suất riêng của khoản đó
    - Giá đã gồm thuế: tiền thuế từng mức = tổng tiền các dòng ở mức đó × thuế suất ÷ (1 + thuế suất), tính trước khi làm tròn. Màn thanh toán và hóa đơn hiện bảng thuế theo từng mức (giá chưa thuế, tiền thuế); bản in đánh ký hiệu mức thuế cạnh từng món
-   - Cách chia giảm giá cả đơn vào từng mức thuế: chờ kế toán xác nhận (mục A)
+   - Cách chia giảm giá cả đơn vào từng mức thuế: chờ kế toán xác nhận (mục A). Trong lúc chờ, phần mềm chia theo tỷ lệ tiền hàng của từng mức thuế; kế toán chốt cách khác thì chỉ sửa hàm tính tiền
 5. Làm tròn theo cài đặt, lưu riêng số tiền làm tròn
 6. Tổng phải trả = tiền hàng − giảm giá cả đơn + thu khác + thuế cộng thêm (nếu có) ± làm tròn
 

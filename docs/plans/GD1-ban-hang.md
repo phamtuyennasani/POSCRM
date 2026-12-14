@@ -64,26 +64,26 @@ Chia hai chặng, nghiệm thu từng chặng.
 Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử không cần giao diện.
 
 - [x] 1A.4.1 Migration: `orders`, `order_tables`, `order_items`, `order_item_modifiers`, `kitchen_tickets`, `cancel_reasons`, `default_order_items`, `item_returns` (14/12/2026)
-- [ ] 1A.4.2 Mở đơn: loại đơn, bàn, số khách, nhân viên phụ trách, ghi chú đơn, mã đơn, ngày bán hàng
-- [ ] 1A.4.3 Thêm, sửa, xóa dòng món ở trạng thái nháp; chụp lại tên, giá, thuế suất vào dòng
-- [ ] 1A.4.4 Cùng món khác lựa chọn thành dòng riêng; cùng món cùng lựa chọn thì cộng số lượng
-- [ ] 1A.4.5 Topping có số lượng, ghi chú, cỡ món trên dòng
-- [ ] 1A.4.6 Combo cố định và combo tùy chọn: dòng cha mang giá, dòng con giá 0
-- [ ] 1A.4.7 Món theo cân: trạng thái "chờ cân", nhập cân thực tế, tính lại tiền
-- [ ] 1A.4.8 Món tự thêm khi mở đơn (khăn lạnh, trà đá) theo cài đặt
-- [ ] 1A.4.9 Đánh dấu món ưu tiên; thứ tự món mới đầu hoặc cuối
-- [ ] 1A.4.10 Hàm tính tiền duy nhất theo mục 5.3: tiền hàng, giảm giá, thu khác, thuế, làm tròn, tổng
-- [ ] 1A.4.11 Số phiên bản trên đơn: hai máy cùng sửa thì máy sau được báo và tải lại
-- [ ] 1A.4.12 Mã chống trùng cho lệnh tạo đơn và thêm món
-- [ ] 1A.4.13 Gửi bếp: chuyển dòng nháp sang "đã gửi", tạo phiếu bếp theo từng khu
-- [ ] 1A.4.14 Tự gửi bếp khi in tạm tính hoặc thanh toán (theo cài đặt)
-- [ ] 1A.4.15 Hủy món đã gửi bếp: bắt buộc lý do, cần quyền hoặc PIN quản lý, tạo phiếu hủy, ghi nhật ký
-- [ ] 1A.4.16 Danh mục lý do hủy: thêm, sửa, ngừng dùng
-- [ ] 1A.4.17 Hủy đơn chưa thanh toán: lý do, quyền, nhật ký
-- [ ] 1A.4.18 Trả món cho khách: đánh dấu đã ra món theo số lượng
-- [ ] 1A.4.19 Kiểm đồ: nhập số lượng khách trả lại trước thanh toán, tính lại tiền, ghi nhật ký
-- [ ] 1A.4.20 Hết món tạm thời: bật tắt từng món; tự mở lại theo giờ cài đặt mỗi ngày
-- [ ] 1A.4.21 Nhắc bếp món làm lâu
+- [x] 1A.4.2 Mở đơn: loại đơn, bàn, số khách, nhân viên phụ trách, ghi chú đơn, mã đơn, ngày bán hàng (14/12/2026)
+- [x] 1A.4.3 Thêm, sửa, xóa dòng món ở trạng thái nháp; chụp lại tên, giá, thuế suất vào dòng (14/12/2026)
+- [x] 1A.4.4 Cùng món khác lựa chọn thành dòng riêng; cùng món cùng lựa chọn thì cộng số lượng (14/12/2026)
+- [x] 1A.4.5 Topping có số lượng, ghi chú, cỡ món trên dòng (14/12/2026)
+- [x] 1A.4.6 Combo cố định và combo tùy chọn: dòng cha mang giá, dòng con giá 0 (14/12/2026)
+- [x] 1A.4.7 Món theo cân: trạng thái "chờ cân", nhập cân thực tế, tính lại tiền (14/12/2026)
+- [x] 1A.4.8 Món tự thêm khi mở đơn (khăn lạnh, trà đá) theo cài đặt (14/12/2026)
+- [x] 1A.4.9 Đánh dấu món ưu tiên; thứ tự món mới đầu hoặc cuối (14/12/2026)
+- [x] 1A.4.10 Hàm tính tiền duy nhất theo mục 5.3: tiền hàng, giảm giá, thu khác, thuế, làm tròn, tổng (14/12/2026)
+- [x] 1A.4.11 Số phiên bản trên đơn: hai máy cùng sửa thì máy sau được báo và tải lại (14/12/2026)
+- [x] 1A.4.12 Mã chống trùng cho lệnh tạo đơn và thêm món (14/12/2026)
+- [x] 1A.4.13 Gửi bếp: chuyển dòng nháp sang "đã gửi", tạo phiếu bếp theo từng khu (14/12/2026)
+- [x] 1A.4.14 Tự gửi bếp khi in tạm tính hoặc thanh toán (theo cài đặt) (14/12/2026)
+- [x] 1A.4.15 Hủy món đã gửi bếp: bắt buộc lý do, cần quyền hoặc PIN quản lý, tạo phiếu hủy, ghi nhật ký (14/12/2026)
+- [x] 1A.4.16 Danh mục lý do hủy: thêm, sửa, ngừng dùng (14/12/2026)
+- [x] 1A.4.17 Hủy đơn chưa thanh toán: lý do, quyền, nhật ký (14/12/2026)
+- [x] 1A.4.18 Trả món cho khách: đánh dấu đã ra món theo số lượng (14/12/2026)
+- [x] 1A.4.19 Kiểm đồ: nhập số lượng khách trả lại trước thanh toán, tính lại tiền, ghi nhật ký (14/12/2026)
+- [x] 1A.4.20 Hết món tạm thời: bật tắt từng món; tự mở lại theo giờ cài đặt mỗi ngày (14/12/2026)
+- [x] 1A.4.21 Nhắc bếp món làm lâu (14/12/2026)
 
 ### 1A.5 Màn hình thu ngân
 
@@ -111,27 +111,27 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1A.6 In bếp
 
-- [ ] 1A.6.1 Phiếu chế biến theo khu: bàn, giờ, món, số lượng, topping, ghi chú, dấu ưu tiên
-- [ ] 1A.6.2 Phiếu hủy món; phiếu nhắc bếp
-- [ ] 1A.6.3 In qua hàng đợi, có mã chống trùng để không in lặp
+- [x] 1A.6.1 Phiếu chế biến theo khu: bàn, giờ, món, số lượng, topping, ghi chú, dấu ưu tiên (14/12/2026)
+- [x] 1A.6.2 Phiếu hủy món; phiếu nhắc bếp (14/12/2026)
+- [x] 1A.6.3 In qua hàng đợi, có mã chống trùng để không in lặp (14/12/2026)
 - [ ] 1A.6.4 Máy in lỗi: báo trên thu ngân, tự chuyển máy dự phòng nếu có, cho in lại
 
 ## Kiểm thử chặng 1A
 
 ### Tự động
 
-- [ ] T1A.1 Tính tiền: món thường, có topping, có giảm giá món, số lượng lẻ theo cân
-- [ ] T1A.2 Tính tiền: combo cố định và combo tùy chọn (dòng con giá 0, tổng bằng giá combo)
-- [ ] T1A.3 Combo tùy chọn: chọn thiếu hoặc thừa so với giới hạn thì bị từ chối
-- [ ] T1A.4 Đổi giá thực đơn sau khi gọi món không làm đổi tiền của đơn đang mở
-- [ ] T1A.5 Món chờ cân: chưa nhập cân thì đơn không ở trạng thái thanh toán được
-- [ ] T1A.6 Gửi bếp: mỗi lần gửi tạo đúng một phiếu cho mỗi khu có món; món đã gửi không gửi lại
-- [ ] T1A.7 Combo: món con đi về đúng khu chế biến của nó
-- [ ] T1A.8 Hủy món đã gửi: thiếu lý do hoặc thiếu quyền thì bị từ chối; hủy xong có phiếu hủy và nhật ký
-- [ ] T1A.9 Kiểm đồ: trả lại 2 trong 5 thì tiền tính trên 3, nhật ký ghi 2
-- [ ] T1A.10 Phiên bản: hai lệnh sửa cùng phiên bản thì lệnh sau bị từ chối, không mất món
-- [ ] T1A.11 Chống trùng: gửi lại cùng lệnh thêm món không tạo dòng thứ hai
-- [ ] T1A.12 Hết món tạm thời: món hết không thêm được vào đơn; qua giờ cài đặt thì tự mở lại
+- [x] T1A.1 Tính tiền: món thường, có topping, có giảm giá món, số lượng lẻ theo cân (14/12/2026)
+- [x] T1A.2 Tính tiền: combo cố định và combo tùy chọn (dòng con giá 0, tổng bằng giá combo) (14/12/2026)
+- [x] T1A.3 Combo tùy chọn: chọn thiếu hoặc thừa so với giới hạn thì bị từ chối (14/12/2026)
+- [x] T1A.4 Đổi giá thực đơn sau khi gọi món không làm đổi tiền của đơn đang mở (14/12/2026)
+- [x] T1A.5 Món chờ cân: chưa nhập cân thì đơn không ở trạng thái thanh toán được (14/12/2026)
+- [x] T1A.6 Gửi bếp: mỗi lần gửi tạo đúng một phiếu cho mỗi khu có món; món đã gửi không gửi lại (14/12/2026)
+- [x] T1A.7 Combo: món con đi về đúng khu chế biến của nó (14/12/2026)
+- [x] T1A.8 Hủy món đã gửi: thiếu lý do hoặc thiếu quyền thì bị từ chối; hủy xong có phiếu hủy và nhật ký (14/12/2026)
+- [x] T1A.9 Kiểm đồ: trả lại 2 trong 5 thì tiền tính trên 3, nhật ký ghi 2 (14/12/2026)
+- [x] T1A.10 Phiên bản: hai lệnh sửa cùng phiên bản thì lệnh sau bị từ chối, không mất món (14/12/2026)
+- [x] T1A.11 Chống trùng: gửi lại cùng lệnh thêm món không tạo dòng thứ hai (14/12/2026)
+- [x] T1A.12 Hết món tạm thời: món hết không thêm được vào đơn; qua giờ cài đặt thì tự mở lại (14/12/2026)
 - [x] T1A.13 Nhập Excel: file có dòng lỗi thì không nhập dòng nào và báo đúng dòng lỗi (14/12/2026)
 - [x] T1A.14 Tìm món: gõ "pho bo" ra "Phở bò" (14/12/2026)
 - [ ] T1A.15 Luồng: mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai

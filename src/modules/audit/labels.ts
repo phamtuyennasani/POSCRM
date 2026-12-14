@@ -41,6 +41,14 @@ export const ACTION_LABELS: Record<string, string> = {
   "table.save": "Lưu bàn",
   "table.bulk_create": "Thêm bàn hàng loạt",
   "table.delete": "Xóa bàn",
+  "order.open": "Mở đơn",
+  "order.send_kitchen": "Gửi bếp",
+  "order.weigh": "Nhập cân",
+  "order.item_void": "Hủy món đã gửi bếp",
+  "order.item_return": "Kiểm đồ, khách trả lại",
+  "order.cancel": "Hủy đơn",
+  "cancel_reason.save": "Sửa lý do hủy",
+  "default_item.save": "Sửa món tự thêm khi mở đơn",
   "table.import": "Nhập bàn từ Excel",
   "print_template.save": "Lưu mẫu in",
 };
@@ -92,6 +100,14 @@ export const FIELD_LABELS: Record<string, string> = {
   vai_tro: "Vai trò",
   gia: "Giá",
   so_luong: "Số lượng",
+  ban: "Bàn",
+  so_khach: "Số khách",
+  mon: "Món",
+  cho_can: "Chờ cân",
+  huy: "Số lượng hủy",
+  tra_lai: "Trả lại",
+  con_tinh_tien: "Còn tính tiền",
+  tong: "Tổng tiền",
   ly_do: "Lý do",
   dang_ban: "Đang bán",
   thue: "Thuế suất",
@@ -103,7 +119,6 @@ export const FIELD_LABELS: Record<string, string> = {
   cap_nhat: "Cập nhật",
   khu_vuc: "Khu vực",
   so_ghe: "Số ghế",
-  ban: "Bàn",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

@@ -32,6 +32,60 @@ export const SETTINGS = {
     default: 24,
     label: "Phiên đăng nhập kéo dài (giờ)",
   },
+  // Thuế GTGT (KE-HOACH 5.3; trang cài đặt thuế ở 1B.2.7). Thuế suất tính bằng phần vạn: 800 = 8%.
+  "tax.method": {
+    schema: z.enum(["DIRECT", "DEDUCTION"]),
+    default: "DEDUCTION",
+    label: "Phương pháp tính thuế",
+  },
+  "tax.pricesIncludeTax": { schema: z.boolean(), default: true, label: "Giá bán đã gồm thuế" },
+  "tax.defaultRate": {
+    schema: z.number().int().min(0).max(1000),
+    default: 800,
+    label: "Thuế suất chung",
+  },
+  "tax.rateAfter": {
+    schema: z.number().int().min(0).max(1000),
+    default: 1000,
+    label: "Thuế suất chung từ ngày đổi",
+  },
+  "tax.switchDay": {
+    schema: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]),
+    default: "2027-01-01",
+    label: "Ngày đổi thuế suất chung",
+  },
+  // Làm tròn tổng tiền (1B.2.6): 0 là không làm tròn
+  "rounding.step": {
+    schema: z.number().int().min(0).max(10000),
+    default: 0,
+    label: "Làm tròn tới",
+  },
+  "rounding.mode": {
+    schema: z.enum(["nearest", "up", "down"]),
+    default: "nearest",
+    label: "Cách làm tròn",
+  },
+  // Gọi món, bếp (1A.4.9, 1A.4.14, 1A.4.21)
+  "order.newItemsFirst": {
+    schema: z.boolean(),
+    default: false,
+    label: "Món mới gọi hiện ở đầu đơn",
+  },
+  "order.autoSendOnProvisional": {
+    schema: z.boolean(),
+    default: true,
+    label: "Tự gửi bếp món chưa gửi khi in tạm tính",
+  },
+  "order.autoSendOnPayment": {
+    schema: z.boolean(),
+    default: true,
+    label: "Tự gửi bếp món chưa gửi khi thanh toán",
+  },
+  "kitchen.remindMinutes": {
+    schema: z.number().int().min(0).max(240),
+    default: 20,
+    label: "Nhắc món làm lâu sau (phút)",
+  },
   // Thực đơn (1A.4.20): giờ tự mở lại món hết tạm thời mỗi ngày; để trống là theo giờ cắt ngày
   "menu.soldOutResetAt": {
     schema: z.union([hhmm, z.literal("")]),

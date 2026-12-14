@@ -1,0 +1,168 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { notFound } from "@/lib/errors";
+import { toMilli } from "@/lib/quantity";
+import { priceOrder } from "./pricing";
+import { pricingSettings } from "./orders";
+
+// Đọc đơn cho màn thu ngân và ứng dụng phục vụ (1A.5.21): mọi số tiền lấy từ hàm tính tiền.
+
+export async function getOrder(branchId: string, orderId: string) {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, branchId },
+    include: {
+      tables: { where: { releasedAt: null }, include: { table: { include: { area: true } } } },
+      items: {
+        include: { modifiers: true },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      },
+    },
+  });
+  if (!order) throw notFound("Không tìm thấy đơn");
+  const settings = await pricingSettings(branchId);
+  const price = priceOrder({
+    settings,
+    lines: order.items.map((i) => ({
+      id: i.id,
+      unitPrice: i.unitPrice,
+      quantity: toMilli(i.quantity),
+      returnedQty: toMilli(i.returnedQty),
+      modifierTotal: i.modifierTotal,
+      discount: i.discount,
+      taxRateBp: i.taxRateBp,
+      counted: i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM",
+    })),
+  });
+  const staffIds = [...new Set([order.staffId, order.createdBy].filter((x): x is string => !!x))];
+  const staff = await prisma.user.findMany({
+    where: { id: { in: staffIds } },
+    select: { id: true, displayName: true },
+  });
+  const item = (i: (typeof order.items)[number]) => ({
+    id: i.id,
+    productId: i.productId,
+    variantId: i.variantId,
+    name: i.name,
+    unit: i.unit,
+    unitPrice: i.unitPrice,
+    quantity: Number(i.quantity),
+    byWeight: i.byWeight,
+    pendingWeight: i.pendingWeight,
+    modifierTotal: i.modifierTotal,
+    modifiers: i.modifiers.map((m) => ({
+      id: m.id,
+      modifierId: m.modifierId,
+      group: m.groupName,
+      name: m.name,
+      price: m.price,
+      quantity: m.quantity,
+    })),
+    discount: i.discount,
+    amount: price.lines.find((l) => l.id === i.id)?.amount ?? 0,
+    taxRateBp: i.taxRateBp,
+    note: i.note,
+    priority: i.priority,
+    takeaway: i.takeaway,
+    status: i.status,
+    source: i.source,
+    sentAt: i.sentAt?.toISOString() ?? null,
+    servedQty: Number(i.servedQty),
+    returnedQty: Number(i.returnedQty),
+    cancelReason: i.cancelReason,
+  });
+  const parents = order.items.filter((i) => !i.parentId);
+  return {
+    id: order.id,
+    code: order.code,
+    type: order.type,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    businessDay: order.businessDay,
+    guestCount: order.guestCount,
+    note: order.note,
+    queueNumber: order.queueNumber,
+    staff: staff.find((s) => s.id === (order.staffId ?? order.createdBy))?.displayName ?? null,
+    tables: order.tables.map((t) => ({
+      id: t.table.id,
+      name: t.table.name,
+      area: t.table.area.name,
+    })),
+    openedAt: order.openedAt.toISOString(),
+    provisionalCount: order.provisionalCount,
+    version: order.version,
+    items: parents.map((p) => ({
+      ...item(p),
+      children: order.items.filter((c) => c.parentId === p.id).map(item),
+    })),
+    totals: {
+      itemsTotal: price.itemsTotal,
+      orderDiscount: price.orderDiscount,
+      surcharges: price.surcharges,
+      surchargeTotal: price.surchargeTotal,
+      taxBuckets: price.taxBuckets,
+      taxTotal: price.taxTotal,
+      taxAdded: price.taxAdded,
+      rounding: price.rounding,
+      total: price.total,
+      paidTotal: order.paidTotal,
+    },
+    counts: {
+      draft: parents.filter((i) => i.status === "DRAFT").length,
+      pendingWeight: parents.filter((i) => i.pendingWeight && i.status !== "CANCELLED").length,
+    },
+  };
+}
+export type OrderView = Awaited<ReturnType<typeof getOrder>>;
+
+/** Sơ đồ bàn cho thu ngân (1A.5.3, 1A.5.4): bàn, đơn đang mở trên bàn, đơn mang về. */
+export async function getFloor(branchId: string) {
+  const [areas, tables, orders] = await Promise.all([
+    prisma.area.findMany({
+      where: { branchId, active: true, deletedAt: null },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.diningTable.findMany({
+      where: { branchId, active: true, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.order.findMany({
+      where: { branchId, status: "OPEN" },
+      include: {
+        tables: { where: { releasedAt: null } },
+        items: {
+          where: { parentId: null, status: { not: "CANCELLED" } },
+          select: { status: true, pendingWeight: true },
+        },
+      },
+      orderBy: { openedAt: "asc" },
+    }),
+  ]);
+  const summary = (o: (typeof orders)[number]) => ({
+    id: o.id,
+    code: o.code,
+    type: o.type,
+    guestCount: o.guestCount,
+    openedAt: o.openedAt.toISOString(),
+    total: o.total,
+    provisional: o.provisionalCount > 0,
+    queueNumber: o.queueNumber,
+    tableIds: o.tables.map((t) => t.tableId),
+    drafts: o.items.filter((i) => i.status === "DRAFT").length,
+    pendingWeight: o.items.some((i) => i.pendingWeight),
+    version: o.version,
+  });
+  const visibleAreas = areas.filter((a) => tables.some((t) => t.areaId === a.id));
+  return {
+    areas: visibleAreas.map((a) => ({ id: a.id, name: a.name })),
+    tables: tables
+      .filter((t) => visibleAreas.some((a) => a.id === t.areaId))
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        areaId: t.areaId,
+        seats: t.seats,
+        orderIds: orders.filter((o) => o.tables.some((x) => x.tableId === t.id)).map((o) => o.id),
+      })),
+    orders: orders.map(summary),
+  };
+}
