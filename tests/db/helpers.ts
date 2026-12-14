@@ -1,0 +1,44 @@
+import { prisma } from "@/lib/db";
+import { seedBase } from "../../prisma/seed";
+import { login } from "@/modules/auth/login";
+import { SESSION_COOKIE } from "@/modules/auth/session";
+
+let seeded: Awaited<ReturnType<typeof seedBase>> | null = null;
+
+export async function ensureSeed() {
+  if (!seeded) seeded = await seedBase(prisma as never);
+  return seeded;
+}
+
+export async function userId(username: string) {
+  return (await prisma.user.findUniqueOrThrow({ where: { username } })).id;
+}
+
+/** Đăng nhập và trả về mã phiên. */
+export async function loginAs(username: string, secret: string) {
+  const r = await login({ userId: await userId(username), secret });
+  return r.token;
+}
+
+export function request(
+  url: string,
+  init: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {},
+) {
+  const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers ?? {}) };
+  if (init.token) headers.cookie = `${SESSION_COOKIE}=${init.token}`;
+  return new Request(`http://localhost${url}`, {
+    method: init.method ?? (init.body ? "POST" : "GET"),
+    headers,
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+}
+
+export const noParams = { params: Promise.resolve({}) };
+
+export function params<P>(p: P) {
+  return { params: Promise.resolve(p) };
+}
+
+export async function resetUser(username: string) {
+  await prisma.user.update({ where: { username }, data: { failedAttempts: 0, lockedUntil: null } });
+}

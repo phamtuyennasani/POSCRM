@@ -1,0 +1,34 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { businessDay } from "@/lib/business-day";
+import { enqueue } from "@/modules/queue/queue";
+import { getSettings } from "@/modules/settings/settings";
+
+// Lịch chạy đơn giản trong máy chủ: mỗi phút kiểm tra việc cần làm theo giờ.
+// Hiện có: sao lưu mỗi đêm sau giờ cắt ngày (đầy đủ ở 1B.7.1).
+
+const g = globalThis as unknown as { __poscrmScheduler?: NodeJS.Timeout };
+
+async function everyMinute() {
+  const branches = await prisma.branch.findMany({ where: { active: true, deletedAt: null } });
+  for (const b of branches) {
+    const s = await getSettings(b.id);
+    const day = businessDay(new Date(), s["day.cutoff"], s["day.timezone"]);
+    // Sao lưu đêm: một lần cho mỗi ngày bán hàng, chạy ngay sau giờ cắt ngày.
+    await enqueue({
+      branchId: b.id,
+      type: "backup",
+      payload: { reason: "dem" },
+      label: `Sao lưu đêm · ngày ${day}`,
+      dedupeKey: `backup:nightly:${b.id}:${day}`,
+      maxAttempts: 5,
+    });
+  }
+}
+
+export function startScheduler() {
+  if (g.__poscrmScheduler) return;
+  const run = () => everyMinute().catch((e) => console.error("[lịch chạy] lỗi", e));
+  g.__poscrmScheduler = setInterval(run, 60_000);
+  setTimeout(run, 10_000);
+}

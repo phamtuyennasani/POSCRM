@@ -1,0 +1,134 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { AppError, badRequest } from "@/lib/errors";
+import { isWithinTimeWindow } from "@/lib/business-day";
+import { getSettings } from "@/modules/settings/settings";
+import { writeAudit } from "@/modules/audit/audit";
+import { verifySecret } from "./password";
+import { createSession } from "./session";
+
+// Đăng nhập (0.3.2) và khóa tạm sau nhiều lần nhập sai (0.3.4).
+
+export interface LoginInput {
+  userId?: string;
+  username?: string;
+  secret: string; // PIN hoặc mật khẩu
+  branchId?: string;
+  deviceName?: string | null;
+  userAgent?: string | null;
+  ip?: string | null;
+}
+
+export class LoginError extends AppError {}
+
+/** Lấy chi nhánh mặc định (hiện chỉ có một chi nhánh). */
+export async function defaultBranch() {
+  const b = await prisma.branch.findFirst({ where: { active: true, deletedAt: null }, orderBy: { createdAt: "asc" } });
+  if (!b) throw new AppError("INTERNAL", "Chưa có chi nhánh nào. Chạy lệnh pnpm db:seed để tạo dữ liệu ban đầu.");
+  return b;
+}
+
+/**
+ * Kiểm tra PIN hoặc mật khẩu của một người dùng, có tính lần sai và khóa tạm.
+ * Dùng chung cho đăng nhập và cho hộp thoại "nhập PIN quản lý để duyệt".
+ */
+export async function checkCredentials(
+  input: { userId?: string; username?: string; secret: string; branchId: string },
+  meta: { deviceName?: string | null; ip?: string | null; purpose: "login" | "approval" },
+) {
+  if (!input.secret) throw badRequest("Chưa nhập mã PIN hoặc mật khẩu");
+  const user = await prisma.user.findFirst({
+    where: input.userId ? { id: input.userId } : { username: input.username?.trim().toLowerCase() ?? "" },
+  });
+  if (!user || !user.active || user.deletedAt) {
+    throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
+  }
+  const settings = await getSettings(input.branchId);
+  const now = new Date();
+  if (user.lockedUntil && user.lockedUntil > now) {
+    const minutes = Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 60_000);
+    throw new LoginError("LOCKED", `${user.displayName} đang bị khóa tạm do nhập sai nhiều lần. Thử lại sau ${minutes} phút hoặc nhờ quản lý mở khóa.`, {
+      lockedUntil: user.lockedUntil,
+    });
+  }
+
+  const stored = user.loginMethod === "PASSWORD" ? user.passwordHash : user.pinHash;
+  const ok = await verifySecret(stored, input.secret);
+  const actor = {
+    branchId: input.branchId,
+    userId: user.id,
+    userName: user.displayName,
+    deviceName: meta.deviceName,
+    ip: meta.ip,
+  };
+
+  if (!ok) {
+    const failed = user.failedAttempts + 1;
+    const max = settings["auth.maxFailedAttempts"];
+    const lock = failed >= max;
+    const lockedUntil = lock ? new Date(now.getTime() + settings["auth.lockMinutes"] * 60_000) : null;
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedAttempts: lock ? 0 : failed, lockedUntil },
+    });
+    await writeAudit(prisma, actor, {
+      action: lock ? "auth.locked" : "auth.login_failed",
+      entityType: "user",
+      entityId: user.id,
+      entityLabel: `Người dùng ${user.displayName}`,
+      before: { lan_sai: user.failedAttempts },
+      after: lock ? { lan_sai: failed, khoa_den: lockedUntil } : { lan_sai: failed },
+      reason: meta.purpose === "approval" ? "Nhập PIN duyệt" : null,
+    });
+    if (lock) {
+      throw new LoginError("LOCKED", `Nhập sai ${failed} lần. ${user.displayName} bị khóa tạm ${settings["auth.lockMinutes"]} phút.`);
+    }
+    const label = user.loginMethod === "PASSWORD" ? "Mật khẩu" : "Mã PIN";
+    throw new LoginError("UNAUTHORIZED", `${label} không đúng. Còn ${max - failed} lần thử trước khi bị khóa tạm.`);
+  }
+
+  if (user.failedAttempts > 0 || user.lockedUntil) {
+    await prisma.user.update({ where: { id: user.id }, data: { failedAttempts: 0, lockedUntil: null } });
+  }
+  return { user, settings };
+}
+
+export async function login(input: LoginInput) {
+  const branch = input.branchId
+    ? await prisma.branch.findUniqueOrThrow({ where: { id: input.branchId } })
+    : await defaultBranch();
+  const { user, settings } = await checkCredentials(
+    { userId: input.userId, username: input.username, secret: input.secret, branchId: branch.id },
+    { deviceName: input.deviceName, ip: input.ip, purpose: "login" },
+  );
+  const ubr = await prisma.userBranchRole.findUnique({
+    where: { userId_branchId: { userId: user.id, branchId: branch.id } },
+    include: { role: true },
+  });
+  if (!ubr) throw new LoginError("FORBIDDEN", `${user.displayName} chưa được gán vai trò ở chi nhánh này`);
+
+  // Giới hạn giờ được đăng nhập (1B.6.1). Chủ quán không bị giới hạn.
+  if (ubr.role.code !== "OWNER" && user.loginFrom && user.loginTo) {
+    if (!isWithinTimeWindow(new Date(), user.loginFrom, user.loginTo, settings["day.timezone"])) {
+      throw new LoginError("FORBIDDEN", `${user.displayName} chỉ được đăng nhập từ ${user.loginFrom} đến ${user.loginTo}`);
+    }
+  }
+
+  const { token, session } = await createSession({
+    userId: user.id,
+    branchId: branch.id,
+    hours: settings["auth.sessionHours"],
+    deviceName: input.deviceName,
+    userAgent: input.userAgent,
+    ip: input.ip,
+  });
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await writeAudit(prisma, { branchId: branch.id, userId: user.id, userName: user.displayName, deviceName: input.deviceName, ip: input.ip }, {
+    action: "auth.login",
+    entityType: "user",
+    entityId: user.id,
+    entityLabel: ubr.role.name,
+    after: { ket_qua: "Thành công" },
+  });
+  return { token, session, user, role: ubr.role };
+}
