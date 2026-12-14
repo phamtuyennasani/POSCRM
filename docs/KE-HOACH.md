@@ -1,6 +1,6 @@
 # Kế hoạch xây dựng PosCRM cho nhà hàng
 
-Cập nhật: 14/12/2026 (lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
+Cập nhật: 14/12/2026 (lần 9: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
 
 Tài liệu đi kèm:
 
@@ -34,6 +34,7 @@ Tài liệu này là nguồn gốc cho mọi quyết định. Khi có thay đổ
 | 16 | **Phục vụ không thu tiền** | Phục vụ xem và in tạm tính, gửi yêu cầu thanh toán kèm hình thức khách muốn trả và việc cần hóa đơn công ty. Thu ngân thấy bàn "Gọi thanh toán" trên sơ đồ, mở thẳng màn thanh toán đã điền sẵn. Xem GĐ7 mục 7.4 (chuyển từ GĐ2 theo quyết định 18) |
 | 17 | **Phục vụ dùng điện thoại hoặc tablet với cùng chức năng; màn hình bếp không làm bố cục riêng cho điện thoại** (quyết định 14/12/2026) | Ứng dụng phục vụ có hai bố cục: một cột cho điện thoại, hai cột cho tablet (làm ở GĐ7, xem quyết định 18). Trang bếp chỉ có bố cục màn hình rộng cho tablet ngang, tivi, máy tính. Xem GĐ2 mục 2.3.9, GĐ7 mục 7.3 |
 | 18 | **Ứng dụng cho phục vụ viết bằng Flutter, làm sau cùng khi các chức năng khác đã hoàn thành** (quyết định 14/12/2026) | Phần phục vụ không làm thành trang web nữa; toàn bộ mục phục vụ của GĐ2, GĐ3, GĐ5 chuyển sang Giai đoạn 7, làm sau GĐ6. Trước khi có ứng dụng, thu ngân làm thay mọi việc của phục vụ (gọi món, xác nhận món khách gọi qua QR, nhận bàn đặt trước). Máy chủ phải mở các thao tác bán hàng thành API dạng JSON có đăng nhập bằng mã phiên (token) ngay từ GĐ1, để ứng dụng dùng lại đúng quy tắc nghiệp vụ, không viết lại. Cài ứng dụng trực tiếp lên thiết bị của quán; có đưa lên App Store, Google Play hay không thì quyết định khi làm GĐ7 |
+| 19 | **Phần mềm web (đăng nhập, thu ngân, bếp, quản lý) không làm giao diện cho điện thoại** (quyết định 14/12/2026) | Chỉ làm cho máy tính và tablet (ngang và dọc). Trên điện thoại chỉ có ứng dụng phục vụ Flutter ở GĐ7. Xem Tổng quan và báo cáo từ xa ở GĐ5 dùng máy tính hoặc tablet. Riêng trang dành cho khách (thực đơn QR ở GĐ5, trang đặt món online ở GĐ6) vẫn làm cho điện thoại vì khách chỉ dùng điện thoại |
 
 ## 2. Thông tin còn thiếu (cần bạn cung cấp)
 
@@ -492,7 +493,7 @@ Việc cần làm:
 
 Nghiệm thu:
 
-- [ ] Đăng nhập bằng PIN trên máy tính và điện thoại trong cùng wifi.
+- [ ] Đăng nhập bằng PIN trên máy tính và tablet trong cùng wifi.
 - [ ] Người không có quyền bị chặn, thao tác nhạy cảm có trong nhật ký.
 - [ ] Máy in thật in ra hóa đơn tiếng Việt đúng dấu, đúng khổ giấy.
 - [ ] Phát hành được hóa đơn mẫu trên môi trường thử nghiệm, hoặc xác định rõ nhà cung cấp cần gì thêm.
@@ -628,7 +629,7 @@ Nhân viên:
 
 Kết nối ra ngoài (tất cả đều cần internet và một đường truy cập bảo mật từ ngoài vào máy chủ tại quán):
 
-- Xem Tổng quan và báo cáo từ xa trên điện thoại.
+- Xem Tổng quan và báo cáo từ xa trên máy tính hoặc tablet (không làm bố cục điện thoại, quyết định 19).
 - Khách quét mã QR tại bàn để xem thực đơn và tự gọi món; giới hạn theo vị trí; trả trước hoặc trả sau; gọi nhân viên. Món khách gọi hiện biểu tượng QR ở máy phục vụ và thu ngân, chỉ vào bếp sau khi phục vụ xác nhận tại bàn (quyết định 15).
 - Khách tự nhập thông tin xuất hóa đơn qua mã QR; khách tự đặt bàn online.
 - Tự xác nhận tiền chuyển khoản đã về, đọc số tiền qua loa máy thu ngân (cần thử dịch vụ trung gian trước khi cam kết).
@@ -769,6 +770,12 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 13 | Nhận bàn đặt trước trên máy phục vụ chuyển sang GĐ7; GĐ3 nhận bàn ở thu ngân | GĐ3: chuyển 3.5.9 |
 | 14 | Phục vụ xác nhận món QR và chấm công QR trên máy phục vụ chuyển sang GĐ7; ở GĐ5 thu ngân xác nhận thay, chấm công tại máy thu ngân | GĐ5: sửa 5.1.6, 5.4.4 |
 | 15 | Máy chủ mở thao tác bán hàng thành API JSON, đăng nhập bằng mã phiên cho cả trình duyệt và ứng dụng | GĐ0: thêm 0.3.10; GĐ1: thêm 1A.5.21 |
+
+**14/12/2026: phần mềm web không làm giao diện cho điện thoại** (quyết định 19).
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 16 | Màn đăng nhập, thu ngân, bếp, quản lý chỉ làm cho máy tính và tablet; trang cho khách vẫn làm cho điện thoại | GĐ0: sửa mục tiêu, 0.8.4, M0.1, M0.2, N0.1; GĐ5: sửa 5.3.4, M5.3 |
 
 ## 11. Ngoài phạm vi
 

@@ -5,7 +5,7 @@ Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3, 4, 5.6, 6 (nhóm Hệ thố
 
 ## Kết quả cần đạt
 
-Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PIN từ máy tính và điện thoại trong cùng wifi, có phân quyền, nhật ký, hàng đợi công việc; in được hóa đơn tiếng Việt ra máy in thật; phát hành được một hóa đơn điện tử mẫu trên môi trường thử nghiệm.
+Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PIN từ máy tính và tablet trong cùng wifi, có phân quyền, nhật ký, hàng đợi công việc; in được hóa đơn tiếng Việt ra máy in thật; phát hành được một hóa đơn điện tử mẫu trên môi trường thử nghiệm.
 
 ## Cần từ bạn
 
@@ -79,7 +79,7 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 - [ ] 0.8.1 Bố cục chung, thanh điều hướng theo vai trò, trang chủ theo vai trò
 - [ ] 0.8.2 Định dạng tiền, ngày giờ, số lượng theo kiểu Việt Nam
 - [ ] 0.8.3 Kiểu thông báo lỗi và thông báo thành công dùng chung
-- [ ] 0.8.4 Chạy tốt ở ba cỡ màn hình: máy tính, tablet, điện thoại
+- [ ] 0.8.4 Chạy tốt trên máy tính và tablet (ngang, dọc); không làm bố cục cho điện thoại (sửa 14/12/2026, KE-HOACH quyết định 19)
 - [ ] 0.8.5 Lớp đọc chữ hiển thị cho khách (tên món, mô tả), mặc định tiếng Việt
 
 ### 0.9 Thử rủi ro 1: in ra máy in thật
@@ -124,8 +124,8 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 
 ### Thủ công trên thiết bị thật
 
-- [ ] M0.1 Mở ứng dụng từ điện thoại trong cùng wifi, đăng nhập bằng PIN
-- [ ] M0.2 Bấm ở máy tính, điện thoại thấy cập nhật trong vòng 2 giây
+- [ ] M0.1 Mở ứng dụng từ tablet trong cùng wifi, đăng nhập bằng PIN
+- [ ] M0.2 Bấm ở máy tính, tablet thấy cập nhật trong vòng 2 giây
 - [ ] M0.3 In hóa đơn mẫu ra máy in của quán: đúng dấu tiếng Việt, đúng khổ, cắt giấy
 - [ ] M0.4 Rút dây mạng máy in, bấm in, cắm lại: phiếu được in ra, không in hai lần
 - [ ] M0.5 Tắt và bật lại máy chủ khi còn việc trong hàng đợi: việc vẫn được xử lý
@@ -134,7 +134,7 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 
 ## Nghiệm thu với bạn
 
-- [ ] N0.1 Bạn đăng nhập được trên máy tính và điện thoại
+- [ ] N0.1 Bạn đăng nhập được trên máy tính và tablet
 - [ ] N0.2 Bạn cầm tờ hóa đơn in thử, xác nhận đọc được và đúng dấu
 - [ ] N0.3 Bạn xem nhật ký và thấy các thao tác vừa làm
 - [ ] N0.4 Đã rõ cách kết nối hóa đơn điện tử, hoặc đã rõ nhà cung cấp cần thêm gì

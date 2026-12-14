@@ -1,6 +1,6 @@
 # Đối chiếu chức năng với KiotViet nhà hàng
 
-Cập nhật: 11/12/2026. Đi kèm [KE-HOACH.md](KE-HOACH.md).
+Cập nhật: 14/12/2026 (ứng dụng phục vụ Flutter ở GĐ7; phần mềm web không làm giao diện điện thoại, KE-HOACH quyết định 18, 19). Đi kèm [KE-HOACH.md](KE-HOACH.md).
 
 ## Cách đọc
 
@@ -183,7 +183,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 
 | Chức năng KiotViet | Ta | GĐ | Ghi chú |
 |---|:-:|:-:|---|
-| Ứng dụng nhân viên: gọi món, gửi bếp, chuyển, gộp, tách, tạm tính, yêu cầu thanh toán | ◐ | 2 | Trang web mở trên điện thoại và tablet, không phải ứng dụng cài từ kho |
+| Ứng dụng nhân viên: gọi món, gửi bếp, chuyển, gộp, tách, tạm tính, yêu cầu thanh toán | ◐ | 7 | Ứng dụng Flutter cho điện thoại và tablet, cài trực tiếp lên máy của quán; trước GĐ7 thu ngân làm thay |
 | Ứng dụng cho máy bán hàng Android | ◐ | 1 | Trang web mở trên tablet |
 | Ứng dụng quản lý: doanh thu tức thời, số bàn đang dùng, biểu đồ, báo cáo hủy món | ◐ | 1 | Trang Tổng quan, xem trong quán từ GĐ 1, xem từ xa ở GĐ 5 |
 | Thông báo đẩy cho chủ quán (hủy hóa đơn, trả hàng, tồn kho thấp...) | ◐ | 5 | Gửi qua Zalo, Telegram hoặc email |
@@ -353,7 +353,7 @@ Nói rõ để bạn cân nhắc, vì đây là giới hạn của việc tự x
 
 1. **Tự nhận đơn GrabFood, ShopeeFood.** Các sàn chỉ cấp kết nối cho công ty phần mềm là đối tác. Quán vẫn nhận đơn trên máy của sàn, rồi nhập vào PosCRM.
 2. **Ngân hàng tự báo tiền về.** KiotViet ký trực tiếp với 9 ngân hàng và ví. Ta phải đi qua một dịch vụ trung gian, có phí và cần thử.
-3. **Ứng dụng cài từ App Store, Google Play.** Ta dùng trang web mở trên điện thoại. Dùng được, nhưng không có thông báo đẩy khi tắt màn hình.
+3. **Ứng dụng cài từ App Store, Google Play.** Phần quản lý, thu ngân, bếp là trang web cho máy tính và tablet, không có giao diện điện thoại. Phục vụ có ứng dụng Flutter riêng ở GĐ7, cài trực tiếp lên máy của quán; đưa lên kho ứng dụng hay không quyết định khi làm GĐ7.
 4. **Từng máy bán độc lập khi mất mạng nội bộ.** Ta phụ thuộc vào máy chủ tại quán.
 5. **Đội hỗ trợ và thiết bị đồng bộ.** KiotViet bán kèm máy in, loa, màn hình đã cài sẵn. Ta phải tự thử từng thiết bị.
 

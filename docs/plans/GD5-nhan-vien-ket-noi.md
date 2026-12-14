@@ -42,7 +42,7 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 - [ ] 5.3.1 Dựng đường hầm bảo mật từ internet vào máy chủ tại quán, có HTTPS
 - [ ] 5.3.2 Tách rõ vùng công khai (trang cho khách) và vùng nội bộ (phải đăng nhập)
 - [ ] 5.3.3 Bảo vệ: giới hạn số lần thử đăng nhập, mật khẩu mạnh cho tài khoản dùng từ xa, nhật ký truy cập từ ngoài
-- [ ] 5.3.4 Trang Tổng quan và báo cáo dùng tốt trên điện thoại
+- [ ] 5.3.4 Trang Tổng quan và báo cáo dùng tốt từ xa trên máy tính và tablet (không làm bố cục điện thoại, sửa 14/12/2026, KE-HOACH quyết định 19)
 
 ### 5.4 Khách tự gọi món bằng mã QR
 
@@ -99,7 +99,7 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 
 - [ ] M5.1 Chấm công bằng QR cho cả nhóm nhân viên trong một tuần
 - [ ] M5.2 Bảng lương một tháng so với cách tính tay hiện tại
-- [ ] M5.3 Xem báo cáo từ điện thoại dùng mạng 4G ngoài quán
+- [ ] M5.3 Xem báo cáo từ tablet hoặc máy tính dùng mạng ngoài quán (4G)
 - [ ] M5.4 Khách quét QR bằng mạng 4G, gọi món; phục vụ ra bàn xác nhận; bếp nhận phiếu
 - [ ] M5.5 Chuyển khoản thật một số tiền nhỏ, đo thời gian đến khi thu ngân được báo
 - [ ] M5.6 Nhận tin Zalo thật sau khi thanh toán
