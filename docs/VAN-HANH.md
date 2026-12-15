@@ -5,7 +5,16 @@ Tài liệu cho người cài đặt và chủ quán. Viết cho máy chủ đ�
 ## 1. Máy chủ
 
 - Một máy tính để bàn hoặc mini PC luôn bật trong giờ bán, cắm dây mạng vào bộ phát wifi (không dùng wifi cho máy chủ).
-- Cài Node.js 26, pnpm 11, MySQL 8.4 theo [README.md](../README.md).
+- Cài Node.js 26, pnpm 11, MySQL 8.4 theo [README.md](../README.md). Cho MySQL tự chạy khi bật máy (macOS: `brew services start mysql`; Windows: bộ cài MySQL đã tạo dịch vụ; Linux: `sudo systemctl enable mysql`).
+- Tạo người dùng MySQL `poscrm` có quyền trên hai cơ sở dữ liệu: `poscrm` (dữ liệu chính) và `poscrm_thu` (để thử khôi phục). Đăng nhập MySQL bằng tài khoản root rồi chạy, thay `<mật khẩu>`:
+
+```sql
+CREATE USER 'poscrm'@'127.0.0.1' IDENTIFIED BY '<mật khẩu>';
+GRANT ALL PRIVILEGES ON `poscrm`.* TO 'poscrm'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON `poscrm_thu`.* TO 'poscrm'@'127.0.0.1';
+```
+
+- Trong `.env`: `DATABASE_URL` trỏ tới `poscrm`, `BACKUP_DIR` là thư mục sao lưu trên máy chủ (đường dẫn đầy đủ).
 - Chạy bản chính thức:
 
 ```bash
@@ -20,12 +29,23 @@ pnpm db:deploy
 pnpm build
 ```
 
+- Cho phần mềm chạy như dịch vụ: tự chạy khi bật máy (không cần đăng nhập vào máy), bị tắt do lỗi thì tự chạy lại sau 10 giây (lỗi liên tục thì chờ dần tới 1 phút). Chạy một lần trong thư mục PosCRM, theo hệ điều hành của máy chủ:
+
 ```bash
-pnpm start
+sudo bash scripts/dich-vu/cai-macos.sh
 ```
 
-- Cho phần mềm tự chạy khi bật máy: dùng trình quản lý dịch vụ của hệ điều hành (Windows: Task Scheduler hoặc NSSM; macOS: launchd; Linux: systemd) chạy lệnh `pnpm start` trong thư mục PosCRM. Việc này làm cùng bạn ở buổi cài đặt tại quán.
-- Tắt chế độ ngủ của máy chủ.
+```bash
+sudo bash scripts/dich-vu/cai-linux.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dich-vu\cai-windows.ps1
+```
+
+- Windows: mở PowerShell bằng "Run as administrator". Gỡ thì thêm `--go` (macOS, Linux) hoặc `-Go` (Windows). Nhật ký máy chủ ở `logs/may-chu.log`. Mỗi lần cập nhật phần mềm: dừng dịch vụ, `pnpm install`, `pnpm db:deploy`, `pnpm build`, rồi chạy lại dịch vụ (lệnh dừng, chạy ở "Hướng dẫn khôi phục" bước 3 và 6).
+- Tắt chế độ ngủ của máy chủ (macOS: `sudo pmset -a sleep 0 disksleep 0`; Windows: Cài đặt → Hệ thống → Nguồn → Ngủ: Không bao giờ).
+- Thử: khởi động lại máy chủ, không đăng nhập vào máy, mở `http://<địa chỉ máy chủ>:3000/api/health` từ máy khác.
 
 ## 2. Cố định địa chỉ máy chủ
 
@@ -34,15 +54,19 @@ Các máy khác mở phần mềm bằng địa chỉ IP của máy chủ, nên 
 1. Xem địa chỉ hiện tại của máy chủ (ví dụ `192.168.1.10`): Windows chạy `ipconfig`, macOS vào Cài đặt hệ thống → Mạng.
 2. Vào trang quản trị bộ phát wifi (thường là `192.168.1.1`), tìm mục **DHCP** → **Đặt trước địa chỉ** (DHCP reservation / Static lease), gán địa chỉ đó cho máy chủ theo địa chỉ MAC.
 3. Khởi động lại máy chủ, kiểm tra địa chỉ vẫn như cũ.
+4. Trong phần mềm vào **Hệ thống → Hàng đợi, sao lưu → Kết nối, thiết bị**, bấm **Dùng … cho các thiết bị** ở đúng địa chỉ này. Từ đó nếu máy chủ bị đổi địa chỉ, đầu trang quản lý báo để đặt lại trên bộ phát wifi.
 
 Nếu bộ phát không có mục này, đặt địa chỉ tĩnh ngay trên máy chủ, chọn số nằm ngoài dải địa chỉ bộ phát tự cấp.
 
 ## 3. Mở phần mềm từ máy khác
 
 1. Máy tính thu ngân, tablet kết nối cùng wifi của quán.
-2. Mở trình duyệt (Chrome hoặc Safari), gõ `http://<địa chỉ máy chủ>:3000`, ví dụ `http://192.168.1.10:3000`.
+2. Mở trình duyệt (Chrome hoặc Safari), gõ `http://<địa chỉ máy chủ>:3000`, ví dụ `http://192.168.1.10:3000`. Tablet có thể quét mã QR ở **Hệ thống → Hàng đợi, sao lưu → Kết nối, thiết bị**.
 3. Lần đầu trên mỗi máy: bấm **Đặt tên thiết bị** ở màn đăng nhập (ví dụ "Quầy thu ngân", "Tablet tầng 2"). Tên này hiện trong nhật ký thao tác.
-4. Trên tablet, thêm vào màn hình chính để mở nhanh: Chrome chọn "Thêm vào màn hình chính"; Safari trên iPad chọn Chia sẻ → "Thêm vào MH chính".
+4. Thêm biểu tượng PosCRM để mở nhanh, không phải gõ lại địa chỉ (cách làm cho từng loại máy có ở trang Kết nối, thiết bị):
+   - iPad: Safari → Chia sẻ → "Thêm vào MH chính".
+   - Tablet Android: Chrome → menu ⋮ → "Thêm vào màn hình chính".
+   - Máy tính: Chrome → menu ⋮ → "Truyền, lưu và chia sẻ" → "Tạo lối tắt…" → chọn "Mở dưới dạng cửa sổ"; Edge → menu … → "Ứng dụng" → "Cài đặt trang này dưới dạng ứng dụng".
 
 Không mở được thì kiểm tra lần lượt:
 
@@ -58,37 +82,51 @@ Trong phần mềm: **Quản lý → Hệ thống → Hàng đợi, sao lưu** x
 
 ## 5. Sao lưu
 
-- Phần mềm tự sao lưu mỗi ngày bán hàng một lần, ngay sau giờ cắt ngày (mặc định 04:00) nếu máy chủ đang bật; nếu máy tắt qua đêm thì sao lưu ngay khi bật lại.
-- File lưu ở thư mục `BACKUP_DIR` trong `.env`, giữ 30 bản gần nhất. Nên để thư mục này trên ổ cứng ngoài hoặc ổ khác với ổ chứa MySQL.
-- Sao lưu thủ công: trong phần mềm bấm **Sao lưu ngay**, hoặc trên máy chủ chạy:
+- Phần mềm tự sao lưu:
+  - mỗi ngày bán hàng một lần, ngay sau giờ cắt ngày (mặc định 04:00) nếu máy chủ đang bật; máy tắt qua đêm thì sao lưu ngay khi bật lại;
+  - sau mỗi lần kết ca 2 phút (tắt được ở tab Sao lưu);
+  - khi bấm **Sao lưu ngay**.
+- Mỗi bản lưu trước ở thư mục `BACKUP_DIR` trên máy chủ, được kiểm tra trọn vẹn, rồi chép sang **ổ cứng ngoài** nếu đã khai báo. Giữ 30 bản gần nhất ở mỗi nơi (đổi được từ 7 đến 90).
+- Khai báo ổ cứng ngoài ở **Hệ thống → Hàng đợi, sao lưu → Sao lưu**:
+  1. Cắm ổ, tạo sẵn một thư mục trên ổ, ví dụ `PosCRM`.
+  2. Nhập đường dẫn đầy đủ: macOS `/Volumes/<tên ổ>/PosCRM`, Windows `E:\PosCRM`, Linux `/media/<tên>/<tên ổ>/PosCRM`.
+  3. Bấm **Lưu cài đặt**. Phần mềm ghi thử vào thư mục, không ghi được thì báo ngay.
+  4. Ổ ngoài nên cắm thường trực vào máy chủ. Windows: đặt cố định ký tự ổ (Quản lý đĩa → Đổi ký tự ổ) để cắm lại vẫn đúng chữ.
+- Ổ ngoài bị rút: bản sao lưu vẫn lưu trên máy chủ, việc chép báo lỗi. Cắm lại ổ, bấm **Chạy lại** ở dòng lỗi; lần sao lưu sau cũng tự chép bù các bản còn thiếu.
+- Báo lỗi: người có quyền hệ thống thấy cảnh báo ở đầu mọi trang quản lý khi sao lưu lỗi, chép ra ổ ngoài lỗi, không thấy ổ ngoài, hoặc hơn 30 giờ chưa có bản mới. Cảnh báo tự hết khi lần sau thành công.
+- Sao lưu thủ công trên máy chủ (không chép ra ổ ngoài):
 
 ```bash
 pnpm backup
 ```
 
-- Mỗi tuần nên chép một bản sao lưu ra chỗ khác (USB, Google Drive).
+- Mỗi tháng nên mang một bản ra khỏi quán (USB khác, Google Drive) phòng cháy, mất trộm.
 
 ## 6. Khôi phục
 
-Khôi phục **ghi đè toàn bộ** dữ liệu của cơ sở dữ liệu đích. Chỉ làm khi máy chủ hỏng hoặc dữ liệu bị mất, và báo cho mọi người ngừng bán trong lúc khôi phục.
+Khôi phục **ghi đè toàn bộ** dữ liệu của cơ sở dữ liệu đích. Chỉ làm khi máy chủ hỏng hoặc dữ liệu bị mất, và báo cho mọi người ngừng bán trong lúc khôi phục. Không có nút khôi phục trên giao diện web.
 
-1. Dừng phần mềm (`pnpm start` đang chạy).
-2. Chọn file sao lưu mới nhất còn tốt trong `BACKUP_DIR` (tên file có ngày giờ).
-3. Nên thử khôi phục vào một cơ sở dữ liệu trống trước để kiểm tra, ví dụ `poscrm_thu`:
+In **Hướng dẫn khôi phục** ở **Hệ thống → Hàng đợi, sao lưu → Sao lưu → Hướng dẫn khôi phục** và đặt cạnh máy chủ: trang in điền sẵn thư mục phần mềm, thư mục sao lưu, tên cơ sở dữ liệu của quán và đủ các lệnh. Tóm tắt:
 
-```bash
-pnpm restore -- backups/<tên file>.sql.gz --db poscrm_thu --yes
-```
-
-4. Khôi phục thật vào cơ sở dữ liệu chính (tên trong `DATABASE_URL` của `.env`):
+1. Xem các bản đang có: `pnpm restore`.
+2. Dừng dịch vụ PosCRM.
+3. Thử trước vào cơ sở dữ liệu thử:
 
 ```bash
-pnpm restore -- backups/<tên file>.sql.gz --db <tên cơ sở dữ liệu chính> --yes
+pnpm restore -- <đường dẫn file>.sql.gz --db poscrm_thu --yes
 ```
 
-5. Chạy lại phần mềm, đăng nhập, xem đơn và báo cáo ngày gần nhất có đủ không.
+4. Khôi phục vào cơ sở dữ liệu chính:
 
-Thiếu `--yes` thì lệnh từ chối chạy, để tránh gõ nhầm.
+```bash
+pnpm restore -- <đường dẫn file>.sql.gz --db poscrm --yes
+```
+
+5. Chạy lại dịch vụ, đăng nhập, xem đơn và báo cáo ngày gần nhất có đủ không.
+
+Lệnh khôi phục tự làm các việc an toàn: kiểm tra file trọn vẹn (file bị cắt giữa chừng bị từ chối, dữ liệu đang có không bị đụng); tạo cơ sở dữ liệu nếu máy mới chưa có; ghi đè cơ sở dữ liệu chính thì sao lưu dữ liệu đang có trước thành file `..._truoc-khoi-phuc.sql.gz`; khôi phục xong in số đơn, số ca, giờ đơn mới nhất để đối chiếu. Thiếu `--yes` thì lệnh từ chối chạy, để tránh gõ nhầm.
+
+Phải thử khôi phục thật sang một máy khác ít nhất một lần trước khi dùng chính thức.
 
 ## 7. Máy in
 

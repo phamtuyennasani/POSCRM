@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { P } from "@/modules/auth/permissions";
 import { dashboard } from "@/modules/reports/dashboard";
 import { DASHBOARD_RANGES, type DashboardRange } from "@/modules/reports/shared";
+import { backupStatus } from "@/modules/system/alerts";
 import { SalesDashboard } from "./sales-dashboard";
 
 export const metadata: Metadata = { title: "Tổng quan" };
@@ -31,10 +32,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/quan-l
     prisma.outboxJob.count({
       where: { branchId: me.branchId, status: { in: ["PENDING", "RETRYING", "RUNNING"] } },
     }),
-    prisma.outboxJob.findFirst({
-      where: { branchId: me.branchId, type: "backup", status: "DONE" },
-      orderBy: { finishedAt: "desc" },
-    }),
+    backupStatus(me.branchId),
     prisma.auditLog.findMany({
       where: { branchId: me.branchId, action: "auth.login" },
       orderBy: { id: "desc" },
@@ -104,12 +102,22 @@ export default async function DashboardPage({ searchParams }: PageProps<"/quan-l
         </Card>
         <Card className="pb-5">
           <CardHeader title="Sao lưu" />
-          <div className="px-5 pt-3 text-sm">
-            {lastBackup?.finishedAt
-              ? `Bản gần nhất lúc ${formatDateTime(lastBackup.finishedAt)}.`
-              : "Chưa có bản sao lưu tự động."}{" "}
-            <Link href="/quan-ly/he-thong" className="font-semibold text-brand-700">
-              Xem hàng đợi, sao lưu
+          <div className="flex flex-col gap-2 px-5 pt-3 text-sm">
+            <div>
+              {lastBackup.lastOkAt
+                ? `Bản gần nhất lúc ${formatDateTime(lastBackup.lastOkAt)}.`
+                : "Chưa có bản sao lưu nào."}{" "}
+              {lastBackup.externalDir
+                ? lastBackup.externalPresent
+                  ? "Ổ cứng ngoài đang cắm."
+                  : "Không thấy ổ cứng ngoài."
+                : "Chưa khai báo ổ cứng ngoài."}
+            </div>
+            {lastBackup.alerts.some((a) => a.level === "error") ? (
+              <div className="font-semibold text-danger-700">Sao lưu đang lỗi, cần xử lý.</div>
+            ) : null}
+            <Link href="/quan-ly/he-thong?tab=sao-luu" className="font-semibold text-brand-700">
+              Xem sao lưu
             </Link>
           </div>
         </Card>

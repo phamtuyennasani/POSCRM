@@ -5,7 +5,8 @@ import { enqueue } from "@/modules/queue/queue";
 import { getSettings } from "@/modules/settings/settings";
 
 // Lịch chạy đơn giản trong máy chủ: mỗi phút kiểm tra việc cần làm theo giờ.
-// Hiện có: sao lưu mỗi đêm sau giờ cắt ngày (đầy đủ ở 1B.7.1).
+// Hiện có: sao lưu mỗi đêm sau giờ cắt ngày (1B.7.1); máy tắt qua đêm thì sao lưu ngay khi bật lại.
+// Sao lưu sau kết ca tạo ở closeShift.
 
 const g = globalThis as unknown as { __poscrmScheduler?: NodeJS.Timeout };
 

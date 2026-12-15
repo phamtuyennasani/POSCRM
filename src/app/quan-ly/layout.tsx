@@ -6,6 +6,7 @@ import { ApprovalProvider } from "@/components/auth/approval";
 import { P } from "@/modules/auth/permissions";
 import { IdleLock } from "@/components/auth/idle-lock";
 import { getSetting } from "@/modules/settings/settings";
+import { SystemAlerts } from "@/components/admin/system-alerts";
 
 export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">) {
   const user = await pageUser();
@@ -20,7 +21,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
           grants={user.grants}
           canPos={!!(user.grants[P.ORDER] || user.grants[P.PAYMENT])}
         />
-        <main className="min-w-0 flex-1 px-5 py-6 lg:px-[30px] lg:py-7">{children}</main>
+        <main className="min-w-0 flex-1 px-5 py-6 lg:px-[30px] lg:py-7">
+          {user.grants[P.SYSTEM] ? <SystemAlerts /> : null}
+          {children}
+        </main>
       </div>
     </ApprovalProvider>
   );

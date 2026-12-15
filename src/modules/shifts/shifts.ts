@@ -8,7 +8,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { getSettings } from "@/modules/settings/settings";
 import { publish } from "@/modules/realtime/bus";
-import { kickWorker } from "@/modules/queue/queue";
+import { enqueue, kickWorker } from "@/modules/queue/queue";
 import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
 import { queuePrint } from "@/modules/printing/print-service";
 import { cashVoucherDoc, shiftDoc, type ShiftData } from "@/modules/printing/docs";
@@ -470,6 +470,7 @@ export async function closeShift(
   const counted = input.cashCount?.length ? countTotal(input.cashCount) : input.countedCash;
   if (counted !== input.countedCash)
     throw badRequest("Tổng tiền đếm theo mệnh giá không khớp số tiền đếm được");
+  const backupAfterClose = (await getSettings(actor.branchId))["backup.afterShiftClose"];
   const result = await runIdempotent(idempotencyKey, actor.branchId, "shift.close", async (tx) => {
     const open = await lockOpenShift(tx, actor.branchId, "update");
     const row = await tx.shift.findFirst({ where: { id: shiftId, branchId: actor.branchId } });
@@ -539,6 +540,22 @@ export async function closeShift(
       reason,
       sensitive: difference !== 0 || cardDiff.length > 0,
     });
+    // Sao lưu sau kết ca (1B.7.1): chạy sau 2 phút để không tranh với việc in phiếu bàn giao.
+    // Tạo trong cùng giao dịch nên chỉ có khi kết ca thành công, mã chống trùng theo ca.
+    if (backupAfterClose) {
+      await enqueue(
+        {
+          branchId: actor.branchId,
+          type: "backup",
+          payload: { reason: "ket-ca", shiftId: row.id },
+          label: `Sao lưu sau kết ca · ${row.code}`,
+          dedupeKey: `backup:shift:${row.id}`,
+          runAt: new Date(closedAt.getTime() + BACKUP_AFTER_CLOSE_MS),
+          maxAttempts: 5,
+        },
+        tx,
+      );
+    }
     return { id: row.id };
   });
   let printError: string | null = null;
@@ -556,6 +573,9 @@ export async function closeShift(
   );
   return { shift: view, printError };
 }
+
+/** Khoảng chờ từ lúc kết ca đến lúc sao lưu. */
+export const BACKUP_AFTER_CLOSE_MS = 2 * 60_000;
 
 /** Mở két để đếm tiền lúc kết ca (ghi nhật ký như mọi lần mở két không có giao dịch). */
 export async function openDrawerForCount(actor: AuditActor, shiftId: string) {

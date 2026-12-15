@@ -284,6 +284,17 @@ Chi tiết khi tách:
 - **Giao dịch** chọn "Toàn bộ" hoặc một khoảng ngày bán hàng: đơn hàng (gồm đơn hủy, đơn ghép, đơn đang mở), món trong đơn, thanh toán, ca, phiếu thu chi, hóa đơn điện tử, nhật ký thao tác. Đơn thuộc ngày theo cùng quy tắc với danh sách hóa đơn (mục 5.8): đơn đã thu đủ theo lúc thu đủ, đơn hủy theo lúc hủy, đơn đang mở theo lúc mở.
 - Không xuất mã PIN, mật khẩu, phiên đăng nhập. Tiền là số đồng, giờ theo giờ Việt Nam, mỗi dòng có mã đơn để nối các trang với nhau. Trang quá 1 triệu dòng tự sang trang tiếp theo.
 
+### 5.10 Sao lưu và cài đặt tại quán
+
+- **Khi nào sao lưu**: mỗi đêm ngay sau giờ cắt ngày (luôn bật; máy tắt qua đêm thì sao lưu ngay khi bật lại), sau mỗi lần kết ca (mặc định bật, tắt được; chạy sau khi kết ca 2 phút để không làm chậm việc in phiếu bàn giao), và khi bấm "Sao lưu ngay".
+- **Lưu ở đâu**: mỗi bản lưu trước trên máy chủ (thư mục sao lưu trong `.env`), kiểm tra trọn vẹn ngay sau khi lưu, rồi chép sang **ổ cứng ngoài** nếu đã khai báo đường dẫn. Ổ ngoài không cắm thì bản trên máy chủ vẫn còn, phần mềm báo lỗi và tự thử chép lại; cắm ổ rồi bấm "Chạy lại" là chép được. Thư mục trên ổ ngoài phải có sẵn, phần mềm không tự tạo (tránh ghi nhầm vào ổ trong khi ổ ngoài chưa cắm).
+- **Giữ bao nhiêu bản**: giữ số bản gần nhất theo cài đặt (mặc định 30, chọn từ 7 đến 90) ở từng nơi, bản cũ hơn tự xóa.
+- **Báo lỗi**: người có quyền hệ thống thấy cảnh báo ở đầu trang quản lý và trên Tổng quan: màu đỏ khi lần sao lưu hoặc lần chép ra ổ ngoài gần nhất bị lỗi; màu vàng khi đã hơn 30 giờ chưa có bản mới, hoặc đang không thấy ổ cứng ngoài. Cảnh báo tự hết khi lần sau thành công. Gửi thông báo về điện thoại chủ quán làm ở GĐ5 (5.7.5).
+- **Khôi phục** chỉ làm trên máy chủ bằng lệnh, theo "Hướng dẫn khôi phục" in ra đặt cạnh máy chủ (trang in trong phần mềm điền sẵn đường dẫn và tên cơ sở dữ liệu của quán). Không có nút khôi phục trên giao diện web vì khôi phục ghi đè toàn bộ dữ liệu và phải dừng phần mềm. Lệnh khôi phục: kiểm tra file trọn vẹn trước, tự tạo cơ sở dữ liệu nếu máy mới chưa có, tự sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính, thiếu xác nhận thì không chạy.
+- **Chạy như dịch vụ**: máy chủ chạy phần mềm bằng trình quản lý dịch vụ của hệ điều hành: tự chạy khi bật máy (không cần đăng nhập vào máy), tự chạy lại sau khoảng 10 giây đến 1 phút nếu bị tắt do lỗi. Có tập lệnh cài cho macOS, Windows và Linux; chọn theo máy chủ của quán (mục 2, D).
+- **Địa chỉ cố định**: lúc cài, chủ quán bấm "Dùng địa chỉ này cho các thiết bị" ở tab "Kết nối, thiết bị" (trang Hàng đợi, sao lưu). Từ đó nếu máy chủ không còn địa chỉ ấy (bộ phát wifi cấp địa chỉ khác), trang quản lý báo để đặt trước địa chỉ trên bộ phát wifi.
+- **Biểu tượng mở nhanh**: phần mềm có tên và biểu tượng riêng khi "Thêm vào màn hình chính". Tab "Kết nối, thiết bị" có mã QR chứa địa chỉ máy chủ để quét bằng tablet, kèm cách thêm biểu tượng trên iPad, tablet Android và máy tính.
+
 ## 6. Cấu trúc dữ liệu
 
 Thiết kế đủ cho cả 5 giai đoạn ngay từ đầu, nhưng mỗi giai đoạn chỉ tạo các bảng của giai đoạn đó. Tên bảng dùng tiếng Anh.
@@ -876,6 +887,16 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 37 | Ngoài giờ được đăng nhập thì không đăng nhập, không mở khóa, không duyệt bằng PIN; đang dùng mà hết giờ thì phiên kết thúc ở thao tác kế tiếp; chủ quán không bị giới hạn | GĐ1: sửa 1B.6.1, thêm T1B.22 |
 | 38 | "Chỉ xem của chính mình" hạ quyền xem báo cáo của người đó xuống "chỉ ca của mình", không cấp thêm quyền, không áp dụng cho chủ quán | GĐ1: sửa 1B.6.2, thêm T1B.23 |
 | 39 | Xuất toàn bộ dữ liệu: danh mục luôn đủ, giao dịch chọn toàn bộ hoặc khoảng ngày bán hàng; không có mã PIN, mật khẩu; mỗi lần xuất ghi nhật ký | GĐ1: sửa 1B.6.3, thêm T1B.24 |
+
+**15/12/2026: chi tiết sao lưu và cài đặt khi làm 1B.7.** Thêm mục 5.10 theo bộ giao diện đã vẽ (tab "Sao lưu" của "Hàng đợi, sao lưu").
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 40 | Sao lưu mỗi đêm (luôn bật) và sau mỗi lần kết ca (tắt được); mỗi bản kiểm tra trọn vẹn; giữ 30 bản gần nhất ở mỗi nơi | GĐ1: sửa 1B.7.1, thêm T1B.25 |
+| 41 | Bản sao lưu luôn lưu trên máy chủ trước rồi chép sang ổ cứng ngoài; ổ ngoài không cắm thì báo lỗi, chép lại khi cắm ổ | GĐ1: sửa 1B.7.1, thêm M1B.8 |
+| 42 | Báo sao lưu lỗi ngay trong trang quản lý và Tổng quan; quá 30 giờ không có bản mới cũng báo | GĐ1: sửa 1B.7.1, thêm T1B.25 |
+| 43 | Khôi phục chỉ bằng lệnh trên máy chủ theo hướng dẫn in sẵn; lệnh tự kiểm tra file, tự sao lưu dữ liệu đang có trước khi ghi đè | GĐ1: sửa 1B.7.2, thêm T1B.26 |
+| 44 | Địa chỉ máy chủ chủ quán đã chọn bị đổi thì trang quản lý báo; tab "Kết nối, thiết bị" có mã QR và cách thêm biểu tượng | GĐ1: sửa 1B.7.3, 1B.7.4, thêm M1B.9 |
 
 ## 11. Ngoài phạm vi
 

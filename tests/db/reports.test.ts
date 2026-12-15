@@ -272,9 +272,9 @@ describe("T1B.15 báo cáo cuối ngày", () => {
     expect(r.byMethod.map((m) => m.kind)).toEqual(["CASH", "BANK", "CARD"]);
     expect(r.byType.reduce((s, t) => s + t.amount, 0)).toBe(r.revenue);
     // Các bước tính tiền cộng lại đúng doanh thu
-    expect(
-      r.gross - r.itemDiscount - r.orderDiscount + r.surcharge + r.taxAdded + r.rounding,
-    ).toBe(r.revenue);
+    expect(r.gross - r.itemDiscount - r.orderDiscount + r.surcharge + r.taxAdded + r.rounding).toBe(
+      r.revenue,
+    );
     expect(r.itemDiscount).toBe(9500);
     expect(r.orderDiscount).toBe(20000);
     expect(r.discountCount).toBe(2);
@@ -408,9 +408,8 @@ describe("1B.5.1 danh sách hóa đơn", () => {
     expect(
       (await listInvoices(actor.branchId, { from: D1, method: "CARD" })).rows.map((r) => r.id),
     ).toEqual([orders.b]);
-    const tableA = (
-      await prisma.orderTable.findFirstOrThrow({ where: { orderId: orders.a } })
-    ).tableId;
+    const tableA = (await prisma.orderTable.findFirstOrThrow({ where: { orderId: orders.a } }))
+      .tableId;
     expect(
       (await listInvoices(actor.branchId, { from: D1, tableId: tableA })).rows.map((r) => r.id),
     ).toEqual([orders.a]);

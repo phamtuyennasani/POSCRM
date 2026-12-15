@@ -13,7 +13,7 @@ test("bấm ở máy này, máy kia thấy ngay", async ({ browser }) => {
   await loginWithPassword(pb, SEED.owner.name, SEED.owner.password);
   for (const p of [pa, pb]) {
     await p.goto("/quan-ly/he-thong");
-    await p.getByRole("tab", { name: "Kiểm tra kết nối" }).click();
+    await p.getByRole("tab", { name: "Kết nối, thiết bị" }).click();
     await expect(p.getByText("Đang kết nối", { exact: true })).toBeVisible();
   }
   await pa.getByRole("button", { name: "Gửi tín hiệu thử" }).click();

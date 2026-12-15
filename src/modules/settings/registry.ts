@@ -157,6 +157,32 @@ export const SETTINGS = {
     default: 0,
     label: "Tự khóa màn hình sau (phút, 0 là không)",
   },
+  // Sao lưu (1B.7.1, KE-HOACH 5.10). Sao lưu đêm luôn bật; thư mục trên máy chủ ở BACKUP_DIR của .env.
+  "backup.externalDir": {
+    schema: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => v === "" || /^([A-Za-z]:[\\/]|\/|\\\\)/.test(v), "Nhập đường dẫn đầy đủ"),
+    default: "",
+    label: "Thư mục trên ổ cứng ngoài",
+  },
+  "backup.keep": {
+    schema: z.number().int().min(7).max(90),
+    default: 30,
+    label: "Số bản sao lưu giữ lại",
+  },
+  "backup.afterShiftClose": {
+    schema: z.boolean(),
+    default: true,
+    label: "Sao lưu sau mỗi lần kết ca",
+  },
+  // Địa chỉ máy chủ chủ quán đã chọn cho các thiết bị (1B.7.3); đổi thì trang quản lý báo
+  "server.address": {
+    schema: z.union([z.ipv4(), z.literal("")]),
+    default: "",
+    label: "Địa chỉ máy chủ cho các thiết bị",
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

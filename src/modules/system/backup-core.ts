@@ -1,9 +1,10 @@
-// Sao lưu và khôi phục cơ sở dữ liệu (0.11.1). Dùng chung cho lệnh dòng lệnh và việc nền.
+// Sao lưu và khôi phục cơ sở dữ liệu (0.11.1, 1B.7). Dùng chung cho lệnh dòng lệnh và việc nền.
 // Không phụ thuộc Next.js để chạy được bằng `pnpm backup`, `pnpm restore`.
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, stat, unlink } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { PassThrough, Writable } from "node:stream";
 import { createGunzip, createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 
@@ -16,6 +17,16 @@ export function dbParts(url: string) {
     password: decodeURIComponent(u.password),
     database: u.pathname.replace(/^\//, ""),
   };
+}
+
+/** Tên file sao lưu: poscrm_<cơ sở dữ liệu>_<giờ UTC>_<lý do>.sql.gz, xếp theo tên là theo thời gian. */
+export function isBackupName(name: string) {
+  return name.startsWith("poscrm_") && name.endsWith(".sql.gz");
+}
+
+/** Lý do trong tên file: "dem", "ket-ca", "thu-cong", "truoc-khoi-phuc"... */
+export function backupReason(name: string): string {
+  return /_([a-z-]+)\.sql\.gz$/.exec(name)?.[1] ?? "";
 }
 
 function stamp(d = new Date()) {
@@ -69,34 +80,218 @@ export async function backupDatabase(
     await unlink(file).catch(() => {});
     throw new Error(`Sao lưu lỗi (mã ${code}): ${stderr.trim().slice(0, 500)}`);
   }
+  try {
+    await verifyBackup(file);
+  } catch (e) {
+    await unlink(file).catch(() => {});
+    throw e;
+  }
   const s = await stat(file);
   return { file, bytes: s.size, seconds: Math.round((Date.now() - started) / 100) / 10 };
+}
+
+/**
+ * Kiểm tra file sao lưu trọn vẹn: giải nén được hết và có dòng kết thúc mysqldump ghi ở cuối.
+ * File bị cắt giữa chừng (đầy ổ, rút ổ khi đang chép) bị từ chối.
+ */
+export async function verifyBackup(file: string): Promise<void> {
+  let tail = "";
+  let head = "";
+  const sink = new Writable({
+    write(chunk: Buffer, _enc, cb) {
+      if (head.length < 200) head += chunk.toString("utf8", 0, Math.min(chunk.length, 200));
+      tail = (tail + chunk.toString("utf8")).slice(-400);
+      cb();
+    },
+  });
+  try {
+    await pipeline(
+      createReadStream(file),
+      file.endsWith(".gz") ? createGunzip() : new PassThrough(),
+      sink,
+    );
+  } catch (e) {
+    throw new Error(
+      `File sao lưu ${path.basename(file)} bị hỏng: ${e instanceof Error ? e.message : e}`,
+    );
+  }
+  if (!/MySQL dump|MariaDB dump/i.test(head))
+    throw new Error(`File ${path.basename(file)} không phải bản sao lưu cơ sở dữ liệu`);
+  if (!tail.includes("-- Dump completed"))
+    throw new Error(`File sao lưu ${path.basename(file)} không trọn vẹn (thiếu phần cuối)`);
+}
+
+/** Thư mục có sẵn và ghi được (ổ cứng ngoài đang cắm). Không tự tạo thư mục. */
+export async function checkWritableDir(dir: string): Promise<void> {
+  const s = await stat(dir).catch(() => null);
+  if (!s?.isDirectory()) throw new Error(`Không thấy thư mục ${dir} (ổ cứng ngoài chưa cắm?)`);
+  const probe = path.join(dir, ".poscrm-kiem-tra-ghi");
+  try {
+    await writeFile(probe, "ok");
+    await unlink(probe);
+  } catch (e) {
+    throw new Error(`Không ghi được vào ${dir}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/**
+ * Chép các bản sao lưu mới nhất (tối đa `keep` bản) còn thiếu sang thư mục ngoài, rồi xóa bản cũ ở đó.
+ * Chép ra file tạm rồi đổi tên, nên rút ổ giữa chừng không để lại file dở dang mang tên thật.
+ */
+export async function syncBackups(localDir: string, externalDir: string, keep: number) {
+  await checkWritableDir(externalDir);
+  const local = (await readdir(localDir).catch(() => [] as string[])).filter(isBackupName);
+  local.sort().reverse();
+  const copied: string[] = [];
+  for (const name of local.slice(0, keep)) {
+    const src = path.join(localDir, name);
+    const dest = path.join(externalDir, name);
+    const [a, b] = await Promise.all([stat(src), stat(dest).catch(() => null)]);
+    if (b && b.size === a.size) continue;
+    const tmp = path.join(externalDir, `.${name}.dang-chep`);
+    try {
+      await copyFile(src, tmp);
+      if ((await stat(tmp)).size !== a.size) throw new Error("chép không đủ dung lượng");
+      await rename(tmp, dest);
+    } catch (e) {
+      await unlink(tmp).catch(() => {});
+      throw new Error(
+        `Không chép được ${name} ra ${externalDir}: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+    copied.push(name);
+  }
+  const removed = await pruneBackups(externalDir, keep);
+  return { copied, removed };
+}
+
+// ── Lệnh mysql cho khôi phục ──
+
+function mysqlArgs(db: ReturnType<typeof dbParts>) {
+  return [
+    `--host=${db.host}`,
+    `--port=${db.port}`,
+    `--user=${db.user}`,
+    "--default-character-set=utf8mb4",
+  ];
+}
+
+/** Chạy một câu SQL bằng lệnh mysql, trả về các dòng kết quả (cột cách nhau bằng tab). */
+export async function mysqlQuery(url: string, sql: string, useDatabase = true): Promise<string[]> {
+  const db = dbParts(url);
+  const child = spawn(
+    "mysql",
+    [
+      ...mysqlArgs(db),
+      "--batch",
+      "--skip-column-names",
+      "-e",
+      sql,
+      ...(useDatabase ? [db.database] : []),
+    ],
+    { env: { ...process.env, MYSQL_PWD: db.password }, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (d) => (out += d.toString()));
+  child.stderr.on("data", (d) => (err += d.toString()));
+  const code = await new Promise<number>((resolve, reject) => {
+    child.on("error", (e) => reject(new Error(`Không chạy được mysql: ${e.message}`)));
+    child.on("close", (c) => resolve(c ?? 1));
+  });
+  if (code !== 0) throw new Error(err.trim().slice(0, 500) || `mysql lỗi (mã ${code})`);
+  return out.split("\n").filter((l) => l.length > 0);
+}
+
+function quoteIdent(name: string) {
+  if (!/^[A-Za-z0-9_]+$/.test(name)) throw new Error(`Tên cơ sở dữ liệu không hợp lệ: ${name}`);
+  return `\`${name}\``;
+}
+
+/** Số bảng đang có trong cơ sở dữ liệu; null nếu cơ sở dữ liệu chưa có. */
+export async function tableCount(url: string): Promise<number | null> {
+  const name = dbParts(url).database;
+  const rows = await mysqlQuery(
+    url,
+    `SELECT COUNT(t.table_name) FROM information_schema.schemata s LEFT JOIN information_schema.tables t ON t.table_schema = s.schema_name WHERE s.schema_name = '${name.replace(/'/g, "")}' GROUP BY s.schema_name`,
+    false,
+  );
+  return rows.length ? Number(rows[0]) : null;
+}
+
+/** Tóm tắt dữ liệu sau khi khôi phục để người làm đối chiếu. */
+export async function dataSummary(url: string) {
+  const [row] = await mysqlQuery(
+    url,
+    "SELECT (SELECT COUNT(*) FROM orders), (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM shifts), (SELECT DATE_FORMAT(MAX(created_at), '%Y-%m-%dT%H:%i:%sZ') FROM orders)",
+  );
+  const [orders, users, shifts, lastOrderAt] = (row ?? "").split("\t");
+  return {
+    orders: Number(orders ?? 0),
+    users: Number(users ?? 0),
+    shifts: Number(shifts ?? 0),
+    lastOrderAt: lastOrderAt && lastOrderAt !== "NULL" ? lastOrderAt : null,
+  };
+}
+
+export interface RestoreInput {
+  /** DATABASE_URL của phần mềm (cơ sở dữ liệu chính). */
+  url: string;
+  /** Tên cơ sở dữ liệu đích. */
+  target: string;
+  file: string;
+  /** Thư mục để lưu bản sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính. */
+  backupDir: string;
+  log?: (line: string) => void;
+}
+
+/**
+ * Khôi phục theo đúng các bước an toàn (1B.7.2): kiểm tra file trọn vẹn, tạo cơ sở dữ liệu nếu
+ * máy mới chưa có, sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính, nạp file, tóm tắt.
+ */
+export async function restoreFromBackup(input: RestoreInput) {
+  const log = input.log ?? (() => {});
+  const targetUrl = new URL(input.url);
+  targetUrl.pathname = `/${input.target}`;
+  const target = targetUrl.toString();
+  log(`Kiểm tra file ${path.basename(input.file)}...`);
+  await verifyBackup(input.file);
+  let safety: BackupResult | null = null;
+  const tables = await tableCount(target);
+  if (tables === null) {
+    log(`Chưa có cơ sở dữ liệu ${input.target}, tạo mới...`);
+    await mysqlQuery(
+      target,
+      `CREATE DATABASE ${quoteIdent(input.target)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+      false,
+    );
+  } else if (tables > 0 && input.target === dbParts(input.url).database) {
+    log("Sao lưu dữ liệu đang có trước khi ghi đè...");
+    safety = await backupDatabase(input.url, input.backupDir, "truoc-khoi-phuc");
+    log(`Đã lưu dữ liệu cũ vào ${safety.file}`);
+  }
+  log(`Đang nạp vào ${input.target}...`);
+  await restoreDatabase(target, input.file);
+  const summary = await dataSummary(target);
+  return { safety, summary };
 }
 
 /** Nạp một file sao lưu vào cơ sở dữ liệu đích (ghi đè dữ liệu đang có). */
 export async function restoreDatabase(url: string, file: string): Promise<void> {
   const db = dbParts(url);
-  const child = spawn(
-    "mysql",
-    [
-      `--host=${db.host}`,
-      `--port=${db.port}`,
-      `--user=${db.user}`,
-      "--default-character-set=utf8mb4",
-      db.database,
-    ],
-    { env: { ...process.env, MYSQL_PWD: db.password }, stdio: ["pipe", "inherit", "pipe"] },
-  );
+  const child = spawn("mysql", [...mysqlArgs(db), db.database], {
+    env: { ...process.env, MYSQL_PWD: db.password },
+    stdio: ["pipe", "inherit", "pipe"],
+  });
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d.toString()));
   const exited = new Promise<number>((resolve, reject) => {
     child.on("error", (e) => reject(new Error(`Không chạy được mysql: ${e.message}`)));
     child.on("close", (code) => resolve(code ?? 1));
   });
-  const input = createReadStream(file);
   await pipeline(
-    input,
-    file.endsWith(".gz") ? createGunzip() : new (await import("node:stream")).PassThrough(),
+    createReadStream(file),
+    file.endsWith(".gz") ? createGunzip() : new PassThrough(),
     child.stdin,
   );
   const code = await exited;
@@ -105,9 +300,7 @@ export async function restoreDatabase(url: string, file: string): Promise<void> 
 
 /** Giữ lại `keep` bản mới nhất, xóa các bản cũ hơn. */
 export async function pruneBackups(dir: string, keep: number): Promise<string[]> {
-  const files = (await readdir(dir).catch(() => [] as string[])).filter(
-    (f) => f.startsWith("poscrm_") && f.endsWith(".sql.gz"),
-  );
+  const files = (await readdir(dir).catch(() => [] as string[])).filter(isBackupName);
   files.sort().reverse();
   const removed: string[] = [];
   for (const f of files.slice(keep)) {
@@ -118,9 +311,7 @@ export async function pruneBackups(dir: string, keep: number): Promise<string[]>
 }
 
 export async function listBackups(dir: string) {
-  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) =>
-    f.endsWith(".sql.gz"),
-  );
+  const files = (await readdir(dir).catch(() => [] as string[])).filter(isBackupName);
   const out = [];
   for (const f of files) {
     const s = await stat(path.join(dir, f));

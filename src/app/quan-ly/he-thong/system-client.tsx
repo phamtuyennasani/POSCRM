@@ -10,8 +10,10 @@ import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useApi } from "@/lib/client/use-api";
 import { useConnectionStatus, useServerEvents } from "@/lib/client/events";
-import { formatDateTime, formatTime } from "@/lib/format";
+import { formatTime } from "@/lib/format";
 import { ExportTab } from "./export-tab";
+import { BackupTab } from "./backup-tab";
+import { ConnectCard } from "./connect-tab";
 
 interface Job {
   id: string;
@@ -30,6 +32,7 @@ const TYPE_LABEL: Record<string, string> = {
   print: "In",
   "einvoice.issue": "Phát hành HĐĐT",
   backup: "Sao lưu",
+  "backup.copy": "Chép sao lưu ra ổ ngoài",
 };
 
 const STATUS: Record<Job["status"], { label: string; tone: Tone }> = {
@@ -69,7 +72,7 @@ export function SystemClient({
             ? [
                 { value: "queue" as const, label: "Hàng đợi công việc" },
                 { value: "backup" as const, label: "Sao lưu" },
-                { value: "live" as const, label: "Kiểm tra kết nối" },
+                { value: "live" as const, label: "Kết nối, thiết bị" },
               ]
             : []),
           ...(canExport ? [{ value: "export" as const, label: "Xuất dữ liệu" }] : []),
@@ -82,7 +85,10 @@ export function SystemClient({
       ) : tab === "backup" ? (
         <BackupTab />
       ) : (
-        <LiveTab />
+        <div className="flex flex-col gap-5">
+          <ConnectCard />
+          <LiveTab />
+        </div>
       )}
     </div>
   );
@@ -182,73 +188,6 @@ function QueueTab() {
         </div>
       </Card>
     </>
-  );
-}
-
-function BackupTab() {
-  const { data, error } = useApi<{
-    dir: string;
-    backups: { name: string; bytes: number; createdAt: string }[];
-  }>("/api/admin/backups", ["queue.changed"]);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (error) toast.error("Không tải được danh sách sao lưu", error);
-  }, [error]);
-
-  async function run() {
-    setBusy(true);
-    try {
-      await apiFetch("/api/admin/backups", { method: "POST" });
-      toast.success("Đã bắt đầu sao lưu", "Kết quả hiện trong danh sách sau vài giây.");
-    } catch (e) {
-      toast.error("Không sao lưu được", errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card className="pb-5">
-      <CardHeader
-        title="Bản sao lưu"
-        description={
-          data
-            ? `Lưu tại ${data.dir}. Tự sao lưu mỗi đêm sau giờ cắt ngày, giữ 30 bản gần nhất.`
-            : undefined
-        }
-        actions={
-          <Button variant="primary" loading={busy} onClick={run}>
-            Sao lưu ngay
-          </Button>
-        }
-      />
-      <div className="mt-3 overflow-x-auto px-5">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead>
-            <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
-              <th className="py-2.5 font-semibold">Tệp</th>
-              <th className="font-semibold">Lúc</th>
-              <th className="text-right font-semibold">Dung lượng</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.backups.map((b) => (
-              <tr key={b.name} className="border-b border-line-soft last:border-0">
-                <td className="py-3 font-mono text-[13px]">{b.name}</td>
-                <td className="num">{formatDateTime(b.createdAt)}</td>
-                <td className="num text-right">{(b.bytes / 1024).toFixed(0)} KB</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data && data.backups.length === 0 ? <Empty title="Chưa có bản sao lưu nào" /> : null}
-      </div>
-      <Notice tone="blue" className="mx-5 mt-4">
-        Khôi phục chạy bằng lệnh trên máy chủ:{" "}
-        <code>pnpm restore -- &lt;tệp&gt; --db &lt;tên cơ sở dữ liệu&gt; --yes</code>. Xem hướng dẫn
-        trong docs/VAN-HANH.md.
-      </Notice>
-    </Card>
   );
 }
 

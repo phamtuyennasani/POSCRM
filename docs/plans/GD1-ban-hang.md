@@ -1,7 +1,7 @@
 # Giai đoạn 1: Bán hàng cốt lõi
 
 Trạng thái: đang làm (bắt đầu 14/12/2026). Điều kiện: Giai đoạn 0 đã nghiệm thu. Trong lúc chờ nghiệm thu GĐ0 và thông tin máy in, hóa đơn điện tử, làm trước các phần không phụ thuộc hai việc đó.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.6 đến 5.9, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F, M.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.6 đến 5.10, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F, M.
 
 ## Kết quả cần đạt
 
@@ -224,10 +224,10 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1B.7 Sao lưu và cài đặt tại quán
 
-- [ ] 1B.7.1 Sao lưu tự động mỗi đêm và mỗi lần kết ca ra ổ cứng ngoài; giữ nhiều bản; báo khi sao lưu lỗi
-- [ ] 1B.7.2 Hướng dẫn khôi phục từng bước
-- [ ] 1B.7.3 Cài máy chủ tại quán: tự khởi động cùng máy, tự chạy lại khi lỗi, địa chỉ cố định
-- [ ] 1B.7.4 Cài biểu tượng mở nhanh trên các thiết bị của quán
+- [x] 1B.7.1 Sao lưu tự động mỗi đêm và mỗi lần kết ca ra ổ cứng ngoài (lưu trên máy chủ trước, kiểm tra trọn vẹn rồi chép ra ổ ngoài); giữ nhiều bản; báo khi sao lưu lỗi (15/12/2026)
+- [x] 1B.7.2 Hướng dẫn khôi phục từng bước, trang in điền sẵn đường dẫn của quán; lệnh khôi phục tự kiểm tra file, tự sao lưu dữ liệu đang có (15/12/2026)
+- [x] 1B.7.3 Cài máy chủ tại quán: tự khởi động cùng máy, tự chạy lại khi lỗi (tập lệnh cho macOS, Windows, Linux), địa chỉ cố định (báo khi địa chỉ đổi) (15/12/2026)
+- [x] 1B.7.4 Cài biểu tượng mở nhanh trên các thiết bị của quán: tên, biểu tượng riêng; mã QR địa chỉ máy chủ và cách thêm biểu tượng (15/12/2026)
 
 ## Kiểm thử chặng 1B
 
@@ -257,6 +257,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.22 Giờ được đăng nhập: ngoài giờ không đăng nhập, không duyệt bằng PIN; phiên đang mở bị dừng khi hết giờ; khoảng giờ qua nửa đêm; chủ quán không bị giới hạn (15/12/2026)
 - [x] T1B.23 Quản lý bật "chỉ xem của chính mình" chỉ thấy hóa đơn, ca của mình; không xem báo cáo cả ngày, Tổng quan (15/12/2026)
 - [x] T1B.24 Xuất toàn bộ dữ liệu: đủ các trang, khớp số đơn và tiền theo khoảng ngày, không có mã PIN, mật khẩu (15/12/2026)
+- [x] T1B.25 Sao lưu: lưu trên máy chủ, kiểm tra trọn vẹn, chép ra ổ ngoài, giữ đúng số bản; ổ ngoài không có thì báo lỗi; cảnh báo hết khi lần sau thành công; kết ca thì có việc sao lưu (15/12/2026)
+- [x] T1B.26 Sao lưu rồi khôi phục vào cơ sở dữ liệu trống: đủ dữ liệu; file thiếu phần cuối bị từ chối (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 
@@ -267,6 +269,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [ ] M1B.5 Khôi phục bản sao lưu sang một máy khác, mở được và đủ dữ liệu
 - [ ] M1B.6 Khởi động lại máy chủ giữa giờ bán: các đơn đang mở còn nguyên
 - [ ] M1B.7 Chạy song song một buổi bán thật, so tổng tiền với cách làm hiện tại của quán
+- [ ] M1B.8 Rút ổ cứng ngoài rồi kết ca: trang quản lý báo lỗi sao lưu; cắm lại ổ, bấm Chạy lại thì chép được
+- [ ] M1B.9 Thêm biểu tượng PosCRM lên màn hình chính iPad, tablet Android, máy tính thu ngân; bấm vào mở đúng địa chỉ máy chủ
 
 ## Nghiệm thu chặng 1B với bạn
 

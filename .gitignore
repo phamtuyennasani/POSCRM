@@ -47,3 +47,6 @@ next-env.d.ts
 /test-results
 /playwright-report
 !.env.example
+
+# Nhật ký máy chủ khi chạy như dịch vụ (scripts/dich-vu)
+/logs
