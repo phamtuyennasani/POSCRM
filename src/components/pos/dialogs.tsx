@@ -13,6 +13,7 @@ import {
   PrintersDialog,
   SoldOutDialog,
 } from "./misc-dialogs";
+import { TableOpsDialog, type TableOpsTab } from "./table-ops";
 import type { CatalogProduct, OrderLine } from "./types";
 
 export type PosDialog =
@@ -26,6 +27,7 @@ export type PosDialog =
   | { kind: "cancel-item"; line: OrderLine }
   | { kind: "return"; line: OrderLine }
   | { kind: "cancel-order" }
+  | { kind: "table-ops"; tab: TableOpsTab }
   | { kind: "history" }
   | { kind: "leave"; next: () => void }
   | { kind: "help" }
@@ -60,6 +62,8 @@ export function PosDialogs() {
       return <ReturnDialog line={d.line} onClose={close} />;
     case "cancel-order":
       return <CancelOrderDialog onClose={close} />;
+    case "table-ops":
+      return <TableOpsDialog tab={d.tab} onClose={close} />;
     case "history":
       return <HistoryDrawer onClose={close} />;
     case "leave":

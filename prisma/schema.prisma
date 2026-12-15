@@ -825,7 +825,7 @@ model KitchenTicket {
   orderId    String            @map("order_id") @db.Char(26)
   stationId  String?           @map("station_id") @db.Char(26)
   kind       KitchenTicketKind @default(ORDER)
-  batch      Int               @default(1) // lần gửi thứ mấy của đơn
+  batch      Int               @default(1) // lần thứ mấy của đơn, đếm riêng theo loại phiếu
   lines      Json // nội dung phiếu đã chụp lại để in lại đúng như lần đầu
   printJobId String?           @map("print_job_id") @db.Char(26)
   createdBy  String?           @map("created_by") @db.Char(26)

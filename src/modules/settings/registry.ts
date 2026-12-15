@@ -87,6 +87,12 @@ export const SETTINGS = {
     default: true,
     label: "Tách món trong combo về đúng khu chế biến",
   },
+  // Phiếu báo bếp khi chuyển, ghép, tách bàn (1B.1.9); thu ngân vẫn bỏ chọn được từng lần
+  "kitchen.tableNotice": {
+    schema: z.boolean(),
+    default: true,
+    label: "In phiếu báo bếp khi chuyển, ghép, tách bàn",
+  },
   "kitchen.remindMinutes": {
     schema: z.number().int().min(0).max(240),
     default: 20,

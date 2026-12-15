@@ -76,6 +76,7 @@ interface PosCtx {
   removeItem: (line: OrderLine) => Promise<boolean>;
   sendKitchen: () => Promise<boolean>;
   reloadOrder: () => Promise<void>;
+  reloadFloor: () => Promise<void>;
   reloadCatalog: () => Promise<void>;
   focusMenuSearch: () => void;
   focusTableSearch: () => void;
@@ -150,7 +151,9 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
             toast.info(
               r.order.status === "CANCELLED"
                 ? `Đơn ${r.order.code} đã hủy`
-                : `Đơn ${r.order.code} đã đóng`,
+                : r.order.status === "MERGED"
+                  ? `Đơn ${r.order.code} đã ghép vào đơn ${r.order.mergedInto?.code ?? "khác"}`
+                  : `Đơn ${r.order.code} đã đóng`,
             );
           }
           return;
@@ -519,6 +522,7 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     removeItem,
     sendKitchen,
     reloadOrder,
+    reloadFloor,
     reloadCatalog,
     focusMenuSearch,
     focusTableSearch,

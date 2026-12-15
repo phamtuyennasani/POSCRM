@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import {
+  ArrowRightLeft,
   Info,
   Minus,
   MoreHorizontal,
@@ -9,6 +10,7 @@ import {
   Plus,
   Scale,
   Send,
+  Split,
   Star,
   Trash2,
   X,
@@ -310,7 +312,25 @@ export function OrderPanel() {
             )
           </div>
         ) : null}
-        <div className="mt-3 grid grid-cols-[1fr_1.4fr] gap-2.5">
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "table-ops", tab: "move" })}
+            className="flex h-12 items-center justify-center gap-2 rounded-[13px] border border-line-2 bg-white text-[15px] font-semibold hover:bg-sunk"
+            data-testid="nut-chuyen-ghep"
+          >
+            <ArrowRightLeft size={17} /> Chuyển · Ghép
+          </button>
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "table-ops", tab: "split" })}
+            className="flex h-12 items-center justify-center gap-2 rounded-[13px] border border-line-2 bg-white text-[15px] font-semibold hover:bg-sunk"
+            data-testid="nut-tach"
+          >
+            <Split size={17} /> Tách
+          </button>
+        </div>
+        <div className="mt-2.5 grid grid-cols-[1fr_1.4fr] gap-2.5">
           <button
             type="button"
             onClick={() => void sendKitchen()}

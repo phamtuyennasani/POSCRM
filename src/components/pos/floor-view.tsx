@@ -39,7 +39,7 @@ export function ModeToggle() {
 
 type StatusFilter = "all" | "free" | "busy" | "provisional";
 
-// Sơ đồ bàn dạng lưới theo khu vực (1A.5.3 đến 1A.5.6)
+// Sơ đồ bàn dạng lưới theo khu vực (1A.5.3 đến 1A.5.6); bàn phụ của đơn nhiều bàn hiện "đã gộp"
 export function FloorView() {
   const { floor, order, tapTable, startTakeaway, selectOrder, tableSearchRef } = usePos();
   const [area, setArea] = useState<string>("all");
@@ -165,6 +165,9 @@ export function FloorView() {
           const st = stateOf(t.orderIds);
           const selected = !!order && t.orderIds.includes(order.id);
           const total = os.reduce((s, x) => s + x.total, 0);
+          // Bàn phụ của đơn ngồi nhiều bàn (1A.5.4): hiện "đã gộp", tiền nằm ở bàn chính
+          const mainId = os.length === 1 && o.tableIds[0] !== t.id ? o.tableIds[0] : null;
+          const mainName = mainId ? floor.tables.find((x) => x.id === mainId)?.name : null;
           return (
             <button
               key={t.id}
@@ -176,6 +179,7 @@ export function FloorView() {
                 st === "free" && "border-line bg-white hover:border-line-strong",
                 st === "busy" && "border-brand-200 bg-brand-50 hover:border-brand-600",
                 st === "provisional" && "border-gold-100 bg-gold-50 hover:border-gold-500",
+                mainName && "border-dashed",
                 selected && "border-2 border-brand-700 p-[13px]",
               )}
             >
@@ -184,6 +188,10 @@ export function FloorView() {
                 {st === "free" ? (
                   <span className="rounded-[7px] bg-sunk-2 px-2 py-0.5 text-xs font-semibold text-muted">
                     Trống
+                  </span>
+                ) : mainName ? (
+                  <span className="rounded-[7px] bg-info-50 px-2 py-0.5 text-xs font-semibold text-info-700">
+                    Đã gộp
                   </span>
                 ) : st === "provisional" ? (
                   <span className="rounded-[7px] bg-gold-100 px-2 py-0.5 text-xs font-semibold text-gold-900">
@@ -195,7 +203,11 @@ export function FloorView() {
                   </span>
                 )}
               </div>
-              {o ? (
+              {mainName ? (
+                <span className="mt-auto text-[13px] font-semibold text-info-700">
+                  Đã gộp vào {mainName} · cùng đơn {o.code}
+                </span>
+              ) : o ? (
                 <>
                   <div className="mt-1.5 flex items-center gap-3 text-[13px] text-subtle">
                     <span className="flex items-center gap-1">

@@ -45,6 +45,7 @@ export async function getPosSetup(branchId: string) {
     settings: {
       newItemsFirst: settings["order.newItemsFirst"],
       remindMinutes: settings["kitchen.remindMinutes"],
+      tableNotice: settings["kitchen.tableNotice"],
       storeName: settings["store.name"],
     },
     printers: printers.map((p) => ({

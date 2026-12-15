@@ -19,7 +19,7 @@ interface DefaultItem {
   active: boolean;
 }
 
-// Tab "Gọi món, bếp" (1A.4.8, 1A.4.9, 1A.4.14, 1A.4.20, 1A.4.21)
+// Tab "Gọi món, bếp" (1A.4.8, 1A.4.9, 1A.4.14, 1A.4.20, 1A.4.21, 1B.1.9)
 export function OrderingTab({
   s,
   set,
@@ -51,6 +51,11 @@ export function OrderingTab({
             checked={s["kitchen.splitCombo"]}
             onChange={(v) => set("kitchen.splitCombo", v)}
             text="Tách món trong combo về đúng khu chế biến của từng món (tắt: cả combo in về khu của combo)"
+          />
+          <Switch
+            checked={s["kitchen.tableNotice"]}
+            onChange={(v) => set("kitchen.tableNotice", v)}
+            text="In phiếu báo cho bếp khi chuyển, ghép, tách bàn (thu ngân vẫn bỏ chọn được từng lần)"
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nhắc món làm lâu sau (phút)" hint="0 là không nhắc">

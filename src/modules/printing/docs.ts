@@ -342,6 +342,13 @@ const KIND_TITLE: Record<Exclude<TicketKind, "ORDER" | "CANCEL">, string> = {
   NOTICE: "THÔNG BÁO",
 };
 
+const STAFF_LABEL: Record<TicketKind, string> = {
+  ORDER: "Người gọi",
+  CANCEL: "Người hủy",
+  REMIND: "Người nhắc",
+  NOTICE: "Người báo",
+};
+
 /** Tiêu đề phiếu: phiếu chế biến và phiếu hủy lấy theo mẫu, nhắc món và thông báo cố định. */
 export function ticketTitle(kind: TicketKind, o: KitchenOptions): string {
   if (kind === "ORDER" || kind === "CANCEL")
@@ -364,6 +371,9 @@ export function kitchenTicketDoc(
   ];
   if (o.showStation) blocks.push({ type: "text", text: c.station, align: "center", size: 20 });
   blocks.push({ type: "text", text: where, align: "center", size: 40, bold: true });
+  // Phiếu báo chuyển, ghép, tách bàn (1B.1.9): nội dung báo in to ngay dưới tên bàn
+  if (kind === "NOTICE" && c.reason)
+    blocks.push({ type: "text", text: c.reason, align: "center", size: 28, bold: true });
   const left = [o.showOrderCode ? c.orderCode : "", o.showGuestCount ? `${c.guestCount} khách` : ""]
     .filter(Boolean)
     .join(" · ");
@@ -372,7 +382,7 @@ export function kitchenTicketDoc(
   if (o.showStaff && c.staff)
     blocks.push({
       type: "text",
-      text: `${kind === "CANCEL" ? "Người hủy" : kind === "REMIND" ? "Người nhắc" : "Người gọi"}: ${c.staff}`,
+      text: `${STAFF_LABEL[kind]}: ${c.staff}`,
       size: 20,
     });
   if (opts.reprint)
@@ -400,7 +410,7 @@ export function kitchenTicketDoc(
       blocks.push({ type: "text", text: `   * ${it.note}`, size: 24, bold: true });
     blocks.push({ type: "space", height: 6 });
   }
-  if (c.reason) {
+  if (c.reason && kind !== "NOTICE") {
     blocks.push({ type: "divider", style: "dashed" });
     blocks.push({ type: "text", text: `Lý do: ${c.reason}`, size: 22, bold: true });
   }

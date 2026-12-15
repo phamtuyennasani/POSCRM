@@ -90,7 +90,7 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1A.5.1 Bố cục theo mục 7.1: thanh trên, vùng trái (phòng bàn, thực đơn), vùng phải (đơn hiện tại) (14/12/2026)
 - [x] 1A.5.2 Thẻ các đơn đang mở ở thanh trên, chuyển qua lại (14/12/2026)
 - [x] 1A.5.3 Sơ đồ bàn dạng lưới theo khu vực; lọc khu vực và trạng thái; bộ đếm bàn đang dùng (14/12/2026)
-- [ ] 1A.5.4 Ô bàn hiện số khách, thời gian ngồi, tạm tính; trạng thái "đã in tạm tính", "đã gộp" ⛔ chờ: trạng thái "đã gộp" cần chức năng gộp bàn 1B.1.4; số khách, thời gian ngồi, tạm tính, "đã in tạm tính" đã xong 14/12/2026
+- [x] 1A.5.4 Ô bàn hiện số khách, thời gian ngồi, tạm tính; trạng thái "đã in tạm tính", "đã gộp" (15/12/2026)
 - [x] 1A.5.5 Tìm bàn theo tên; tùy chọn chọn bàn xong nhảy sang thực đơn (14/12/2026)
 - [x] 1A.5.6 Mở bàn, nhập số khách; bàn "Mang về" (14/12/2026)
 - [x] 1A.5.7 Thực đơn: lọc nhóm, món hay bán lên đầu, món hết hiện mờ (14/12/2026)
@@ -161,16 +161,16 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1B.1 Chuyển, ghép, tách
 
-- [ ] 1B.1.1 Chuyển bàn sang bàn trống; bàn đích có khách thì hỏi ghép
-- [ ] 1B.1.2 Đổi loại đơn giữa tại bàn và mang về
-- [ ] 1B.1.3 Ghép đơn: nhiều đơn nguồn vào một đơn đích; đơn nguồn đóng với trạng thái "đã ghép"
-- [ ] 1B.1.4 Một đơn nhiều bàn; bỏ một bàn khỏi đơn gộp
-- [ ] 1B.1.5 Tách bàn: chọn món và số lượng sang bàn khác (bàn trống tạo đơn mới, bàn có khách nhập vào đơn đó)
-- [ ] 1B.1.6 Tách hóa đơn cùng bàn; lối tắt "thanh toán trước một số món"
-- [ ] 1B.1.7 Quy tắc tách: tách một phần số lượng, combo và món theo cân tách nguyên dòng, giảm giá theo mục 5.7
-- [ ] 1B.1.8 Chặn chuyển, tách, ghép nguồn với đơn đã thu một phần tiền
-- [ ] 1B.1.9 Phiếu thông báo chuyển bàn cho bếp (theo cài đặt); nhật ký cho mọi thao tác
-- [ ] 1B.1.10 Giao diện: hộp thoại chuyển và ghép, hộp thoại tách có chọn số lượng
+- [x] 1B.1.1 Chuyển bàn sang bàn trống; bàn đích có khách thì hỏi ghép (15/12/2026)
+- [x] 1B.1.2 Đổi loại đơn giữa tại bàn và mang về (15/12/2026)
+- [x] 1B.1.3 Ghép đơn: nhiều đơn nguồn vào một đơn đích; đơn nguồn đóng với trạng thái "đã ghép" (15/12/2026)
+- [x] 1B.1.4 Một đơn nhiều bàn; bỏ một bàn khỏi đơn gộp (15/12/2026)
+- [x] 1B.1.5 Tách bàn: chọn món và số lượng sang bàn khác (bàn trống tạo đơn mới, bàn có khách nhập vào đơn đó) (15/12/2026)
+- [ ] 1B.1.6 Tách hóa đơn cùng bàn; lối tắt "thanh toán trước một số món" ⛔ chờ: lối tắt "thanh toán trước một số món" cần màn thanh toán 1B.3.3; tách hóa đơn cùng bàn đã xong 15/12/2026
+- [ ] 1B.1.7 Quy tắc tách: tách một phần số lượng, combo và món theo cân tách nguyên dòng, giảm giá theo mục 5.7 ⛔ chờ: giảm giá cả đơn khi tách cần 1B.2.3; tách một phần số lượng, combo và món theo cân nguyên dòng, giảm giá từng món đi theo dòng đã xong 15/12/2026
+- [x] 1B.1.8 Chặn chuyển, tách, ghép nguồn với đơn đã thu một phần tiền (15/12/2026)
+- [x] 1B.1.9 Phiếu thông báo chuyển bàn cho bếp (theo cài đặt); nhật ký cho mọi thao tác (15/12/2026)
+- [x] 1B.1.10 Giao diện: hộp thoại chuyển và ghép, hộp thoại tách có chọn số lượng (15/12/2026)
 
 ### 1B.2 Giảm giá, thu khác, thuế
 
@@ -233,11 +233,11 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### Tự động
 
-- [ ] T1B.1 Chuyển, ghép, tách: tổng tiền của tất cả đơn trước và sau bằng nhau (thử với nhiều tổ hợp ngẫu nhiên)
-- [ ] T1B.2 Tách 2 trong 5: dòng gốc còn 3, dòng mới 2, trạng thái bếp giữ nguyên
-- [ ] T1B.3 Combo và món theo cân không tách lẻ được
-- [ ] T1B.4 Đơn đã thu một phần không chuyển, tách, ghép nguồn được
-- [ ] T1B.5 Ghép: đơn nguồn đóng "đã ghép", bàn nguồn trống hoặc gắn vào đơn đích theo lựa chọn
+- [x] T1B.1 Chuyển, ghép, tách: tổng tiền của tất cả đơn trước và sau bằng nhau (thử với nhiều tổ hợp ngẫu nhiên) (15/12/2026)
+- [x] T1B.2 Tách 2 trong 5: dòng gốc còn 3, dòng mới 2, trạng thái bếp giữ nguyên (15/12/2026)
+- [x] T1B.3 Combo và món theo cân không tách lẻ được (15/12/2026)
+- [x] T1B.4 Đơn đã thu một phần không chuyển, tách, ghép nguồn được (15/12/2026)
+- [x] T1B.5 Ghép: đơn nguồn đóng "đã ghép", bàn nguồn trống hoặc gắn vào đơn đích theo lựa chọn (15/12/2026)
 - [ ] T1B.6 Tính tiền đủ các bước: giảm giá món, giảm giá đơn, hai khoản thu khác, thuế, làm tròn
 - [ ] T1B.7 Thuế: phương pháp trực tiếp không tách dòng thuế; khấu trừ tách đúng theo từng thuế suất
 - [ ] T1B.8 Giảm giá vượt quyền bị từ chối nếu không có PIN quản lý

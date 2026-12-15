@@ -16,6 +16,9 @@ interface TicketView {
   id: string;
   kind: "ORDER" | "CANCEL" | "REMIND" | "NOTICE";
   batch: number;
+  group: string;
+  fromOrder: string | null; // phiếu của đơn đã ghép vào đơn này
+  tables: string;
   station: string;
   createdAt: string;
   staff: string | null;
@@ -60,9 +63,7 @@ export function HistoryDrawer({ onClose }: { onClose: () => void }) {
   }, [onClose]);
   if (!order || typeof document === "undefined") return null;
   const tickets = data?.tickets ?? [];
-  const batches = [
-    ...new Set(tickets.map((t) => `${t.kind}:${t.kind === "ORDER" ? t.batch : t.createdAt}`)),
-  ];
+  const batches = [...new Set(tickets.map((t) => t.group))];
   const drafts = order.items.filter((i) => i.status === "DRAFT");
   const sent = order.items.filter(
     (i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status),
@@ -126,9 +127,7 @@ export function HistoryDrawer({ onClose }: { onClose: () => void }) {
           ) : null}
           <ol className="flex flex-col gap-4">
             {batches.map((b) => {
-              const group = tickets.filter(
-                (t) => `${t.kind}:${t.kind === "ORDER" ? t.batch : t.createdAt}` === b,
-              );
+              const group = tickets.filter((t) => t.group === b);
               const first = group[0];
               return (
                 <li key={b} className="relative pl-6">
@@ -146,6 +145,11 @@ export function HistoryDrawer({ onClose }: { onClose: () => void }) {
                     <span className="font-bold">
                       {KIND[first.kind]}
                       {first.kind === "ORDER" ? ` lần ${first.batch}` : ""}
+                      {first.fromOrder ? (
+                        <span className="ml-1.5 text-[13px] font-semibold text-subtle">
+                          · từ {first.tables || "mang về"} ({first.fromOrder}, đã ghép)
+                        </span>
+                      ) : null}
                     </span>
                     <span className="text-[13px] text-subtle">
                       {formatTime(first.createdAt)}
@@ -208,8 +212,13 @@ export function HistoryDrawer({ onClose }: { onClose: () => void }) {
                             ))}
                           </ul>
                           {t.reason ? (
-                            <p className="mt-1 text-[13px] font-semibold text-danger-700">
-                              Lý do: {t.reason}
+                            <p
+                              className={cn(
+                                "mt-1 text-[13px] font-semibold",
+                                t.kind === "NOTICE" ? "text-info-700" : "text-danger-700",
+                              )}
+                            >
+                              {t.kind === "NOTICE" ? t.reason : `Lý do: ${t.reason}`}
                             </p>
                           ) : null}
                         </div>

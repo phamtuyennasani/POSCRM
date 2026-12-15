@@ -52,7 +52,11 @@ export async function createKitchenTickets(
     kind === "CANCEL" ? "CANCEL" : "KITCHEN",
     tx,
   );
-  const last = await tx.kitchenTicket.aggregate({ where: { orderId }, _max: { batch: true } });
+  // Đếm lần riêng theo loại phiếu: phiếu nhắc, hủy, báo chuyển bàn không làm nhảy số "gửi bếp lần N"
+  const last = await tx.kitchenTicket.aggregate({
+    where: { orderId, kind },
+    _max: { batch: true },
+  });
   const batch = (last._max.batch ?? 0) + 1;
   const now = new Date();
   const ids: string[] = [];
@@ -146,10 +150,23 @@ export async function reprintKitchenTicket(branchId: string, ticketId: string) {
   return { jobId: job.id };
 }
 
-/** Lịch sử gửi bếp của đơn (1A.5.14): phiếu, giờ, trạng thái in. */
+/**
+ * Lịch sử gửi bếp của đơn (1A.5.14): phiếu, giờ, trạng thái in.
+ * Gồm cả phiếu của các đơn đã ghép vào đơn này (1B.1.3), ghi rõ phiếu từ đơn nào.
+ */
 export async function listKitchenTickets(branchId: string, orderId: string) {
+  const codes = new Map<string, string>();
+  let frontier = [orderId];
+  for (let depth = 0; frontier.length && depth < 10; depth++) {
+    const rows = await prisma.order.findMany({
+      where: { branchId, OR: [{ id: { in: frontier } }, { mergedIntoId: { in: frontier } }] },
+      select: { id: true, code: true },
+    });
+    frontier = rows.filter((r) => !codes.has(r.id)).map((r) => r.id);
+    rows.forEach((r) => codes.set(r.id, r.code));
+  }
   const tickets = await prisma.kitchenTicket.findMany({
-    where: { branchId, orderId },
+    where: { branchId, orderId: { in: [...codes.keys()] } },
     orderBy: { createdAt: "asc" },
   });
   const jobIds = tickets.map((t) => t.printJobId).filter((x): x is string => !!x);
@@ -164,6 +181,10 @@ export async function listKitchenTickets(branchId: string, orderId: string) {
       id: t.id,
       kind: t.kind,
       batch: t.batch,
+      // Nhóm các phiếu của cùng một lần gửi (mọi khu chung một số lần); đơn đã ghép vào nằm nhóm riêng
+      group: `${t.orderId}:${t.kind}:${t.batch}`,
+      fromOrder: t.orderId === orderId ? null : (codes.get(t.orderId) ?? null),
+      tables: c.tables,
       station: stations.find((s) => s.id === t.stationId)?.name ?? c.station,
       createdAt: t.createdAt.toISOString(),
       items: c.items,

@@ -4,6 +4,7 @@ import { prisma, transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
+import { newId } from "@/lib/id";
 import { milliToDecimalString, toMilli, type Milli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
@@ -99,7 +100,7 @@ export async function pricingSettings(
 }
 
 /** Khóa đơn để sửa: đúng phiên bản thì tăng phiên bản, sai thì báo xung đột. */
-async function lockOrder(
+export async function lockOrder(
   tx: Tx,
   branchId: string,
   orderId: string,
@@ -153,7 +154,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
   return result;
 }
 
-function notify(branchId: string, orderId: string, version: number, tables = false) {
+export function notify(branchId: string, orderId: string, version: number, tables = false) {
   publish({ type: "order.updated", branchId, data: { orderId, version } });
   if (tables) publish({ type: "tables.changed", branchId, data: { orderId } });
 }
@@ -516,6 +517,8 @@ async function insertItems(
         const v = c.variantId ? c.product.variants.find((x) => x.id === c.variantId) : null;
         await tx.orderItem.create({
           data: {
+            // Mã tăng dần trong cùng mili giây: món con giữ đúng thứ tự khai báo trong combo
+            id: newId(),
             orderId,
             productId: c.product.id,
             variantId: c.variantId,

@@ -13,6 +13,7 @@ export interface FloorOrder {
   guestCount: number;
   openedAt: string;
   total: number;
+  paidTotal: number;
   provisional: boolean;
   queueNumber: number | null;
   tableIds: string[];

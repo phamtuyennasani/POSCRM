@@ -11,10 +11,14 @@ export async function getOrder(branchId: string, orderId: string) {
   const order = await prisma.order.findFirst({
     where: { id: orderId, branchId },
     include: {
-      tables: { where: { releasedAt: null }, include: { table: { include: { area: true } } } },
+      tables: {
+        where: { releasedAt: null },
+        include: { table: { include: { area: true } } },
+        orderBy: { joinedAt: "asc" },
+      },
       items: {
         include: { modifiers: true },
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       },
     },
   });
@@ -33,6 +37,12 @@ export async function getOrder(branchId: string, orderId: string) {
       counted: i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM",
     })),
   });
+  const mergedInto = order.mergedIntoId
+    ? await prisma.order.findUnique({
+        where: { id: order.mergedIntoId },
+        select: { id: true, code: true, status: true },
+      })
+    : null;
   const staffIds = [...new Set([order.staffId, order.createdBy].filter((x): x is string => !!x))];
   const staff = await prisma.user.findMany({
     where: { id: { in: staffIds } },
@@ -89,6 +99,8 @@ export async function getOrder(branchId: string, orderId: string) {
     })),
     openedAt: order.openedAt.toISOString(),
     provisionalCount: order.provisionalCount,
+    // Đơn đã ghép vào đơn khác (1B.1.3): màn hình báo và mở đơn nhận
+    mergedInto,
     version: order.version,
     items: parents.map((p) => ({
       ...item(p),
@@ -128,7 +140,8 @@ export async function getFloor(branchId: string) {
     prisma.order.findMany({
       where: { branchId, status: "OPEN" },
       include: {
-        tables: { where: { releasedAt: null } },
+        // Bàn đầu tiên là bàn chính; các bàn sau hiện "đã gộp" trên sơ đồ (1A.5.4)
+        tables: { where: { releasedAt: null }, orderBy: { joinedAt: "asc" } },
         items: {
           where: { parentId: null, status: { not: "CANCELLED" } },
           select: { status: true, pendingWeight: true },
@@ -144,6 +157,7 @@ export async function getFloor(branchId: string) {
     guestCount: o.guestCount,
     openedAt: o.openedAt.toISOString(),
     total: o.total,
+    paidTotal: o.paidTotal,
     provisional: o.provisionalCount > 0,
     queueNumber: o.queueNumber,
     tableIds: o.tables.map((t) => t.tableId),
