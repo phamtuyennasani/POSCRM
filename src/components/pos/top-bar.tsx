@@ -24,6 +24,7 @@ import { initials, matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
 import { usePos } from "./pos-app";
+import { ShiftChip } from "./shift-dialogs";
 import { orderLabel, type FloorOrder } from "./types";
 
 // Thanh trên cùng (1A.5.1, 1A.5.2, 1A.5.20): thẻ 4 đơn gần nhất, danh sách mọi đơn đang mở,
@@ -119,6 +120,7 @@ export function TopBar() {
         <kbd className="rounded-[5px] bg-white/15 px-1.5 text-[11px] text-white/80">F3</kbd>
       </button>
       <div className={cn("flex items-center gap-2", "ml-auto xl:ml-0")}>
+        <ShiftChip />
         {broken.length ? (
           <button
             type="button"

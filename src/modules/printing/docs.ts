@@ -421,21 +421,27 @@ export function kitchenTicketDoc(
 
 export interface ShiftData {
   code: string; // mã ca
-  cashier: string;
+  cashier: string; // người mở ca
+  closedBy?: string | null; // người kết ca (khác người mở thì in thêm)
   openedAt: string; // ISO
   closedAt: string | null;
   receiptCount: number;
   revenue: number; // doanh thu (tổng các hóa đơn)
   discountTotal: number;
   payments: { label: string; amount: number }[]; // theo hình thức
+  cards?: { terminal: string; amount: number; slip: number | null }[]; // đối chiếu thẻ theo máy POS
   openingCash: number;
+  cashSales?: number; // tiền mặt thu trong ca
+  cashVoids?: number; // tiền mặt ca trước hủy trong ca này
   cashIn: { label: string; amount: number }[]; // phiếu thu
   cashOut: { label: string; amount: number }[]; // phiếu chi
   expectedCash: number; // tiền mặt lý thuyết
   countedCash: number | null; // tiền đếm được
+  diffReason?: string | null;
   cancelledItems: number;
   cancelledOrders: number;
   note?: string | null;
+  reprint?: boolean;
 }
 
 export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): PrintDoc {
@@ -443,12 +449,15 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
   if (o.showStoreName && store.name)
     b.push({ type: "text", text: store.name, align: "center", size: 26, bold: true });
   if (o.title) b.push({ type: "text", text: o.title, align: "center", size: 26, bold: true });
+  if (data.reprint) b.push({ type: "text", text: "(IN LẠI)", align: "center", size: 20 });
   b.push({
     type: "row",
-    left: `Ca ${data.code}`,
+    left: data.code.startsWith("Ca ") ? data.code : `Ca ${data.code}`,
     right: o.showCashier ? data.cashier : "",
     size: 20,
   });
+  if (o.showCashier && data.closedBy && data.closedBy !== data.cashier)
+    b.push({ type: "row", left: "Người kết ca", right: data.closedBy, size: 20 });
   if (o.showTime) {
     b.push({ type: "row", left: "Mở ca", right: formatDateTime(data.openedAt), size: 20 });
     b.push({
@@ -481,6 +490,20 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
     b.push({ type: "text", text: "Theo hình thức", size: 20, bold: true });
     for (const p of data.payments)
       b.push({ type: "row", left: p.label, right: formatMoney(p.amount), size: 22 });
+    // Đối chiếu tiền thẻ với phiếu tổng kết của từng máy POS (1B.3.15)
+    for (const c of data.cards ?? []) {
+      b.push({ type: "row", left: `· ${c.terminal}`, right: formatMoney(c.amount), size: 20 });
+      if (c.slip != null)
+        b.push({
+          type: "row",
+          left: "  Phiếu máy POS",
+          right:
+            c.slip === c.amount
+              ? `${formatMoney(c.slip)} · khớp`
+              : `${formatMoney(c.slip)} · lệch ${signed(c.slip - c.amount)}`,
+          size: 20,
+        });
+    }
   }
   if (o.showCashTransactions && (data.cashIn.length || data.cashOut.length)) {
     b.push({ type: "divider", style: "dashed" });
@@ -498,6 +521,26 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
   if (o.showCashCount) {
     b.push({ type: "divider", style: "dashed" });
     b.push({ type: "row", left: "Tiền đầu ca", right: formatMoney(data.openingCash), size: 22 });
+    if (data.cashSales != null)
+      b.push({
+        type: "row",
+        left: "Thu tiền mặt",
+        right: `+${formatMoney(data.cashSales)}`,
+        size: 22,
+      });
+    if (data.cashVoids)
+      b.push({
+        type: "row",
+        left: "Hủy khoản ca trước",
+        right: minus(data.cashVoids),
+        size: 22,
+      });
+    if (data.cashIn.length || data.cashOut.length) {
+      const net =
+        data.cashIn.reduce((s, t) => s + t.amount, 0) -
+        data.cashOut.reduce((s, t) => s + t.amount, 0);
+      b.push({ type: "row", left: "Phiếu thu − phiếu chi", right: signed(net), size: 22 });
+    }
     b.push({
       type: "row",
       left: "Tiền mặt lý thuyết",
@@ -520,6 +563,8 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
         size: 22,
         bold: true,
       });
+      if (diff !== 0 && data.diffReason)
+        b.push({ type: "text", text: `Lý do: ${data.diffReason}`, size: 20 });
     }
   }
   if (o.showCancellations && (data.cancelledItems || data.cancelledOrders)) {
@@ -542,4 +587,59 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
     b.push({ type: "space", height: 70 });
   }
   return { title: `Bàn giao ca ${data.code}`, blocks: scaled(b, o.fontScale) };
+}
+
+// ───────────────────────────── Phiếu thu, phiếu chi (1B.4.3) ─────────────────────────────
+
+export interface CashVoucherData {
+  kind: "IN" | "OUT";
+  code: string;
+  at: string; // ISO
+  shift: string;
+  cashier: string;
+  category: string;
+  amount: number;
+  person: string | null;
+  note: string | null;
+  reprint?: boolean;
+}
+
+export function cashVoucherDoc(d: CashVoucherData, store: StoreInfo): PrintDoc {
+  const title = d.kind === "IN" ? "PHIẾU THU" : "PHIẾU CHI";
+  const b: PrintBlock[] = [];
+  if (store.name) b.push({ type: "text", text: store.name, align: "center", size: 24, bold: true });
+  b.push({ type: "text", text: title, align: "center", size: 30, bold: true });
+  if (d.reprint) b.push({ type: "text", text: "(IN LẠI)", align: "center", size: 20 });
+  b.push({ type: "row", left: d.code, right: formatDateTime(d.at), size: 20 });
+  b.push({ type: "row", left: d.shift, right: d.cashier, size: 20 });
+  b.push({ type: "divider" });
+  b.push({ type: "row", left: "Loại", right: d.category, size: 22 });
+  if (d.person)
+    b.push({
+      type: "row",
+      left: d.kind === "IN" ? "Người nộp" : "Người nhận",
+      right: d.person,
+      size: 22,
+    });
+  if (d.note) b.push({ type: "text", text: `Ghi chú: ${d.note}`, size: 22 });
+  b.push({ type: "divider", style: "dashed" });
+  b.push({
+    type: "row",
+    left: "Số tiền",
+    right: `${formatMoney(d.amount)}đ`,
+    size: 28,
+    bold: true,
+  });
+  b.push({ type: "space", height: 10 });
+  b.push({
+    type: "cols",
+    size: 20,
+    bold: true,
+    cols: [
+      { text: "Người lập", width: 50, align: "center" },
+      { text: d.kind === "IN" ? "Người nộp" : "Người nhận", width: 50, align: "center" },
+    ],
+  });
+  b.push({ type: "space", height: 70 });
+  return { title: `${title} ${d.code}`, blocks: b };
 }

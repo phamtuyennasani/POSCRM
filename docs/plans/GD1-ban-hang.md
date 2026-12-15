@@ -194,20 +194,20 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.3.7 Chia đều theo đầu người: hiện số tiền mỗi người, thu từng phần (15/12/2026)
 - [x] 1B.3.8 Gắn khách: tìm theo số điện thoại, thêm khách mới tại chỗ (15/12/2026)
 - [x] 1B.3.9 Nhập thông tin xuất hóa đơn công ty (tùy chọn); tra cứu theo mã số thuế làm ở GĐ2 cùng nhà cung cấp hóa đơn (15/12/2026)
-- [ ] 1B.3.10 Mã chống trùng cho lệnh thu tiền; chặn thu khi chưa mở ca ⛔ chờ: chặn thu khi chưa mở ca cần bảng ca ở 1B.4.2; mã chống trùng đã xong 15/12/2026
+- [x] 1B.3.10 Mã chống trùng cho lệnh thu tiền; chặn thu khi chưa mở ca (15/12/2026)
 - [x] 1B.3.11 Trả đủ: đơn hoàn tất, bàn trống, đơn không sửa được nữa (cả khi khách tại bàn trả trước) (15/12/2026)
 - [x] 1B.3.12 Tạo bản ghi hóa đơn điện tử ở trạng thái "chờ gửi" (việc gửi làm ở GĐ2) (15/12/2026)
 - [x] 1B.3.13 In hóa đơn tự động, số liên, in lại, mở két tiền (15/12/2026)
 - [x] 1B.3.14 Bán nhanh trả trước cho mang về: chọn món, thu tiền, tự gửi bếp, in hóa đơn có số thứ tự (15/12/2026)
-- [ ] 1B.3.15 Thanh toán thẻ: ghi số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối (không bắt buộc), không nhập số thẻ đầy đủ; thẻ bị từ chối thì đơn còn phải thu, cho thử lại hoặc đổi hình thức; kết ca đối chiếu tổng tiền thẻ theo từng máy POS ⛔ chờ: đối chiếu tiền thẻ theo từng máy POS làm cùng kết ca 1B.4.4; ghi nhận thẻ trên màn thanh toán đã xong 15/12/2026
+- [x] 1B.3.15 Thanh toán thẻ: ghi số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối (không bắt buộc), không nhập số thẻ đầy đủ; thẻ bị từ chối thì đơn còn phải thu, cho thử lại hoặc đổi hình thức; kết ca đối chiếu tổng tiền thẻ theo từng máy POS (15/12/2026)
 
 ### 1B.4 Ca và thu chi
 
-- [ ] 1B.4.1 Migration: `shifts`, `cash_transactions`
-- [ ] 1B.4.2 Mở ca: nhập tiền đầu ca; mỗi khoản thu gắn với ca
-- [ ] 1B.4.3 Phiếu thu, phiếu chi nhanh trong ca, có loại và lý do
-- [ ] 1B.4.4 Kết ca: tính tiền mặt lý thuyết, nhập tiền đếm được, ghi chênh lệch
-- [ ] 1B.4.5 In phiếu bàn giao ca; danh sách ca, xem lại, in lại
+- [x] 1B.4.1 Migration: `shifts`, `cash_transactions` (15/12/2026)
+- [x] 1B.4.2 Mở ca: nhập tiền đầu ca; mỗi khoản thu gắn với ca; một ca đang mở cho cả quán; chưa mở ca vẫn gọi món, chỉ chặn thu tiền (15/12/2026)
+- [x] 1B.4.3 Phiếu thu, phiếu chi nhanh trong ca, có loại và lý do; in phiếu, mở két; hủy phiếu lập nhầm cần quyền hoàn tiền (15/12/2026)
+- [x] 1B.4.4 Kết ca: tính tiền mặt lý thuyết, đếm tiền theo mệnh giá, ghi chênh lệch và lý do; đối chiếu tiền thẻ theo từng máy POS (15/12/2026)
+- [x] 1B.4.5 In phiếu bàn giao ca; danh sách ca, xem lại, in lại (15/12/2026)
 
 ### 1B.5 Hóa đơn và báo cáo
 
@@ -243,16 +243,17 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.8 Giảm giá vượt quyền bị từ chối nếu không có PIN quản lý (15/12/2026)
 - [x] T1B.9 Thu tiền: tổng các hình thức bằng tổng phải trả; trả thừa tiền mặt ra đúng tiền thừa (15/12/2026)
 - [x] T1B.10 Bấm thu tiền hai lần liên tiếp chỉ tạo một khoản thu (15/12/2026)
-- [ ] T1B.11 Chưa mở ca thì không thu tiền được ⛔ chờ: bảng ca ở 1B.4.2
+- [x] T1B.11 Chưa mở ca thì không thu tiền được (15/12/2026)
 - [x] T1B.12 Đơn đã trả đủ: mọi lệnh sửa đều bị từ chối (15/12/2026)
 - [x] T1B.13 Mã VietQR sinh ra đúng số tài khoản và số tiền (giải mã lại để so) (15/12/2026)
-- [ ] T1B.14 Kết ca: tiền mặt lý thuyết = đầu ca + thu tiền mặt + phiếu thu − phiếu chi
+- [x] T1B.14 Kết ca: tiền mặt lý thuyết = đầu ca + thu tiền mặt + phiếu thu − phiếu chi (15/12/2026)
 - [ ] T1B.15 Báo cáo cuối ngày khớp tổng các hóa đơn; đơn lúc 01:00 thuộc ngày bán hàng hôm trước
 - [x] T1B.16 Luồng: một bữa tại bàn trọn vẹn, trả nửa tiền mặt nửa chuyển khoản (15/12/2026)
 - [x] T1B.17 Luồng: đơn mang về trả trước, bếp nhận phiếu sau khi thu tiền (15/12/2026)
 - [x] T1B.18 Luồng: chia một bàn thành hai hóa đơn, trả riêng từng cái (15/12/2026)
 - [x] T1B.19 Thuế suất chung đổi theo ngày: đơn lập trước ngày đổi giữ 8%, đơn sau ngày đổi tính 10%; món bia luôn 10%; in lại hóa đơn cũ vẫn đúng thuế suất cũ (15/12/2026)
 - [x] T1B.20 Bảng thuế theo mức trên màn thanh toán và bản in khớp hàm tính tiền: tổng tiền thuế các mức bằng tiền thuế của đơn (15/12/2026)
+- [x] T1B.21 Ca: mỗi lúc một ca đang mở; khoản tiền mặt của ca trước bị hủy trong ca sau trừ vào ca sau; ca đã kết không thu, không lập phiếu được (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

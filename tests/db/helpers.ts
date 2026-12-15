@@ -45,3 +45,11 @@ export function params<P>(p: P) {
 export async function resetUser(username: string) {
   await prisma.user.update({ where: { username }, data: { failedAttempts: 0, lockedUntil: null } });
 }
+
+/** Thu tiền cần ca đang mở (1B.4.2): mở một ca nếu quán chưa có ca nào đang mở. */
+export async function ensureOpenShift(actor: import("@/modules/audit/audit").AuditActor) {
+  const open = await prisma.shift.findFirst({ where: { branchId: actor.branchId, openSlot: 1 } });
+  if (open) return open.id;
+  const { openShift } = await import("@/modules/shifts/shifts");
+  return (await openShift(actor, { openingCash: 1_000_000 })).shift.id;
+}

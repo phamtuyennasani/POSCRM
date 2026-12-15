@@ -40,6 +40,7 @@ const SENSITIVE_PREFIXES = [
   "payment.refund",
   "payment.void",
   "cash.drawer_open",
+  "cash.void",
 ];
 
 export function isSensitive(action: string): boolean {

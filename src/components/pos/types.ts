@@ -28,6 +28,13 @@ export interface Floor {
   orders: FloorOrder[];
 }
 
+/** Ca thu ngân trên màn thu ngân (1B.4): ca đang mở, số liệu (người thu tiền mới thấy), ca trước. */
+export interface ShiftState {
+  open: { id: string; name: string; openedBy: string; openedAt: string } | null;
+  detail: import("@/modules/shifts/shared").ShiftView | null;
+  last: import("@/modules/shifts/shared").LastShiftInfo | null;
+}
+
 export interface Me {
   id: string;
   name: string;

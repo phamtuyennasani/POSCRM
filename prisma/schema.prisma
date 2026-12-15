@@ -39,22 +39,24 @@ model Branch {
   stations   Station[]
   printers   Printer[]
 
-  categories     Category[]
-  products       Product[]
-  modifierGroups ModifierGroup[]
-  noteGroups     NoteGroup[]
-  areas          Area[]
-  tables         DiningTable[]
-  printTemplates PrintTemplate[]
-  orders         Order[]
-  kitchenTickets KitchenTicket[]
-  cancelReasons  CancelReason[]
-  defaultItems   DefaultOrderItem[]
-  surcharges     Surcharge[]
-  paymentMethods PaymentMethod[]
-  payments       Payment[]
-  customers      Customer[]
-  einvoices      EInvoice[]
+  categories       Category[]
+  products         Product[]
+  modifierGroups   ModifierGroup[]
+  noteGroups       NoteGroup[]
+  areas            Area[]
+  tables           DiningTable[]
+  printTemplates   PrintTemplate[]
+  orders           Order[]
+  kitchenTickets   KitchenTicket[]
+  cancelReasons    CancelReason[]
+  defaultItems     DefaultOrderItem[]
+  surcharges       Surcharge[]
+  paymentMethods   PaymentMethod[]
+  payments         Payment[]
+  customers        Customer[]
+  einvoices        EInvoice[]
+  shifts           Shift[]
+  cashTransactions CashTransaction[]
 
   @@map("branches")
 }
@@ -716,7 +718,7 @@ model Order {
   cancelledBy      String?   @map("cancelled_by") @db.Char(26)
   cancelledAt      DateTime? @map("cancelled_at")
   completedAt      DateTime? @map("completed_at")
-  shiftId          String?   @map("shift_id") @db.Char(26)
+  shiftId          String?   @map("shift_id") @db.Char(26) // ca thu đủ tiền, đóng đơn (1B.4.2)
   version          Int       @default(1) // tăng mỗi lần sửa; máy gửi sai phiên bản bị báo tải lại
   openedAt         DateTime  @default(now()) @map("opened_at")
   createdAt        DateTime  @default(now()) @map("created_at")
@@ -736,6 +738,7 @@ model Order {
   @@unique([branchId, code])
   @@index([branchId, status])
   @@index([branchId, businessDay])
+  @@index([shiftId])
   @@map("orders")
 }
 
@@ -1041,7 +1044,7 @@ model Payment {
   terminal       String?           @db.VarChar(100) // máy POS
   splitIndex     Int?              @map("split_index") // chia đều: người thứ mấy
   splitCount     Int?              @map("split_count")
-  shiftId        String?           @map("shift_id") @db.Char(26) // ca thu tiền (gắn ở 1B.4)
+  shiftId        String?           @map("shift_id") @db.Char(26) // ca thu tiền (1B.4.2)
   businessDay    String            @map("business_day") @db.Char(10)
   createdBy      String?           @map("created_by") @db.Char(26)
   createdAt      DateTime          @default(now()) @map("created_at")
@@ -1049,15 +1052,95 @@ model Payment {
   voidedBy       String?           @map("voided_by") @db.Char(26)
   voidApprovedBy String?           @map("void_approved_by") @db.Char(26)
   voidReason     String?           @map("void_reason") @db.VarChar(255)
+  voidShiftId    String?           @map("void_shift_id") @db.Char(26) // ca hủy khoản thu (tiền trả lại lấy từ két của ca này)
 
   branch Branch        @relation(fields: [branchId], references: [id])
   order  Order         @relation(fields: [orderId], references: [id])
   method PaymentMethod @relation(fields: [methodId], references: [id])
+  shift  Shift?        @relation("ShiftPayments", fields: [shiftId], references: [id])
 
   @@index([orderId])
   @@index([branchId, businessDay])
   @@index([shiftId])
+  @@index([voidShiftId])
   @@map("payments")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+/// Ca thu ngân (1B.4, KE-HOACH 5.4): quán một két tiền nên mỗi lúc chỉ một ca đang mở.
+/// Số liệu lúc kết ca được chụp lại (tiền lý thuyết, đếm được, chênh lệch, tổng theo hình thức).
+model Shift {
+  id           String      @id @default(ulid()) @db.Char(26)
+  branchId     String      @map("branch_id") @db.Char(26)
+  code         String      @db.VarChar(20) // CA-000001
+  businessDay  String      @map("business_day") @db.Char(10)
+  dayIndex     Int         @map("day_index") // Ca 1, Ca 2 trong ngày bán hàng
+  status       ShiftStatus @default(OPEN)
+  // Bằng 1 khi ca đang mở, null khi đã kết: chỉ mục duy nhất giữ mỗi lúc một ca mở cho mỗi chi nhánh
+  openSlot     Int?        @map("open_slot")
+  openedBy     String      @map("opened_by") @db.Char(26)
+  openedAt     DateTime    @default(now()) @map("opened_at")
+  openingCash  Int         @map("opening_cash")
+  openingNote  String?     @map("opening_note") @db.VarChar(255)
+  closedBy     String?     @map("closed_by") @db.Char(26)
+  closedAt     DateTime?   @map("closed_at")
+  expectedCash Int?        @map("expected_cash") // tiền mặt lý thuyết lúc kết ca
+  countedCash  Int?        @map("counted_cash") // tiền đếm được
+  difference   Int? // đếm được − lý thuyết
+  diffReason   String?     @map("diff_reason") @db.VarChar(255)
+  cashCount    Json?       @map("cash_count") // số tờ theo mệnh giá
+  cardCheck    Json?       @map("card_check") // đối chiếu tiền thẻ theo máy POS
+  summary      Json? // số liệu chụp lại lúc kết ca để in lại đúng như lúc kết
+  printCount   Int         @default(0) @map("print_count")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  branch           Branch            @relation(fields: [branchId], references: [id])
+  payments         Payment[]         @relation("ShiftPayments")
+  cashTransactions CashTransaction[]
+
+  @@unique([branchId, openSlot])
+  @@unique([branchId, code])
+  @@index([branchId, businessDay])
+  @@index([branchId, openedAt])
+  @@map("shifts")
+}
+
+enum CashTransactionKind {
+  IN // phiếu thu: nộp thêm tiền vào két
+  OUT // phiếu chi: lấy tiền trong két ra
+}
+
+/// Phiếu thu, phiếu chi nhanh trong ca (1B.4.3). Không xóa: hủy thì ghi người hủy, lý do.
+model CashTransaction {
+  id             String              @id @default(ulid()) @db.Char(26)
+  branchId       String              @map("branch_id") @db.Char(26)
+  shiftId        String              @map("shift_id") @db.Char(26)
+  code           String              @db.VarChar(20) // PT-000001, PC-000001
+  kind           CashTransactionKind
+  category       String              @db.VarChar(80) // loại: mua đá, trả tiền hàng...
+  amount         Int
+  person         String?             @db.VarChar(100) // người nộp hoặc người nhận tiền
+  note           String?             @db.VarChar(255)
+  businessDay    String              @map("business_day") @db.Char(10)
+  createdBy      String              @map("created_by") @db.Char(26)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  voidedAt       DateTime?           @map("voided_at")
+  voidedBy       String?             @map("voided_by") @db.Char(26)
+  voidApprovedBy String?             @map("void_approved_by") @db.Char(26)
+  voidReason     String?             @map("void_reason") @db.VarChar(255)
+
+  branch Branch @relation(fields: [branchId], references: [id])
+  shift  Shift  @relation(fields: [shiftId], references: [id])
+
+  @@unique([branchId, code])
+  @@index([shiftId])
+  @@index([branchId, businessDay])
+  @@map("cash_transactions")
 }
 
 /// Khách hàng tối giản cho thu ngân (1B.3.8): tên, số điện thoại. Hồ sơ đầy đủ ở GĐ3.

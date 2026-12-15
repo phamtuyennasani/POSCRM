@@ -184,7 +184,13 @@ Công thức này nằm trong một hàm duy nhất, có kiểm thử tự độ
 - Thẻ: máy POS của ngân hàng chạy riêng, phần mềm chỉ ghi nhận số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối thẻ (không bắt buộc). Không bao giờ nhập số thẻ đầy đủ. Thẻ bị từ chối thì đơn vẫn còn phải thu, thu ngân cho thử lại hoặc đổi hình thức. Kết ca đối chiếu tổng tiền thẻ với phiếu tổng kết của máy POS.
 - Chỉ thu ngân, quản lý, chủ quán thu tiền. Phục vụ gửi yêu cầu thanh toán cho thu ngân (GĐ2).
 - Thu ngân phải **mở ca** (nhập tiền đầu ca) mới thu tiền được. Mọi khoản thu gắn với ca.
-- **Kết ca**: phần mềm tính tiền mặt lý thuyết, thu ngân đếm và nhập tiền thực tế, ghi lại chênh lệch. In báo cáo ca.
+- Quán có một két tiền nên mỗi lúc chỉ có **một ca đang mở** cho cả quán. Ai có quyền thu tiền (thu ngân, quản lý, chủ quán) đều thu vào ca đang mở. Ca đặt tên theo thứ tự trong ngày bán hàng: Ca 1, Ca 2.
+- Chưa mở ca vẫn mở bàn, gọi món, gửi bếp, in tạm tính; chỉ không thu tiền, không hủy khoản đã thu, không lập phiếu thu chi. Màn thu ngân nhắc "Chưa mở ca" ở thanh trên và sơ đồ bàn.
+- Mở ca: đếm tiền lẻ trong két, nhập tiền đầu ca (gợi ý bằng tiền đầu ca của ca trước). Mở ca thì mở két.
+- **Phiếu thu, phiếu chi** trong ca (mua đá, mua rau, trả tiền hàng, tạm ứng, nộp thêm tiền lẻ...): chọn loại, số tiền, người nộp hoặc nhận, ghi chú. Lưu là in phiếu và mở két. Thu ngân tự lập, không cần PIN; mọi phiếu ghi nhật ký và hiện lại khi kết ca. Lập nhầm thì hủy phiếu khi ca chưa kết, cần quyền hoàn tiền (thu ngân: PIN quản lý).
+- Tiền mặt lý thuyết = tiền đầu ca + tiền mặt thu trong ca (đã trừ tiền thừa trả khách) + phiếu thu − phiếu chi. Khoản tiền mặt của ca trước bị hủy trong ca này thì trừ vào ca này, vì tiền trả lại khách lấy từ két đang dùng.
+- **Kết ca**: phần mềm tính tiền mặt lý thuyết, thu ngân đếm theo từng mệnh giá, phần mềm ghi lại chênh lệch; chênh lệch khác 0 phải ghi lý do. Tiền thẻ đối chiếu theo từng máy POS: thu ngân nhập số trên phiếu tổng kết của máy POS, phần mềm báo lệch. Chuyển khoản, app đối soát chỉ hiện tổng. Đơn đang mở giữ nguyên, tiền thu sau vào ca kế tiếp. Người kết ca không bắt buộc là người mở ca (quản lý kết thay được), phiếu ghi cả hai. Ca đã kết không mở lại, không sửa.
+- In phiếu bàn giao ca khi kết ca (mặc định in, bỏ chọn được), in lại được. Danh sách ca ở Quản lý → Hóa đơn và ca; người chỉ có quyền xem báo cáo "chỉ ca của mình" thì chỉ thấy ca mình mở hoặc kết.
 - Hoàn tiền sau khi đã trả đủ: tạo chứng từ hoàn, cần quyền quản lý, kéo theo xử lý hóa đơn điện tử tương ứng.
 
 ### 5.5 Hóa đơn điện tử
@@ -818,6 +824,16 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 25 | Trả đủ là đơn hoàn tất và bàn trống, kể cả khách tại bàn trả trước | GĐ1: sửa 1B.3.11 |
 | 26 | Chuyển khoản GĐ1 do thu ngân xác nhận khi thấy tiền về; nội dung chuyển khoản là mã đơn | GĐ1: sửa 1B.3.5 |
 | 27 | Tra cứu tên công ty theo mã số thuế làm cùng nhà cung cấp hóa đơn điện tử ở GĐ2; GĐ1 nhập tay | GĐ1: sửa 1B.3.9 |
+
+**15/12/2026: chi tiết ca và thu chi khi làm 1B.4.** Bổ sung mục 5.4 theo bộ giao diện đã vẽ (màn "Đăng nhập PIN và mở ca", "Phiếu thu, phiếu chi", "Kết ca", "Hóa đơn và ca").
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 28 | Một ca đang mở cho cả quán (một két); ai có quyền thu tiền đều thu vào ca đó; ca tên Ca 1, Ca 2 theo ngày bán hàng | GĐ1: sửa 1B.4.2 |
+| 29 | Chưa mở ca vẫn gọi món, gửi bếp, in tạm tính; chỉ chặn thu tiền, hủy khoản thu, phiếu thu chi | GĐ1: sửa 1B.4.2 |
+| 30 | Phiếu thu chi: thu ngân tự lập không cần PIN, in phiếu và mở két; hủy phiếu lập nhầm cần quyền hoàn tiền | GĐ1: sửa 1B.4.3 |
+| 31 | Kết ca đếm theo mệnh giá, chênh lệch phải có lý do, đối chiếu tiền thẻ theo máy POS; quản lý kết thay được | GĐ1: sửa 1B.4.4 |
+| 32 | Khoản tiền mặt của ca trước bị hủy trong ca sau thì trừ vào ca sau | GĐ1: thêm T1B.21 |
 
 ## 11. Ngoài phạm vi
 

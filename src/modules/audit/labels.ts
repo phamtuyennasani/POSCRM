@@ -71,6 +71,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "payment.void": "Hủy khoản đã thu",
   "payment_method.save": "Sửa hình thức thanh toán",
   "customer.create": "Thêm khách hàng",
+  "shift.open": "Mở ca",
+  "shift.close": "Kết ca",
+  "shift.reprint": "In lại phiếu bàn giao ca",
+  "cash.in": "Lập phiếu thu",
+  "cash.out": "Lập phiếu chi",
+  "cash.void": "Hủy phiếu thu chi",
+  "cash.drawer_open": "Mở két",
 };
 
 export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string[] }[] = [
@@ -173,6 +180,15 @@ export const FIELD_LABELS: Record<string, string> = {
   so_dien_thoai: "Số điện thoại",
   tai_khoan: "Tài khoản nhận",
   may_pos: "Máy POS",
+  tien_dau_ca: "Tiền đầu ca",
+  tien_ly_thuyet: "Tiền mặt lý thuyết",
+  tien_dem: "Tiền đếm được",
+  chenh_lech: "Chênh lệch",
+  so_hoa_don: "Số hóa đơn",
+  doanh_thu: "Doanh thu",
+  lech_the: "Lệch tiền thẻ",
+  loai_phieu: "Loại phiếu",
+  nguoi: "Người nộp, nhận",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

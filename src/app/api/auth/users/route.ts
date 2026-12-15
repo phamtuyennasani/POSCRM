@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { publicApi } from "@/server/api";
 import { defaultBranch } from "@/modules/auth/login";
 import { listenerCount } from "@/modules/realtime/bus";
+import { shiftStatus } from "@/modules/shifts/shifts";
 
 // Danh sách người dùng cho màn chọn tên rồi nhập PIN (không cần đăng nhập, chỉ trong wifi quán).
 export const GET = publicApi(async () => {
@@ -28,6 +29,8 @@ export const GET = publicApi(async () => {
       lastBackup: lastBackup
         ? { at: lastBackup.updatedAt, ok: lastBackup.status === "DONE" }
         : null,
+      // Ca đang mở hay chưa (1B.4.2): chỉ tên ca, người mở, giờ mở; không có số tiền
+      shift: await shiftStatus(branch.id),
     },
     users: rows.map((r) => ({
       id: r.userId,

@@ -26,7 +26,11 @@ interface LoginUser {
 
 interface UsersResponse {
   branch: { id: string; name: string };
-  status: { liveConnections: number; lastBackup: { at: string; ok: boolean } | null };
+  status: {
+    liveConnections: number;
+    lastBackup: { at: string; ok: boolean } | null;
+    shift: { name: string; openedBy: string; openedAt: string } | null;
+  };
   users: LoginUser[];
 }
 
@@ -125,6 +129,19 @@ export function LoginScreen() {
                 ? `Sao lưu lúc ${formatTime(data.status.lastBackup.at)} ${data.status.lastBackup.ok ? "thành công" : "bị lỗi, báo quản lý"}`
                 : "Chưa có bản sao lưu tự động"}
             </li>
+            {data ? (
+              <li className="flex items-center gap-2.5">
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    data.status.shift ? "bg-[#5ED39A]" : "bg-gold-500",
+                  )}
+                />
+                {data.status.shift
+                  ? `${data.status.shift.name.split(" · ")[0]} đang mở · ${data.status.shift.openedBy} từ ${formatTime(data.status.shift.openedAt)}`
+                  : "Chưa mở ca"}
+              </li>
+            ) : null}
           </ul>
         </div>
         <div className="mt-8 flex items-center justify-between gap-4 text-[13px] text-white/70 lg:mt-auto">

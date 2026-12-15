@@ -195,6 +195,7 @@ export function sampleShiftData(): ShiftData {
       { label: "Thẻ", amount: 1_100_000 },
     ],
     openingCash: 1_000_000,
+    cashSales: 7_230_000,
     cashIn: [{ label: "Bán vỏ chai", amount: 50_000 }],
     cashOut: [{ label: "Mua đá", amount: 120_000 }],
     expectedCash: 8_160_000,

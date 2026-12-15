@@ -24,7 +24,16 @@ import { FloorView } from "./floor-view";
 import { MenuView } from "./menu-view";
 import { OrderPanel } from "./order-panel";
 import { PosDialogs, type PosDialog } from "./dialogs";
-import type { Catalog, CatalogProduct, Floor, Me, OrderLine, OrderView, PosSetup } from "./types";
+import type {
+  Catalog,
+  CatalogProduct,
+  Floor,
+  Me,
+  OrderLine,
+  OrderView,
+  PosSetup,
+  ShiftState,
+} from "./types";
 
 // Màn thu ngân (1A.5). Mọi thao tác đi qua API JSON (1A.5.21), cùng API với ứng dụng phục vụ GĐ7.
 // Thao tác sửa đơn chạy lần lượt; lệnh sửa dòng có sẵn gửi kèm số phiên bản để phát hiện máy khác
@@ -78,6 +87,8 @@ interface PosCtx {
   sendKitchen: () => Promise<boolean>;
   openPayment: () => void;
   printProvisional: () => Promise<boolean>;
+  shift: ShiftState;
+  reloadShift: () => Promise<void>;
   reloadOrder: () => Promise<void>;
   reloadFloor: () => Promise<void>;
   reloadCatalog: () => Promise<void>;
@@ -105,7 +116,13 @@ export function needsOptions(p: CatalogProduct): boolean {
 
 const noopSubscribe = () => () => {};
 
-export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: PosSetup }) {
+export function PosApp(props: {
+  me: Me;
+  catalog: Catalog;
+  floor: Floor;
+  setup: PosSetup;
+  shift: ShiftState;
+}) {
   // Đã chạy phía trình duyệt (bấm trước lúc này thì nút chưa có tác dụng)
   const hydrated = useSyncExternalStore(
     noopSubscribe,
@@ -116,6 +133,8 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
   const [floor, setFloor] = useState(props.floor);
   const [setup] = useState(props.setup);
   const [printers, setPrinters] = useState(props.setup.printers);
+  const [shift, setShift] = useState<ShiftState>(props.shift);
+  const shiftRef = useRef(props.shift);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [blockers, setBlockers] = useState<string[]>([]);
   const [conflict, setConflict] = useState<string | null>(null);
@@ -199,8 +218,43 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     }
   }, []);
 
+  /** Ca đang mở (1B.4): tải lại khi mở ca, kết ca, lập phiếu trên máy này hoặc máy khác. */
+  const reloadShift = useCallback(async () => {
+    try {
+      const r = await apiFetch<{
+        shift?: ShiftState["detail"];
+        last?: ShiftState["last"];
+        status?: ShiftState["open"];
+      }>("/api/shifts/current");
+      const detail = r.shift ?? null;
+      const next: ShiftState = {
+        open: detail
+          ? {
+              id: detail.id,
+              name: detail.name,
+              openedBy: detail.openedBy,
+              openedAt: detail.openedAt,
+            }
+          : (r.status ?? null),
+        detail,
+        last: r.last ?? null,
+      };
+      shiftRef.current = next;
+      setShift(next);
+    } catch {
+      /* bỏ qua, lần sau tải lại */
+    }
+  }, []);
+
   useServerEvents(
-    ["order.updated", "tables.changed", "menu.sold_out", "menu.changed", "printer.status"],
+    [
+      "order.updated",
+      "tables.changed",
+      "menu.sold_out",
+      "menu.changed",
+      "printer.status",
+      "shift.changed",
+    ],
     (e) => {
       const data = (e.data ?? {}) as {
         orderId?: string;
@@ -213,6 +267,11 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
         void reloadFloor();
         void reloadCatalog();
         void reloadOrder();
+        void reloadShift();
+        return;
+      }
+      if (e.type === "shift.changed") {
+        void reloadShift();
         return;
       }
       if (e.type === "order.updated") {
@@ -450,6 +509,12 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
       toast.error("Bạn không có quyền thu tiền", "Nhờ thu ngân hoặc quản lý thanh toán đơn này.");
       return;
     }
+    // Chưa mở ca thì mở ca trước, xong tự vào màn thanh toán (KE-HOACH 5.4)
+    if (!shiftRef.current.open) {
+      toast.info("Chưa mở ca", "Mở ca trước khi thu tiền.");
+      setDialog({ kind: "shift-open", then: "payment" });
+      return;
+    }
     if (blockersRef.current.length) {
       toast.error("Chưa thanh toán được", blockersRef.current.join(", "));
       return;
@@ -572,6 +637,8 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     sendKitchen,
     openPayment,
     printProvisional,
+    shift,
+    reloadShift,
     reloadOrder,
     reloadFloor,
     reloadCatalog,

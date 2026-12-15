@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { Pills } from "@/components/ui/tabs";
 import { usePos, type Mode } from "./pos-app";
 import { orderLabel, type FloorOrder } from "./types";
+import { NoShiftBanner } from "./shift-dialogs";
 
 export function ModeToggle() {
   const { mode, setMode } = usePos();
@@ -80,6 +81,7 @@ export function FloorView() {
 
   return (
     <div className="flex flex-col gap-4">
+      <NoShiftBanner />
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"

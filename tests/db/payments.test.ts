@@ -29,7 +29,15 @@ import { splitShares } from "@/modules/payments/split";
 import type { PrintBlock, PrintDoc } from "@/modules/printing/document";
 import * as paymentsRoute from "@/app/api/orders/[id]/payments/route";
 import * as voidRoute from "@/app/api/orders/[id]/payments/[paymentId]/route";
-import { ensureSeed, loginAs, params, request, resetUser, userId } from "./helpers";
+import {
+  ensureOpenShift,
+  ensureSeed,
+  loginAs,
+  params,
+  request,
+  resetUser,
+  userId,
+} from "./helpers";
 
 // 1B.3 thanh toán (KE-HOACH 5.4, 5.5): T1B.9, T1B.10, T1B.12, T1B.16 đến T1B.18 và quy tắc đi kèm.
 
@@ -134,6 +142,7 @@ beforeAll(async () => {
     active: true,
     config: { terminals: ["POS Vietcombank", "POS Techcombank"] },
   });
+  await ensureOpenShift(actor);
 });
 
 afterAll(async () => {

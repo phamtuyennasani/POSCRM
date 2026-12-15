@@ -9,6 +9,11 @@ import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { getSettings } from "@/modules/settings/settings";
 import { kickWorker } from "@/modules/queue/queue";
 import { queuePrint } from "@/modules/printing/print-service";
+import {
+  NO_RECEIPT_PRINTER,
+  openCashDrawer,
+  receiptPrinter,
+} from "@/modules/printing/receipt-printer";
 import { billDoc, type BillData } from "@/modules/printing/docs";
 import { getTemplateOptions, storeInfo } from "@/modules/printing/template-service";
 import { lockOrder, notify, sendDraftsInTx } from "@/modules/orders/orders";
@@ -16,6 +21,7 @@ import { queueKitchenPrint } from "@/modules/orders/kitchen";
 import { getOrder } from "@/modules/orders/queries";
 import { billDataFromView } from "@/modules/orders/bill";
 import { runIdempotent } from "@/modules/system/idempotency";
+import { requireShift } from "@/modules/shifts/lock";
 import { bankConfigOf, terminalsOf } from "./methods";
 import { buildVietQr, transferContent } from "./vietqr";
 import { CARD_TYPES, paymentLabel } from "./labels";
@@ -96,21 +102,6 @@ async function assertPayable(tx: Tx, orderId: string) {
   if (qr) throw ruleViolation(`Còn ${qr} món khách gọi qua QR chưa xác nhận`);
 }
 
-async function receiptPrinter(branchId: string) {
-  const printers = await prisma.printer.findMany({
-    where: { branchId, active: true, deletedAt: null },
-    orderBy: { createdAt: "asc" },
-  });
-  return (
-    printers.find(
-      (p) => Array.isArray(p.purposes) && (p.purposes as string[]).includes("receipt"),
-    ) ?? null
-  );
-}
-
-const NO_RECEIPT_PRINTER =
-  "Chưa có máy in hóa đơn. Vào Quản lý → Máy in, chọn một máy dùng để in hóa đơn.";
-
 /**
  * Đóng đơn khi đã thu đủ (1B.3.11): hoàn tất, trả bàn, tạo hóa đơn điện tử chờ gửi (1B.3.12).
  * Chạy trong giao dịch của lần thu cuối cùng.
@@ -120,11 +111,13 @@ async function completeInTx(
   actor: AuditActor,
   order: { id: string; code: string; total: number; branchId: string },
   buyer: Buyer | null | undefined,
+  shiftId: string,
 ) {
   const now = new Date();
+  // Hóa đơn thuộc ca thu đủ tiền (1B.4.2): báo cáo ca đếm số hóa đơn, doanh thu theo cột này
   await tx.order.update({
     where: { id: order.id },
-    data: { status: "COMPLETED", paymentStatus: "PAID", completedAt: now },
+    data: { status: "COMPLETED", paymentStatus: "PAID", completedAt: now, shiftId },
   });
   await tx.orderTable.updateMany({
     where: { orderId: order.id, releasedAt: null },
@@ -183,6 +176,8 @@ export async function collectPayment(
     "payment.collect",
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
+      // Chưa mở ca thì không thu tiền; mọi khoản thu gắn với ca đang mở (KE-HOACH 5.4)
+      const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
       const method = await tx.paymentMethod.findFirst({
         where: { id: input.methodId, branchId: actor.branchId },
@@ -248,6 +243,7 @@ export async function collectPayment(
           terminal: method.kind === "CARD" ? input.terminal || null : null,
           splitIndex: input.split?.index ?? null,
           splitCount: input.split?.count ?? null,
+          shiftId: shift.id,
           businessDay: businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]),
           createdBy: actor.userId,
         },
@@ -271,7 +267,7 @@ export async function collectPayment(
           con_phai_thu: remaining - input.amount,
         },
       });
-      if (completing) await completeInTx(tx, actor, order, input.buyer);
+      if (completing) await completeInTx(tx, actor, order, input.buyer, shift.id);
       const hasCash =
         method.kind === "CASH" ||
         (completing &&
@@ -320,20 +316,6 @@ async function afterPayment(
   }
 }
 
-/** Mở két không in (thu tiền mặt khi đơn chưa đủ, hoặc không in hóa đơn). */
-async function openCashDrawer(branchId: string, dedupeKey: string) {
-  const printer = await receiptPrinter(branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
-  await queuePrint({
-    branchId,
-    printerId: printer.id,
-    doc: { title: "Mở két tiền", blocks: [] },
-    drawerOnly: true,
-    dedupeKey,
-  });
-  kickWorker();
-}
-
 /** Đơn đã thu đủ mà chưa đóng (tổng giảm bằng đúng số đã thu, hoặc đơn 0 đồng): hoàn tất. */
 export async function completeOrder(
   actor: AuditActor,
@@ -350,6 +332,7 @@ export async function completeOrder(
     "order.complete",
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
+      const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
       if (order.paidTotal < order.total)
         throw ruleViolation(`Còn phải thu ${formatMoney(order.total - order.paidTotal)}đ`);
@@ -361,7 +344,7 @@ export async function completeOrder(
       });
       if (drafts)
         throw ruleViolation(`Còn ${drafts} món chưa gửi bếp. Gửi bếp trước khi hoàn tất.`);
-      await completeInTx(tx, actor, order, input.buyer);
+      await completeInTx(tx, actor, order, input.buyer, shift.id);
       const cash = await tx.payment.count({ where: { orderId, kind: "CASH", voidedAt: null } });
       return {
         version: order.version,
@@ -399,11 +382,14 @@ export async function voidPayment(
 ) {
   const result = await runIdempotent(null, actor.branchId, "payment.void", async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
+    // Tiền trả lại khách lấy từ két của ca đang mở, nên khoản hủy tính vào ca này (KE-HOACH 5.4)
+    const shift = await requireShift(tx, actor.branchId, "hủy khoản đã thu");
     const p = await tx.payment.findFirst({ where: { id: paymentId, orderId, voidedAt: null } });
     if (!p) throw notFound("Không tìm thấy khoản thu");
     await tx.payment.update({
       where: { id: p.id },
       data: {
+        voidShiftId: shift.id,
         voidedAt: new Date(),
         voidedBy: actor.userId,
         voidApprovedBy: approvedBy?.id ?? null,

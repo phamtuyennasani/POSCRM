@@ -14,6 +14,7 @@ import {
   SoldOutDialog,
 } from "./misc-dialogs";
 import { TableOpsDialog, type TableOpsTab } from "./table-ops";
+import { CashVoucherDialog, CloseShiftDialog, OpenShiftDialog } from "./shift-dialogs";
 import { ItemDiscountDialog, OrderDiscountDialog } from "./discount-dialogs";
 import { PaymentScreen } from "./payment-screen";
 import type { CatalogProduct, OrderLine } from "./types";
@@ -39,7 +40,10 @@ export type PosDialog =
   | { kind: "printers" }
   | { kind: "discount" }
   | { kind: "item-discount"; line: OrderLine }
-  | { kind: "payment"; orderId?: string };
+  | { kind: "payment"; orderId?: string }
+  | { kind: "shift-open"; then?: "payment" }
+  | { kind: "cash-voucher" }
+  | { kind: "shift-close" };
 
 /** Mọi hộp thoại của màn thu ngân, mở một cái một lúc. */
 export function PosDialogs() {
@@ -89,5 +93,11 @@ export function PosDialogs() {
       return <ItemDiscountDialog line={d.line} onClose={close} />;
     case "payment":
       return <PaymentScreen orderId={d.orderId} onClose={close} />;
+    case "shift-open":
+      return <OpenShiftDialog then={d.then} onClose={close} />;
+    case "cash-voucher":
+      return <CashVoucherDialog onClose={close} />;
+    case "shift-close":
+      return <CloseShiftDialog onClose={close} />;
   }
 }
