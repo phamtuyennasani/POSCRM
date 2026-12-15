@@ -52,6 +52,12 @@ export const ADMIN_NAV: NavGroup[] = [
         permission: P.REPORT,
         ready: true,
       },
+      {
+        label: "Hóa đơn điện tử",
+        href: "/quan-ly/hoa-don-dien-tu",
+        permission: P.REPORT,
+        ready: true,
+      },
     ],
   },
   {

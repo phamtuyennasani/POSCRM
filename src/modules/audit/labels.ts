@@ -67,6 +67,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "order.provisional": "In tạm tính",
   "order.customer": "Gắn khách hàng vào đơn",
   "order.complete": "Thu đủ tiền, hoàn tất đơn",
+  "einvoice.reissue": "Phát hành lại hóa đơn điện tử",
+  "einvoice.correct": "Sửa hóa đơn điện tử đã phát hành",
   "order.reprint_receipt": "In lại hóa đơn",
   "payment.collect": "Thu tiền",
   "payment.void": "Hủy khoản đã thu",

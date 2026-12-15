@@ -217,6 +217,22 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     setConfirmed(false);
   }
 
+  const [lookingUp, setLookingUp] = useState(false);
+  async function lookupTaxCode() {
+    setLookingUp(true);
+    try {
+      const r = await apiFetch<
+        { found: true; name: string; address: string } | { found: false; message: string }
+      >(`/api/einvoices/tax-code?code=${encodeURIComponent(buyer.taxCode.trim())}`);
+      if (r.found) setBuyer((b) => ({ ...b, company: r.name, address: r.address }));
+      else toast.error(r.message);
+    } catch {
+      toast.error("Không tra cứu được, nhập tay");
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
   const buyerBody = () =>
     invoiceOn
       ? {
@@ -534,12 +550,24 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                   required
                   error={buyer.taxCode ? buyerErrors.taxCode : null}
                 >
-                  <Input
-                    inputMode="numeric"
-                    value={buyer.taxCode}
-                    onChange={(e) => setBuyer({ ...buyer, taxCode: e.target.value })}
-                    placeholder="0312345678"
-                  />
+                  <div className="flex gap-1.5">
+                    <Input
+                      inputMode="numeric"
+                      value={buyer.taxCode}
+                      onChange={(e) => setBuyer({ ...buyer, taxCode: e.target.value })}
+                      placeholder="0312345678"
+                    />
+                    <Button
+                      size="sm"
+                      variant="soft"
+                      className="h-auto shrink-0"
+                      loading={lookingUp}
+                      disabled={!TAX_CODE.test(buyer.taxCode.trim())}
+                      onClick={() => void lookupTaxCode()}
+                    >
+                      Tra cứu
+                    </Button>
+                  </div>
                 </Field>
                 <Field label="Email nhận hóa đơn" error={buyerErrors.email}>
                   <Input
@@ -568,8 +596,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                   />
                 </Field>
                 <p className="col-span-2 text-xs text-subtle">
-                  Lưu vào hóa đơn điện tử “chờ gửi” khi thu đủ. Tự tra cứu tên theo mã số thuế có ở
-                  giai đoạn 2.
+                  Bấm “Tra cứu” để điền tên, địa chỉ theo mã số thuế. Hóa đơn điện tử tự gửi khi thu
+                  đủ.
                 </p>
               </div>
             ) : null}

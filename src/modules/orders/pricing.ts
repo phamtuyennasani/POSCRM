@@ -59,6 +59,8 @@ export interface PriceResult {
   lines: { id: string; gross: Money; discount: Money; amount: Money }[]; // gross: trước giảm giá dòng
   itemsTotal: Money;
   orderDiscount: Money;
+  /** Phần giảm giá cả đơn chia vào từng mức thuế (hóa đơn điện tử ghi thành dòng âm, 2.1.2). */
+  discountShares: { rateBp: number | null; amount: Money }[];
   surcharges: { id?: string; name: string; amount: Money; taxRateBp: number | null }[];
   surchargeTotal: Money;
   taxBuckets: TaxBucket[];
@@ -132,6 +134,9 @@ export function priceOrder(input: PriceInput): PriceResult {
     itemBuckets.map((b) => b.gross),
   );
   itemBuckets.forEach((b, i) => (b.gross -= shares[i]));
+  const discountShares = itemBuckets
+    .map((b, i) => ({ rateBp: b.rateBp, amount: shares[i] }))
+    .filter((d) => d.amount !== 0);
   for (const s of surcharges) {
     if (s.amount === 0) continue;
     const k = key(s.taxRateBp);
@@ -163,6 +168,7 @@ export function priceOrder(input: PriceInput): PriceResult {
     lines: lines.map(({ id, gross, discount, amount }) => ({ id, gross, discount, amount })),
     itemsTotal,
     orderDiscount,
+    discountShares,
     surcharges,
     surchargeTotal,
     taxBuckets,

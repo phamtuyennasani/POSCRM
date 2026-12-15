@@ -12,6 +12,7 @@ import type { SystemAlert } from "@/modules/system/alerts";
 export function SystemAlerts() {
   const { data, reload } = useApi<{ alerts: SystemAlert[] }>("/api/admin/alerts", [
     "queue.changed",
+    "einvoice.changed",
   ]);
   useEffect(() => {
     const t = setInterval(reload, 5 * 60_000);

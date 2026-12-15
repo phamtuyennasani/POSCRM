@@ -34,6 +34,8 @@ export const EINVOICE_STATUS_LABEL: Record<string, string> = {
   ISSUED: "HĐĐT đã phát hành",
   FAILED: "HĐĐT lỗi",
   CANCELLED: "HĐĐT đã hủy",
+  REPLACED: "HĐĐT đã thay thế",
+  ADJUSTED: "HĐĐT đã điều chỉnh",
 };
 
 /** Lọc danh sách hóa đơn (1B.5.1). Ngày là ngày bán hàng; bỏ trống là hôm nay. */

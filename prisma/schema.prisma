@@ -1163,37 +1163,105 @@ model Customer {
 }
 
 enum EInvoiceStatus {
-  PENDING // chờ gửi
+  PENDING // chờ gửi (kể cả đang chờ có mạng để gửi lại)
   SENDING
   ISSUED // đã phát hành
-  FAILED // lỗi, tự thử lại
-  CANCELLED
+  FAILED // lỗi dữ liệu, dừng thử lại, chờ người xử lý
+  CANCELLED // đã hủy
+  REPLACED // đã có hóa đơn thay thế (2.1.10)
+  ADJUSTED // đã có hóa đơn điều chỉnh (2.1.10)
+}
+
+enum EInvoiceCorrectionKind {
+  REPLACE // thay thế
+  ADJUST // điều chỉnh (thông tin người mua, hoặc tiền khi hoàn tiền ở 2.2)
+  CANCEL // hủy
 }
 
 /// Hóa đơn điện tử của đơn (KE-HOACH 5.5). GĐ1 chỉ tạo bản ghi "chờ gửi"; gửi đi làm ở GĐ2.
 model EInvoice {
-  id               String         @id @default(ulid()) @db.Char(26)
-  branchId         String         @map("branch_id") @db.Char(26)
-  orderId          String         @unique @map("order_id") @db.Char(26)
-  status           EInvoiceStatus @default(PENDING)
-  provider         String?        @db.VarChar(50)
-  lookupCode       String?        @map("lookup_code") @db.VarChar(100)
-  taxAuthorityCode String?        @map("tax_authority_code") @db.VarChar(100)
+  id                String         @id @default(ulid()) @db.Char(26)
+  branchId          String         @map("branch_id") @db.Char(26)
+  orderId           String         @unique @map("order_id") @db.Char(26)
+  status            EInvoiceStatus @default(PENDING)
+  provider          String?        @db.VarChar(50)
+  lookupCode        String?        @map("lookup_code") @db.VarChar(100)
+  taxAuthorityCode  String?        @map("tax_authority_code") @db.VarChar(100)
   // Người mua: chỉ ghi khi khách yêu cầu; để trống là "Bán cho người tiêu dùng"
-  buyerTaxCode     String?        @map("buyer_tax_code") @db.VarChar(20)
-  buyerCompany     String?        @map("buyer_company") @db.VarChar(255)
-  buyerAddress     String?        @map("buyer_address") @db.VarChar(255)
-  buyerEmail       String?        @map("buyer_email") @db.VarChar(191)
-  buyerName        String?        @map("buyer_name") @db.VarChar(191)
-  attempts         Int            @default(0)
-  error            String?        @db.VarChar(500)
-  issuedAt         DateTime?      @map("issued_at")
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
+  buyerTaxCode      String?        @map("buyer_tax_code") @db.VarChar(20)
+  buyerCompany      String?        @map("buyer_company") @db.VarChar(255)
+  buyerAddress      String?        @map("buyer_address") @db.VarChar(255)
+  buyerEmail        String?        @map("buyer_email") @db.VarChar(191)
+  buyerName         String?        @map("buyer_name") @db.VarChar(191)
+  attempts          Int            @default(0)
+  error             String?        @db.VarChar(500)
+  // "network": lỗi mạng, đang tự thử lại; "data": lỗi dữ liệu, chờ người sửa (2.1.4)
+  errorKind         String?        @map("error_kind") @db.VarChar(10)
+  issuedAt          DateTime?      @map("issued_at")
+  // Kết quả từ nhà cung cấp (2.1.3): ký hiệu, số hóa đơn, mã của nhà cung cấp, đường dẫn tra cứu
+  providerInvoiceId String?        @map("provider_invoice_id") @db.VarChar(100)
+  symbol            String?        @db.VarChar(20)
+  number            String?        @db.VarChar(20)
+  lookupUrl         String?        @map("lookup_url") @db.VarChar(500)
+  // Dữ liệu đã gửi lần gần nhất, để xem lại ("Xem dữ liệu gửi đi")
+  payload           Json?
+  lastAttemptAt     DateTime?      @map("last_attempt_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
 
-  branch Branch @relation(fields: [branchId], references: [id])
-  order  Order  @relation(fields: [orderId], references: [id])
+  branch      Branch               @relation(fields: [branchId], references: [id])
+  order       Order                @relation(fields: [orderId], references: [id])
+  corrections EInvoiceCorrection[]
 
   @@index([branchId, status])
   @@map("einvoices")
+}
+
+/// Thay thế, điều chỉnh, hủy hóa đơn điện tử đã phát hành (2.1.10, KE-HOACH 5.5).
+model EInvoiceCorrection {
+  id                String                 @id @default(ulid()) @db.Char(26)
+  branchId          String                 @map("branch_id") @db.Char(26)
+  einvoiceId        String                 @map("einvoice_id") @db.Char(26)
+  kind              EInvoiceCorrectionKind
+  status            EInvoiceStatus         @default(PENDING)
+  reason            String                 @db.VarChar(255)
+  // Người mua mới khi thay thế hoặc điều chỉnh thông tin
+  buyer             Json?
+  // Dòng điều chỉnh tiền (âm là giảm), dùng khi hoàn tiền (2.2.4)
+  lines             Json?
+  payload           Json?
+  providerInvoiceId String?                @map("provider_invoice_id") @db.VarChar(100)
+  symbol            String?                @db.VarChar(20)
+  number            String?                @db.VarChar(20)
+  lookupCode        String?                @map("lookup_code") @db.VarChar(100)
+  lookupUrl         String?                @map("lookup_url") @db.VarChar(500)
+  taxAuthorityCode  String?                @map("tax_authority_code") @db.VarChar(100)
+  attempts          Int                    @default(0)
+  error             String?                @db.VarChar(500)
+  errorKind         String?                @map("error_kind") @db.VarChar(10)
+  createdBy         String                 @map("created_by") @db.Char(26)
+  approvedBy        String?                @map("approved_by") @db.Char(26)
+  issuedAt          DateTime?              @map("issued_at")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+
+  einvoice EInvoice @relation(fields: [einvoiceId], references: [id])
+
+  @@index([einvoiceId])
+  @@index([branchId, createdAt])
+  @@map("einvoice_corrections")
+}
+
+/// Nhật ký mất kết nối tới dịch vụ bên ngoài (2.1.9): chứng cứ khi gửi hóa đơn điện tử trễ.
+model ConnectionOutage {
+  id        String    @id @default(ulid()) @db.Char(26)
+  branchId  String    @map("branch_id") @db.Char(26)
+  service   String    @db.VarChar(30) // "einvoice"
+  startedAt DateTime  @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  failures  Int       @default(1)
+  lastError String?   @map("last_error") @db.VarChar(500)
+
+  @@index([branchId, service, startedAt])
+  @@map("connection_outages")
 }

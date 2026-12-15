@@ -4,6 +4,7 @@ import { stat } from "node:fs/promises";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { getSettings } from "@/modules/settings/settings";
+import { einvoiceCounts } from "@/modules/einvoice/admin";
 
 // Cảnh báo hệ thống cho người có quyền hệ thống (1B.7.1, 1B.7.3, KE-HOACH 5.10):
 // sao lưu lỗi, lâu chưa có bản mới, không thấy ổ cứng ngoài, địa chỉ máy chủ đã đổi.
@@ -128,9 +129,51 @@ export async function serverAddressStatus(branchId: string, current = lanAddress
   return { saved, current, alerts };
 }
 
+/** Hóa đơn điện tử lỗi dữ liệu, quá hạn, sắp quá hạn gửi, đang mất kết nối (2.1.6, 2.1.9). */
+export async function einvoiceAlerts(branchId: string, now = new Date()): Promise<SystemAlert[]> {
+  const c = await einvoiceCounts(branchId, now);
+  if (!c.enabled) return [];
+  const tz = (await getSettings(branchId))["day.timezone"];
+  const href = "/quan-ly/hoa-don-dien-tu";
+  const out: SystemAlert[] = [];
+  if (c.failed)
+    out.push({
+      key: "einvoice.failed",
+      level: "error",
+      text: `${c.failed} hóa đơn điện tử lỗi dữ liệu, cần sửa rồi phát hành lại.`,
+      href,
+    });
+  if (c.overdue)
+    out.push({
+      key: "einvoice.overdue",
+      level: "error",
+      text: `${c.overdue} hóa đơn điện tử đã quá hạn gửi cơ quan thuế.`,
+      href,
+    });
+  if (c.soon)
+    out.push({
+      key: "einvoice.soon",
+      level: "warn",
+      text: `${c.soon} hóa đơn điện tử sắp quá hạn gửi.`,
+      href,
+    });
+  if (c.outageSince)
+    out.push({
+      key: "einvoice.outage",
+      level: "warn",
+      text: `Mất kết nối nhà cung cấp hóa đơn điện tử từ ${formatDateTime(c.outageSince, tz)}. Hóa đơn vẫn bán và in bình thường, tự gửi khi có mạng.`,
+      href,
+    });
+  return out;
+}
+
 export async function systemAlerts(branchId: string): Promise<SystemAlert[]> {
-  const [b, a] = await Promise.all([backupStatus(branchId), serverAddressStatus(branchId)]);
-  return [...b.alerts, ...a.alerts].sort((x, y) =>
+  const [b, a, e] = await Promise.all([
+    backupStatus(branchId),
+    serverAddressStatus(branchId),
+    einvoiceAlerts(branchId),
+  ]);
+  return [...e, ...b.alerts, ...a.alerts].sort((x, y) =>
     x.level === y.level ? 0 : x.level === "error" ? -1 : 1,
   );
 }

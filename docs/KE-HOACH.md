@@ -215,6 +215,25 @@ Tóm tắt Nghị định 254/2026/NĐ-CP, những điểm ảnh hưởng tới 
 
 Thuế hộ kinh doanh từ 01/01/2026: bỏ thuế khoán, chuyển sang kê khai (Nghị quyết 198/2025/QH15); ngưỡng doanh thu không chịu thuế là 1 tỷ đồng/năm. Mức thuế cụ thể tôi chưa đọc từ văn bản gốc, kế toán của quán cần xác nhận.
 
+Quy tắc phát hành (chi tiết khi làm 2.1, theo bộ giao diện "Hóa đơn điện tử"; các điểm về thuế chờ kế toán xác nhận, mục C2.2):
+
+- **Bật phát hành**: chọn nhà cung cấp trong cài đặt hóa đơn điện tử. Chưa bật thì đơn trả đủ vẫn có hóa đơn "chờ gửi" nhưng không gửi đi và không cảnh báo hạn; bật lên thì gửi tất cả hóa đơn đang chờ. Trong lúc chưa có tài khoản thật (C2.1) dùng nhà cung cấp "Thử nghiệm" để tập và kiểm thử; nhà cung cấp thử có chế độ giả lập mất mạng, lỗi dữ liệu.
+- **Thời điểm lập** trên hóa đơn điện tử là lúc thu đủ tiền, kể cả khi gửi bù sau khi có mạng.
+- **Nội dung gửi đi** lấy từ hàm tính tiền duy nhất (mục 5.3), tổng các dòng khớp đúng tổng tiền của đơn:
+  - Mỗi món một dòng: tên, đơn vị, số lượng, đơn giá (gồm topping), giảm giá của dòng, thành tiền, thuế suất.
+  - Giảm giá cả đơn thành dòng "Giảm giá" âm, tách theo từng mức thuế đúng như phần chia trong hàm tính tiền.
+  - Mỗi khoản thu khác một dòng, theo thuế suất riêng của khoản.
+  - Tiền làm tròn thành dòng "Làm tròn", không chịu thuế.
+  - Phương pháp khấu trừ: từng dòng có giá chưa thuế và tiền thuế; tiền thuế của các dòng cộng lại đúng bằng tiền thuế từng mức. Phương pháp trực tiếp: hóa đơn bán hàng, không tách thuế.
+  - Không có thông tin người mua thì để nhà cung cấp ghi "Người mua không lấy hóa đơn" hoặc "Bán cho người tiêu dùng" theo mẫu đã đăng ký.
+- **Hạn gửi** theo cài đặt: "trong ngày lập" (mặc định, hết 23:59 ngày thu tiền) hoặc "ngày làm việc tiếp theo" (bỏ thứ bảy, chủ nhật). Còn dưới 3 giờ (cài được) thì báo vàng "sắp quá hạn"; quá hạn thì báo đỏ.
+- **Lỗi mạng** (mất internet, nhà cung cấp không trả lời): hóa đơn giữ "chờ gửi", tự thử lại, khoảng chờ tăng dần tối đa 10 phút, thử liên tục trong 7 ngày. Lần gửi đầu tiên thành công sau khi có mạng lại thì các hóa đơn đang chờ được gửi ngay, không chờ tới lượt. Mỗi đợt mất kết nối ghi nhật ký giờ bắt đầu, giờ kết thúc, số lần lỗi, lỗi cuối, để làm chứng cứ khi gửi trễ.
+- **Lỗi dữ liệu** (mã số thuế người mua sai, thiếu mã số thuế của quán...): dừng thử lại, báo đỏ. Người xử lý sửa thông tin người mua (tra cứu theo mã số thuế) rồi bấm "Phát hành lại"; chọn nhiều hóa đơn để phát hành lại một lượt.
+- **In**: hóa đơn đã phát hành in mã tra cứu và mã QR tra cứu (theo mẫu in). Chưa phát hành kịp thì in dòng "Hóa đơn điện tử đang phát hành"; in lại sau khi phát hành sẽ có mã.
+- **Tra cứu mã số thuế** đi qua nhà cung cấp hóa đơn điện tử (quyết định 27), có ở màn thanh toán và màn xử lý lỗi. Mất mạng thì nhập tay.
+- **Sai sót sau khi phát hành**: cần quyền hoàn tiền (thu ngân phải có PIN quản lý), bắt buộc lý do, ghi nhật ký. "Thay thế": lập hóa đơn mới thay hóa đơn sai thông tin người mua. "Điều chỉnh": điều chỉnh thông tin người mua; điều chỉnh tiền đi cùng phiếu hoàn tiền (2.2). "Hủy": chỉ khi nhà cung cấp cho phép. Hóa đơn gốc đổi sang "đã thay thế", "đã điều chỉnh", "đã hủy". Dùng loại nào cho trường hợp nào chờ kế toán xác nhận.
+- **Ai làm gì**: xem và phát hành lại cần quyền xem báo cáo cả quán; sửa cài đặt hóa đơn điện tử cần quyền hệ thống.
+
 ### 5.6 Phân quyền
 
 Quyền gắn theo từng khả năng, vai trò chỉ là một bộ quyền mặc định và sửa được.
@@ -897,6 +916,17 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 42 | Báo sao lưu lỗi ngay trong trang quản lý và Tổng quan; quá 30 giờ không có bản mới cũng báo | GĐ1: sửa 1B.7.1, thêm T1B.25 |
 | 43 | Khôi phục chỉ bằng lệnh trên máy chủ theo hướng dẫn in sẵn; lệnh tự kiểm tra file, tự sao lưu dữ liệu đang có trước khi ghi đè | GĐ1: sửa 1B.7.2, thêm T1B.26 |
 | 44 | Địa chỉ máy chủ chủ quán đã chọn bị đổi thì trang quản lý báo; tab "Kết nối, thiết bị" có mã QR và cách thêm biểu tượng | GĐ1: sửa 1B.7.3, 1B.7.4, thêm M1B.9 |
+
+**15/12/2026: chi tiết hóa đơn điện tử khi làm 2.1.** Thêm vào mục 5.5 "Quy tắc phát hành". Chưa có tài khoản thật của nhà cung cấp (C2.1) nên 2.1.1 chờ; các phần còn lại làm với nhà cung cấp "Thử nghiệm".
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 45 | Bật phát hành bằng cài đặt nhà cung cấp; chưa bật thì hóa đơn giữ "chờ gửi", bật lên thì gửi hết hóa đơn đang chờ; thời điểm lập là lúc thu đủ tiền | GĐ2: sửa 2.1.3 |
+| 46 | Giảm giá cả đơn thành dòng âm theo từng mức thuế; thu khác mỗi khoản một dòng; làm tròn thành dòng không chịu thuế; tổng các dòng khớp tổng đơn | GĐ2: sửa 2.1.2 |
+| 47 | Hạn gửi "trong ngày lập" hoặc "ngày làm việc tiếp theo", báo vàng khi còn dưới 3 giờ, báo đỏ khi quá hạn | GĐ2: sửa 2.1.6 |
+| 48 | Lỗi mạng thử lại liên tục 7 ngày; có mạng lại thì gửi ngay mọi hóa đơn đang chờ; nhật ký mất kết nối có giờ bắt đầu, kết thúc, số lần lỗi | GĐ2: sửa 2.1.4, 2.1.9 |
+| 49 | Hóa đơn chưa phát hành kịp lúc in thì in dòng "đang phát hành"; in lại sau sẽ có mã tra cứu và QR | GĐ2: sửa 2.1.5 |
+| 50 | Thay thế, điều chỉnh, hủy hóa đơn đã phát hành cần quyền hoàn tiền và lý do; điều chỉnh tiền đi cùng hoàn tiền | GĐ2: sửa 2.1.10, thêm T2.16 |
 
 ## 11. Ngoài phạm vi
 

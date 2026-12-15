@@ -97,7 +97,10 @@ export interface BillData {
   received?: number | null; // tiền khách đưa
   change?: number | null; // tiền thừa
   paymentQr?: { data: string; caption: string } | null;
-  lookup?: { url: string; code: string } | null;
+  /** Hóa đơn điện tử đã phát hành (2.1.5): mã tra cứu, đường dẫn tra cứu (có thì in QR) */
+  lookup?: { url: string | null; code: string } | null;
+  /** Chưa phát hành kịp lúc in: in dòng "đang phát hành" */
+  einvoicePending?: boolean;
   customer?: {
     name?: string | null;
     phone?: string | null;
@@ -295,11 +298,26 @@ export function billDoc(
   }
   if (kind === "RECEIPT" && o.showLookupQr && data.lookup) {
     b.push({ type: "space", height: 6 });
+    if (data.lookup.url)
+      b.push({
+        type: "qr",
+        data: data.lookup.url,
+        size: 200,
+        caption: `Tra cứu hóa đơn điện tử: ${data.lookup.code}`,
+      });
+    else
+      b.push({
+        type: "text",
+        text: `Mã tra cứu hóa đơn điện tử: ${data.lookup.code}`,
+        align: "center",
+        size: 20,
+      });
+  } else if (kind === "RECEIPT" && o.showLookupQr && data.einvoicePending) {
     b.push({
-      type: "qr",
-      data: data.lookup.url,
-      size: 200,
-      caption: `Tra cứu hóa đơn điện tử: ${data.lookup.code}`,
+      type: "text",
+      text: "Hóa đơn điện tử đang phát hành",
+      align: "center",
+      size: 20,
     });
   }
 

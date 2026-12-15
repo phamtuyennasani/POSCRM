@@ -53,3 +53,50 @@ export async function ensureOpenShift(actor: import("@/modules/audit/audit").Aud
   const { openShift } = await import("@/modules/shifts/shifts");
   return (await openShift(actor, { openingCash: 1_000_000 })).shift.id;
 }
+
+/**
+ * Đơn mang về đã thu đủ dựng thẳng vào cơ sở dữ liệu, kèm bản ghi hóa đơn điện tử "chờ gửi"
+ * (không tạo việc trong hàng đợi). Dùng cho bài hóa đơn điện tử cần chủ động giờ bán.
+ */
+export async function paidOrderWithEInvoice(
+  branchId: string,
+  code: string,
+  opts: { completedAt?: Date; buyerTaxCode?: string; buyerCompany?: string } = {},
+) {
+  const at = opts.completedAt ?? new Date();
+  const order = await prisma.order.create({
+    data: {
+      branchId,
+      code,
+      type: "TAKEAWAY",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      businessDay: at.toISOString().slice(0, 10),
+      openedAt: at,
+      completedAt: at,
+      itemsTotal: 360_000,
+      total: 360_000,
+      paidTotal: 360_000,
+    },
+  });
+  await prisma.orderItem.create({
+    data: {
+      orderId: order.id,
+      name: "Lẩu thái",
+      unit: "nồi",
+      unitPrice: 180_000,
+      quantity: 2,
+      amount: 360_000,
+      taxRateBp: 800,
+      status: "SERVED",
+    },
+  });
+  return prisma.eInvoice.create({
+    data: {
+      branchId,
+      orderId: order.id,
+      buyerTaxCode: opts.buyerTaxCode ?? null,
+      buyerCompany: opts.buyerCompany ?? (opts.buyerTaxCode ? "Công ty thử" : null),
+    },
+  });
+}

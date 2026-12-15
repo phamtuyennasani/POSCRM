@@ -11,7 +11,18 @@ import type { OutboxJob } from "@/generated/prisma/client";
 export type JobHandler = (job: OutboxJob) => Promise<unknown>;
 
 /** Lỗi do dữ liệu (không phải do mạng): không thử lại, chờ người xử lý. */
-export class PermanentJobError extends Error {}
+export class PermanentJobError extends Error {
+  /** Đánh dấu bằng thuộc tính: ở chế độ phát triển, Next có thể nạp module này nhiều bản
+   *  (trang, API, worker), khi đó `instanceof` giữa các bản không còn đúng. */
+  readonly permanent = true;
+}
+
+function isPermanent(e: unknown): boolean {
+  return (
+    e instanceof PermanentJobError ||
+    (typeof e === "object" && e !== null && (e as { permanent?: unknown }).permanent === true)
+  );
+}
 
 const g = globalThis as unknown as { __poscrmJobHandlers?: Map<string, JobHandler> };
 const handlers: Map<string, JobHandler> = g.__poscrmJobHandlers ?? new Map();
@@ -102,7 +113,7 @@ async function runJob(job: OutboxJob) {
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    const permanent = e instanceof PermanentJobError;
+    const permanent = isPermanent(e);
     const giveUp = permanent || attempts >= job.maxAttempts;
     await prisma.outboxJob.update({
       where: { id: job.id },

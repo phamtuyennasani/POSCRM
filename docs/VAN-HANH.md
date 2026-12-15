@@ -138,3 +138,14 @@ Phải thử khôi phục thật sang một máy khác ít nhất một lần tr
 ## 8. Mất internet
 
 Phần mềm chạy trong mạng wifi của quán nên mất internet vẫn bán, in, thu tiền mặt bình thường. Các việc cần internet (hóa đơn điện tử, kiểm tra chuyển khoản) nằm chờ trong hàng đợi và tự gửi khi có mạng lại.
+
+## 9. Hóa đơn điện tử
+
+Bật ở **Quản lý → Bán hàng → Hóa đơn điện tử → Cài đặt** (người có quyền hệ thống). Trước khi bật cần khai báo tên, địa chỉ, mã số thuế của quán ở **Cài đặt chung**.
+
+- Nhà cung cấp "Thử nghiệm" chỉ để tập: hóa đơn không gửi cơ quan thuế. Có chế độ giả lập mất mạng và lỗi dữ liệu để tập xử lý. Khi có tài khoản thật, nhà cung cấp thật được thêm vào danh sách này.
+- Đang tắt: hóa đơn của đơn đã thu vẫn lưu ở trạng thái "chờ gửi". Bật lên thì phần mềm gửi ngay mọi hóa đơn đang chờ.
+- Mất internet: hóa đơn giữ "chờ gửi", tự gửi lại trong 7 ngày; có mạng lại thì gửi ngay. Trang Hóa đơn điện tử có "Nhật ký mất kết nối" ghi giờ bắt đầu, giờ có lại, số lần gửi lỗi, dùng làm chứng cứ khi gửi trễ.
+- Lỗi dữ liệu (ví dụ mã số thuế người mua sai): hóa đơn dừng ở "Lỗi dữ liệu" và báo ở đầu trang quản lý. Bấm vào hóa đơn, sửa thông tin (nút "Tra cứu" điền tên, địa chỉ theo mã số thuế), bấm "Phát hành lại". Nhiều hóa đơn cùng lỗi (ví dụ quên mã số thuế của quán) thì sửa nguyên nhân rồi chọn nhiều dòng, bấm "Phát hành lại" một lần.
+- Hạn gửi theo cài đặt ("trong ngày lập" hoặc "ngày làm việc tiếp theo"); sắp quá hạn báo vàng, quá hạn báo đỏ ở đầu trang quản lý.
+- Sai sót sau khi phát hành: "Điều chỉnh" (sửa thông tin người mua), "Thay thế" (lập hóa đơn mới thay hóa đơn sai), "Hủy" (chỉ khi nhà cung cấp cho phép). Cần quyền hoàn tiền và ghi lý do; vai trò "cần PIN quản lý" thì nhập PIN.

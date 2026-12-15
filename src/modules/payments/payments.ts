@@ -25,6 +25,8 @@ import { requireShift } from "@/modules/shifts/lock";
 import { bankConfigOf, terminalsOf } from "./methods";
 import { buildVietQr, transferContent } from "./vietqr";
 import { CARD_TYPES, paymentLabel } from "./labels";
+import { buyerSchema, type Buyer } from "@/modules/einvoice/buyer";
+import { queueEInvoice } from "@/modules/einvoice/service";
 
 export { paymentLabel };
 
@@ -37,20 +39,7 @@ const noCardNumber = (v: string | null | undefined) =>
   !v || !FULL_CARD_NUMBER.test(v) || v.replace(/\D/g, "").length < 12;
 
 /** Thông tin xuất hóa đơn công ty (1B.3.9), tùy chọn. Mã số thuế cá nhân là số định danh 12 số. */
-export const buyerSchema = z.object({
-  taxCode: z
-    .string()
-    .trim()
-    .regex(
-      /^(\d{10}(-\d{3})?|\d{12})$/,
-      "Mã số thuế gồm 10 chữ số (chi nhánh thêm -XXX) hoặc 12 chữ số",
-    ),
-  company: z.string().trim().min(1, "Chưa nhập tên đơn vị").max(255),
-  address: z.string().trim().max(255).default(""),
-  email: z.union([z.literal(""), z.email("Email nhận hóa đơn không hợp lệ").max(191)]).default(""),
-  buyerName: z.string().trim().max(191).default(""),
-});
-export type Buyer = z.infer<typeof buyerSchema>;
+export { buyerSchema, type Buyer };
 
 const finishFields = {
   buyer: buyerSchema.nullable().optional(),
@@ -123,7 +112,7 @@ async function completeInTx(
     where: { orderId: order.id, releasedAt: null },
     data: { releasedAt: now },
   });
-  await tx.eInvoice.upsert({
+  const einvoice = await tx.eInvoice.upsert({
     where: { orderId: order.id },
     create: {
       branchId: order.branchId,
@@ -137,6 +126,9 @@ async function completeInTx(
     },
     update: {},
   });
+  // Tự phát hành qua hàng đợi khi đã bật (2.1.3); chưa bật thì hóa đơn giữ "chờ gửi"
+  if ((await getSettings(order.branchId))["einvoice.provider"] !== "off")
+    await queueEInvoice(order.branchId, einvoice.id, `Hóa đơn ${order.code}`, tx);
   await writeAudit(tx, actor, {
     action: "order.complete",
     entityType: "order",
@@ -523,7 +515,18 @@ async function receiptData(branchId: string, orderId: string, reprint: boolean) 
   });
   const order = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
-    include: { customer: true, einvoice: true },
+    include: {
+      customer: true,
+      einvoice: {
+        include: {
+          corrections: {
+            where: { kind: "REPLACE", status: "ISSUED" },
+            orderBy: { issuedAt: "desc" },
+            take: 1,
+          },
+        },
+      },
+    },
   });
   const cashierId = payments.at(-1)?.createdBy ?? null;
   const cashier = cashierId
@@ -532,6 +535,13 @@ async function receiptData(branchId: string, orderId: string, reprint: boolean) 
   const { data } = await billData(branchId, orderId, cashier);
   const cash = payments.filter((p) => p.kind === "CASH");
   const inv = order.einvoice;
+  // Mã tra cứu hóa đơn điện tử (2.1.5): hóa đơn đã thay thế thì in mã của hóa đơn thay thế
+  const settings = await getSettings(branchId);
+  const issued = inv?.corrections[0] ?? (inv && inv.status !== "CANCELLED" ? inv : null);
+  const portal = settings["einvoice.lookupPortal"] || null;
+  const lookup = issued?.lookupCode
+    ? { code: issued.lookupCode, url: issued.lookupUrl ?? portal }
+    : null;
   const out: BillData = {
     ...data,
     at: (order.completedAt ?? new Date()).toISOString(),
@@ -549,11 +559,27 @@ async function receiptData(branchId: string, orderId: string, reprint: boolean) 
           }
         : null,
     reprint,
+    lookup,
+    einvoicePending:
+      !lookup &&
+      settings["einvoice.provider"] !== "off" &&
+      !!inv &&
+      ["PENDING", "SENDING", "FAILED"].includes(inv.status),
   };
   return out;
 }
 
 /** In hóa đơn (1B.3.13): số liên theo cài đặt, mở két nếu có tiền mặt. */
+/** Bản in hóa đơn của đơn đã thu (dùng khi in, in lại và kiểm thử). */
+export async function receiptDoc(branchId: string, orderId: string, reprint: boolean) {
+  return billDoc(
+    "RECEIPT",
+    await receiptData(branchId, orderId, reprint),
+    await getTemplateOptions(branchId, "RECEIPT"),
+    await storeInfo(branchId),
+  );
+}
+
 export async function printReceipt(
   branchId: string,
   orderId: string,
@@ -562,12 +588,7 @@ export async function printReceipt(
   const printer = await receiptPrinter(branchId);
   if (!printer) throw notFound(NO_RECEIPT_PRINTER);
   const s = await getSettings(branchId);
-  const doc = billDoc(
-    "RECEIPT",
-    await receiptData(branchId, orderId, !!opts.reprint),
-    await getTemplateOptions(branchId, "RECEIPT"),
-    await storeInfo(branchId),
-  );
+  const doc = await receiptDoc(branchId, orderId, !!opts.reprint);
   await queuePrint({
     branchId,
     printerId: printer.id,

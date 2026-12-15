@@ -157,6 +157,33 @@ export const SETTINGS = {
     default: 0,
     label: "Tự khóa màn hình sau (phút, 0 là không)",
   },
+  // Hóa đơn điện tử (2.1, KE-HOACH 5.5 "Quy tắc phát hành"). "off": chưa gửi đi, hóa đơn giữ chờ gửi;
+  // "mock": nhà cung cấp Thử nghiệm. Nhà cung cấp thật thêm vào đây khi có tài khoản (2.1.1).
+  "einvoice.provider": {
+    schema: z.enum(["off", "mock"]),
+    default: "off",
+    label: "Nhà cung cấp hóa đơn điện tử",
+  },
+  "einvoice.mockMode": {
+    schema: z.enum(["success", "network-error", "data-error"]),
+    default: "success",
+    label: "Chế độ của nhà cung cấp Thử nghiệm",
+  },
+  "einvoice.deadline": {
+    schema: z.enum(["same-day", "next-working-day"]),
+    default: "same-day",
+    label: "Hạn gửi hóa đơn điện tử",
+  },
+  "einvoice.warnHours": {
+    schema: z.number().int().min(1).max(23),
+    default: 3,
+    label: "Báo sắp quá hạn trước (giờ)",
+  },
+  "einvoice.lookupPortal": {
+    schema: z.union([z.url({ protocol: /^https?$/ }), z.literal("")]),
+    default: "",
+    label: "Trang tra cứu hóa đơn của nhà cung cấp",
+  },
   // Sao lưu (1B.7.1, KE-HOACH 5.10). Sao lưu đêm luôn bật; thư mục trên máy chủ ở BACKUP_DIR của .env.
   "backup.externalDir": {
     schema: z

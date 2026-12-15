@@ -31,6 +31,7 @@ interface Job {
 const TYPE_LABEL: Record<string, string> = {
   print: "In",
   "einvoice.issue": "Phát hành HĐĐT",
+  "einvoice.correct": "Sửa HĐĐT",
   backup: "Sao lưu",
   "backup.copy": "Chép sao lưu ra ổ ngoài",
 };

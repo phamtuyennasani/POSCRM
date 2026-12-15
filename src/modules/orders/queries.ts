@@ -175,6 +175,7 @@ export async function getOrder(branchId: string, orderId: string) {
     totals: {
       itemsTotal: price.itemsTotal,
       orderDiscount: price.orderDiscount,
+      discountShares: price.discountShares,
       surcharges: price.surcharges,
       surchargeTotal: price.surchargeTotal,
       taxBuckets: price.taxBuckets,

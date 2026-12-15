@@ -1,7 +1,7 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: chưa bắt đầu. Điều kiện: Giai đoạn 1 đã nghiệm thu.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.5, 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
 
@@ -19,15 +19,15 @@ Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện
 ### 2.1 Hóa đơn điện tử
 
 - [ ] 2.1.1 Hoàn thiện bộ kết nối với nhà cung cấp trên môi trường thật
-- [ ] 2.1.2 Ánh xạ dữ liệu đơn sang hóa đơn: người bán, món, đơn giá, số lượng, thu khác, giảm giá, thuế theo phương pháp của quán
-- [ ] 2.1.3 Đơn trả đủ tự phát hành qua hàng đợi; trạng thái chờ gửi, đã phát hành, lỗi
-- [ ] 2.1.4 Tự thử lại khi lỗi mạng; lỗi dữ liệu thì dừng và báo người xử lý
-- [ ] 2.1.5 In mã tra cứu hoặc mã QR tra cứu lên hóa đơn giấy; in lại sau khi phát hành
-- [ ] 2.1.6 Cảnh báo hóa đơn sắp quá hạn gửi cơ quan thuế
-- [ ] 2.1.7 Màn theo dõi: lọc theo trạng thái, xem lỗi, phát hành lại từng cái hoặc hàng loạt
-- [ ] 2.1.8 Tra cứu mã số thuế tự điền tên và địa chỉ người mua (khi có internet)
-- [ ] 2.1.9 Nhật ký thời gian mất kết nối để làm chứng cứ khi gửi trễ
-- [ ] 2.1.10 Hủy, điều chỉnh, thay thế hóa đơn đã phát hành
+- [x] 2.1.2 Ánh xạ dữ liệu đơn sang hóa đơn: người bán, món, đơn giá, số lượng, thu khác, giảm giá (dòng âm theo mức thuế), làm tròn, thuế theo phương pháp của quán; tổng các dòng khớp tổng đơn (15/12/2026)
+- [x] 2.1.3 Đơn trả đủ tự phát hành qua hàng đợi; trạng thái chờ gửi, đã phát hành, lỗi; bật bằng cài đặt nhà cung cấp, có nhà cung cấp "Thử nghiệm" (15/12/2026)
+- [x] 2.1.4 Tự thử lại khi lỗi mạng (liên tục 7 ngày, có mạng lại thì gửi ngay hóa đơn đang chờ); lỗi dữ liệu thì dừng và báo người xử lý (15/12/2026)
+- [x] 2.1.5 In mã tra cứu hoặc mã QR tra cứu lên hóa đơn giấy; chưa phát hành thì in "đang phát hành"; in lại sau khi phát hành (15/12/2026)
+- [x] 2.1.6 Cảnh báo hóa đơn sắp quá hạn gửi cơ quan thuế (hạn theo cài đặt, báo ở trang hóa đơn điện tử và đầu trang quản lý) (15/12/2026)
+- [x] 2.1.7 Màn theo dõi: lọc theo trạng thái, xem lỗi, phát hành lại từng cái hoặc hàng loạt (15/12/2026)
+- [x] 2.1.8 Tra cứu mã số thuế tự điền tên và địa chỉ người mua (khi có internet, qua nhà cung cấp), ở màn thanh toán và màn xử lý lỗi (15/12/2026)
+- [x] 2.1.9 Nhật ký thời gian mất kết nối để làm chứng cứ khi gửi trễ (15/12/2026)
+- [x] 2.1.10 Hủy, điều chỉnh, thay thế hóa đơn đã phát hành (quyền hoàn tiền, bắt buộc lý do) (15/12/2026)
 
 ### 2.2 Hoàn tiền
 
@@ -115,10 +115,10 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 
 ### Tự động
 
-- [ ] T2.1 Hóa đơn điện tử: dữ liệu gửi đi khớp từng dòng và tổng tiền của đơn
-- [ ] T2.2 Mất kết nối 10 lần liên tiếp rồi có lại: mỗi đơn đúng một hóa đơn, không trùng, không sót
-- [ ] T2.3 Lỗi dữ liệu từ nhà cung cấp: dừng thử lại, hiện trong danh sách lỗi
-- [ ] T2.4 Cảnh báo quá hạn bật đúng theo thời hạn cài đặt
+- [x] T2.1 Hóa đơn điện tử: dữ liệu gửi đi khớp từng dòng và tổng tiền của đơn (15/12/2026)
+- [x] T2.2 Mất kết nối 10 lần liên tiếp rồi có lại: mỗi đơn đúng một hóa đơn, không trùng, không sót (15/12/2026)
+- [x] T2.3 Lỗi dữ liệu từ nhà cung cấp: dừng thử lại, hiện trong danh sách lỗi (15/12/2026)
+- [x] T2.4 Cảnh báo quá hạn bật đúng theo thời hạn cài đặt (15/12/2026)
 - [ ] T2.5 Hoàn tiền một phần: tiền hoàn đúng, ca ghi nhận đúng, đơn gốc không bị sửa
 - [ ] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử
 - [ ] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái
@@ -130,6 +130,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
 - T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
 - T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
+- [x] T2.16 Thay thế, điều chỉnh, hủy hóa đơn đã phát hành: cần quyền và lý do, gửi nhà cung cấp đúng một lần, hóa đơn gốc đổi trạng thái (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 
