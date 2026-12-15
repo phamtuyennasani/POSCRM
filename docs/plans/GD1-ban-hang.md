@@ -1,7 +1,7 @@
 # Giai đoạn 1: Bán hàng cốt lõi
 
 Trạng thái: đang làm (bắt đầu 14/12/2026). Điều kiện: Giai đoạn 0 đã nghiệm thu. Trong lúc chờ nghiệm thu GĐ0 và thông tin máy in, hóa đơn điện tử, làm trước các phần không phụ thuộc hai việc đó.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.7, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.7, 5.8, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F.
 
 ## Kết quả cần đạt
 
@@ -211,10 +211,10 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1B.5 Hóa đơn và báo cáo
 
-- [ ] 1B.5.1 Danh sách hóa đơn: lọc theo ngày, bàn, nhân viên, hình thức; xem chi tiết; in lại; xuất Excel
-- [ ] 1B.5.2 Báo cáo ca
-- [ ] 1B.5.3 Báo cáo cuối ngày: tổng hợp, thu chi, hàng hóa; in khổ giấy bếp và A4
-- [ ] 1B.5.4 Trang Tổng quan: doanh thu trong ngày, bàn đang dùng, số khách, món bán chạy, hủy món theo lý do
+- [x] 1B.5.1 Danh sách hóa đơn: lọc theo ngày, ca, bàn, nhân viên, hình thức; xem chi tiết; in lại; xuất Excel; hóa đơn thuộc ngày bán hàng lúc thu đủ tiền; thu ngân chỉ thấy hóa đơn ca của mình (15/12/2026)
+- [x] 1B.5.2 Báo cáo ca: số liệu ca, hàng hóa, hủy món trong giờ ca; ca đang mở xem và in số liệu tới lúc đó (15/12/2026)
+- [x] 1B.5.3 Báo cáo cuối ngày: tổng hợp, theo hình thức (khớp doanh thu), theo ca, thu chi, hàng hóa, hủy món theo lý do; in khổ giấy cuộn và A4; xuất Excel (15/12/2026)
+- [x] 1B.5.4 Trang Tổng quan: doanh thu trong ngày (so với cùng giờ tuần trước), bàn đang dùng, số khách, món bán chạy, hủy món theo lý do, doanh thu 14 ngày (15/12/2026)
 
 ### 1B.6 Quản trị
 
@@ -247,7 +247,7 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.12 Đơn đã trả đủ: mọi lệnh sửa đều bị từ chối (15/12/2026)
 - [x] T1B.13 Mã VietQR sinh ra đúng số tài khoản và số tiền (giải mã lại để so) (15/12/2026)
 - [x] T1B.14 Kết ca: tiền mặt lý thuyết = đầu ca + thu tiền mặt + phiếu thu − phiếu chi (15/12/2026)
-- [ ] T1B.15 Báo cáo cuối ngày khớp tổng các hóa đơn; đơn lúc 01:00 thuộc ngày bán hàng hôm trước
+- [x] T1B.15 Báo cáo cuối ngày khớp tổng các hóa đơn; đơn lúc 01:00 thuộc ngày bán hàng hôm trước (15/12/2026)
 - [x] T1B.16 Luồng: một bữa tại bàn trọn vẹn, trả nửa tiền mặt nửa chuyển khoản (15/12/2026)
 - [x] T1B.17 Luồng: đơn mang về trả trước, bếp nhận phiếu sau khi thu tiền (15/12/2026)
 - [x] T1B.18 Luồng: chia một bàn thành hai hóa đơn, trả riêng từng cái (15/12/2026)

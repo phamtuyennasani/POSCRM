@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BarChart3,
   ChevronDown,
   Keyboard,
+  ReceiptText,
   Lock,
   LogOut,
   Plus,
@@ -23,6 +25,7 @@ import { formatDuration, formatMoney } from "@/lib/format";
 import { initials, matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
+import { P } from "@/modules/auth/permissions";
 import { usePos } from "./pos-app";
 import { ShiftChip } from "./shift-dialogs";
 import { orderLabel, type FloorOrder } from "./types";
@@ -155,6 +158,7 @@ export function TopBar() {
           name={me.name}
           roleName={me.roleName}
           canAdmin={ADMIN_PERMISSIONS.some((p) => me.grants[p])}
+          canReport={!!me.grants[P.REPORT]}
         />
       </div>
     </header>
@@ -165,10 +169,12 @@ function UserMenu({
   name,
   roleName,
   canAdmin,
+  canReport,
 }: {
   name: string;
   roleName: string;
   canAdmin: boolean;
+  canReport: boolean;
 }) {
   const { setDialog } = usePos();
   const [open, setOpen] = useState(false);
@@ -203,6 +209,16 @@ function UserMenu({
             <Link href="/quan-ly" className={item}>
               <Settings2 size={16} /> Trang quản lý
             </Link>
+          ) : null}
+          {canReport ? (
+            <>
+              <Link href="/quan-ly/hoa-don" className={item}>
+                <ReceiptText size={16} /> Hóa đơn, in lại
+              </Link>
+              <Link href="/quan-ly/bao-cao" className={item}>
+                <BarChart3 size={16} /> Báo cáo
+              </Link>
+            </>
           ) : null}
           <button
             type="button"

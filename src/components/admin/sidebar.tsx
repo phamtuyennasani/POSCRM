@@ -207,10 +207,10 @@ export function AdminSidebar({
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-line bg-white lg:block">
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-line bg-white lg:block print:hidden">
         {nav}
       </aside>
-      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-2.5 lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-2.5 lg:hidden print:hidden">
         <button
           aria-label="Mở menu"
           onClick={() => setMobileOpen(true)}

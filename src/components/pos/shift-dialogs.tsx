@@ -109,7 +109,7 @@ export function ShiftChip() {
             <LogOut size={16} /> Kết ca
           </button>
           {can(P.REPORT) ? (
-            <Link href="/quan-ly/hoa-don" className={item}>
+            <Link href="/quan-ly/hoa-don?tab=ca" className={item}>
               <ListChecks size={16} /> Danh sách ca
             </Link>
           ) : null}

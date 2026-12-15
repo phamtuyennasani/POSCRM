@@ -21,19 +21,19 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
-Cập nhật: 15/12/2026. Giai đoạn 0: phần code xong (thêm 0.2.9: tự kết nối lại MySQL sau khi khởi động lại), chờ máy in, hóa đơn điện tử và thử trên thiết bị của quán. Giai đoạn 1: xong toàn bộ phần code chặng 1A, chặng 1A chờ thử trên thiết bị thật và nghiệm thu. Chặng 1B: xong 1B.1 chuyển bàn, ghép bàn, tách bàn, tách hóa đơn cùng bàn (kèm lối tắt "thanh toán trước một số món"), một đơn nhiều bàn, phiếu báo bếp. Xong 1B.2 giảm giá, thu khác, thuế (khối thuế theo từng thuế suất có trên màn thanh toán). Xong 1B.3 thanh toán: in tạm tính kèm mã QR chuyển khoản, màn thanh toán nhiều hình thức (tiền mặt, chuyển khoản VietQR, thẻ), chia đều theo đầu người, gắn khách, thông tin hóa đơn công ty, hóa đơn điện tử "chờ gửi", in hóa đơn, mở két, bán mang về trả trước. Xong 1B.4 ca và thu chi: mở ca (một ca đang mở cho cả quán, chưa mở ca vẫn gọi món nhưng không thu tiền được), phiếu thu và phiếu chi in ra kèm mở két, kết ca đếm tiền theo mệnh giá, ghi chênh lệch và lý do, đối chiếu tiền thẻ theo từng máy POS, in phiếu bàn giao ca, trang "Hóa đơn và ca" xem lại và in lại. Việc tiếp theo: 1B.5 hóa đơn và báo cáo. Số ở dạng "đã xong / tổng số".
+Cập nhật: 15/12/2026. Giai đoạn 0: phần code xong (thêm 0.2.9: tự kết nối lại MySQL sau khi khởi động lại), chờ máy in, hóa đơn điện tử và thử trên thiết bị của quán. Giai đoạn 1: xong toàn bộ phần code chặng 1A, chặng 1A chờ thử trên thiết bị thật và nghiệm thu. Chặng 1B: xong 1B.1 chuyển bàn, ghép bàn, tách bàn, tách hóa đơn cùng bàn (kèm lối tắt "thanh toán trước một số món"), một đơn nhiều bàn, phiếu báo bếp. Xong 1B.2 giảm giá, thu khác, thuế (khối thuế theo từng thuế suất có trên màn thanh toán). Xong 1B.3 thanh toán: in tạm tính kèm mã QR chuyển khoản, màn thanh toán nhiều hình thức (tiền mặt, chuyển khoản VietQR, thẻ), chia đều theo đầu người, gắn khách, thông tin hóa đơn công ty, hóa đơn điện tử "chờ gửi", in hóa đơn, mở két, bán mang về trả trước. Xong 1B.4 ca và thu chi: mở ca (một ca đang mở cho cả quán, chưa mở ca vẫn gọi món nhưng không thu tiền được), phiếu thu và phiếu chi in ra kèm mở két, kết ca đếm tiền theo mệnh giá, ghi chênh lệch và lý do, đối chiếu tiền thẻ theo từng máy POS, in phiếu bàn giao ca, trang "Hóa đơn và ca" xem lại và in lại. Xong 1B.5 hóa đơn và báo cáo: hóa đơn tính vào ngày bán hàng lúc thu đủ tiền, danh sách hóa đơn lọc theo ngày, ca, bàn, nhân viên, hình thức, xem chi tiết, in lại, xuất Excel; báo cáo ca và báo cáo cuối ngày (theo hình thức khớp doanh thu, theo ca, thu chi, hàng hóa, hủy món theo lý do) in khổ giấy cuộn, in A4, xuất Excel; trang Tổng quan có doanh thu so với cùng giờ tuần trước, bàn đang dùng, món bán chạy, doanh thu 14 ngày. Việc tiếp theo: 1B.6 quản trị. Số ở dạng "đã xong / tổng số".
 
 | Giai đoạn | Công việc | Kiểm thử tự động | Kiểm thử thủ công | Nghiệm thu | Cần từ bạn |
 |---|:-:|:-:|:-:|:-:|:-:|
 | 0. Nền tảng | 55/59 | 14/14 | 0/7 | 0/4 | 0/2 |
-| 1. Bán hàng | 109/120 | 36/37 | 0/14 | 0/9 | 0/6 |
+| 1. Bán hàng | 113/120 | 37/37 | 0/14 | 0/9 | 0/6 |
 | 2. Hóa đơn điện tử, vận hành | 0/49 | 0/13 | 0/7 | 0/6 | 0/4 |
 | 3. Khách hàng | 0/37 | 0/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 0/37 | 0/15 | 0/4 | 0/4 | 0/5 |
 | 5. Nhân viên, kết nối | 0/38 | 0/14 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **142/411** | **40/137** | **0/53** | **0/42** | **0/29** |
+| **Tổng** | **146/411** | **41/137** | **0/53** | **0/42** | **0/29** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 

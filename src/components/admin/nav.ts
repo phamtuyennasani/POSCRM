@@ -138,8 +138,7 @@ export const ADMIN_NAV: NavGroup[] = [
     icon: "chart",
     href: "/quan-ly/bao-cao",
     permission: P.REPORT,
-    ready: false,
-    phase: "GĐ1",
+    ready: true,
   },
   {
     key: "system",

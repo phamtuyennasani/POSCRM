@@ -65,7 +65,9 @@ test("chủ quán đăng nhập bằng mật khẩu, mở được các trang qu
   await loginWithPassword(page, SEED.owner.name, SEED.owner.password);
   await expect(page).toHaveURL(/\/quan-ly/);
   const pages: [string, RegExp][] = [
-    ["/quan-ly", /Xin chào/],
+    ["/quan-ly", /Tổng quan/],
+    ["/quan-ly/hoa-don", /Hóa đơn và ca/],
+    ["/quan-ly/bao-cao", /Báo cáo/],
     ["/quan-ly/nguoi-dung", /Người dùng/],
     ["/quan-ly/vai-tro", /Vai trò/],
     ["/quan-ly/nhat-ky", /Nhật ký/],

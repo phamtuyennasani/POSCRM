@@ -4,6 +4,7 @@
 import { formatDateTime, formatMoney } from "@/lib/format";
 import type { TaxBucket, TaxMethod } from "@/modules/orders/pricing";
 import { taxRateLabel } from "@/modules/orders/pricing";
+import type { SalesReport } from "@/modules/reports/shared";
 import type { PrintBlock, PrintDoc } from "./document";
 import {
   FONT_SCALES,
@@ -642,4 +643,174 @@ export function cashVoucherDoc(d: CashVoucherData, store: StoreInfo): PrintDoc {
   });
   b.push({ type: "space", height: 70 });
   return { title: `${title} ${d.code}`, blocks: b };
+}
+
+// ───────────────────────────── Báo cáo ngày, báo cáo ca (1B.5.2, 1B.5.3) ─────────────────────────────
+
+/** In báo cáo ra máy in hóa đơn (khổ giấy cuộn): tổng hợp, hình thức, ca, thu chi, hủy món, hàng hóa. */
+export function salesReportDoc(r: SalesReport, store: StoreInfo): PrintDoc {
+  const b: PrintBlock[] = [];
+  const title = r.kind === "shift" ? "BÁO CÁO CA" : "BÁO CÁO CUỐI NGÀY";
+  if (store.name) b.push({ type: "text", text: store.name, align: "center", size: 24, bold: true });
+  b.push({ type: "text", text: title, align: "center", size: 30, bold: true });
+  b.push({ type: "text", text: r.title, align: "center", size: 20 });
+  b.push({
+    type: "text",
+    text: `In lúc ${formatDateTime(r.generatedAt)}`,
+    align: "center",
+    size: 18,
+  });
+  b.push({ type: "divider" });
+  b.push({ type: "row", left: "Doanh thu", right: formatMoney(r.revenue), size: 26, bold: true });
+  b.push({
+    type: "row",
+    left: "Số hóa đơn · khách",
+    right: `${r.receipts} · ${r.guests}`,
+    size: 22,
+  });
+  if (r.receipts)
+    b.push({
+      type: "row",
+      left: "Trung bình / hóa đơn",
+      right: formatMoney(Math.round(r.revenue / r.receipts)),
+      size: 22,
+    });
+  b.push({ type: "divider", style: "dashed" });
+  b.push({ type: "text", text: "Theo hình thức", size: 22, bold: true });
+  if (!r.byMethod.length) b.push({ type: "text", text: "Chưa có khoản thu", size: 20 });
+  for (const m of r.byMethod)
+    b.push({ type: "row", left: `${m.name} (${m.count})`, right: formatMoney(m.amount), size: 22 });
+  if (r.byType.length > 1) {
+    b.push({ type: "text", text: "Theo loại đơn", size: 22, bold: true });
+    for (const t of r.byType)
+      b.push({
+        type: "row",
+        left: `${t.label} (${t.count})`,
+        right: formatMoney(t.amount),
+        size: 22,
+      });
+  }
+  b.push({ type: "divider", style: "dashed" });
+  b.push({ type: "row", left: "Tiền hàng", right: formatMoney(r.gross), size: 22 });
+  if (r.itemDiscount)
+    b.push({ type: "row", left: "Giảm giá món", right: minus(r.itemDiscount), size: 22 });
+  if (r.orderDiscount)
+    b.push({ type: "row", left: "Giảm giá cả đơn", right: minus(r.orderDiscount), size: 22 });
+  if (r.surcharge) b.push({ type: "row", left: "Thu khác", right: signed(r.surcharge), size: 22 });
+  if (r.taxAdded)
+    b.push({ type: "row", left: "Thuế cộng thêm", right: signed(r.taxAdded), size: 22 });
+  if (r.rounding) b.push({ type: "row", left: "Làm tròn", right: signed(r.rounding), size: 22 });
+  b.push({ type: "row", left: "Doanh thu", right: formatMoney(r.revenue), size: 22, bold: true });
+  if (r.taxTotal)
+    b.push({ type: "row", left: "Trong đó thuế GTGT", right: formatMoney(r.taxTotal), size: 20 });
+  if (r.cash) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Tiền mặt trong két", size: 22, bold: true });
+    b.push({ type: "row", left: "Tiền đầu ca", right: formatMoney(r.cash.openingCash), size: 22 });
+    b.push({ type: "row", left: "Thu tiền mặt", right: signed(r.cash.cashSales), size: 22 });
+    if (r.cash.cashVoids)
+      b.push({ type: "row", left: "Hủy khoản ca trước", right: minus(r.cash.cashVoids), size: 22 });
+    b.push({
+      type: "row",
+      left: "Phiếu thu − phiếu chi",
+      right: signed(r.cash.cashIn - r.cash.cashOut),
+      size: 22,
+    });
+    b.push({
+      type: "row",
+      left: "Tiền mặt lý thuyết",
+      right: formatMoney(r.cash.expectedCash),
+      size: 22,
+      bold: true,
+    });
+    if (r.cash.countedCash != null)
+      b.push({
+        type: "row",
+        left: "Tiền đếm được",
+        right: formatMoney(r.cash.countedCash),
+        size: 22,
+      });
+    if (r.cash.difference != null)
+      b.push({
+        type: "row",
+        left: "Chênh lệch",
+        right: signed(r.cash.difference),
+        size: 22,
+        bold: true,
+      });
+  }
+  if (r.kind === "day" && r.shifts.length) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Theo ca", size: 22, bold: true });
+    for (const s of r.shifts) {
+      b.push({
+        type: "row",
+        left: `${s.name.split(" · ")[0]} · ${s.openedBy}`,
+        right: formatMoney(s.revenue),
+        size: 22,
+      });
+      b.push({
+        type: "row",
+        left: `  ${s.receipts} hóa đơn`,
+        right: s.difference == null ? "đang mở" : `lệch ${signed(s.difference)}`,
+        size: 20,
+      });
+    }
+  }
+  if (r.vouchers.list.length) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Thu chi", size: 22, bold: true });
+    for (const v of r.vouchers.list)
+      b.push({
+        type: "row",
+        left: `${v.code} ${v.category}`,
+        right: v.kind === "OUT" ? minus(v.amount) : signed(v.amount),
+        size: 20,
+      });
+    b.push({
+      type: "row",
+      left: "Thu / chi",
+      right: `${formatMoney(r.vouchers.in)} / ${formatMoney(r.vouchers.out)}`,
+      size: 22,
+    });
+  }
+  b.push({ type: "divider", style: "dashed" });
+  b.push({
+    type: "row",
+    left: `Hủy món · ${r.cancels.count} lần`,
+    right: formatMoney(r.cancels.amount),
+    size: 22,
+    bold: true,
+  });
+  for (const c of r.cancels.byReason)
+    b.push({
+      type: "row",
+      left: `  ${c.reason} (${c.count})`,
+      right: formatMoney(c.amount),
+      size: 20,
+    });
+  if (r.cancelledOrders.length)
+    b.push({ type: "row", left: "Đơn hủy", right: String(r.cancelledOrders.length), size: 22 });
+  if (r.items.length) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: "Hàng hóa bán ra", size: 22, bold: true });
+    for (const i of r.items) {
+      if (!i.qty) continue;
+      b.push({
+        type: "cols",
+        size: 20,
+        cols: [
+          { text: i.name, width: 56 },
+          {
+            text: i.byWeight ? `${qtyText(i.qty / 1000)}${i.unit}` : qtyText(i.qty / 1000),
+            width: 16,
+            align: "right",
+          },
+          { text: formatMoney(i.amount), width: 28, align: "right" },
+        ],
+      });
+    }
+  }
+  b.push({ type: "space", height: 40 });
+  return { title: `${title} ${r.title}`, blocks: b };
 }

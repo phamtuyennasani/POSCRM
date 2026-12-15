@@ -5,7 +5,7 @@ import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, Empty, Notice } from "@/components/ui/card";
+import { Card, Empty } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
@@ -18,9 +18,12 @@ import {
   formatTime,
 } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import Link from "next/link";
 import { CASH_KIND_LABEL, type ShiftView } from "@/modules/shifts/shared";
+import { InvoiceBrowser, type InvoiceBrowserProps } from "@/components/reports/invoice-browser";
 
-// Hóa đơn và ca (1B.4.5): danh sách ca, xem lại số liệu lúc kết ca, in lại phiếu bàn giao.
+// Hóa đơn và ca: danh sách hóa đơn (1B.5.1); danh sách ca, xem lại số liệu lúc kết ca,
+// in lại phiếu bàn giao (1B.4.5).
 
 interface Row {
   id: string;
@@ -57,8 +60,12 @@ function fromDay(r: Range): string | null {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export function ShiftsClient({ own }: { own: boolean }) {
-  const [tab, setTab] = useState<"invoices" | "shifts">("shifts");
+export function ShiftsClient({
+  own,
+  initialTab,
+  ...browser
+}: InvoiceBrowserProps & { initialTab: "invoices" | "shifts" }) {
+  const [tab, setTab] = useState<"invoices" | "shifts">(initialTab);
   const [range, setRange] = useState<Range>("7d");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -87,8 +94,8 @@ export function ShiftsClient({ own }: { own: boolean }) {
         title="Hóa đơn và ca"
         description={
           own
-            ? "Các ca bạn mở hoặc kết. Xem lại số liệu lúc kết ca, in lại phiếu bàn giao."
-            : "Các ca của quán: tiền đầu ca, tiền mặt lý thuyết, tiền đếm được, chênh lệch."
+            ? "Hóa đơn và ca bạn mở hoặc kết. Xem chi tiết, in lại hóa đơn, phiếu bàn giao ca."
+            : "Hóa đơn theo ngày bán hàng lúc thu đủ tiền; các ca: tiền đầu ca, tiền mặt lý thuyết, đếm thực tế, chênh lệch."
         }
       />
       <Tabs
@@ -100,10 +107,7 @@ export function ShiftsClient({ own }: { own: boolean }) {
         ]}
       />
       {tab === "invoices" ? (
-        <Notice tone="blue">
-          Danh sách hóa đơn (lọc theo ngày, bàn, nhân viên, hình thức, xuất Excel) làm ở mục 1B.5.1.
-          Hóa đơn của từng ca xem tạm ở cột Hóa đơn bên tab Ca làm việc.
-        </Notice>
+        <InvoiceBrowser own={own} {...browser} />
       ) : (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
@@ -246,6 +250,12 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             Đóng
           </Button>
+          <Link
+            href={`/quan-ly/bao-cao?tab=ca&ca=${id}`}
+            className="inline-flex h-10 items-center rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
+          >
+            Báo cáo ca · hàng hóa
+          </Link>
           <Button variant="primary" loading={busy} disabled={!v} onClick={() => void reprint()}>
             <Printer size={16} />{" "}
             {v?.status === "OPEN" ? "In số liệu tới lúc này" : "In lại phiếu bàn giao"}

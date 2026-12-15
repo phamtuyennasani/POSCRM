@@ -6,13 +6,23 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Stat, Notice } from "@/components/ui/card";
 import { listenerCount } from "@/modules/realtime/bus";
 import { formatDateTime } from "@/lib/format";
+import { P } from "@/modules/auth/permissions";
+import { dashboard } from "@/modules/reports/dashboard";
+import { DASHBOARD_RANGES, type DashboardRange } from "@/modules/reports/shared";
+import { SalesDashboard } from "./sales-dashboard";
 
 export const metadata: Metadata = { title: "Tổng quan" };
 
-// Trang Tổng quan. Số liệu bán hàng (doanh thu, bàn, món bán chạy) có ở 1B.5.4;
-// ở GĐ0 trang hiện tình trạng hệ thống.
-export default async function DashboardPage() {
+// Trang Tổng quan: số liệu bán hàng cho người xem được báo cáo cả quán (1B.5.4),
+// rồi tình trạng hệ thống (GĐ0).
+export default async function DashboardPage({ searchParams }: PageProps<"/quan-ly">) {
   const me = await pageUser();
+  const all = me.grants[P.REPORT] === "ALL";
+  const ky = (await searchParams).ky;
+  const range = (DASHBOARD_RANGES as readonly string[]).includes(String(ky))
+    ? (ky as DashboardRange)
+    : "today";
+  const sales = all ? await dashboard(me.branchId, range) : null;
   const [users, failedJobs, pendingJobs, lastBackup, lastLogins] = await Promise.all([
     prisma.userBranchRole.count({
       where: { branchId: me.branchId, user: { active: true, deletedAt: null } },
@@ -33,10 +43,33 @@ export default async function DashboardPage() {
   ]);
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title={`Xin chào, ${me.displayName}`}
-        description={`${me.branchName} · ${me.roleName}`}
-      />
+      {sales ? (
+        <>
+          <SalesDashboard d={sales} />
+          <h2 className="mt-3 text-[17px] font-bold">Hệ thống</h2>
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title={`Xin chào, ${me.displayName}`}
+            description={`${me.branchName} · ${me.roleName}`}
+          />
+          {me.grants[P.REPORT] ? (
+            <Notice tone="blue">
+              Số liệu bán hàng cả quán chỉ quản lý, chủ quán xem. Xem hóa đơn và báo cáo các ca của
+              bạn ở{" "}
+              <Link href="/quan-ly/hoa-don" className="font-semibold">
+                Hóa đơn và ca
+              </Link>{" "}
+              và{" "}
+              <Link href="/quan-ly/bao-cao?tab=ca" className="font-semibold">
+                Báo cáo
+              </Link>
+              .
+            </Notice>
+          ) : null}
+        </>
+      )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
           label="Thiết bị đang kết nối"
@@ -79,10 +112,6 @@ export default async function DashboardPage() {
               Xem hàng đợi, sao lưu
             </Link>
           </div>
-          <Notice tone="gold" className="mx-5 mt-4">
-            Doanh thu trong ngày, bàn đang dùng, món bán chạy và hủy món theo lý do hiện ở đây khi
-            có chức năng bán hàng (Giai đoạn 1).
-          </Notice>
         </Card>
       </div>
     </div>

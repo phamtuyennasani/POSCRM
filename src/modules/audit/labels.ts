@@ -78,6 +78,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "cash.out": "Lập phiếu chi",
   "cash.void": "Hủy phiếu thu chi",
   "cash.drawer_open": "Mở két",
+  "report.print": "In báo cáo",
 };
 
 export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string[] }[] = [
@@ -102,7 +103,7 @@ export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string
     ],
   },
   { value: "order", label: "Bán hàng", prefixes: ["order.", "table_ops.", "customer."] },
-  { value: "payment", label: "Thu tiền, ca", prefixes: ["payment.", "shift.", "cash."] },
+  { value: "payment", label: "Thu tiền, ca", prefixes: ["payment.", "shift.", "cash.", "report."] },
   { value: "system", label: "Hệ thống", prefixes: ["queue.", "backup.", "print.", "data."] },
 ];
 

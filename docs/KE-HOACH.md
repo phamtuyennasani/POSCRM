@@ -259,6 +259,20 @@ Chi tiết khi tách:
 - Ghép đơn: đơn nguồn đang có giảm giá cả đơn thì phải bỏ giảm giá trước khi ghép, để không mất giảm giá mà thu ngân không biết. Đơn nhận giữ giảm giá và thu khác của nó, áp cho toàn bộ món sau khi ghép.
 - Khách hàng gắn với đơn gốc được sao sang đơn mới, sửa được.
 
+### 5.8 Hóa đơn và báo cáo
+
+- **Hóa đơn** là đơn đã thu đủ tiền. Hóa đơn thuộc **ngày bán hàng lúc thu đủ tiền**, không theo lúc mở bàn. Giờ cắt ngày 04:00: đơn trả lúc 01:00 sáng 15/12 tính vào ngày 14/12; đơn mở 03:50 nhưng trả lúc 04:20 tính vào ngày 15/12. Báo cáo cuối ngày đã in lúc đóng cửa không đổi vì đơn trả sau giờ cắt.
+- **Doanh thu** = tổng phải trả của các hóa đơn trong kỳ (đã trừ giảm giá, đã cộng thu khác, thuế cộng thêm, làm tròn). Tiền đã thu trước của đơn chưa xong chưa tính vào doanh thu ngày, nhưng tiền mặt vẫn vào két của ca (mục 5.4).
+- **Theo hình thức thanh toán** lấy các khoản thu của chính các hóa đơn đó, nên tổng các hình thức luôn bằng doanh thu.
+- Tổng hợp tách từng bước như công thức tính tiền (mục 5.3): tiền hàng trước giảm giá, giảm giá món, giảm giá cả đơn, thu khác, thuế, làm tròn, doanh thu.
+- **Hủy món** tính theo lúc hủy trong ngày bán hàng, chỉ tính món đã gửi bếp (món chưa gửi bếp xóa đi không tính). Hủy cả đơn thì các món đã gửi bếp của đơn đó cũng tính là hủy món, lý do là lý do hủy đơn. Giá trị món hủy = (đơn giá + topping) × số lượng hủy.
+- **Hàng hóa bán ra**: số lượng và thành tiền (sau giảm giá từng món, trước giảm giá cả đơn) của các món trong hóa đơn, trừ phần khách trả lại khi kiểm đồ. Combo tính một dòng, không tính món con.
+- **Danh sách hóa đơn** hiện cả đơn đã hủy và đơn đã ghép để tra cứu, nhưng doanh thu chỉ tính hóa đơn đã thu đủ. Lọc theo ngày, ca, bàn, nhân viên, hình thức; xem chi tiết; in lại (ghi "IN LẠI", ghi nhật ký); xuất Excel.
+- **Báo cáo ca**: số liệu của ca (hóa đơn thu đủ trong ca, tiền mặt trong két, phiếu thu chi, hàng hóa, hủy món trong giờ ca). Ca đang mở xem và in được số liệu tới lúc đó.
+- **Báo cáo cuối ngày**: tổng hợp, theo hình thức, theo loại đơn, theo ca, thu chi, hàng hóa, hủy món theo lý do, đơn hủy. In ra máy in hóa đơn (khổ giấy cuộn) hoặc in A4 từ trình duyệt; xuất Excel.
+- **Phân quyền xem**: người có quyền báo cáo "chỉ ca của mình" (thu ngân) chỉ xem hóa đơn và báo cáo của các ca mình mở hoặc kết, không xem báo cáo cả ngày và số liệu Tổng quan. Quản lý, chủ quán xem tất cả.
+- **Trang Tổng quan**: doanh thu, số hóa đơn, lượt khách, bàn đang dùng và khách đang ngồi, món bán chạy, hủy món theo lý do, doanh thu 14 ngày gần nhất, tiền mặt lý thuyết trong két của ca đang mở. So sánh doanh thu hôm nay với cùng thứ tuần trước, tính tới cùng giờ.
+
 ## 6. Cấu trúc dữ liệu
 
 Thiết kế đủ cho cả 5 giai đoạn ngay từ đầu, nhưng mỗi giai đoạn chỉ tạo các bảng của giai đoạn đó. Tên bảng dùng tiếng Anh.
@@ -834,6 +848,15 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 30 | Phiếu thu chi: thu ngân tự lập không cần PIN, in phiếu và mở két; hủy phiếu lập nhầm cần quyền hoàn tiền | GĐ1: sửa 1B.4.3 |
 | 31 | Kết ca đếm theo mệnh giá, chênh lệch phải có lý do, đối chiếu tiền thẻ theo máy POS; quản lý kết thay được | GĐ1: sửa 1B.4.4 |
 | 32 | Khoản tiền mặt của ca trước bị hủy trong ca sau thì trừ vào ca sau | GĐ1: thêm T1B.21 |
+
+**15/12/2026: chi tiết hóa đơn và báo cáo khi làm 1B.5.** Thêm mục 5.8 theo bộ giao diện đã vẽ (màn "Danh sách hóa đơn", "Báo cáo cuối ngày", "Hóa đơn và ca", "Báo cáo", "Tổng quan").
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 33 | Hóa đơn thuộc ngày bán hàng lúc thu đủ tiền, không theo lúc mở bàn | GĐ1: sửa 1B.5.1, T1B.15 |
+| 34 | Doanh thu chỉ tính hóa đơn đã thu đủ; "theo hình thức" lấy khoản thu của chính các hóa đơn đó nên luôn khớp doanh thu | GĐ1: sửa 1B.5.3 |
+| 35 | Hủy món chỉ tính món đã gửi bếp, theo lúc hủy; hủy cả đơn thì món đã gửi bếp cũng tính | GĐ1: sửa 1B.5.3, 1B.5.4 |
+| 36 | Thu ngân chỉ xem hóa đơn, báo cáo của ca mình mở hoặc kết; không xem báo cáo cả ngày và Tổng quan | GĐ1: sửa 1B.5.1, 1B.5.2 |
 
 ## 11. Ngoài phạm vi
 
