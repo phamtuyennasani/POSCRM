@@ -169,8 +169,14 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
       const cell = Math.floor(size / (n + 4));
       const real = cell * (n + 4);
       const captionSize = 20;
+      // Chú thích dưới mã: xuống dòng theo "\n" và theo khổ giấy để không bị cắt mép
+      ctx.font = font(captionSize);
+      const captionLines = block.caption
+        ? block.caption.split("\n").flatMap((part) => wrap(ctx, part, inner))
+        : [];
+      const lh = Math.round(captionSize * 1.3);
       return {
-        height: real + (block.caption ? captionSize + 10 : 0),
+        height: real + (captionLines.length ? captionLines.length * lh + 6 : 0),
         draw: (c, y) => {
           const x0 = Math.floor((width - real) / 2);
           c.fillStyle = "#fff";
@@ -180,11 +186,11 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
             for (let col = 0; col < n; col++)
               if (qr.modules.get(r, col))
                 c.fillRect(x0 + (col + 2) * cell, y + (r + 2) * cell, cell, cell);
-          if (block.caption) {
-            c.font = font(captionSize);
-            const tw = c.measureText(block.caption).width;
-            c.fillText(block.caption, (width - tw) / 2, y + real + captionSize + 4);
-          }
+          c.font = font(captionSize);
+          captionLines.forEach((l, i) => {
+            const tw = c.measureText(l).width;
+            c.fillText(l, (width - tw) / 2, y + real + i * lh + captionSize + 4);
+          });
         },
       };
     }

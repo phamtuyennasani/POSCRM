@@ -1,12 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { forbidden } from "@/lib/errors";
+import { AppError, forbidden } from "@/lib/errors";
 import { P } from "@/modules/auth/permissions";
 import { discountNeedsApproval } from "@/modules/orders/discounts";
 import { getSettings } from "@/modules/settings/settings";
 import { approvalFromHeaders } from "./api";
 import type { SessionUser } from "@/modules/auth/session";
-import { authorize, type RequestMeta } from "./auth";
+import { authorize, verifyApprover, type RequestMeta } from "./auth";
 
 // Dùng chung cho các API đơn hàng: số phiên bản máy đang xem (1A.4.11).
 export const versionField = { version: z.number().int().positive().nullable().optional() };
@@ -32,4 +32,21 @@ export async function authorizeDiscount(
   if (!discountNeedsApproval(kind, input, settings)) return null;
   const r = await authorize(args.user, P.VOID_DISCOUNT, approvalFromHeaders(args.req), args.meta);
   return r.approvedBy;
+}
+
+/**
+ * Việc cần quyền mà vai trò có thể không có (ví dụ hủy khoản đã thu cần quyền hoàn tiền, thu ngân
+ * không có): có quyền đầy đủ thì làm ngay, không thì cần PIN của người có quyền đó.
+ */
+export async function authorizeWithManager(
+  args: { req: Request; user: SessionUser; meta: RequestMeta },
+  permission: string,
+) {
+  if (args.user.grants[permission] === "ALL") return null;
+  const approval = approvalFromHeaders(args.req);
+  if (!approval)
+    throw new AppError("APPROVAL_REQUIRED", "Cần quản lý nhập PIN để duyệt thao tác này", {
+      permission,
+    });
+  return verifyApprover(args.user.branchId, permission, approval, args.meta);
 }

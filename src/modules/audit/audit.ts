@@ -38,6 +38,7 @@ const SENSITIVE_PREFIXES = [
   "order.price_edit",
   "order.cancel",
   "payment.refund",
+  "payment.void",
   "cash.drawer_open",
 ];
 

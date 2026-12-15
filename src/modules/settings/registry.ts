@@ -126,6 +126,32 @@ export const SETTINGS = {
     default: "",
     label: "Giờ tự mở lại món hết",
   },
+  // Thanh toán (1B.3.6, 1B.3.13): hình thức và số tiền mặc định, két tiền, in hóa đơn
+  "payment.defaultMethod": {
+    schema: z.enum(["CASH", "BANK", "CARD"]),
+    default: "CASH",
+    label: "Hình thức thanh toán mặc định",
+  },
+  "payment.defaultAmount": {
+    schema: z.enum(["exact", "empty"]),
+    default: "exact",
+    label: "Số tiền khách trả mặc định",
+  },
+  "payment.openDrawerOnCash": {
+    schema: z.boolean(),
+    default: true,
+    label: "Tự mở két khi thu tiền mặt",
+  },
+  "receipt.autoPrint": {
+    schema: z.boolean(),
+    default: true,
+    label: "Tự in hóa đơn khi thu đủ tiền",
+  },
+  "receipt.copies": {
+    schema: z.number().int().min(1).max(3),
+    default: 1,
+    label: "Số liên hóa đơn",
+  },
   "auth.idleLockMinutes": {
     schema: z.number().int().min(0).max(240),
     default: 0,

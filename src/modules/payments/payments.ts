@@ -1,0 +1,613 @@
+import "server-only";
+import { z } from "zod";
+import { prisma, type Tx } from "@/lib/db";
+import { badRequest, notFound, ruleViolation } from "@/lib/errors";
+import { businessDay } from "@/lib/business-day";
+import { formatMoney } from "@/lib/format";
+import { newId } from "@/lib/id";
+import { writeAudit, type AuditActor } from "@/modules/audit/audit";
+import { getSettings } from "@/modules/settings/settings";
+import { kickWorker } from "@/modules/queue/queue";
+import { queuePrint } from "@/modules/printing/print-service";
+import { billDoc, type BillData } from "@/modules/printing/docs";
+import { getTemplateOptions, storeInfo } from "@/modules/printing/template-service";
+import { lockOrder, notify, sendDraftsInTx } from "@/modules/orders/orders";
+import { queueKitchenPrint } from "@/modules/orders/kitchen";
+import { getOrder } from "@/modules/orders/queries";
+import { billDataFromView } from "@/modules/orders/bill";
+import { runIdempotent } from "@/modules/system/idempotency";
+import { bankConfigOf, terminalsOf } from "./methods";
+import { buildVietQr, transferContent } from "./vietqr";
+import { CARD_TYPES, paymentLabel } from "./labels";
+
+export { paymentLabel };
+
+// Thu tiền (1B.3, KE-HOACH 5.4, 5.5): mỗi lần thu lưu ngay vào đơn; thu đủ thì đơn hoàn tất, bàn trống,
+// đơn khóa lại, tạo bản ghi hóa đơn điện tử "chờ gửi", in hóa đơn, mở két.
+// Mọi lệnh mang số phiên bản đơn và mã chống trùng: bấm hai lần chỉ tạo một khoản thu (T1B.10).
+
+const FULL_CARD_NUMBER = /\d[\d\s-]{11,22}\d/;
+const noCardNumber = (v: string | null | undefined) =>
+  !v || !FULL_CARD_NUMBER.test(v) || v.replace(/\D/g, "").length < 12;
+
+/** Thông tin xuất hóa đơn công ty (1B.3.9), tùy chọn. Mã số thuế cá nhân là số định danh 12 số. */
+export const buyerSchema = z.object({
+  taxCode: z
+    .string()
+    .trim()
+    .regex(
+      /^(\d{10}(-\d{3})?|\d{12})$/,
+      "Mã số thuế gồm 10 chữ số (chi nhánh thêm -XXX) hoặc 12 chữ số",
+    ),
+  company: z.string().trim().min(1, "Chưa nhập tên đơn vị").max(255),
+  address: z.string().trim().max(255).default(""),
+  email: z.union([z.literal(""), z.email("Email nhận hóa đơn không hợp lệ").max(191)]).default(""),
+  buyerName: z.string().trim().max(191).default(""),
+});
+export type Buyer = z.infer<typeof buyerSchema>;
+
+const finishFields = {
+  buyer: buyerSchema.nullable().optional(),
+  print: z.boolean().optional(), // in hóa đơn khi thu đủ; bỏ trống thì theo cài đặt
+  openDrawer: z.boolean().optional(), // mở két khi có tiền mặt; bỏ trống thì theo cài đặt
+};
+
+export const collectSchema = z
+  .object({
+    methodId: z.string().length(26),
+    amount: z.number().int().positive("Số tiền phải lớn hơn 0").max(10_000_000_000),
+    received: z.number().int().positive().max(10_000_000_000).nullable().optional(),
+    reference: z.string().trim().max(100).nullable().optional(),
+    cardType: z.enum(CARD_TYPES).nullable().optional(),
+    approvalCode: z.string().trim().max(20).nullable().optional(),
+    cardLast4: z
+      .union([z.literal(""), z.string().regex(/^\d{4}$/, "Chỉ nhập 4 số cuối của thẻ")])
+      .nullable()
+      .optional(),
+    terminal: z.string().trim().max(100).nullable().optional(),
+    split: z
+      .object({ index: z.number().int().min(1).max(50), count: z.number().int().min(2).max(50) })
+      .refine((s) => s.index <= s.count, "Người trả vượt quá số người chia")
+      .nullable()
+      .optional(),
+    ...finishFields,
+  })
+  .refine((v) => noCardNumber(v.reference) && noCardNumber(v.approvalCode), {
+    message: "Không nhập số thẻ đầy đủ. Chỉ ghi mã chuẩn chi và 4 số cuối.",
+  });
+export type CollectInput = z.input<typeof collectSchema>;
+
+export const completeSchema = z.object(finishFields);
+export const voidSchema = z.object({
+  reason: z.string().trim().min(1, "Phải nhập lý do hủy khoản thu").max(255),
+});
+
+/** Món còn chặn thu tiền: chờ cân (chưa biết giá), khách gọi qua QR chưa xác nhận. */
+async function assertPayable(tx: Tx, orderId: string) {
+  const items = await tx.orderItem.findMany({
+    where: { orderId, parentId: null, status: { not: "CANCELLED" } },
+    select: { name: true, pendingWeight: true, status: true },
+  });
+  if (items.filter((i) => i.status !== "PENDING_CONFIRM").length === 0)
+    throw ruleViolation("Đơn chưa có món nào để thu tiền");
+  const weight = items.filter((i) => i.pendingWeight).map((i) => i.name);
+  if (weight.length) throw ruleViolation(`Còn món chưa nhập cân: ${weight.join(", ")}`);
+  const qr = items.filter((i) => i.status === "PENDING_CONFIRM").length;
+  if (qr) throw ruleViolation(`Còn ${qr} món khách gọi qua QR chưa xác nhận`);
+}
+
+async function receiptPrinter(branchId: string) {
+  const printers = await prisma.printer.findMany({
+    where: { branchId, active: true, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  return (
+    printers.find(
+      (p) => Array.isArray(p.purposes) && (p.purposes as string[]).includes("receipt"),
+    ) ?? null
+  );
+}
+
+const NO_RECEIPT_PRINTER =
+  "Chưa có máy in hóa đơn. Vào Quản lý → Máy in, chọn một máy dùng để in hóa đơn.";
+
+/**
+ * Đóng đơn khi đã thu đủ (1B.3.11): hoàn tất, trả bàn, tạo hóa đơn điện tử chờ gửi (1B.3.12).
+ * Chạy trong giao dịch của lần thu cuối cùng.
+ */
+async function completeInTx(
+  tx: Tx,
+  actor: AuditActor,
+  order: { id: string; code: string; total: number; branchId: string },
+  buyer: Buyer | null | undefined,
+) {
+  const now = new Date();
+  await tx.order.update({
+    where: { id: order.id },
+    data: { status: "COMPLETED", paymentStatus: "PAID", completedAt: now },
+  });
+  await tx.orderTable.updateMany({
+    where: { orderId: order.id, releasedAt: null },
+    data: { releasedAt: now },
+  });
+  await tx.eInvoice.upsert({
+    where: { orderId: order.id },
+    create: {
+      branchId: order.branchId,
+      orderId: order.id,
+      status: "PENDING",
+      buyerTaxCode: buyer?.taxCode ?? null,
+      buyerCompany: buyer?.company ?? null,
+      buyerAddress: buyer?.address || null,
+      buyerEmail: buyer?.email || null,
+      buyerName: buyer?.buyerName || null,
+    },
+    update: {},
+  });
+  await writeAudit(tx, actor, {
+    action: "order.complete",
+    entityType: "order",
+    entityId: order.id,
+    entityLabel: `Đơn ${order.code}`,
+    after: {
+      tong: order.total,
+      hoa_don_cong_ty: buyer ? `${buyer.company} · MST ${buyer.taxCode}` : "Không",
+    },
+  });
+}
+
+export interface CollectResult {
+  version: number;
+  paymentId: string;
+  completed: boolean;
+  paidTotal: number;
+  remaining: number;
+  change: number;
+  hasCash: boolean;
+  ticketIds: string[];
+}
+
+/** Thu một khoản (1B.3.4): tiền mặt, chuyển khoản, thẻ, app; thu đủ thì tự hoàn tất đơn. */
+export async function collectPayment(
+  actor: AuditActor,
+  orderId: string,
+  version: number | null,
+  raw: CollectInput,
+  idempotencyKey?: string | null,
+) {
+  const input = collectSchema.parse(raw);
+  const settings = await getSettings(actor.branchId);
+  const result = await runIdempotent<CollectResult>(
+    idempotencyKey,
+    actor.branchId,
+    "payment.collect",
+    async (tx) => {
+      const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await assertPayable(tx, orderId);
+      const method = await tx.paymentMethod.findFirst({
+        where: { id: input.methodId, branchId: actor.branchId },
+      });
+      if (!method || !method.active) throw badRequest("Hình thức thanh toán này đang ngừng dùng");
+
+      const remaining = order.total - order.paidTotal;
+      if (remaining <= 0) throw ruleViolation("Đơn đã thu đủ tiền. Bấm Hoàn tất để đóng đơn.");
+      if (input.amount > remaining)
+        throw badRequest(`Số tiền lớn hơn số còn phải thu (${formatMoney(remaining)}đ)`);
+
+      // Chỉ tiền mặt có tiền thừa (KE-HOACH 5.4)
+      let received: number | null = null;
+      let change = 0;
+      if (method.kind === "CASH") {
+        received = input.received ?? input.amount;
+        if (received < input.amount) throw badRequest("Tiền khách đưa ít hơn số tiền thu");
+        change = received - input.amount;
+      } else if (input.received != null) {
+        throw badRequest("Chỉ tiền mặt mới có tiền khách đưa và tiền thừa");
+      }
+
+      // Thẻ (1B.3.15): máy POS, loại thẻ, mã chuẩn chi; 4 số cuối tùy chọn, không bao giờ lưu số thẻ
+      let reference = input.reference?.trim() || null;
+      if (method.kind === "CARD") {
+        const terminals = terminalsOf(method.config);
+        if (terminals.length && !terminals.includes(input.terminal ?? ""))
+          throw badRequest("Chọn máy POS đã quẹt thẻ");
+        if (!input.cardType) throw badRequest("Chọn loại thẻ");
+        const code = input.approvalCode?.trim() ?? "";
+        if (!/^[A-Za-z0-9]{4,12}$/.test(code))
+          throw badRequest("Mã chuẩn chi in trên phiếu máy POS, từ 4 đến 12 chữ hoặc số");
+        reference = code.toUpperCase();
+      }
+      if (method.kind === "BANK") reference = reference ?? transferContent(order.code);
+
+      // Thu tiền thì tự gửi bếp món chưa gửi, nên đơn mang về trả trước vào bếp sau khi thu (1B.3.14)
+      let ticketIds: string[] = [];
+      if (settings["order.autoSendOnPayment"])
+        ticketIds = (await sendDraftsInTx(tx, actor, order)).ticketIds;
+      const completing = input.amount === remaining;
+      if (completing) {
+        const drafts = await tx.orderItem.count({
+          where: { orderId, status: "DRAFT", parentId: null },
+        });
+        if (drafts)
+          throw ruleViolation(`Còn ${drafts} món chưa gửi bếp. Gửi bếp trước khi thu đủ tiền.`);
+      }
+
+      const payment = await tx.payment.create({
+        data: {
+          branchId: actor.branchId,
+          orderId,
+          methodId: method.id,
+          kind: method.kind,
+          methodName: method.name,
+          amount: input.amount,
+          received,
+          change: method.kind === "CASH" ? change : null,
+          reference,
+          cardType: method.kind === "CARD" ? input.cardType : null,
+          cardLast4: method.kind === "CARD" ? input.cardLast4 || null : null,
+          terminal: method.kind === "CARD" ? input.terminal || null : null,
+          splitIndex: input.split?.index ?? null,
+          splitCount: input.split?.count ?? null,
+          businessDay: businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]),
+          createdBy: actor.userId,
+        },
+      });
+      const paidTotal = order.paidTotal + input.amount;
+      await tx.order.update({
+        where: { id: orderId },
+        data: { paidTotal, paymentStatus: completing ? "PAID" : "PARTIAL" },
+      });
+      await writeAudit(tx, actor, {
+        action: "payment.collect",
+        entityType: "order",
+        entityId: orderId,
+        entityLabel: `Đơn ${order.code}`,
+        after: {
+          hinh_thuc: paymentLabel(payment),
+          so_tien: input.amount,
+          ...(received != null ? { khach_dua: received, tien_thua: change } : {}),
+          ...(reference ? { tham_chieu: reference } : {}),
+          ...(input.split ? { chia_deu: `người ${input.split.index}/${input.split.count}` } : {}),
+          con_phai_thu: remaining - input.amount,
+        },
+      });
+      if (completing) await completeInTx(tx, actor, order, input.buyer);
+      const hasCash =
+        method.kind === "CASH" ||
+        (completing &&
+          (await tx.payment.count({ where: { orderId, kind: "CASH", voidedAt: null } })) > 0);
+      return {
+        version: order.version,
+        paymentId: payment.id,
+        completed: completing,
+        paidTotal,
+        remaining: remaining - input.amount,
+        change,
+        hasCash,
+        ticketIds,
+      };
+    },
+  );
+  await queueKitchenPrint(actor.branchId, result.ticketIds);
+  const after = await afterPayment(actor, orderId, result, input, settings, result.hasCash);
+  notify(actor.branchId, orderId, result.version, true);
+  return { ...result, ...after };
+}
+
+/** Sau khi thu: in hóa đơn khi đủ tiền, mở két khi có tiền mặt. Lỗi máy in không làm hỏng khoản thu. */
+async function afterPayment(
+  actor: AuditActor,
+  orderId: string,
+  r: { completed: boolean; paymentId: string },
+  input: { print?: boolean; openDrawer?: boolean },
+  settings: Awaited<ReturnType<typeof getSettings>>,
+  hasCash: boolean,
+): Promise<{ printError: string | null }> {
+  const drawer = hasCash && (input.openDrawer ?? settings["payment.openDrawerOnCash"]);
+  const print = r.completed && (input.print ?? settings["receipt.autoPrint"]);
+  try {
+    if (print) {
+      await printReceipt(actor.branchId, orderId, {
+        openDrawer: drawer,
+        dedupeKey: `print:receipt:${orderId}`,
+      });
+    } else if (drawer) {
+      await openCashDrawer(actor.branchId, `drawer:${r.paymentId}`);
+    }
+    return { printError: null };
+  } catch (e) {
+    return { printError: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Mở két không in (thu tiền mặt khi đơn chưa đủ, hoặc không in hóa đơn). */
+async function openCashDrawer(branchId: string, dedupeKey: string) {
+  const printer = await receiptPrinter(branchId);
+  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  await queuePrint({
+    branchId,
+    printerId: printer.id,
+    doc: { title: "Mở két tiền", blocks: [] },
+    drawerOnly: true,
+    dedupeKey,
+  });
+  kickWorker();
+}
+
+/** Đơn đã thu đủ mà chưa đóng (tổng giảm bằng đúng số đã thu, hoặc đơn 0 đồng): hoàn tất. */
+export async function completeOrder(
+  actor: AuditActor,
+  orderId: string,
+  version: number | null,
+  raw: z.input<typeof completeSchema>,
+  idempotencyKey?: string | null,
+) {
+  const input = completeSchema.parse(raw);
+  const settings = await getSettings(actor.branchId);
+  const result = await runIdempotent(
+    idempotencyKey,
+    actor.branchId,
+    "order.complete",
+    async (tx) => {
+      const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await assertPayable(tx, orderId);
+      if (order.paidTotal < order.total)
+        throw ruleViolation(`Còn phải thu ${formatMoney(order.total - order.paidTotal)}đ`);
+      let ticketIds: string[] = [];
+      if (settings["order.autoSendOnPayment"])
+        ticketIds = (await sendDraftsInTx(tx, actor, order)).ticketIds;
+      const drafts = await tx.orderItem.count({
+        where: { orderId, status: "DRAFT", parentId: null },
+      });
+      if (drafts)
+        throw ruleViolation(`Còn ${drafts} món chưa gửi bếp. Gửi bếp trước khi hoàn tất.`);
+      await completeInTx(tx, actor, order, input.buyer);
+      const cash = await tx.payment.count({ where: { orderId, kind: "CASH", voidedAt: null } });
+      return {
+        version: order.version,
+        ticketIds,
+        hasCash: cash > 0,
+        paymentId: `complete-${orderId}`,
+      };
+    },
+  );
+  await queueKitchenPrint(actor.branchId, result.ticketIds);
+  const after = await afterPayment(
+    actor,
+    orderId,
+    { completed: true, paymentId: result.paymentId },
+    input,
+    settings,
+    result.hasCash,
+  );
+  notify(actor.branchId, orderId, result.version, true);
+  return { version: result.version, completed: true, ...after };
+}
+
+/**
+ * Hủy một khoản đã thu khi đơn chưa xong (bấm nhầm hình thức, nhập sai số): cần quyền hoàn tiền,
+ * thu ngân cần PIN quản lý. Khoản thu không bị xóa, chỉ ghi người hủy, lý do. Đơn đã hoàn tất thì
+ * phải hoàn tiền (GĐ2).
+ */
+export async function voidPayment(
+  actor: AuditActor,
+  orderId: string,
+  paymentId: string,
+  version: number | null,
+  reason: string,
+  approvedBy: { id: string; name: string } | null,
+) {
+  const result = await runIdempotent(null, actor.branchId, "payment.void", async (tx) => {
+    const order = await lockOrder(tx, actor.branchId, orderId, version);
+    const p = await tx.payment.findFirst({ where: { id: paymentId, orderId, voidedAt: null } });
+    if (!p) throw notFound("Không tìm thấy khoản thu");
+    await tx.payment.update({
+      where: { id: p.id },
+      data: {
+        voidedAt: new Date(),
+        voidedBy: actor.userId,
+        voidApprovedBy: approvedBy?.id ?? null,
+        voidReason: reason,
+      },
+    });
+    const paidTotal = order.paidTotal - p.amount;
+    await tx.order.update({
+      where: { id: orderId },
+      data: { paidTotal, paymentStatus: paidTotal > 0 ? "PARTIAL" : "UNPAID" },
+    });
+    await writeAudit(tx, actor, {
+      action: "payment.void",
+      entityType: "order",
+      entityId: orderId,
+      entityLabel: `Đơn ${order.code}`,
+      before: { hinh_thuc: paymentLabel(p), so_tien: p.amount },
+      reason,
+      approvedBy,
+      sensitive: true,
+    });
+    return { version: order.version, paidTotal };
+  });
+  notify(actor.branchId, orderId, result.version, true);
+  return result;
+}
+
+// ───────────────────────────── In tạm tính, in hóa đơn ─────────────────────────────
+
+async function billData(branchId: string, orderId: string, cashier: string | null) {
+  const s = await getSettings(branchId);
+  const view = await getOrder(branchId, orderId);
+  const data = billDataFromView(
+    view,
+    { method: s["tax.method"], pricesIncludeTax: s["tax.pricesIncludeTax"] },
+    { cashier },
+  );
+  return { s, view, data };
+}
+
+/** Mã chuyển khoản của quán cho số tiền còn phải thu, nếu đã cài tài khoản nhận (1B.3.5). */
+export async function transferQr(branchId: string, amount: number, orderCode: string) {
+  if (amount <= 0) return null;
+  const method = await prisma.paymentMethod.findFirst({
+    where: { branchId, kind: "BANK", active: true },
+  });
+  const bank = method ? bankConfigOf(method.config) : null;
+  if (!bank) return null;
+  const content = transferContent(orderCode);
+  return {
+    data: buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content }),
+    bank,
+    content,
+    amount,
+  };
+}
+
+/**
+ * In tạm tính (1B.3.2): tự gửi bếp món chưa gửi (theo cài đặt), đếm số lần in, bàn chuyển sang
+ * "đã in tạm tính", in kèm mã VietQR đúng số tiền còn phải thu.
+ */
+export async function printProvisional(
+  actor: AuditActor,
+  orderId: string,
+  version: number | null,
+  idempotencyKey?: string | null,
+) {
+  const printer = await receiptPrinter(actor.branchId);
+  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const settings = await getSettings(actor.branchId);
+  const result = await runIdempotent(
+    idempotencyKey,
+    actor.branchId,
+    "order.provisional",
+    async (tx) => {
+      const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await assertPayable(tx, orderId);
+      const ticketIds = settings["order.autoSendOnProvisional"]
+        ? (await sendDraftsInTx(tx, actor, order)).ticketIds
+        : [];
+      const count = order.provisionalCount + 1;
+      await tx.order.update({
+        where: { id: orderId },
+        data: { provisionalCount: count, provisionalAt: new Date() },
+      });
+      await writeAudit(tx, actor, {
+        action: "order.provisional",
+        entityType: "order",
+        entityId: orderId,
+        entityLabel: `Đơn ${order.code}`,
+        after: { lan_in: count, tong: order.total },
+      });
+      return { version: order.version, count, ticketIds };
+    },
+  );
+  await queueKitchenPrint(actor.branchId, result.ticketIds);
+  const { view, data } = await billData(actor.branchId, orderId, actor.userName);
+  const due = view.totals.total - view.totals.paidTotal;
+  const qr = await transferQr(actor.branchId, due, view.code);
+  const doc = billDoc(
+    "PROVISIONAL",
+    {
+      ...data,
+      printCount: result.count,
+      paymentQr: qr
+        ? {
+            data: qr.data,
+            caption: `Quét mã để chuyển khoản ${formatMoney(due)}đ\n${qr.bank.bankName} ${qr.bank.accountNo}${qr.bank.accountName ? `\n${qr.bank.accountName}` : ""}`,
+          }
+        : null,
+    },
+    await getTemplateOptions(actor.branchId, "PROVISIONAL"),
+    await storeInfo(actor.branchId),
+  );
+  await queuePrint({
+    branchId: actor.branchId,
+    printerId: printer.id,
+    doc,
+    dedupeKey: `print:provisional:${orderId}:${result.count}`,
+  });
+  kickWorker();
+  notify(actor.branchId, orderId, result.version, true);
+  return { version: result.version, count: result.count, printer: printer.name };
+}
+
+/** Dữ liệu hóa đơn của đơn đã thu: khoản thu, tiền khách đưa, tiền thừa, người mua. */
+async function receiptData(branchId: string, orderId: string, reprint: boolean) {
+  const payments = await prisma.payment.findMany({
+    where: { orderId, voidedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  const order = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { customer: true, einvoice: true },
+  });
+  const cashierId = payments.at(-1)?.createdBy ?? null;
+  const cashier = cashierId
+    ? ((await prisma.user.findUnique({ where: { id: cashierId } }))?.displayName ?? null)
+    : null;
+  const { data } = await billData(branchId, orderId, cashier);
+  const cash = payments.filter((p) => p.kind === "CASH");
+  const inv = order.einvoice;
+  const out: BillData = {
+    ...data,
+    at: (order.completedAt ?? new Date()).toISOString(),
+    payments: payments.map((p) => ({ label: paymentLabel(p), amount: p.amount })),
+    received: cash.length ? cash.reduce((s, p) => s + (p.received ?? p.amount), 0) : null,
+    change: cash.reduce((s, p) => s + (p.change ?? 0), 0) || null,
+    customer:
+      order.customer || inv?.buyerCompany
+        ? {
+            name: inv?.buyerName || order.customer?.name || null,
+            phone: order.customer?.phone ?? null,
+            company: inv?.buyerCompany ?? null,
+            taxCode: inv?.buyerTaxCode ?? null,
+            address: inv?.buyerAddress ?? null,
+          }
+        : null,
+    reprint,
+  };
+  return out;
+}
+
+/** In hóa đơn (1B.3.13): số liên theo cài đặt, mở két nếu có tiền mặt. */
+export async function printReceipt(
+  branchId: string,
+  orderId: string,
+  opts: { openDrawer?: boolean; reprint?: boolean; dedupeKey: string },
+) {
+  const printer = await receiptPrinter(branchId);
+  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const s = await getSettings(branchId);
+  const doc = billDoc(
+    "RECEIPT",
+    await receiptData(branchId, orderId, !!opts.reprint),
+    await getTemplateOptions(branchId, "RECEIPT"),
+    await storeInfo(branchId),
+  );
+  await queuePrint({
+    branchId,
+    printerId: printer.id,
+    doc,
+    copies: opts.reprint ? 1 : s["receipt.copies"],
+    openDrawer: opts.openDrawer,
+    dedupeKey: opts.dedupeKey,
+  });
+  kickWorker();
+  return { printer: printer.name };
+}
+
+/** In lại hóa đơn đơn đã thu (1B.3.13): ghi chữ "IN LẠI", ghi nhật ký. */
+export async function reprintReceipt(actor: AuditActor, orderId: string) {
+  const order = await prisma.order.findFirst({ where: { id: orderId, branchId: actor.branchId } });
+  if (!order) throw notFound("Không tìm thấy đơn");
+  if (order.status !== "COMPLETED") throw ruleViolation("Đơn chưa thu đủ tiền, chưa có hóa đơn");
+  const r = await printReceipt(actor.branchId, orderId, {
+    reprint: true,
+    dedupeKey: `print:receipt:${orderId}:${newId()}`,
+  });
+  await writeAudit(prisma, actor, {
+    action: "order.reprint_receipt",
+    entityType: "order",
+    entityId: orderId,
+    entityLabel: `Đơn ${order.code}`,
+  });
+  return r;
+}

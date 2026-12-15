@@ -20,6 +20,7 @@ import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney, formatQty } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { adjustmentText } from "@/modules/orders/adjustment-text";
+import { P } from "@/modules/auth/permissions";
 import { TaxBlock } from "./tax-block";
 import { needsOptions, useOrderTitle, usePos } from "./pos-app";
 import { usePosPrefs } from "./prefs";
@@ -52,6 +53,9 @@ export function OrderPanel() {
     clearConflict,
     setDialog,
     sendKitchen,
+    openPayment,
+    printProvisional,
+    can,
     selectedLineId,
     setSelectedLineId,
     catalog,
@@ -106,6 +110,8 @@ export function OrderPanel() {
   };
   const t = order.totals;
   const area = order.tables[0]?.area;
+  const canPay =
+    can(P.PAYMENT) && !blockers.length && order.items.some((i) => i.status !== "CANCELLED");
 
   return (
     <aside
@@ -141,6 +147,16 @@ export function OrderPanel() {
             onClick={() => setDialog({ kind: "history" })}
           >
             Lịch sử gửi bếp
+          </button>
+          <button
+            type="button"
+            className="text-brand-700 hover:underline disabled:text-ghost disabled:no-underline"
+            onClick={() => void printProvisional()}
+            disabled={!!blockers.length || order.items.length === 0}
+            title={blockers.length ? blockers.join(", ") : undefined}
+            data-testid="nut-tam-tinh"
+          >
+            In tạm tính{order.provisionalCount ? ` (${order.provisionalCount})` : ""}
           </button>
           <button
             type="button"
@@ -327,6 +343,15 @@ export function OrderPanel() {
           </span>
         </div>
         <TaxBlock totals={t} />
+        {t.paidTotal ? (
+          <div className="mt-2 flex justify-between rounded-[10px] bg-gold-50 px-3 py-1.5 text-sm font-semibold text-gold-900">
+            <span>
+              Đã thu {formatMoney(t.paidTotal)}
+              {order.payments.length > 1 ? ` · ${order.payments.length} lần` : ""}
+            </span>
+            <span className="num">Còn {formatMoney(Math.max(0, t.total - t.paidTotal))}đ</span>
+          </div>
+        ) : null}
         <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             type="button"
@@ -374,13 +399,21 @@ export function OrderPanel() {
           </button>
           <button
             type="button"
-            disabled
-            title="Thanh toán làm ở chặng 1B"
-            className="flex h-14 flex-col items-center justify-center rounded-[14px] bg-sunk-2 text-[17px] font-bold text-faint"
+            onClick={openPayment}
+            disabled={!canPay}
+            title={blockers.length ? blockers.join(", ") : undefined}
+            className="flex h-14 flex-col items-center justify-center rounded-[14px] bg-brand-700 text-[17px] leading-tight font-bold text-white hover:bg-brand-800 disabled:bg-sunk-2 disabled:text-faint"
+            data-testid="nut-thanh-toan"
           >
             Thanh toán
-            <span className="text-[11px] font-semibold">
-              {blockers.length ? "Còn món chờ cân" : "Có ở chặng 1B"}
+            <span className="text-[11px] font-semibold opacity-80">
+              {blockers.length
+                ? "Còn món chờ cân"
+                : !can(P.PAYMENT)
+                  ? "Không có quyền thu tiền"
+                  : t.paidTotal
+                    ? `Còn ${formatMoney(Math.max(0, t.total - t.paidTotal))} · F9`
+                    : "F9"}
             </span>
           </button>
         </div>

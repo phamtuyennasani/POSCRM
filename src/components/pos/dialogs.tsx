@@ -15,6 +15,7 @@ import {
 } from "./misc-dialogs";
 import { TableOpsDialog, type TableOpsTab } from "./table-ops";
 import { ItemDiscountDialog, OrderDiscountDialog } from "./discount-dialogs";
+import { PaymentScreen } from "./payment-screen";
 import type { CatalogProduct, OrderLine } from "./types";
 
 export type PosDialog =
@@ -28,7 +29,7 @@ export type PosDialog =
   | { kind: "cancel-item"; line: OrderLine }
   | { kind: "return"; line: OrderLine }
   | { kind: "cancel-order" }
-  | { kind: "table-ops"; tab: TableOpsTab }
+  | { kind: "table-ops"; tab: TableOpsTab; pay?: boolean }
   | { kind: "history" }
   | { kind: "leave"; next: () => void }
   | { kind: "help" }
@@ -37,7 +38,8 @@ export type PosDialog =
   | { kind: "custom-item" }
   | { kind: "printers" }
   | { kind: "discount" }
-  | { kind: "item-discount"; line: OrderLine };
+  | { kind: "item-discount"; line: OrderLine }
+  | { kind: "payment"; orderId?: string };
 
 /** Mọi hộp thoại của màn thu ngân, mở một cái một lúc. */
 export function PosDialogs() {
@@ -66,7 +68,7 @@ export function PosDialogs() {
     case "cancel-order":
       return <CancelOrderDialog onClose={close} />;
     case "table-ops":
-      return <TableOpsDialog tab={d.tab} onClose={close} />;
+      return <TableOpsDialog tab={d.tab} pay={d.pay} onClose={close} />;
     case "history":
       return <HistoryDrawer onClose={close} />;
     case "leave":
@@ -85,5 +87,7 @@ export function PosDialogs() {
       return <OrderDiscountDialog onClose={close} />;
     case "item-discount":
       return <ItemDiscountDialog line={d.line} onClose={close} />;
+    case "payment":
+      return <PaymentScreen orderId={d.orderId} onClose={close} />;
   }
 }

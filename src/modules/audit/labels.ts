@@ -63,6 +63,14 @@ export const ACTION_LABELS: Record<string, string> = {
   "default_item.save": "Sửa món tự thêm khi mở đơn",
   "table.import": "Nhập bàn từ Excel",
   "print_template.save": "Lưu mẫu in",
+  "order.provisional": "In tạm tính",
+  "order.customer": "Gắn khách hàng vào đơn",
+  "order.complete": "Thu đủ tiền, hoàn tất đơn",
+  "order.reprint_receipt": "In lại hóa đơn",
+  "payment.collect": "Thu tiền",
+  "payment.void": "Hủy khoản đã thu",
+  "payment_method.save": "Sửa hình thức thanh toán",
+  "customer.create": "Thêm khách hàng",
 };
 
 export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string[] }[] = [
@@ -71,7 +79,7 @@ export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string
   {
     value: "settings",
     label: "Cài đặt",
-    prefixes: ["settings.", "printer.", "station.", "print_template."],
+    prefixes: ["settings.", "printer.", "station.", "print_template.", "payment_method."],
   },
   {
     value: "menu",
@@ -86,7 +94,7 @@ export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string
       "area.",
     ],
   },
-  { value: "order", label: "Bán hàng", prefixes: ["order.", "table_ops."] },
+  { value: "order", label: "Bán hàng", prefixes: ["order.", "table_ops.", "customer."] },
   { value: "payment", label: "Thu tiền, ca", prefixes: ["payment.", "shift.", "cash."] },
   { value: "system", label: "Hệ thống", prefixes: ["queue.", "backup.", "print.", "data."] },
 ];
@@ -152,6 +160,19 @@ export const FIELD_LABELS: Record<string, string> = {
   thu_khac: "Thu khác",
   cach_tinh: "Cách tính",
   tu_ap_dung: "Tự áp dụng",
+  lan_in: "Lần in",
+  hinh_thuc: "Hình thức",
+  so_tien: "Số tiền",
+  khach_dua: "Khách đưa",
+  tien_thua: "Tiền thừa",
+  tham_chieu: "Tham chiếu",
+  chia_deu: "Chia đều",
+  con_phai_thu: "Còn phải thu",
+  hoa_don_cong_ty: "Hóa đơn công ty",
+  khach: "Khách",
+  so_dien_thoai: "Số điện thoại",
+  tai_khoan: "Tài khoản nhận",
+  may_pos: "Máy POS",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

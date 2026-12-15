@@ -18,6 +18,7 @@ export interface PrintPayload {
   copies?: number;
   openDrawer?: boolean;
   cut?: boolean;
+  drawerOnly?: boolean; // chỉ mở két, không in (thu tiền mặt giữa chừng, 1B.3.13)
 }
 
 export async function queuePrint(
@@ -52,6 +53,22 @@ export async function printNow(payload: PrintPayload, attempt = 1) {
     if (backup && backup.active && !backup.deletedAt) printer = backup;
   }
   if (!printer.active) throw new PermanentJobError(`Máy in ${printer.name} đang ngừng dùng`);
+
+  if (payload.drawerOnly) {
+    try {
+      if (printer.host !== "file")
+        await sendToNetworkPrinter(
+          printer.host,
+          printer.port,
+          concatBytes([initPrinter(), openDrawer()]),
+        );
+      await markPrinter(printer.id, true);
+      return { printer: printer.name, drawer: true, usedBackup: printer.id !== primary.id };
+    } catch (e) {
+      await markPrinter(printer.id, false, e instanceof Error ? e.message : String(e));
+      throw e;
+    }
+  }
 
   const rendered = await renderDoc(
     payload.doc,

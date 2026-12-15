@@ -166,7 +166,7 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.1.3 Ghép đơn: nhiều đơn nguồn vào một đơn đích; đơn nguồn đóng với trạng thái "đã ghép" (15/12/2026)
 - [x] 1B.1.4 Một đơn nhiều bàn; bỏ một bàn khỏi đơn gộp (15/12/2026)
 - [x] 1B.1.5 Tách bàn: chọn món và số lượng sang bàn khác (bàn trống tạo đơn mới, bàn có khách nhập vào đơn đó) (15/12/2026)
-- [ ] 1B.1.6 Tách hóa đơn cùng bàn; lối tắt "thanh toán trước một số món" ⛔ chờ: lối tắt "thanh toán trước một số món" cần màn thanh toán 1B.3.3; tách hóa đơn cùng bàn đã xong 15/12/2026
+- [x] 1B.1.6 Tách hóa đơn cùng bàn; lối tắt "thanh toán trước một số món" (15/12/2026)
 - [x] 1B.1.7 Quy tắc tách: tách một phần số lượng, combo và món theo cân tách nguyên dòng, giảm giá theo mục 5.7 (15/12/2026)
 - [x] 1B.1.8 Chặn chuyển, tách, ghép nguồn với đơn đã thu một phần tiền (15/12/2026)
 - [x] 1B.1.9 Phiếu thông báo chuyển bàn cho bếp (theo cài đặt); nhật ký cho mọi thao tác (15/12/2026)
@@ -181,25 +181,25 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.2.5 Thuế: cài đặt phương pháp trực tiếp hoặc khấu trừ; thuế suất theo món; giá đã gồm thuế hoặc cộng thêm (15/12/2026)
 - [x] 1B.2.6 Làm tròn theo cài đặt, lưu riêng số tiền làm tròn (15/12/2026)
 - [x] 1B.2.7 Thuế suất chung của quán kèm ngày tự đổi (8% đến hết 31/12/2026, 10% từ 01/01/2027); bia, rượu, thuốc lá luôn 10%; trang cài đặt thuế: phương pháp, giá đã gồm thuế, thuế suất theo nhóm món và số món mỗi nhóm (15/12/2026)
-- [ ] 1B.2.8 Màn thanh toán hiện khối thuế GTGT tách theo từng thuế suất: "đã gồm trong giá" khi giá đã gồm thuế, dòng cộng thêm khi giá chưa gồm thuế ⛔ chờ: màn thanh toán 1B.3.3; khối thuế tách theo từng thuế suất đã có ở khung đơn của thu ngân 15/12/2026, màn thanh toán dùng lại
+- [x] 1B.2.8 Màn thanh toán hiện khối thuế GTGT tách theo từng thuế suất: "đã gồm trong giá" khi giá đã gồm thuế, dòng cộng thêm khi giá chưa gồm thuế (15/12/2026)
 
 ### 1B.3 Thanh toán
 
-- [ ] 1B.3.1 Migration: `payment_methods`, `payments` (có cột loại tiền, số tiền gốc, tỷ giá), `customers` tối giản
-- [ ] 1B.3.2 In tạm tính; kèm mã QR chuyển khoản; đánh dấu bàn "đã in tạm tính"; đếm số lần in
-- [ ] 1B.3.3 Màn thanh toán: tổng, các khoản, ô khách trả, gợi ý mệnh giá, tiền thừa
-- [ ] 1B.3.4 Nhiều hình thức trong một lần trả: tiền mặt, chuyển khoản, thẻ
-- [ ] 1B.3.5 Sinh mã VietQR theo số tài khoản của quán và đúng số tiền; hiện to trên màn hình
-- [ ] 1B.3.6 Mặc định số tiền khách trả và hình thức thanh toán theo cài đặt
-- [ ] 1B.3.7 Chia đều theo đầu người: hiện số tiền mỗi người, thu từng phần
-- [ ] 1B.3.8 Gắn khách: tìm theo số điện thoại, thêm khách mới tại chỗ
-- [ ] 1B.3.9 Nhập thông tin xuất hóa đơn công ty (tùy chọn)
-- [ ] 1B.3.10 Mã chống trùng cho lệnh thu tiền; chặn thu khi chưa mở ca
-- [ ] 1B.3.11 Trả đủ: đơn hoàn tất, bàn trống, đơn không sửa được nữa
-- [ ] 1B.3.12 Tạo bản ghi hóa đơn điện tử ở trạng thái "chờ gửi" (việc gửi làm ở GĐ2)
-- [ ] 1B.3.13 In hóa đơn tự động, số liên, in lại, mở két tiền
-- [ ] 1B.3.14 Bán nhanh trả trước cho mang về: chọn món, thu tiền, tự gửi bếp, in hóa đơn có số thứ tự
-- [ ] 1B.3.15 Thanh toán thẻ: ghi số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối (không bắt buộc), không nhập số thẻ đầy đủ; thẻ bị từ chối thì đơn còn phải thu, cho thử lại hoặc đổi hình thức; kết ca đối chiếu tổng tiền thẻ theo từng máy POS
+- [x] 1B.3.1 Migration: `payment_methods`, `payments` (có cột loại tiền, số tiền gốc, tỷ giá), `customers` tối giản (15/12/2026)
+- [x] 1B.3.2 In tạm tính; kèm mã QR chuyển khoản; đánh dấu bàn "đã in tạm tính"; đếm số lần in (15/12/2026)
+- [x] 1B.3.3 Màn thanh toán: tổng, các khoản, ô khách trả, gợi ý mệnh giá, tiền thừa (15/12/2026)
+- [x] 1B.3.4 Nhiều hình thức trong một lần trả: tiền mặt, chuyển khoản, thẻ; mỗi lần thu lưu ngay, thu một phần không cho tổng xuống dưới số đã thu, hủy khoản đã thu cần quyền hoàn tiền; chỉ tiền mặt có tiền thừa (15/12/2026)
+- [x] 1B.3.5 Sinh mã VietQR theo số tài khoản của quán và đúng số tiền, nội dung là mã đơn; hiện to trên màn hình; thu ngân xác nhận khi thấy tiền về (15/12/2026)
+- [x] 1B.3.6 Mặc định số tiền khách trả và hình thức thanh toán theo cài đặt (15/12/2026)
+- [x] 1B.3.7 Chia đều theo đầu người: hiện số tiền mỗi người, thu từng phần (15/12/2026)
+- [x] 1B.3.8 Gắn khách: tìm theo số điện thoại, thêm khách mới tại chỗ (15/12/2026)
+- [x] 1B.3.9 Nhập thông tin xuất hóa đơn công ty (tùy chọn); tra cứu theo mã số thuế làm ở GĐ2 cùng nhà cung cấp hóa đơn (15/12/2026)
+- [ ] 1B.3.10 Mã chống trùng cho lệnh thu tiền; chặn thu khi chưa mở ca ⛔ chờ: chặn thu khi chưa mở ca cần bảng ca ở 1B.4.2; mã chống trùng đã xong 15/12/2026
+- [x] 1B.3.11 Trả đủ: đơn hoàn tất, bàn trống, đơn không sửa được nữa (cả khi khách tại bàn trả trước) (15/12/2026)
+- [x] 1B.3.12 Tạo bản ghi hóa đơn điện tử ở trạng thái "chờ gửi" (việc gửi làm ở GĐ2) (15/12/2026)
+- [x] 1B.3.13 In hóa đơn tự động, số liên, in lại, mở két tiền (15/12/2026)
+- [x] 1B.3.14 Bán nhanh trả trước cho mang về: chọn món, thu tiền, tự gửi bếp, in hóa đơn có số thứ tự (15/12/2026)
+- [ ] 1B.3.15 Thanh toán thẻ: ghi số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối (không bắt buộc), không nhập số thẻ đầy đủ; thẻ bị từ chối thì đơn còn phải thu, cho thử lại hoặc đổi hình thức; kết ca đối chiếu tổng tiền thẻ theo từng máy POS ⛔ chờ: đối chiếu tiền thẻ theo từng máy POS làm cùng kết ca 1B.4.4; ghi nhận thẻ trên màn thanh toán đã xong 15/12/2026
 
 ### 1B.4 Ca và thu chi
 
@@ -241,16 +241,16 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.6 Tính tiền đủ các bước: giảm giá món, giảm giá đơn, hai khoản thu khác, thuế, làm tròn (15/12/2026)
 - [x] T1B.7 Thuế: phương pháp trực tiếp không tách dòng thuế; khấu trừ tách đúng theo từng thuế suất (15/12/2026)
 - [x] T1B.8 Giảm giá vượt quyền bị từ chối nếu không có PIN quản lý (15/12/2026)
-- [ ] T1B.9 Thu tiền: tổng các hình thức bằng tổng phải trả; trả thừa tiền mặt ra đúng tiền thừa
-- [ ] T1B.10 Bấm thu tiền hai lần liên tiếp chỉ tạo một khoản thu
-- [ ] T1B.11 Chưa mở ca thì không thu tiền được
-- [ ] T1B.12 Đơn đã trả đủ: mọi lệnh sửa đều bị từ chối
-- [ ] T1B.13 Mã VietQR sinh ra đúng số tài khoản và số tiền (giải mã lại để so)
+- [x] T1B.9 Thu tiền: tổng các hình thức bằng tổng phải trả; trả thừa tiền mặt ra đúng tiền thừa (15/12/2026)
+- [x] T1B.10 Bấm thu tiền hai lần liên tiếp chỉ tạo một khoản thu (15/12/2026)
+- [ ] T1B.11 Chưa mở ca thì không thu tiền được ⛔ chờ: bảng ca ở 1B.4.2
+- [x] T1B.12 Đơn đã trả đủ: mọi lệnh sửa đều bị từ chối (15/12/2026)
+- [x] T1B.13 Mã VietQR sinh ra đúng số tài khoản và số tiền (giải mã lại để so) (15/12/2026)
 - [ ] T1B.14 Kết ca: tiền mặt lý thuyết = đầu ca + thu tiền mặt + phiếu thu − phiếu chi
 - [ ] T1B.15 Báo cáo cuối ngày khớp tổng các hóa đơn; đơn lúc 01:00 thuộc ngày bán hàng hôm trước
-- [ ] T1B.16 Luồng: một bữa tại bàn trọn vẹn, trả nửa tiền mặt nửa chuyển khoản
-- [ ] T1B.17 Luồng: đơn mang về trả trước, bếp nhận phiếu sau khi thu tiền
-- [ ] T1B.18 Luồng: chia một bàn thành hai hóa đơn, trả riêng từng cái
+- [x] T1B.16 Luồng: một bữa tại bàn trọn vẹn, trả nửa tiền mặt nửa chuyển khoản (15/12/2026)
+- [x] T1B.17 Luồng: đơn mang về trả trước, bếp nhận phiếu sau khi thu tiền (15/12/2026)
+- [x] T1B.18 Luồng: chia một bàn thành hai hóa đơn, trả riêng từng cái (15/12/2026)
 - [x] T1B.19 Thuế suất chung đổi theo ngày: đơn lập trước ngày đổi giữ 8%, đơn sau ngày đổi tính 10%; món bia luôn 10%; in lại hóa đơn cũ vẫn đúng thuế suất cũ (15/12/2026)
 - [x] T1B.20 Bảng thuế theo mức trên màn thanh toán và bản in khớp hàm tính tiền: tổng tiền thuế các mức bằng tiền thuế của đơn (15/12/2026)
 

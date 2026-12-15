@@ -15,6 +15,7 @@ import { formatDayKey } from "@/lib/format";
 import { OrderingTab } from "./ordering-tab";
 import { ReasonsTab } from "./reasons-tab";
 import { TaxTab } from "./tax-tab";
+import { PaymentTab } from "./payment-tab";
 
 type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "devices" | "remote";
 
@@ -248,10 +249,7 @@ export function SettingsClient({ initial }: { initial: SettingsMap }) {
       ) : tab === "reasons" ? (
         <ReasonsTab />
       ) : (
-        <Notice tone="gold" className="max-w-2xl">
-          Nhóm cài đặt này làm cùng các chức năng thanh toán ở chặng 1B (hình thức thanh toán, mặc
-          định khi thu tiền).
-        </Notice>
+        <PaymentTab s={s} set={set} />
       )}
     </div>
   );

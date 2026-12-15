@@ -7,10 +7,11 @@ import { listCancelReasons } from "./config";
 import { listSurcharges } from "./surcharges";
 import { resolveTaxRate } from "./pricing";
 import { businessDay } from "@/lib/business-day";
+import { listPaymentMethods } from "@/modules/payments/methods";
 
 // Dữ liệu dựng màn thu ngân một lần (1A.5): nhân viên, món tự thêm, lý do hủy, giảm giá, thu khác, cài đặt, máy in.
 export async function getPosSetup(branchId: string) {
-  const [staff, defaults, reasons, settings, printers, surcharges] = await Promise.all([
+  const [staff, defaults, reasons, settings, printers, surcharges, methods] = await Promise.all([
     approversFor(branchId, P.ORDER),
     prisma.defaultOrderItem.findMany({
       where: { branchId, active: true },
@@ -20,9 +21,10 @@ export async function getPosSetup(branchId: string) {
     getSettings(branchId),
     prisma.printer.findMany({
       where: { branchId, deletedAt: null, active: true },
-      select: { id: true, name: true, lastStatus: true, lastError: true },
+      select: { id: true, name: true, lastStatus: true, lastError: true, purposes: true },
     }),
     listSurcharges(branchId, true),
+    listPaymentMethods(branchId, true),
   ]);
   const products = await prisma.product.findMany({
     where: { id: { in: defaults.map((d) => d.productId) }, deletedAt: null, active: true },
@@ -88,7 +90,23 @@ export async function getPosSetup(branchId: string) {
       name: p.name,
       ok: p.lastStatus !== "error",
       error: p.lastError,
+      receipt: Array.isArray(p.purposes) && (p.purposes as string[]).includes("receipt"),
     })),
+    // Thu tiền (1B.3): hình thức đang dùng, mặc định khi mở màn thanh toán
+    payment: {
+      methods: methods.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        name: m.name,
+        bank: m.bank,
+        terminals: m.terminals,
+      })),
+      defaultMethod: settings["payment.defaultMethod"],
+      defaultAmount: settings["payment.defaultAmount"],
+      openDrawerOnCash: settings["payment.openDrawerOnCash"],
+      autoPrint: settings["receipt.autoPrint"],
+      autoSendOnPayment: settings["order.autoSendOnPayment"],
+    },
   };
 }
 export type PosSetup = Awaited<ReturnType<typeof getPosSetup>>;

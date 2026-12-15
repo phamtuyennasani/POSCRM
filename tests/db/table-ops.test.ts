@@ -249,10 +249,12 @@ describe("1B.1 chuyển, ghép, tách bàn", () => {
 
   it("T1B.2 tách 2 trong 5: dòng gốc còn 3, dòng mới 2, trạng thái bếp giữ nguyên; khách hàng sao sang đơn mới", async () => {
     const o = await newOrder(4);
-    await prisma.order.update({
-      where: { id: o.id },
-      data: { customerId: "01KCUSTOMERTESTAAAAAAAAAAA" },
+    const customer = await prisma.customer.upsert({
+      where: { branchId_phone: { branchId: actor.branchId, phone: "0900000002" } },
+      create: { branchId: actor.branchId, name: "Khách tách bàn", phone: "0900000002" },
+      update: {},
     });
+    await prisma.order.update({ where: { id: o.id }, data: { customerId: customer.id } });
     const r = await addItems(actor, o.id, null, [
       { productId: ids.beer, quantity: 5 },
       { productId: ids.beef },
@@ -278,7 +280,7 @@ describe("1B.1 chuyển, ghép, tách bàn", () => {
     expect([src.guestCount, dst.guestCount]).toEqual([3, 1]);
     expect(src.totals.itemsTotal + dst.totals.itemsTotal).toBe(25000 * 5 + 165000);
     const newOrderRow = await prisma.order.findUniqueOrThrow({ where: { id: res.targetOrderId } });
-    expect(newOrderRow.customerId).toBe("01KCUSTOMERTESTAAAAAAAAAAA");
+    expect(newOrderRow.customerId).toBe(customer.id);
     // Bếp không nhận lại phiếu làm món, chỉ nhận phiếu báo
     expect(
       await prisma.kitchenTicket.count({ where: { orderId: res.targetOrderId, kind: "ORDER" } }),

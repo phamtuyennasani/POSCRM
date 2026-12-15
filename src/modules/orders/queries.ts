@@ -4,6 +4,7 @@ import { notFound } from "@/lib/errors";
 import { priceOrder } from "./pricing";
 import { pricingSettings } from "./orders";
 import { priceInput } from "./price-input";
+import { paymentLabel } from "@/modules/payments/labels";
 
 // Đọc đơn cho màn thu ngân và ứng dụng phục vụ (1A.5.21): mọi số tiền lấy từ hàm tính tiền.
 
@@ -12,7 +13,6 @@ export async function getOrder(branchId: string, orderId: string) {
     where: { id: orderId, branchId },
     include: {
       tables: {
-        where: { releasedAt: null },
         include: { table: { include: { area: true } } },
         orderBy: { joinedAt: "asc" },
       },
@@ -22,9 +22,20 @@ export async function getOrder(branchId: string, orderId: string) {
       },
       discount: true,
       surcharges: { orderBy: { createdAt: "asc" } },
+      payments: { where: { voidedAt: null }, orderBy: { createdAt: "asc" } },
+      customer: true,
+      einvoice: true,
     },
   });
   if (!order) throw notFound("Không tìm thấy đơn");
+  // Bàn của đơn: đơn đang mở lấy bàn chưa trả; đơn đã đóng lấy các bàn trả cùng lúc đóng đơn,
+  // để hóa đơn in sau khi thu đủ và màn "Đã thu đủ" vẫn ghi đúng "Bàn 2"
+  const closedAt = (order.completedAt ?? order.cancelledAt)?.getTime();
+  const tables = order.tables.filter((t) =>
+    order.status === "OPEN" || closedAt == null
+      ? !t.releasedAt
+      : t.releasedAt?.getTime() === closedAt,
+  );
   const settings = await pricingSettings(branchId);
   const price = priceOrder(priceInput(order.items, order.discount, order.surcharges, settings));
   const mergedInto = order.mergedIntoId
@@ -41,6 +52,7 @@ export async function getOrder(branchId: string, orderId: string) {
         order.discount?.createdBy,
         order.discount?.approvedBy,
         ...order.items.flatMap((i) => [i.discountBy, i.discountApprovedBy]),
+        ...order.payments.map((p) => p.createdBy),
       ].filter((x): x is string => !!x),
     ),
   ];
@@ -100,7 +112,7 @@ export async function getOrder(branchId: string, orderId: string) {
     note: order.note,
     queueNumber: order.queueNumber,
     staff: staff.find((s) => s.id === (order.staffId ?? order.createdBy))?.displayName ?? null,
-    tables: order.tables.map((t) => ({
+    tables: tables.map((t) => ({
       id: t.table.id,
       name: t.table.name,
       area: t.table.area.name,
@@ -135,6 +147,31 @@ export async function getOrder(branchId: string, orderId: string) {
       active: s.active,
       amount: s.active ? (price.surcharges.find((x) => x.id === s.id)?.amount ?? 0) : 0,
     })),
+    // Thu tiền (1B.3): các khoản đã thu, khách hàng gắn vào đơn, thông tin hóa đơn công ty
+    payments: order.payments.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      label: paymentLabel(p),
+      amount: p.amount,
+      received: p.received,
+      change: p.change,
+      reference: p.reference,
+      splitIndex: p.splitIndex,
+      splitCount: p.splitCount,
+      by: nameOf(p.createdBy),
+      at: p.createdAt.toISOString(),
+    })),
+    customer: order.customer
+      ? { id: order.customer.id, name: order.customer.name, phone: order.customer.phone }
+      : null,
+    invoice: order.einvoice
+      ? {
+          status: order.einvoice.status,
+          taxCode: order.einvoice.buyerTaxCode,
+          company: order.einvoice.buyerCompany,
+        }
+      : null,
+    completedAt: order.completedAt?.toISOString() ?? null,
     totals: {
       itemsTotal: price.itemsTotal,
       orderDiscount: price.orderDiscount,

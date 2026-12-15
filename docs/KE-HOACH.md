@@ -176,6 +176,11 @@ Công thức này nằm trong một hàm duy nhất, có kiểm thử tự độ
 ### 5.4 Thanh toán và ca làm việc
 
 - Hình thức: tiền mặt, chuyển khoản (hiện mã VietQR kèm số tiền), thẻ, app đối soát, điểm/voucher (GĐ3). Một đơn trả được bằng nhiều hình thức.
+- Chỉ tiền mặt có tiền thừa. Chuyển khoản, thẻ không được lớn hơn số còn phải thu.
+- Mỗi lần thu được lưu ngay vào đơn. Thu chưa đủ thì đơn ở trạng thái "đã thu một phần", vẫn gọi thêm món được; sửa đơn mà tổng mới thấp hơn số đã thu thì bị chặn. Hủy một khoản đã thu khi đơn chưa xong cần quyền hoàn tiền (thu ngân: PIN quản lý), ghi nhật ký.
+- Trả đủ thì đơn hoàn tất, bàn trống, đơn không sửa được nữa; áp dụng cả khi khách tại bàn trả trước. Khách gọi thêm thì mở đơn mới. Thu tiền thì tự gửi bếp món chưa gửi (theo cài đặt), nên đơn mang về trả trước chỉ vào bếp sau khi thu tiền.
+- Chuyển khoản ở GĐ1: mã VietQR theo chuẩn NAPAS, đúng số tiền, nội dung là mã đơn; thu ngân thấy tiền về tài khoản của quán rồi mới bấm "Đã nhận tiền". Tự khớp tiền về làm ở GĐ5.
+- Chia đều theo đầu người: mỗi phần làm tròn lên 1.000đ, người cuối trả phần còn lại để tổng đúng; mỗi người trả xong lưu ngay.
 - Thẻ: máy POS của ngân hàng chạy riêng, phần mềm chỉ ghi nhận số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối thẻ (không bắt buộc). Không bao giờ nhập số thẻ đầy đủ. Thẻ bị từ chối thì đơn vẫn còn phải thu, thu ngân cho thử lại hoặc đổi hình thức. Kết ca đối chiếu tổng tiền thẻ với phiếu tổng kết của máy POS.
 - Chỉ thu ngân, quản lý, chủ quán thu tiền. Phục vụ gửi yêu cầu thanh toán cho thu ngân (GĐ2).
 - Thu ngân phải **mở ca** (nhập tiền đầu ca) mới thu tiền được. Mọi khoản thu gắn với ca.
@@ -803,6 +808,16 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 20 | Giảm giá món theo % tự tính lại khi số lượng đổi; sửa giá giữ giá gốc | GĐ1: sửa 1B.2.2 |
 | 21 | Thu khác tự áp dụng theo loại đơn và khu vực bàn; áp lại khi đổi loại đơn hoặc đổi bàn | GĐ1: sửa 1B.2.4 |
 | 22 | Chuyển, ghép, tách: bất biến là tổng tiền hàng; ghép đơn nguồn có giảm giá cả đơn phải bỏ giảm giá trước | GĐ1: sửa 1B.1.7 |
+
+**15/12/2026: chi tiết thu tiền khi làm 1B.3.** Bổ sung mục 5.4 theo bộ giao diện đã vẽ (màn "Thanh toán", "Chuyển khoản VietQR", "Thẻ qua máy POS", "Chia đều theo đầu người", "Gắn khách hàng").
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 23 | Mỗi lần thu lưu ngay; thu một phần vẫn gọi thêm món được, nhưng không cho tổng xuống dưới số đã thu; hủy khoản đã thu cần quyền hoàn tiền | GĐ1: sửa 1B.3.4 |
+| 24 | Chỉ tiền mặt có tiền thừa; chuyển khoản, thẻ không vượt số còn phải thu | GĐ1: sửa 1B.3.4 |
+| 25 | Trả đủ là đơn hoàn tất và bàn trống, kể cả khách tại bàn trả trước | GĐ1: sửa 1B.3.11 |
+| 26 | Chuyển khoản GĐ1 do thu ngân xác nhận khi thấy tiền về; nội dung chuyển khoản là mã đơn | GĐ1: sửa 1B.3.5 |
+| 27 | Tra cứu tên công ty theo mã số thuế làm cùng nhà cung cấp hóa đơn điện tử ở GĐ2; GĐ1 nhập tay | GĐ1: sửa 1B.3.9 |
 
 ## 11. Ngoài phạm vi
 

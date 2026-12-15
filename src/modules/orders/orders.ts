@@ -4,6 +4,7 @@ import { prisma, transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
+import { formatMoney } from "@/lib/format";
 import { newId } from "@/lib/id";
 import { milliToDecimalString, toMilli, type Milli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
@@ -127,6 +128,11 @@ export async function recalcOrder(tx: Tx, orderId: string) {
   const items = await tx.orderItem.findMany({ where: { orderId } });
   const settings = await pricingSettings(order.branchId);
   const result = priceOrder(priceInput(items, order.discount, order.surcharges, settings));
+  // Đã thu một phần thì không cho tổng xuống dưới số đã thu (KE-HOACH 5.4); hoàn tiền làm ở GĐ2
+  if (result.total < order.paidTotal)
+    throw ruleViolation(
+      `Khách đã trả ${formatMoney(order.paidTotal)}đ, tổng mới ${formatMoney(result.total)}đ thấp hơn. Hủy bớt khoản đã thu trước.`,
+    );
   for (const l of result.lines) {
     const item = items.find((i) => i.id === l.id)!;
     // Giảm theo % thì ghi lại số tiền giảm theo số lượng mới

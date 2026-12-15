@@ -22,7 +22,16 @@ export type TableOpsTab = "move" | "merge" | "split";
 
 const qtyText = (n: number) => formatQty(Math.round(n * 1000));
 
-export function TableOpsDialog({ tab, onClose }: { tab: TableOpsTab; onClose: () => void }) {
+/** `pay`: mở từ màn thanh toán, "thanh toán trước một số món" (1B.1.6): tách hóa đơn rồi thu luôn. */
+export function TableOpsDialog({
+  tab,
+  pay = false,
+  onClose,
+}: {
+  tab: TableOpsTab;
+  pay?: boolean;
+  onClose: () => void;
+}) {
   const { order } = usePos();
   const title = useOrderTitle();
   const [current, setCurrent] = useState<TableOpsTab>(tab);
@@ -32,20 +41,24 @@ export function TableOpsDialog({ tab, onClose }: { tab: TableOpsTab; onClose: ()
       open
       onClose={onClose}
       size="xl"
-      title="Thao tác bàn"
+      title={pay ? "Thanh toán trước một số món" : "Thao tác bàn"}
       description={`${title} · ${order.code} · ${formatMoney(order.totals.total)}đ`}
     >
-      <Tabs
-        value={current}
-        onChange={setCurrent}
-        className="-mt-1 mb-4"
-        items={[
-          { value: "move", label: "Chuyển bàn" },
-          { value: "merge", label: "Ghép bàn" },
-          { value: "split", label: "Tách bàn · tách hóa đơn" },
-        ]}
-      />
-      {current === "move" ? (
+      {pay ? null : (
+        <Tabs
+          value={current}
+          onChange={setCurrent}
+          className="-mt-1 mb-4"
+          items={[
+            { value: "move", label: "Chuyển bàn" },
+            { value: "merge", label: "Ghép bàn" },
+            { value: "split", label: "Tách bàn · tách hóa đơn" },
+          ]}
+        />
+      )}
+      {pay ? (
+        <SplitTab order={order} pay onClose={onClose} />
+      ) : current === "move" ? (
         <MoveTab order={order} onClose={onClose} />
       ) : current === "merge" ? (
         <MergeTab order={order} onClose={onClose} />
@@ -745,12 +758,20 @@ function MergeTab({ order, onClose }: { order: OrderView; onClose: () => void })
 const billableOf = (l: OrderLine) => Math.round((l.quantity - l.returnedQty) * 1000) / 1000;
 const wholeOnly = (l: OrderLine) => l.byWeight || l.children.length > 0;
 
-function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void }) {
-  const { floor, setup } = usePos();
+function SplitTab({
+  order,
+  pay = false,
+  onClose,
+}: {
+  order: OrderView;
+  pay?: boolean;
+  onClose: () => void;
+}) {
+  const { floor, setup, selectOrder, setDialog } = usePos();
   const title = useOrderTitle();
   const { busy, run } = useRun();
   const paid = order.totals.paidTotal > 0;
-  const [mode, setMode] = useState<"table" | "bill">("table");
+  const [mode, setMode] = useState<"table" | "bill">(pay ? "bill" : "table");
   const [take, setTake] = useState<Record<string, number>>({});
   const [target, setTarget] = useState<string | null>(null);
   const [targetOrder, setTargetOrder] = useState<string | null>(null);
@@ -785,8 +806,9 @@ function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void })
     mode === "bill" || (!!info && (info.others.length === 0 ? info.state === "free" : !!receiver));
   const ok = picked.length > 0 && left && tableReady && !paid;
   const count = picked.reduce((s, l) => s + (wholeOnly(l) ? 1 : take[l.id]), 0);
-  const label =
-    mode === "bill"
+  const label = pay
+    ? `Tách ${qtyText(count)} món và thanh toán`
+    : mode === "bill"
       ? `Tạo hóa đơn mới với ${qtyText(count)} món`
       : into
         ? `Tách ${qtyText(count)} món vào đơn ${targetName}`
@@ -795,20 +817,35 @@ function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void })
 
   const split = async () => {
     const r = await run((o) =>
-      apiFetch<{ targetCode: string; discountNotice: string | null }>(`/api/orders/${o.id}/split`, {
-        body: {
-          version: o.version,
-          lines: picked.map((l) => ({ itemId: l.id, quantity: String(take[l.id]) })),
-          target:
-            mode === "bill"
-              ? { kind: "bill" }
-              : { kind: "table", tableId: target, orderId: into ? receiver : null },
-          guests,
-          notifyKitchen: notice,
+      apiFetch<{ targetOrderId: string; targetCode: string; discountNotice: string | null }>(
+        `/api/orders/${o.id}/split`,
+        {
+          body: {
+            version: o.version,
+            lines: picked.map((l) => ({ itemId: l.id, quantity: String(take[l.id]) })),
+            target:
+              mode === "bill"
+                ? { kind: "bill" }
+                : { kind: "table", tableId: target, orderId: into ? receiver : null },
+            guests,
+            notifyKitchen: notice,
+          },
+          idempotencyKey: newKey("split"),
         },
-        idempotencyKey: newKey("split"),
-      }),
+      ),
     );
+    if (r && pay) {
+      // Thanh toán trước một số món: chuyển sang hóa đơn vừa tách và mở màn thanh toán của nó
+      toast.success(
+        `Đã tách ${qtyText(count)} món sang hóa đơn ${r.targetCode}`,
+        `${title} vẫn giữ phần còn lại để thanh toán sau.`,
+      );
+      if (r.discountNotice) toast.info("Kiểm tra lại giảm giá", r.discountNotice);
+      onClose();
+      const id = r.targetOrderId;
+      selectOrder(id, { then: () => setDialog({ kind: "payment", orderId: id }) });
+      return;
+    }
     if (r) {
       toast.success(
         mode === "bill"
@@ -827,32 +864,41 @@ function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void })
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-[13px] bg-sunk-2 p-1" role="tablist">
-          {(
-            [
-              ["table", "Tách sang bàn khác"],
-              ["bill", "Tách hóa đơn · cùng bàn"],
-            ] as const
-          ).map(([v, t]) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={mode === v}
-              onClick={() => setMode(v)}
-              className={cn(
-                "h-10 rounded-[10px] px-4 text-[15px] font-semibold",
-                mode === v ? "bg-white text-ink shadow-sm" : "text-subtle hover:text-ink",
-              )}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        <span className="text-[13px] text-subtle">
-          Từ <b className="text-ink">{title}</b> · {order.code} ·{" "}
-          {paid ? "đã thu một phần" : "chưa thu tiền"}
-        </span>
+        {pay ? (
+          <p className="text-sm text-muted">
+            Chọn món khách muốn trả trước. Các món này sang một hóa đơn mới để thu ngay; phần còn
+            lại giữ ở {title}.
+          </p>
+        ) : (
+          <div className="flex rounded-[13px] bg-sunk-2 p-1" role="tablist">
+            {(
+              [
+                ["table", "Tách sang bàn khác"],
+                ["bill", "Tách hóa đơn · cùng bàn"],
+              ] as const
+            ).map(([v, t]) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={mode === v}
+                onClick={() => setMode(v)}
+                className={cn(
+                  "h-10 rounded-[10px] px-4 text-[15px] font-semibold",
+                  mode === v ? "bg-white text-ink shadow-sm" : "text-subtle hover:text-ink",
+                )}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        {pay ? null : (
+          <span className="text-[13px] text-subtle">
+            Từ <b className="text-ink">{title}</b> · {order.code} ·{" "}
+            {paid ? "đã thu một phần" : "chưa thu tiền"}
+          </span>
+        )}
       </div>
 
       {paid ? <Blocked text="Đơn đã thu tiền một phần nên không tách được." /> : null}

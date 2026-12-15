@@ -83,7 +83,7 @@ const KEYS: [string[], string][] = [
   [["F3"], "Tìm món"],
   [["F4"], "Tìm bàn"],
   [["F10"], "Gửi bếp"],
-  [["F9"], "Thanh toán (chặng 1B)"],
+  [["F9"], "Thanh toán"],
   [["+", "−"], "Tăng giảm số lượng món đang chọn"],
   [["Enter"], "Ở ô tìm: thêm món duy nhất tìm được, hoặc món có đúng mã vừa quét"],
   [["Ctrl", "L"], "Khóa màn hình"],

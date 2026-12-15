@@ -17,6 +17,7 @@ import { lockScreen } from "@/components/auth/idle-lock";
 import { apiFetch, ApiError, errorMessage, type Approval } from "@/lib/client/api";
 import { useServerEvents } from "@/lib/client/events";
 import { newKey } from "@/lib/client/key";
+import { P } from "@/modules/auth/permissions";
 import { usePosPrefs, useRecentOrders } from "./prefs";
 import { TopBar } from "./top-bar";
 import { FloorView } from "./floor-view";
@@ -62,7 +63,7 @@ interface PosCtx {
   recentIds: string[];
   dialog: PosDialog | null;
   setDialog: (d: PosDialog | null) => void;
-  selectOrder: (id: string | null, opts?: { toMenu?: boolean }) => void;
+  selectOrder: (id: string | null, opts?: { toMenu?: boolean; then?: () => void }) => void;
   tapTable: (tableId: string) => void;
   openOrder: (body: Record<string, unknown>, toMenu: boolean) => Promise<boolean>;
   startTakeaway: () => void;
@@ -75,6 +76,8 @@ interface PosCtx {
   patchItem: (line: OrderLine, patch: Record<string, unknown>) => Promise<boolean>;
   removeItem: (line: OrderLine) => Promise<boolean>;
   sendKitchen: () => Promise<boolean>;
+  openPayment: () => void;
+  printProvisional: () => Promise<boolean>;
   reloadOrder: () => Promise<void>;
   reloadFloor: () => Promise<void>;
   reloadCatalog: () => Promise<void>;
@@ -122,6 +125,7 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
   const [recentIds, setRecent] = useRecentOrders();
   const [prefs] = usePosPrefs();
   const orderRef = useRef<OrderView | null>(null);
+  const blockersRef = useRef<string[]>([]);
   const pendingId = useRef<string | null>(null); // đơn đang tải
   const inFlight = useRef(0); // số thao tác sửa đơn đang chạy trên máy này
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -133,6 +137,7 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
 
   const applyOrder = useCallback((o: OrderView | null, b: string[] = []) => {
     orderRef.current = o;
+    blockersRef.current = b;
     setOrder(o);
     setBlockers(b);
   }, []);
@@ -264,15 +269,25 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     [applyOrder, loadOrder, remember],
   );
 
-  /** Đổi sang đơn khác; đơn đang xem còn món chưa gửi bếp thì hỏi trước (1A.5.13). */
+  /**
+   * Đổi sang đơn khác; đơn đang xem còn món chưa gửi bếp thì hỏi trước (1A.5.13).
+   * `then` chạy sau khi đã đổi đơn (ví dụ mở màn thanh toán cho hóa đơn vừa tách).
+   */
   const selectOrder = useCallback(
-    (id: string | null, opts?: { toMenu?: boolean }) => {
+    (id: string | null, opts?: { toMenu?: boolean; then?: () => void }) => {
       const cur = orderRef.current;
       if (cur && cur.id !== id && cur.counts.draft > 0) {
-        setDialog({ kind: "leave", next: () => doSelect(id, opts?.toMenu) });
+        setDialog({
+          kind: "leave",
+          next: () => {
+            doSelect(id, opts?.toMenu);
+            opts?.then?.();
+          },
+        });
         return;
       }
       doSelect(id, opts?.toMenu);
+      opts?.then?.();
     },
     [doSelect],
   );
@@ -424,6 +439,40 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     return !!r;
   }, [mutate]);
 
+  /** Mở màn thanh toán (F9, nút Thanh toán): cần quyền thu tiền, không còn món chờ cân. */
+  const openPayment = useCallback(() => {
+    const o = orderRef.current;
+    if (!o) {
+      toast.info("Chưa chọn đơn", "Chọn bàn hoặc đơn mang về cần thanh toán.");
+      return;
+    }
+    if (!props.me.grants[P.PAYMENT]) {
+      toast.error("Bạn không có quyền thu tiền", "Nhờ thu ngân hoặc quản lý thanh toán đơn này.");
+      return;
+    }
+    if (blockersRef.current.length) {
+      toast.error("Chưa thanh toán được", blockersRef.current.join(", "));
+      return;
+    }
+    if (!o.items.some((i) => i.status !== "CANCELLED")) {
+      toast.info("Đơn chưa có món nào");
+      return;
+    }
+    setDialog({ kind: "payment" });
+  }, [props.me.grants]);
+
+  /** In tạm tính (1B.3.2): tự gửi bếp món chưa gửi, bàn chuyển sang "đã in tạm tính". */
+  const printProvisional = useCallback(async () => {
+    const r = await mutate((cur) =>
+      apiFetch<{ count: number; printer: string }>(`/api/orders/${cur.id}/provisional`, {
+        body: { version: cur.version },
+        idempotencyKey: newKey("prov"),
+      }),
+    );
+    if (r) toast.success(`Đã in tạm tính lần ${r.count}`, `Gửi tới ${r.printer}`);
+    return !!r;
+  }, [mutate]);
+
   const focusMenuSearch = useCallback(() => {
     setMode("menu");
     setTimeout(() => menuSearchRef.current?.focus(), 30);
@@ -443,8 +492,7 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
         F2: startTakeaway,
         F3: focusMenuSearch,
         F4: focusTableSearch,
-        F9: () =>
-          toast.info("Thanh toán làm ở chặng 1B", "Màn thanh toán sẽ có ở bản cập nhật tiếp theo."),
+        F9: openPayment,
         F10: () => void sendKitchen(),
       };
       if (fn[e.key]) {
@@ -478,6 +526,7 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
   }, [
     focusMenuSearch,
     focusTableSearch,
+    openPayment,
     patchItem,
     removeItem,
     selectedLineId,
@@ -521,6 +570,8 @@ export function PosApp(props: { me: Me; catalog: Catalog; floor: Floor; setup: P
     patchItem,
     removeItem,
     sendKitchen,
+    openPayment,
+    printProvisional,
     reloadOrder,
     reloadFloor,
     reloadCatalog,
