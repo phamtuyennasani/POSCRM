@@ -1,7 +1,10 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
-import type { Grants, Scope } from "./permissions";
+import { writeAudit } from "@/modules/audit/audit";
+import { getSetting } from "@/modules/settings/settings";
+import { outsideLoginHours } from "./hours";
+import { P, type Grants, type Scope } from "./permissions";
 
 // Phiên đăng nhập lưu trong MySQL (0.3.2). Trình duyệt giữ mã phiên trong cookie chỉ máy chủ
 // đọc được; ứng dụng phục vụ (GĐ7) gửi mã phiên qua tiêu đề Authorization: Bearer (0.3.10).
@@ -77,8 +80,46 @@ export async function findSession(token: string | null | undefined): Promise<Ses
     include: { role: { include: { permissions: true } } },
   });
   if (!ubr || ubr.role.deletedAt) return null;
+
+  // Hết giờ được đăng nhập (1B.6.1): kết thúc phiên ngay ở thao tác kế tiếp.
+  if (
+    s.user.loginFrom &&
+    s.user.loginTo &&
+    outsideLoginHours(
+      s.user,
+      ubr.role.code,
+      new Date(),
+      await getSetting(s.branchId, "day.timezone"),
+    )
+  ) {
+    await prisma.session.update({ where: { id: s.id }, data: { revokedAt: new Date() } });
+    await writeAudit(
+      prisma,
+      {
+        branchId: s.branchId,
+        userId: s.userId,
+        userName: s.user.displayName,
+        deviceName: s.deviceName,
+        ip: null,
+      },
+      {
+        action: "auth.logout",
+        entityType: "user",
+        entityId: s.userId,
+        entityLabel: ubr.role.name,
+        reason: `Hết giờ được đăng nhập (${s.user.loginFrom} đến ${s.user.loginTo})`,
+      },
+    );
+    return null;
+  }
+
   const grants: Grants = {};
   for (const p of ubr.role.permissions) grants[p.permission] = p.scope as Scope;
+  // "Chỉ xem giao dịch và báo cáo của chính mình" (1B.6.2): hạ quyền xem báo cáo xuống
+  // "chỉ ca của mình"; không cấp thêm quyền, không áp dụng cho chủ quán.
+  if (s.user.ownDataOnly && ubr.role.code !== "OWNER" && grants[P.REPORT] === "ALL") {
+    grants[P.REPORT] = "OWN";
+  }
 
   // Gia hạn phiên trượt: cập nhật tối đa 5 phút một lần để không ghi liên tục.
   const now = Date.now();

@@ -132,7 +132,8 @@ export function AdminSidebar({
             {isOpen ? (
               <div className="my-1 ml-[22px] flex flex-col gap-0.5 border-l border-line pl-2">
                 {g.children.map((c) => {
-                  const allowed = c.ready && !!grants[c.permission];
+                  const allowed =
+                    c.ready && (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));
                   const active = path === c.href || path.startsWith(c.href + "/");
                   return allowed ? (
                     <Link

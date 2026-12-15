@@ -233,6 +233,10 @@ Quyền gắn theo từng khả năng, vai trò chỉ là một bộ quyền m�
 
 Hạn mức giảm giá của thu ngân (người có quyền giảm giá ở mức "cần PIN quản lý"): chủ quán cài số % và số tiền tối đa thu ngân tự giảm không cần PIN, riêng cho giảm giá món và giảm giá cả đơn. Giảm theo % so với hạn mức %, giảm theo số tiền so với hạn mức tiền. Mặc định là 0, nghĩa là mọi lần giảm giá của thu ngân đều cần PIN quản lý như bảng trên. Bỏ giảm giá không cần duyệt. Sửa giá món theo quyền riêng "Sửa giá món tại thu ngân".
 
+- **Sao chép vai trò**: tạo vai trò mới với đúng bộ quyền của một vai trò có sẵn rồi sửa tiếp ở bảng quyền. Không chép người dùng sang.
+- **Giờ được đăng nhập** đặt riêng cho từng người, để trống là không giới hạn, phải nhập đủ cả giờ bắt đầu và giờ kết thúc; khoảng giờ qua nửa đêm được (ví dụ 16:00 đến 02:00, tính theo giờ Việt Nam). Ngoài giờ thì không đăng nhập, không mở khóa màn hình và không dùng mã PIN để duyệt thao tác cho người khác. Đang đăng nhập mà hết giờ thì phiên kết thúc: thao tác kế tiếp đưa về màn đăng nhập, phần đã lưu (món đã gọi, tiền đã thu) giữ nguyên. Người có vai trò Chủ quán không bị giới hạn giờ.
+- **Chỉ xem giao dịch và báo cáo của chính mình** là tùy chọn theo từng người. Người bật tùy chọn này chỉ xem hóa đơn, danh sách ca và báo cáo của các ca mình mở hoặc kết (như thu ngân), kể cả khi vai trò được xem tất cả; không xem báo cáo cả ngày và số liệu Tổng quan. Tùy chọn chỉ thu hẹp, không cấp thêm quyền: vai trò không có quyền xem báo cáo thì vẫn không xem được. Sơ đồ bàn, gọi món, thu tiền không đổi vì bàn là việc chung của ca. Không áp dụng cho Chủ quán.
+
 ### 5.7 Chuyển bàn, ghép bàn, tách bàn, tách hóa đơn
 
 Nguyên tắc chung cho cả bốn thao tác:
@@ -272,6 +276,13 @@ Chi tiết khi tách:
 - **Báo cáo cuối ngày**: tổng hợp, theo hình thức, theo loại đơn, theo ca, thu chi, hàng hóa, hủy món theo lý do, đơn hủy. In ra máy in hóa đơn (khổ giấy cuộn) hoặc in A4 từ trình duyệt; xuất Excel.
 - **Phân quyền xem**: người có quyền báo cáo "chỉ ca của mình" (thu ngân) chỉ xem hóa đơn và báo cáo của các ca mình mở hoặc kết, không xem báo cáo cả ngày và số liệu Tổng quan. Quản lý, chủ quán xem tất cả.
 - **Trang Tổng quan**: doanh thu, số hóa đơn, lượt khách, bàn đang dùng và khách đang ngồi, món bán chạy, hủy món theo lý do, doanh thu 14 ngày gần nhất, tiền mặt lý thuyết trong két của ca đang mở. So sánh doanh thu hôm nay với cùng thứ tuần trước, tính tới cùng giờ.
+
+### 5.9 Xuất toàn bộ dữ liệu
+
+- Dữ liệu là của quán (cải tiến #16): người có quyền "Xuất toàn bộ dữ liệu" (mặc định chỉ chủ quán) tải về một file Excel nhiều trang bất cứ lúc nào. Mỗi lần xuất ghi vào nhật ký.
+- **Danh mục** luôn xuất đủ, kể cả mục đã ngừng: thực đơn, combo, topping, khu chế biến, khu vực và bàn, hình thức thanh toán, thu khác, lý do hủy, khách hàng, người dùng, vai trò và quyền, cài đặt. Trang "Thực đơn" và "Bàn" cùng mẫu với file nhập nên dùng để nhập lại được.
+- **Giao dịch** chọn "Toàn bộ" hoặc một khoảng ngày bán hàng: đơn hàng (gồm đơn hủy, đơn ghép, đơn đang mở), món trong đơn, thanh toán, ca, phiếu thu chi, hóa đơn điện tử, nhật ký thao tác. Đơn thuộc ngày theo cùng quy tắc với danh sách hóa đơn (mục 5.8): đơn đã thu đủ theo lúc thu đủ, đơn hủy theo lúc hủy, đơn đang mở theo lúc mở.
+- Không xuất mã PIN, mật khẩu, phiên đăng nhập. Tiền là số đồng, giờ theo giờ Việt Nam, mỗi dòng có mã đơn để nối các trang với nhau. Trang quá 1 triệu dòng tự sang trang tiếp theo.
 
 ## 6. Cấu trúc dữ liệu
 
@@ -857,6 +868,14 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 34 | Doanh thu chỉ tính hóa đơn đã thu đủ; "theo hình thức" lấy khoản thu của chính các hóa đơn đó nên luôn khớp doanh thu | GĐ1: sửa 1B.5.3 |
 | 35 | Hủy món chỉ tính món đã gửi bếp, theo lúc hủy; hủy cả đơn thì món đã gửi bếp cũng tính | GĐ1: sửa 1B.5.3, 1B.5.4 |
 | 36 | Thu ngân chỉ xem hóa đơn, báo cáo của ca mình mở hoặc kết; không xem báo cáo cả ngày và Tổng quan | GĐ1: sửa 1B.5.1, 1B.5.2 |
+
+**15/12/2026: chi tiết quản trị khi làm 1B.6.** Thêm vào mục 5.6 ba quy tắc (sao chép vai trò, giờ được đăng nhập, chỉ xem của chính mình) và thêm mục 5.9 theo bộ giao diện đã vẽ (màn "Vai trò, quyền", "Người dùng", tab "Xuất dữ liệu" của "Hàng đợi, sao lưu").
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 37 | Ngoài giờ được đăng nhập thì không đăng nhập, không mở khóa, không duyệt bằng PIN; đang dùng mà hết giờ thì phiên kết thúc ở thao tác kế tiếp; chủ quán không bị giới hạn | GĐ1: sửa 1B.6.1, thêm T1B.22 |
+| 38 | "Chỉ xem của chính mình" hạ quyền xem báo cáo của người đó xuống "chỉ ca của mình", không cấp thêm quyền, không áp dụng cho chủ quán | GĐ1: sửa 1B.6.2, thêm T1B.23 |
+| 39 | Xuất toàn bộ dữ liệu: danh mục luôn đủ, giao dịch chọn toàn bộ hoặc khoảng ngày bán hàng; không có mã PIN, mật khẩu; mỗi lần xuất ghi nhật ký | GĐ1: sửa 1B.6.3, thêm T1B.24 |
 
 ## 11. Ngoài phạm vi
 

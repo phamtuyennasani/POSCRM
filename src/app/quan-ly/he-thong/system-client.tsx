@@ -11,6 +11,7 @@ import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useApi } from "@/lib/client/use-api";
 import { useConnectionStatus, useServerEvents } from "@/lib/client/events";
 import { formatDateTime, formatTime } from "@/lib/format";
+import { ExportTab } from "./export-tab";
 
 interface Job {
   id: string;
@@ -39,10 +40,20 @@ const STATUS: Record<Job["status"], { label: string; tone: Tone }> = {
   FAILED: { label: "Lỗi cần xử lý", tone: "red" },
 };
 
-type Tab = "queue" | "backup" | "live";
+type Tab = "queue" | "backup" | "live" | "export";
 
-export function SystemClient() {
-  const [tab, setTab] = useState<Tab>("queue");
+export function SystemClient({
+  canSystem,
+  canExport,
+  today,
+  initialTab,
+}: {
+  canSystem: boolean;
+  canExport: boolean;
+  today: string;
+  initialTab: Tab;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -54,12 +65,25 @@ export function SystemClient() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "queue", label: "Hàng đợi công việc" },
-          { value: "backup", label: "Sao lưu" },
-          { value: "live", label: "Kiểm tra kết nối" },
+          ...(canSystem
+            ? [
+                { value: "queue" as const, label: "Hàng đợi công việc" },
+                { value: "backup" as const, label: "Sao lưu" },
+                { value: "live" as const, label: "Kiểm tra kết nối" },
+              ]
+            : []),
+          ...(canExport ? [{ value: "export" as const, label: "Xuất dữ liệu" }] : []),
         ]}
       />
-      {tab === "queue" ? <QueueTab /> : tab === "backup" ? <BackupTab /> : <LiveTab />}
+      {tab === "export" ? (
+        <ExportTab today={today} />
+      ) : tab === "queue" ? (
+        <QueueTab />
+      ) : tab === "backup" ? (
+        <BackupTab />
+      ) : (
+        <LiveTab />
+      )}
     </div>
   );
 }

@@ -31,6 +31,16 @@ export const userInputSchema = z.object({
 
 export type UserInput = z.infer<typeof userInputSchema>;
 
+/** Giờ được đăng nhập: nhập đủ cả hai giờ hoặc để trống cả hai (1B.6.1). */
+function checkHours(input: UserInput) {
+  if (!!input.loginFrom !== !!input.loginTo)
+    throw badRequest(
+      "Nhập đủ giờ bắt đầu và giờ kết thúc, hoặc để trống cả hai nếu không giới hạn",
+    );
+  if (input.loginFrom && input.loginFrom === input.loginTo)
+    throw badRequest("Giờ bắt đầu và giờ kết thúc phải khác nhau");
+}
+
 function checkSecret(method: "PIN" | "PASSWORD", secret: string) {
   if (method === "PIN" && !isValidPin(secret))
     throw badRequest(`Mã PIN phải gồm đúng ${PIN_LENGTH} chữ số`);
@@ -91,6 +101,7 @@ export async function listUsers(branchId: string) {
 }
 
 export async function createUser(actor: AuditActor, input: UserInput) {
+  checkHours(input);
   const role = await roleInBranch(actor.branchId, input.roleId);
   if (!input.secret)
     throw badRequest(input.loginMethod === "PIN" ? "Chưa nhập mã PIN" : "Chưa nhập mật khẩu");
@@ -132,6 +143,7 @@ export async function updateUser(actor: AuditActor, id: string, input: UserInput
     include: { branchRoles: { where: { branchId: actor.branchId }, include: { role: true } } },
   });
   if (!existing) throw notFound("Không tìm thấy người dùng");
+  checkHours(input);
   const role = await roleInBranch(actor.branchId, input.roleId);
   const oldRole = existing.branchRoles[0]?.role;
   if (oldRole?.code === "OWNER" && role.code !== "OWNER")

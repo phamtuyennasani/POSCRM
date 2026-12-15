@@ -1,11 +1,25 @@
 import type { Metadata } from "next";
-import { pageUserWith } from "@/server/auth";
+import { redirect } from "next/navigation";
+import { pageUser } from "@/server/auth";
 import { P } from "@/modules/auth/permissions";
+import { today } from "@/modules/reports/sales";
 import { SystemClient } from "./system-client";
 
 export const metadata: Metadata = { title: "Hàng đợi, sao lưu" };
 
-export default async function SystemPage() {
-  await pageUserWith(P.SYSTEM);
-  return <SystemClient />;
+// Hàng đợi, sao lưu (0.5, 0.7) và xuất toàn bộ dữ liệu (1B.6.3).
+export default async function SystemPage({ searchParams }: PageProps<"/quan-ly/he-thong">) {
+  const me = await pageUser();
+  const canSystem = !!me.grants[P.SYSTEM];
+  const canExport = !!me.grants[P.EXPORT];
+  if (!canSystem && !canExport) redirect("/khong-co-quyen");
+  const tab = (await searchParams).tab;
+  return (
+    <SystemClient
+      canSystem={canSystem}
+      canExport={canExport}
+      today={await today(me.branchId)}
+      initialTab={tab === "xuat" && canExport ? "export" : canSystem ? "queue" : "export"}
+    />
+  );
 }

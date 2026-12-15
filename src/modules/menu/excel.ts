@@ -63,7 +63,8 @@ function cellText(v: ExcelJS.CellValue): string {
   return String(v).trim();
 }
 
-export async function exportMenu(branchId: string): Promise<Buffer> {
+/** Các dòng thực đơn theo đúng cột của file nhập (dùng cho xuất thực đơn và xuất toàn bộ dữ liệu). */
+export async function menuRows(branchId: string): Promise<Record<ColKey, string | number>[]> {
   const [products, categories, stations] = await Promise.all([
     prisma.product.findMany({
       where: { branchId, deletedAt: null, kind: "NORMAL" }, // combo khai báo ở trang Combo
@@ -75,14 +76,10 @@ export async function exportMenu(branchId: string): Promise<Buffer> {
   ]);
   const cats = new Map(categories.map((c) => [c.id, c]));
   const st = new Map(stations.map((s) => [s.id, s.name]));
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Thực đơn");
-  ws.columns = MENU_COLUMNS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
-  ws.getRow(1).font = { bold: true };
-  for (const p of products) {
+  return products.map((p) => {
     const c = cats.get(p.categoryId);
     const parent = c?.parentId ? cats.get(c.parentId) : null;
-    ws.addRow({
+    return {
       code: p.code,
       name: p.name,
       category: c?.name ?? "",
@@ -96,8 +93,16 @@ export async function exportMenu(branchId: string): Promise<Buffer> {
       variants: p.variants.map((v) => `${v.name}:${v.price}`).join("; "),
       description: p.description ?? "",
       active: p.active ? "Có" : "Không",
-    } satisfies Record<ColKey, unknown>);
-  }
+    };
+  });
+}
+
+export async function exportMenu(branchId: string): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Thực đơn");
+  ws.columns = MENU_COLUMNS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+  ws.getRow(1).font = { bold: true };
+  for (const row of await menuRows(branchId)) ws.addRow(row);
   ws.getColumn("price").numFmt = "#,##0";
   const note = wb.addWorksheet("Hướng dẫn");
   note.columns = [{ width: 100 }];

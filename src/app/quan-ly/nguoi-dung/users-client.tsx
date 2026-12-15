@@ -98,6 +98,7 @@ export function UsersClient({
     [users, filter, q],
   );
   const selected = users.find((u) => u.id === selectedId) ?? null;
+  const isOwner = roles.find((r) => r.id === draft.roleId)?.code === "OWNER";
 
   function pick(u: UserRow | null) {
     setSelectedId(u?.id ?? null);
@@ -222,9 +223,14 @@ export function UsersClient({
                         </span>
                       </div>
                     </td>
-                    <td>{u.roleName}</td>
+                    <td>
+                      {u.roleName}
+                      {u.ownDataOnly && u.roleCode !== "OWNER" ? (
+                        <span className="block text-xs text-subtle">Chỉ xem của mình</span>
+                      ) : null}
+                    </td>
                     <td className="num">
-                      {u.loginFrom && u.loginTo
+                      {u.loginFrom && u.loginTo && u.roleCode !== "OWNER"
                         ? `${u.loginFrom} – ${u.loginTo}`
                         : "Không giới hạn"}
                     </td>
@@ -333,17 +339,26 @@ export function UsersClient({
                 placeholder={draft.loginMethod === "PIN" ? `${PIN_LENGTH} số` : "Mật khẩu"}
               />
             </Field>
-            <Field label="Giờ được đăng nhập từ" hint="Để trống là không giới hạn">
+            <Field
+              label="Giờ được đăng nhập từ"
+              hint={
+                isOwner
+                  ? "Chủ quán không bị giới hạn giờ"
+                  : "Để trống cả hai là không giới hạn; qua nửa đêm được, ví dụ 16:00 đến 02:00"
+              }
+            >
               <Input
                 type="time"
                 value={draft.loginFrom}
+                disabled={isOwner}
                 onChange={(e) => setDraft({ ...draft, loginFrom: e.target.value })}
               />
             </Field>
-            <Field label="đến">
+            <Field label="đến" hint={isOwner ? undefined : "Hết giờ thì phiên tự kết thúc"}>
               <Input
                 type="time"
                 value={draft.loginTo}
+                disabled={isOwner}
                 onChange={(e) => setDraft({ ...draft, loginTo: e.target.value })}
               />
             </Field>
@@ -352,11 +367,14 @@ export function UsersClient({
             <div className="flex-1 text-sm font-semibold">
               Chỉ xem giao dịch và báo cáo của chính mình
               <span className="block text-xs font-normal text-subtle">
-                Hữu ích cho thu ngân ca tối
+                {isOwner
+                  ? "Chủ quán luôn xem tất cả"
+                  : "Chỉ thấy hóa đơn, ca, báo cáo của các ca mình mở hoặc kết; không xem báo cáo cả ngày, Tổng quan"}
               </span>
             </div>
             <Switch
-              checked={draft.ownDataOnly}
+              checked={draft.ownDataOnly && !isOwner}
+              disabled={isOwner}
               onChange={(v) => setDraft({ ...draft, ownDataOnly: v })}
               label="Chỉ xem của mình"
             />

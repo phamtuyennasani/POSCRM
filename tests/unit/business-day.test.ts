@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { businessDay, businessDayRange, isWithinTimeWindow } from "@/lib/business-day";
+import { loginHoursText, outsideLoginHours } from "@/modules/auth/hours";
 
 // Giờ Việt Nam = UTC+7. 01:30 ngày 15/12 giờ VN = 18:30 ngày 14/12 UTC.
 const vn = (iso: string) => new Date(`${iso}+07:00`);
@@ -25,5 +26,27 @@ describe("T0.10 ngày bán hàng", () => {
     expect(isWithinTimeWindow(vn("2026-12-14T10:00:00"), "06:00", "15:00")).toBe(true);
     expect(isWithinTimeWindow(vn("2026-12-14T16:00:00"), "06:00", "15:00")).toBe(false);
     expect(isWithinTimeWindow(vn("2026-12-15T01:00:00"), "15:00", "02:00")).toBe(true);
+  });
+});
+
+describe("giờ được đăng nhập theo người (1B.6.1)", () => {
+  const vnAt = (s: string) => new Date(`${s}+07:00`);
+  const tz = "Asia/Ho_Chi_Minh";
+  it("không giới hạn khi để trống; chủ quán không bị giới hạn", () => {
+    const at = vnAt("2026-12-15T03:00:00");
+    expect(outsideLoginHours({ loginFrom: null, loginTo: null }, "CASHIER", at, tz)).toBe(false);
+    expect(outsideLoginHours({ loginFrom: "16:00", loginTo: "23:00" }, "CASHIER", at, tz)).toBe(
+      true,
+    );
+    expect(outsideLoginHours({ loginFrom: "16:00", loginTo: "23:00" }, "OWNER", at, tz)).toBe(
+      false,
+    );
+  });
+  it("khoảng giờ qua nửa đêm", () => {
+    const u = { loginFrom: "16:00", loginTo: "02:00" };
+    expect(outsideLoginHours(u, null, vnAt("2026-12-15T01:30:00"), tz)).toBe(false);
+    expect(outsideLoginHours(u, null, vnAt("2026-12-15T02:30:00"), tz)).toBe(true);
+    expect(outsideLoginHours(u, null, vnAt("2026-12-15T16:00:00"), tz)).toBe(false);
+    expect(loginHoursText(u)).toBe("16:00–02:00");
   });
 });

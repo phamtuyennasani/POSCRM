@@ -1,13 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { AppError, badRequest } from "@/lib/errors";
-import { isWithinTimeWindow } from "@/lib/business-day";
 import { getSettings } from "@/modules/settings/settings";
 import { writeAudit } from "@/modules/audit/audit";
 import { verifySecret } from "./password";
 import { createSession } from "./session";
+import { loginHoursText, outsideLoginHours } from "./hours";
 
-// Đăng nhập (0.3.2) và khóa tạm sau nhiều lần nhập sai (0.3.4).
+// Đăng nhập (0.3.2), khóa tạm sau nhiều lần nhập sai (0.3.4), giờ được đăng nhập (1B.6.1).
 
 export interface LoginInput {
   userId?: string;
@@ -114,6 +114,30 @@ export async function checkCredentials(
       data: { failedAttempts: 0, lockedUntil: null },
     });
   }
+
+  // Giờ được đăng nhập (1B.6.1): áp cho đăng nhập, mở khóa và nhập PIN duyệt. Chủ quán không bị giới hạn.
+  if (user.loginFrom && user.loginTo) {
+    const ubr = await prisma.userBranchRole.findUnique({
+      where: { userId_branchId: { userId: user.id, branchId: input.branchId } },
+      include: { role: true },
+    });
+    if (outsideLoginHours(user, ubr?.role.code, now, settings["day.timezone"])) {
+      await writeAudit(prisma, actor, {
+        action: "auth.outside_hours",
+        entityType: "user",
+        entityId: user.id,
+        entityLabel: `Người dùng ${user.displayName}`,
+        after: { gio_duoc_vao: loginHoursText(user) },
+        reason: meta.purpose === "approval" ? "Nhập PIN duyệt" : null,
+      });
+      throw new LoginError(
+        "FORBIDDEN",
+        meta.purpose === "approval"
+          ? `Ngoài giờ được vào của ${user.displayName} (${user.loginFrom} đến ${user.loginTo}), mã PIN không dùng để duyệt được`
+          : `${user.displayName} chỉ được đăng nhập từ ${user.loginFrom} đến ${user.loginTo}`,
+      );
+    }
+  }
   return { user, settings };
 }
 
@@ -131,16 +155,6 @@ export async function login(input: LoginInput) {
   });
   if (!ubr)
     throw new LoginError("FORBIDDEN", `${user.displayName} chưa được gán vai trò ở chi nhánh này`);
-
-  // Giới hạn giờ được đăng nhập (1B.6.1). Chủ quán không bị giới hạn.
-  if (ubr.role.code !== "OWNER" && user.loginFrom && user.loginTo) {
-    if (!isWithinTimeWindow(new Date(), user.loginFrom, user.loginTo, settings["day.timezone"])) {
-      throw new LoginError(
-        "FORBIDDEN",
-        `${user.displayName} chỉ được đăng nhập từ ${user.loginFrom} đến ${user.loginTo}`,
-      );
-    }
-  }
 
   const { token, session } = await createSession({
     userId: user.id,

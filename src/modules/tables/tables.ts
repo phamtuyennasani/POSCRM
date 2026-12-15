@@ -230,17 +230,26 @@ export async function bulkCreateTables(actor: AuditActor, input: z.infer<typeof 
   });
 }
 
-const HEADERS = ["Khu vực", "Tên bàn", "Số ghế", "Đang dùng"];
+export const TABLE_HEADERS = ["Khu vực", "Tên bàn", "Số ghế", "Đang dùng"];
 
-export async function exportTables(branchId: string): Promise<Buffer> {
+/** Các dòng bàn theo đúng cột của file nhập (dùng cho xuất bàn và xuất toàn bộ dữ liệu). */
+export async function tableRows(branchId: string): Promise<(string | number)[][]> {
   const { areas, tables } = await listAreasAndTables(branchId);
   const areaName = new Map(areas.map((a) => [a.id, a.name]));
+  return tables.map((t) => [
+    areaName.get(t.areaId) ?? "",
+    t.name,
+    t.seats,
+    t.active ? "Có" : "Không",
+  ]);
+}
+
+export async function exportTables(branchId: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Bàn");
   ws.columns = [{ width: 20 }, { width: 16 }, { width: 10 }, { width: 12 }];
-  ws.addRow(HEADERS).font = { bold: true };
-  for (const t of tables)
-    ws.addRow([areaName.get(t.areaId) ?? "", t.name, t.seats, t.active ? "Có" : "Không"]);
+  ws.addRow(TABLE_HEADERS).font = { bold: true };
+  for (const r of await tableRows(branchId)) ws.addRow(r);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

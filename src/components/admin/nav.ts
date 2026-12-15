@@ -5,6 +5,8 @@ export interface NavLeaf {
   label: string;
   href: string;
   permission: string;
+  /** Các quyền khác cũng được vào trang này (ví dụ chỉ có quyền xuất dữ liệu). */
+  alsoFor?: string[];
   ready: boolean;
   phase?: string;
 }
@@ -147,10 +149,24 @@ export const ADMIN_NAV: NavGroup[] = [
     children: [
       { label: "Cài đặt chung", href: "/quan-ly/cai-dat", permission: P.SYSTEM, ready: true },
       { label: "Nhật ký thao tác", href: "/quan-ly/nhat-ky", permission: P.SYSTEM, ready: true },
-      { label: "Hàng đợi, sao lưu", href: "/quan-ly/he-thong", permission: P.SYSTEM, ready: true },
+      {
+        label: "Hàng đợi, sao lưu",
+        href: "/quan-ly/he-thong",
+        permission: P.SYSTEM,
+        alsoFor: [P.EXPORT],
+        ready: true,
+      },
     ],
   },
 ];
 
 /** Trang Quản lý được vào nếu có ít nhất một quyền quản lý. */
-export const ADMIN_PERMISSIONS = [P.REPORT, P.MENU, P.SYSTEM, P.INVENTORY, P.CUSTOMER, P.PAYROLL];
+export const ADMIN_PERMISSIONS = [
+  P.REPORT,
+  P.MENU,
+  P.SYSTEM,
+  P.INVENTORY,
+  P.CUSTOMER,
+  P.PAYROLL,
+  P.EXPORT,
+];

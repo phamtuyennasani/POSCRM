@@ -1,7 +1,7 @@
 # Giai đoạn 1: Bán hàng cốt lõi
 
 Trạng thái: đang làm (bắt đầu 14/12/2026). Điều kiện: Giai đoạn 0 đã nghiệm thu. Trong lúc chờ nghiệm thu GĐ0 và thông tin máy in, hóa đơn điện tử, làm trước các phần không phụ thuộc hai việc đó.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.7, 5.8, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.1 đến 5.4, 5.6 đến 5.9, 7.1; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A, E, F, M.
 
 ## Kết quả cần đạt
 
@@ -218,9 +218,9 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 
 ### 1B.6 Quản trị
 
-- [ ] 1B.6.1 Sao chép vai trò; giới hạn giờ được đăng nhập theo người dùng
-- [ ] 1B.6.2 Tùy chọn "chỉ xem giao dịch và báo cáo của chính mình"
-- [ ] 1B.6.3 Xuất toàn bộ dữ liệu ra Excel
+- [x] 1B.6.1 Sao chép vai trò; giới hạn giờ được đăng nhập theo người dùng (cả khi mở khóa, duyệt bằng PIN; hết giờ thì phiên kết thúc) (15/12/2026)
+- [x] 1B.6.2 Tùy chọn "chỉ xem giao dịch và báo cáo của chính mình": hóa đơn, ca, báo cáo chỉ của ca mình mở hoặc kết (15/12/2026)
+- [x] 1B.6.3 Xuất toàn bộ dữ liệu ra Excel: danh mục và giao dịch (toàn bộ hoặc theo khoảng ngày), không có mã PIN, mật khẩu (15/12/2026)
 
 ### 1B.7 Sao lưu và cài đặt tại quán
 
@@ -254,6 +254,9 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.19 Thuế suất chung đổi theo ngày: đơn lập trước ngày đổi giữ 8%, đơn sau ngày đổi tính 10%; món bia luôn 10%; in lại hóa đơn cũ vẫn đúng thuế suất cũ (15/12/2026)
 - [x] T1B.20 Bảng thuế theo mức trên màn thanh toán và bản in khớp hàm tính tiền: tổng tiền thuế các mức bằng tiền thuế của đơn (15/12/2026)
 - [x] T1B.21 Ca: mỗi lúc một ca đang mở; khoản tiền mặt của ca trước bị hủy trong ca sau trừ vào ca sau; ca đã kết không thu, không lập phiếu được (15/12/2026)
+- [x] T1B.22 Giờ được đăng nhập: ngoài giờ không đăng nhập, không duyệt bằng PIN; phiên đang mở bị dừng khi hết giờ; khoảng giờ qua nửa đêm; chủ quán không bị giới hạn (15/12/2026)
+- [x] T1B.23 Quản lý bật "chỉ xem của chính mình" chỉ thấy hóa đơn, ca của mình; không xem báo cáo cả ngày, Tổng quan (15/12/2026)
+- [x] T1B.24 Xuất toàn bộ dữ liệu: đủ các trang, khớp số đơn và tiền theo khoảng ngày, không có mã PIN, mật khẩu (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

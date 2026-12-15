@@ -5,6 +5,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "auth.logout": "Đăng xuất",
   "auth.login_failed": "Đăng nhập sai mã",
   "auth.locked": "Bị khóa tạm do nhập sai",
+  "auth.outside_hours": "Đăng nhập ngoài giờ được vào",
   "user.create": "Thêm người dùng",
   "user.update": "Sửa người dùng",
   "user.update_secret": "Sửa người dùng, đổi PIN",
