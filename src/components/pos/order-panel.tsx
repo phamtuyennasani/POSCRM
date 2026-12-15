@@ -36,6 +36,20 @@ export const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   CANCELLED: { text: "Đã hủy", cls: "bg-danger-50 text-danger-700" },
 };
 
+/** Trạng thái món theo bếp (2.3.3): "Đang làm · xong 1/2", "Xong · đã ra 1/3". */
+export function lineStatus(
+  line: Pick<OrderLine, "status" | "quantity" | "readyQty" | "servedQty" | "byWeight">,
+) {
+  const st = STATUS_LABEL[line.status] ?? STATUS_LABEL.SENT;
+  const part = (n: number) => `${qtyOf(n)}/${qtyOf(line.quantity)}`;
+  if (line.byWeight) return st;
+  if ((line.status === "PREPARING" || line.status === "SENT") && line.readyQty > 0)
+    return { text: `Đang làm · xong ${part(line.readyQty)}`, cls: st.cls };
+  if (line.status === "READY" && line.servedQty > 0)
+    return { text: `Xong · đã ra ${part(line.servedQty)}`, cls: st.cls };
+  return st;
+}
+
 export function modifierText(line: Pick<OrderLine, "modifiers">) {
   return line.modifiers
     .map((m) => (m.quantity > 1 ? `${m.name} x${m.quantity}` : m.name))
@@ -624,7 +638,7 @@ function DraftLine({
 
 function SentLine({ line, showParts }: { line: OrderLine; showParts: boolean }) {
   const { setDialog } = usePos();
-  const st = STATUS_LABEL[line.status] ?? STATUS_LABEL.SENT;
+  const st = lineStatus(line);
   return (
     <div
       className={cn(

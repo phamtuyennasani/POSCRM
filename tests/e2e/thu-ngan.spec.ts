@@ -1,56 +1,8 @@
-import { test, expect, type Page } from "@playwright/test";
-import { SEED, loginWithPin } from "./helpers";
+import { test, expect } from "@playwright/test";
+import { SEED, addProduct, cancelCurrentOrder, freeTable, openPos, openTable } from "./helpers";
 
 // Luồng gọi món trên màn thu ngân (T1A.15, T1A.16). Dùng thực đơn và bàn mẫu
 // (tsx prisma/seed.ts --demo). Mỗi bài tự hủy đơn của mình khi xong để bàn trở về trống.
-
-async function openPos(page: Page, who: { name: string; pin: string }) {
-  await loginWithPin(page, who.name, who.pin);
-  await page.goto("/thu-ngan");
-  // Chờ trang chạy xong phía trình duyệt rồi mới bấm
-  await expect(page.locator("[data-ready='1']")).toBeVisible();
-}
-
-/** Bàn đang có khách từ lần chạy trước: hủy đơn để bắt đầu sạch. */
-async function freeTable(page: Page, table: string) {
-  await page.getByRole("tab", { name: "Phòng bàn" }).click();
-  const tile = page.getByTestId(`ban-${table}`);
-  if (!(await tile.textContent())?.includes("Có khách")) return;
-  await tile.click();
-  await cancelCurrentOrder(page);
-  await page.getByRole("tab", { name: "Phòng bàn" }).click();
-}
-
-/** Hủy đơn đang mở; đơn đã gửi bếp thì quản lý nhập PIN duyệt. */
-async function cancelCurrentOrder(page: Page) {
-  await page.getByRole("button", { name: "Hủy đơn", exact: true }).click();
-  await page.getByRole("button", { name: "Mở nhầm bàn" }).click();
-  await page.getByTestId("xac-nhan-huy-don").click();
-  const pin = page.getByRole("dialog", { name: "Cần quản lý duyệt" });
-  const needPin = await pin
-    .waitFor({ state: "visible", timeout: 2_000 })
-    .then(() => true)
-    .catch(() => false);
-  if (needPin) {
-    for (const d of SEED.manager.pin)
-      await pin.getByRole("button", { name: d, exact: true }).click();
-  }
-  await expect(page.getByText("Đã hủy đơn").first()).toBeVisible();
-}
-
-async function openTable(page: Page, table: string) {
-  await page.getByTestId(`ban-${table}`).click();
-  await page.getByTestId("mo-ban").click();
-  // Mặc định mở bàn xong nhảy sang thực đơn
-  await expect(page.getByTestId("tim-mon")).toBeVisible();
-  await expect(page.getByTestId("vung-don")).toContainText(table);
-}
-
-async function addProduct(page: Page, code: string) {
-  const before = await page.getByTestId("dong-nhap").count();
-  await page.getByTestId(`mon-${code}`).click();
-  await expect(page.getByTestId("dong-nhap")).toHaveCount(before + 1);
-}
 
 test("T1A.15 mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai", async ({ page }) => {
   const table = "Bàn 12";

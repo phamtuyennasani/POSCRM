@@ -161,3 +161,16 @@ Khách trả lại món sau khi đã thanh toán: vào **Quản lý → Bán hà
 - Phiếu hoàn không hủy được. Lập nhầm thì lập phiếu thu trong ca để cân két, ghi rõ lý do.
 - Hóa đơn điện tử: phần mềm tự gửi hóa đơn điều chỉnh giảm (hoặc hủy, khi hoàn toàn bộ ngay lần đầu). Hóa đơn gốc chưa phát hành thì gửi sau khi phát hành xong. Theo dõi ở cột "Hóa đơn điện tử" của trang **Phiếu hoàn tiền**.
 - Danh sách, in lại phiếu, xuất Excel ở **Quản lý → Bán hàng → Phiếu hoàn tiền**.
+
+## 11. Màn hình bếp
+
+Tablet ngang, tivi hoặc máy tính đặt ở bếp mở địa chỉ máy chủ, đăng nhập bằng người dùng vai trò **Bếp** (chủ quán, quản lý mở từ nút **Mở màn bếp** ở trang Quản lý). Màn bếp không tự khóa.
+
+- Lần đầu trên mỗi thiết bị: bấm biểu tượng bánh răng, đặt tên màn, chọn khu chế biến màn này hiện (ví dụ chỉ "Bếp nóng"), cỡ chữ, hai ngưỡng đồng hồ, kiểu chuông, rồi **Lưu cài đặt**. Cài đặt lưu trên chính thiết bị đó.
+- Mỗi lần mở màn bếp phải chạm vào màn một lần (hoặc bấm **Bật chuông**) thì chuông mới kêu: trình duyệt chặn âm thanh tự phát.
+- Giữ màn hình sáng chỉ chạy khi trình duyệt hỗ trợ; tablet nên tắt chế độ tự khóa màn hình trong cài đặt máy.
+- Bấm ô vuông bên trái món: chờ → đang làm → xong. Món nhiều phần bấm **Xong 1 suất**. Bấm nhầm thì bấm lại món đã xong. Món theo cân phải nhập số cân trước khi báo xong.
+- Cột **Chờ mang ra**: phục vụ mang món ra thì bấm **Đã mang ra**. Thu ngân thấy trạng thái từng món ngay trên đơn.
+- **Báo hết món**: chọn món, chọn tự mở lại đầu ngày mới hoặc giữ tới khi mở lại. Thu ngân không gọi thêm được món đó tới khi mở lại.
+- **Ẩn món khỏi màn bếp** (bia lon, nước suối...): ở trang cài đặt màn bếp, cần quản lý nhập PIN; áp dụng cho mọi màn bếp.
+- Mất wifi: màn bếp báo "Mất kết nối máy chủ quán" và tự nối lại; phiếu bếp in vẫn chạy ở máy in của từng khu.

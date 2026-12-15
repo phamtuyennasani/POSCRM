@@ -12,6 +12,7 @@ import { useApproval } from "@/components/auth/approval";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
 import { formatDateTime, formatQty, formatTime } from "@/lib/format";
+import { isManualSoldOut } from "@/modules/menu/sold-out";
 import { matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
@@ -232,9 +233,11 @@ export function SoldOutDialog({ onClose }: { onClose: () => void }) {
             <div className="flex-1">
               <div className="font-semibold">{p.name}</div>
               <div className="text-xs text-subtle">
-                {p.soldOut
-                  ? `Đang hết${p.soldOutUntil ? ` · tự bán lại ${new Date(p.soldOutUntil).toDateString() === today ? formatTime(p.soldOutUntil) : formatDateTime(p.soldOutUntil)}` : ""}`
-                  : "Đang bán"}
+                {!p.soldOut
+                  ? "Đang bán"
+                  : isManualSoldOut(p.soldOutUntil)
+                    ? "Đang hết · chờ mở lại"
+                    : `Đang hết${p.soldOutUntil ? ` · tự bán lại ${new Date(p.soldOutUntil).toDateString() === today ? formatTime(p.soldOutUntil) : formatDateTime(p.soldOutUntil)}` : ""}`}
               </div>
             </div>
             <Switch

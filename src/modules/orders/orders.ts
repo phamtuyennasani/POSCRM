@@ -16,6 +16,7 @@ import { priceOrder, resolveTaxRate, type PricingSettings } from "./pricing";
 import { priceInput } from "./price-input";
 import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
+import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
 // Mọi lệnh sửa đơn mang số phiên bản (1A.4.11); lệnh tạo đơn và thêm món có mã chống trùng (1A.4.12).
@@ -875,10 +876,24 @@ export async function cancelItem(
       cancelledAt: new Date(),
     };
     if (qty < total) {
-      // Tách phần hủy thành dòng riêng, dòng gốc giữ phần còn lại
+      // Tách phần hủy thành dòng riêng, dòng gốc giữ phần còn lại; phần bếp đã xong không quá số còn lại
+      const left = toMilli(item.quantity) - qty;
+      const ready = Math.min(
+        left,
+        readyOf({
+          status: item.status,
+          quantity: toMilli(item.quantity),
+          readyQty: toMilli(item.readyQty),
+          servedQty: toMilli(item.servedQty),
+        }),
+      );
       await tx.orderItem.update({
         where: { id: item.id },
-        data: { quantity: milliToDecimalString(toMilli(item.quantity) - qty) },
+        data: {
+          quantity: milliToDecimalString(left),
+          readyQty: milliToDecimalString(ready),
+          status: flowStatus(item.status, left, ready, Math.min(left, toMilli(item.servedQty))),
+        },
       });
       const copy = await tx.orderItem.create({
         data: {
@@ -1042,11 +1057,22 @@ export async function serveItem(
       total,
       toMilli(item.servedQty) + (qtyRaw === undefined ? total : toMilli(qtyRaw)),
     );
+    // Mang ra trước khi bếp báo xong thì phần đó coi như bếp đã xong (KE-HOACH 5.2 màn hình bếp)
+    const ready = Math.max(
+      served,
+      readyOf({
+        status: item.status,
+        quantity: total,
+        readyQty: toMilli(item.readyQty),
+        servedQty: toMilli(item.servedQty),
+      }),
+    );
     await tx.orderItem.update({
       where: { id: itemId },
       data: {
         servedQty: milliToDecimalString(served),
-        status: served >= total ? "SERVED" : item.status,
+        readyQty: milliToDecimalString(ready),
+        status: item.status === "SERVED" ? "SERVED" : flowStatus(item.status, total, ready, served),
       },
     });
     return { version: order.version };
@@ -1109,6 +1135,11 @@ export async function remindKitchen(actor: AuditActor, orderId: string, itemIds:
       where: { id: { in: itemIds }, orderId, status: { in: ["SENT", "PREPARING"] } },
     });
     if (items.length === 0) throw ruleViolation("Không có món đang chờ bếp để nhắc");
+    // Màn bếp đưa món được nhắc lên đầu khi xem theo ưu tiên (2.3.2)
+    await tx.orderItem.updateMany({
+      where: { id: { in: items.map((i) => i.id) } },
+      data: { remindedAt: new Date() },
+    });
     return createKitchenTickets(
       tx,
       actor,

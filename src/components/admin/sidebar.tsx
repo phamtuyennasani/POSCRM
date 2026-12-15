@@ -26,6 +26,7 @@ import { cn } from "@/lib/cn";
 import { initials } from "@/lib/text";
 import { apiFetch } from "@/lib/client/api";
 import { lockScreen } from "@/components/auth/idle-lock";
+import { P } from "@/modules/auth/permissions";
 
 const ICONS: Record<NavGroup["icon"], typeof LayoutGrid> = {
   dashboard: LayoutGrid,
@@ -175,6 +176,14 @@ export function AdminSidebar({
             className="flex h-[42px] items-center justify-center rounded-[12px] border border-gold-100 bg-gold-50 text-sm font-bold text-gold-900"
           >
             Mở màn thu ngân
+          </Link>
+        ) : null}
+        {grants[P.KITCHEN] ? (
+          <Link
+            href="/bep"
+            className="flex h-[42px] items-center justify-center rounded-[12px] border border-line-2 bg-white text-sm font-bold text-ink hover:bg-sunk"
+          >
+            Mở màn bếp
           </Link>
         ) : null}
         <div className="flex items-center gap-2.5 px-2">

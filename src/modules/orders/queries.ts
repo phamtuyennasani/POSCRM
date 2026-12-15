@@ -5,6 +5,8 @@ import { priceOrder } from "./pricing";
 import { pricingSettings } from "./orders";
 import { priceInput } from "./price-input";
 import { paymentLabel } from "@/modules/payments/labels";
+import { toMilli } from "@/lib/quantity";
+import { readyOf } from "@/modules/kitchen/progress";
 
 // Đọc đơn cho màn thu ngân và ứng dụng phục vụ (1A.5.21): mọi số tiền lấy từ hàm tính tiền.
 
@@ -97,6 +99,14 @@ export async function getOrder(branchId: string, orderId: string) {
     source: i.source,
     sentAt: i.sentAt?.toISOString() ?? null,
     servedQty: Number(i.servedQty),
+    // Số phần bếp đã xong (2.3.3): thu ngân thấy "Đang làm · xong 1/2"
+    readyQty:
+      readyOf({
+        status: i.status,
+        quantity: toMilli(i.quantity),
+        readyQty: toMilli(i.readyQty),
+        servedQty: toMilli(i.servedQty),
+      }) / 1000,
     returnedQty: Number(i.returnedQty),
     cancelReason: i.cancelReason,
   });

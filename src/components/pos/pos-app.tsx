@@ -254,11 +254,13 @@ export function PosApp(props: {
       "menu.changed",
       "printer.status",
       "shift.changed",
+      "kitchen.items",
     ],
     (e) => {
       const data = (e.data ?? {}) as {
         orderId?: string;
         version?: number;
+        orderIds?: string[];
         id?: string;
         ok?: boolean;
         error?: string;
@@ -284,6 +286,11 @@ export function PosApp(props: {
           data.orderId === cur.id &&
           (data.version ?? 0) > cur.version
         )
+          void loadOrder(cur.id);
+      } else if (e.type === "kitchen.items") {
+        // Bếp đổi trạng thái món (2.3.3): không đổi phiên bản đơn, chỉ tải lại để thấy trạng thái mới
+        const cur = orderRef.current;
+        if (cur && inFlight.current === 0 && data.orderIds?.includes(cur.id))
           void loadOrder(cur.id);
       } else if (e.type === "tables.changed") {
         scheduleFloor();

@@ -366,6 +366,10 @@ model Product {
   active         Boolean     @default(true) // false: ngừng bán
   // Hết món tạm thời (1A.4.20): hết tới thời điểm này thì tự mở lại
   soldOutUntil   DateTime?   @map("sold_out_until")
+  soldOutAt      DateTime?   @map("sold_out_at") // báo hết lúc nào (2.3.6)
+  soldOutBy      String?     @map("sold_out_by") @db.Char(26) // ai báo hết
+  // Ẩn khỏi màn bếp (2.3.8): vẫn tính tiền, vẫn in phiếu nếu có khu chế biến; áp dụng mọi màn bếp
+  kitchenHidden  Boolean     @default(false) @map("kitchen_hidden")
   translations   Json?
   createdAt      DateTime    @default(now()) @map("created_at")
   updatedAt      DateTime    @updatedAt @map("updated_at")
@@ -794,6 +798,11 @@ model OrderItem {
   kitchenTicketId    String?    @map("kitchen_ticket_id") @db.Char(26)
   sentAt             DateTime?  @map("sent_at")
   servedQty          Decimal    @default(0) @map("served_qty") @db.Decimal(10, 3)
+  // Màn bếp (2.3.3): số phần bếp đã làm xong, giờ bắt đầu làm, giờ xong phần gần nhất, giờ thu ngân nhắc
+  readyQty           Decimal    @default(0) @map("ready_qty") @db.Decimal(10, 3)
+  startedAt          DateTime?  @map("started_at")
+  readyAt            DateTime?  @map("ready_at")
+  remindedAt         DateTime?  @map("reminded_at")
   returnedQty        Decimal    @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
   cancelReason       String?    @map("cancel_reason") @db.VarChar(255)
   cancelledBy        String?    @map("cancelled_by") @db.Char(26)

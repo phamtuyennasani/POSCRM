@@ -33,6 +33,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "product.delete": "Xóa món",
   "product.sold_out": "Báo hết món",
   "product.back_in_stock": "Mở bán lại món",
+  "product.kitchen_hide": "Ẩn món khỏi màn bếp",
+  "product.kitchen_show": "Hiện lại món trên màn bếp",
   "modifier_group.save": "Lưu nhóm topping, lựa chọn",
   "modifier_group.delete": "Xóa nhóm topping, lựa chọn",
   "note_group.save": "Lưu ghi chú mẫu",

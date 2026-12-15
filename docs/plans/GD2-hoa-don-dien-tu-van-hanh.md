@@ -1,7 +1,7 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
 
@@ -39,15 +39,15 @@ Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện
 
 ### 2.3 Màn hình bếp
 
-- [ ] 2.3.1 Hai cột: chờ chế biến, đã xong chờ mang ra
-- [ ] 2.3.2 Ba cách xem: theo thứ tự ưu tiên, gộp theo món, theo bàn
-- [ ] 2.3.3 Hoàn thành một suất hoặc tất cả; đánh dấu đã mang ra
-- [ ] 2.3.4 Đồng hồ chờ từng món, đổi màu khi quá ngưỡng cài đặt
-- [ ] 2.3.5 Hiện yêu cầu hủy món kèm người hủy và giờ
-- [ ] 2.3.6 Báo hết món, ngừng nhận gọi thêm: tự khóa món ở thu ngân (và ở ứng dụng phục vụ khi có GĐ7)
-- [ ] 2.3.7 Nhập số cân cho món theo cân ngay tại bếp
-- [ ] 2.3.8 Lọc theo khu chế biến, nhóm món, bàn; tìm món; ẩn một số món khỏi bếp
-- [ ] 2.3.9 Chuông báo món mới; chạy được trên tablet ngang, tivi, máy tính (không làm bố cục riêng cho điện thoại, KE-HOACH quyết định 17)
+- [x] 2.3.1 Hai cột: chờ chế biến, đã xong chờ mang ra (món có khu chế biến gửi trong ngày bán hàng; đơn đã trả vẫn hiện tới khi làm xong, quyết định 57) (15/12/2026)
+- [x] 2.3.2 Ba cách xem: theo thứ tự ưu tiên, gộp theo món, theo bàn (15/12/2026)
+- [x] 2.3.3 Hoàn thành một suất hoặc tất cả; đánh dấu đã mang ra; bấm lại để sửa nhầm; thu ngân thấy "xong 1/2" (quyết định 58) (15/12/2026)
+- [x] 2.3.4 Đồng hồ chờ từng món, đổi màu khi quá ngưỡng cài đặt (mặc định 10 và 20 phút, cài riêng từng màn, quyết định 60) (15/12/2026)
+- [x] 2.3.5 Hiện yêu cầu hủy món kèm người hủy, người duyệt và giờ, tới khi bếp bấm "Đã xem"; báo chuyển, ghép bàn và nhắc món (quyết định 61) (15/12/2026)
+- [x] 2.3.6 Báo hết món, ngừng nhận gọi thêm: tự khóa món ở thu ngân (và ở ứng dụng phục vụ khi có GĐ7); tự mở lại đầu ngày hoặc giữ tới khi mở lại (quyết định 62) (15/12/2026)
+- [x] 2.3.7 Nhập số cân cho món theo cân ngay tại bếp; chưa cân thì chưa báo xong (quyết định 59) (15/12/2026)
+- [x] 2.3.8 Lọc theo khu chế biến, nhóm món, bàn; tìm món; ẩn một số món khỏi bếp (cần quyền sửa thực đơn hoặc PIN quản lý, quyết định 63) (15/12/2026)
+- [x] 2.3.9 Chuông báo món mới và báo hủy; chạy được trên tablet ngang, tivi, máy tính (không làm bố cục riêng cho điện thoại, KE-HOACH quyết định 17); cài đặt riêng từng màn (quyết định 60, 64) (15/12/2026)
 
 ### 2.4 Phục vụ trên điện thoại (chuyển sang GĐ7 ngày 14/12/2026)
 
@@ -121,8 +121,8 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.4 Cảnh báo quá hạn bật đúng theo thời hạn cài đặt (15/12/2026)
 - [x] T2.5 Hoàn tiền một phần: tiền hoàn đúng, ca ghi nhận đúng, đơn gốc không bị sửa (15/12/2026)
 - [x] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử (15/12/2026)
-- [ ] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái
-- [ ] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được
+- [x] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái (15/12/2026)
+- [x] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được (15/12/2026)
 - [ ] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp
 - [ ] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu
 - [ ] T2.11 Giao đi: tiền thu hộ và phí giao đối soát đúng
@@ -132,6 +132,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
 - [x] T2.16 Thay thế, điều chỉnh, hủy hóa đơn đã phát hành: cần quyền và lý do, gửi nhà cung cấp đúng một lần, hóa đơn gốc đổi trạng thái (15/12/2026)
 - [x] T2.17 Hoàn nhiều lần tới hết: tổng các phiếu bằng đúng số khách đã trả; không hoàn quá số còn lại; báo cáo ngày lập phiếu có "Hoàn tiền" và "Doanh thu thuần" (15/12/2026)
+- [x] T2.18 Bếp đổi trạng thái món của đơn mang về đã trả trước được; không đổi phiên bản đơn ở thu ngân; món theo cân chưa cân không báo xong; báo hủy và ẩn món đúng màn (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

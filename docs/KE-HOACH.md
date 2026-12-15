@@ -152,6 +152,23 @@ Trạng thái: `nháp` (chưa gửi bếp) → `đã gửi` → `đang làm` →
 - **Topping, lựa chọn** (ít đá, thêm trứng...): gắn vào dòng món, có thể cộng tiền.
 - **Món khách gọi qua mã QR** (GĐ5): dòng mới ở trạng thái `chờ xác nhận`, đứng trước `nháp`. Dòng này hiện biểu tượng QR, không in phiếu bếp, không tính vào tạm tính. Phục vụ hoặc thu ngân xác nhận thì dòng chuyển thẳng sang `đã gửi` và in phiếu bếp; bỏ thì dòng đóng lại kèm lý do. Quá hạn mà chưa ai xác nhận thì tự hủy.
 
+Quy tắc màn hình bếp (chi tiết khi làm 2.3, theo màn "Màn hình bếp", "Báo hết món", "Cài đặt màn hình bếp"):
+
+- **Ai dùng**: người có quyền "Cập nhật trạng thái món, báo hết món" (mặc định Bếp, Quản lý, Chủ quán). Màn bếp không tự khóa như màn thu ngân.
+- **Món hiện lên**: món có khu chế biến (như phiếu bếp), gửi bếp trong ngày bán hàng hiện tại, chưa xong hoặc xong mà chưa mang ra. Món của đơn đã thanh toán vẫn hiện tới khi làm xong (đơn mang về trả trước). Món đã xong của đơn tại bàn đã thanh toán thì không còn ở cột "Chờ mang ra" vì khách đã dùng xong.
+- **Hai cột**: "Chờ chế biến" và "Chờ mang ra". Ba cách xem: theo bàn (thẻ từng bàn, gom các lần gửi), ưu tiên (từng món, món được nhắc lên đầu rồi tới món chờ lâu nhất), gộp theo món (tổng số phần của cùng món kèm bàn nào bao nhiêu).
+- **Đổi trạng thái**: chờ → đang làm → xong. Món nhiều phần bấm "Xong 1 suất" để báo từng phần, hoặc "Xong hết"; thẻ bàn có "Xong cả bàn". Bấm lại món đã xong thì trả về đang làm (sửa bấm nhầm), phần đã mang ra giữ nguyên. Cột "Chờ mang ra" có nút "Đã mang ra". Các thao tác này không đổi tiền nên không cần duyệt, không ghi nhật ký và không làm đơn đang mở ở thu ngân bị báo "vừa sửa ở máy khác".
+- **Món theo cân** phải nhập số cân ngay trên màn bếp trước khi báo xong; nhập cân ghi nhật ký như ở thu ngân.
+- **Thu ngân thấy trạng thái theo bếp**: "Đang làm · xong 1/2", "Xong · chờ mang ra". Thu ngân vẫn bấm mang ra được khi bếp chưa báo xong.
+- **Đồng hồ chờ** đếm từ lúc gửi bếp, đổi vàng rồi đỏ theo hai ngưỡng (mặc định 10 và 20 phút). Thẻ bàn lấy món chờ lâu nhất.
+- **Báo hủy món** hiện ở đầu màn kèm bàn, món, lý do, người hủy, người duyệt và giờ, tới khi bếp bấm "Đã xem" (tối đa 2 giờ). Báo chuyển, ghép, tách bàn và nhãn "thu ngân nhắc lúc…" hiện tương tự, tắt được ở cài đặt màn.
+- **Báo hết món** dùng chung trạng thái "Hết món tạm thời" của thu ngân: báo ở đâu cũng khóa gọi thêm ở mọi nơi (thu ngân, sau này ứng dụng phục vụ và thực đơn QR), phần đã gửi bếp vẫn làm. Chọn tự mở lại đầu ngày bán hàng mới (mặc định) hoặc giữ tới khi mở lại. Ghi ai báo, lúc nào; mở lại thì gọi được ngay.
+- **Ẩn món khỏi màn bếp** (bia lon, nước suối, khăn lạnh): áp dụng mọi màn bếp, cần quyền sửa thực đơn (bếp phải có quản lý nhập PIN), ghi nhật ký. Món ẩn vẫn tính tiền và vẫn in phiếu nếu gán khu chế biến.
+- **Lọc**: theo khu chế biến, nhóm món, bàn; tìm theo tên món hoặc tên bàn, không cần gõ dấu.
+- **Cài đặt riêng từng màn** (lưu trên thiết bị): tên màn, khu chế biến hiện trên màn, cỡ chữ, giữ màn hình sáng, hai ngưỡng đồng hồ, chuông (một tiếng, ba tiếng, lặp tới khi xem), báo chuyển bàn, báo nhắc món, cách xem mặc định, hiện cột "Chờ mang ra".
+- **Chuông** kêu khi có phiếu mới hoặc báo hủy; thẻ phiếu mới viền vàng tới khi bấm xem. Trình duyệt chặn âm thanh tự phát nên sau khi mở màn phải bấm "Bật chuông" một lần.
+- Chạy trên tablet ngang, tivi, máy tính; không có bố cục điện thoại (quyết định 17).
+
 ### 5.3 Công thức tính tiền
 
 Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng trên đơn:
@@ -952,6 +969,19 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 54 | Phiếu hoàn không hủy được; lập nhầm thì lập phiếu thu để cân két | GĐ2: sửa 2.2.3 |
 | 55 | Hóa đơn điện tử: hoàn toàn bộ ngay phiếu đầu thì hủy, còn lại lập điều chỉnh giảm; hóa đơn chưa phát hành thì chờ phát hành xong | GĐ2: sửa 2.2.4 |
 | 56 | Danh sách phiếu hoàn cần quyền xem báo cáo; người chỉ xem "của mình" chỉ thấy phiếu mình lập | GĐ2: sửa 2.2.5 |
+
+**15/12/2026: chi tiết màn hình bếp khi làm 2.3.** Thêm vào mục 5.2 "Quy tắc màn hình bếp".
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 57 | Màn bếp chỉ hiện món có khu chế biến gửi trong ngày bán hàng; món của đơn đã trả vẫn hiện tới khi làm xong; món xong của đơn tại bàn đã trả thì rời cột "Chờ mang ra" | GĐ2: sửa 2.3.1 |
+| 58 | Bếp báo xong từng suất hoặc cả món, bấm lại để sửa nhầm; đổi trạng thái không cần duyệt, không ghi nhật ký, không làm thu ngân bị báo xung đột | GĐ2: sửa 2.3.3, thêm T2.18 |
+| 59 | Món theo cân phải nhập số cân trên màn bếp trước khi báo xong | GĐ2: sửa 2.3.7 |
+| 60 | Đồng hồ chờ mặc định vàng sau 10 phút, đỏ sau 20 phút; ngưỡng, khu, chuông, cách xem, cỡ chữ cài riêng từng màn | GĐ2: sửa 2.3.4, 2.3.9 |
+| 61 | Báo hủy món hiện tới khi bếp bấm "Đã xem", tối đa 2 giờ; báo chuyển bàn và nhắc món tắt được | GĐ2: sửa 2.3.5 |
+| 62 | Báo hết món chọn tự mở lại đầu ngày bán hàng mới hoặc giữ tới khi mở lại; ghi ai báo, lúc nào | GĐ2: sửa 2.3.6 |
+| 63 | Ẩn món khỏi màn bếp áp dụng mọi màn, cần quyền sửa thực đơn hoặc PIN quản lý; món ẩn vẫn tính tiền, vẫn in phiếu nếu có khu | GĐ2: sửa 2.3.8 |
+| 64 | Chuông kêu khi có phiếu mới hoặc báo hủy; mở màn phải bấm "Bật chuông" một lần | GĐ2: sửa 2.3.9 |
 
 ## 11. Ngoài phạm vi
 

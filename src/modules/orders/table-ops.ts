@@ -10,6 +10,7 @@ import { formatDocCode, nextSequence } from "@/modules/sequences/sequences";
 import { getSettings } from "@/modules/settings/settings";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
+import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 import { lockOrder, notify, recalcOrder } from "./orders";
 import { adjustmentText, syncAutoSurcharges } from "./surcharges";
 
@@ -697,6 +698,14 @@ export async function splitOrder(
       const quantity = toMilli(item.quantity);
       const served = toMilli(item.servedQty);
       const newServed = Math.min(qty, served);
+      // Phần bếp đã xong đi theo phần tách trước, như phần đã ra món (2.3.3)
+      const ready = readyOf({
+        status: item.status,
+        quantity,
+        readyQty: toMilli(item.readyQty),
+        servedQty: served,
+      });
+      const newReady = Math.min(qty, ready);
       // Giảm theo số tiền chia theo số lượng; theo % thì hàm tính tiền tính lại cho từng dòng
       const discount = item.discount ? mulRatio(item.discount, qty, billable) : 0;
       const kitchenStatus = (KITCHEN_PENDING as readonly string[]).includes(item.status);
@@ -705,6 +714,17 @@ export async function splitOrder(
         data: {
           quantity: milliToDecimalString(quantity - qty),
           servedQty: milliToDecimalString(served - newServed),
+          readyQty: milliToDecimalString(ready - newReady),
+          ...(kitchenStatus
+            ? {
+                status: flowStatus(
+                  item.status,
+                  quantity - qty,
+                  ready - newReady,
+                  served - newServed,
+                ),
+              }
+            : {}),
           discount: item.discount - discount,
         },
       });
@@ -733,11 +753,15 @@ export async function splitOrder(
           priority: item.priority,
           takeaway: item.takeaway,
           // Giữ nguyên trạng thái bếp (T1B.2); phần tách đã ra hết thì là "đã ra món"
-          status: kitchenStatus && newServed >= qty ? "SERVED" : item.status,
+          status: kitchenStatus ? flowStatus(item.status, qty, newReady, newServed) : item.status,
           source: item.source,
           kitchenTicketId: item.kitchenTicketId,
           sentAt: item.sentAt,
+          startedAt: item.startedAt,
+          readyAt: item.readyAt,
+          remindedAt: item.remindedAt,
           servedQty: milliToDecimalString(newServed),
+          readyQty: milliToDecimalString(newReady),
           sortOrder: next++,
           createdBy: item.createdBy,
           modifiers: {

@@ -8,6 +8,7 @@ import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { nextSequence } from "@/modules/sequences/sequences";
 import { getSettings } from "@/modules/settings/settings";
 import { TAX_RATE_CODES, TAX_RATE_LABELS } from "./labels";
+import { SOLD_OUT_MANUAL_UNTIL } from "./sold-out";
 
 // Món (1A.1.3 đến 1A.1.11, 1A.1.15): món thường, theo cân, có cỡ, topping, ghi chú mẫu, combo.
 
@@ -550,21 +551,40 @@ export async function soldOutResetAt(branchId: string, now = new Date()): Promis
   return businessDayRange(day, reset, s["day.timezone"]).end;
 }
 
-/** Bật tắt hết món tạm thời (1A.4.20, 1A.5.15). */
-export async function setSoldOut(actor: AuditActor, productId: string, soldOut: boolean) {
+/**
+ * Bật tắt hết món tạm thời (1A.4.20, 1A.5.15, 2.3.6): thu ngân và bếp dùng chung một trạng thái.
+ * Mặc định tự mở lại đầu ngày bán hàng mới; "manual" giữ tới khi có người mở lại (quyết định 62).
+ */
+export async function setSoldOut(
+  actor: AuditActor,
+  productId: string,
+  soldOut: boolean,
+  mode: "day" | "manual" = "day",
+) {
   const p = await prisma.product.findFirst({
     where: { id: productId, branchId: actor.branchId, deletedAt: null },
   });
   if (!p) throw notFound("Không tìm thấy món");
-  const until = soldOut ? await soldOutResetAt(actor.branchId) : null;
+  const until = !soldOut
+    ? null
+    : mode === "manual"
+      ? SOLD_OUT_MANUAL_UNTIL
+      : await soldOutResetAt(actor.branchId);
   await transaction(async (tx) => {
-    await tx.product.update({ where: { id: productId }, data: { soldOutUntil: until } });
+    await tx.product.update({
+      where: { id: productId },
+      data: {
+        soldOutUntil: until,
+        soldOutAt: soldOut ? new Date() : null,
+        soldOutBy: soldOut ? actor.userId : null,
+      },
+    });
     await writeAudit(tx, actor, {
       action: soldOut ? "product.sold_out" : "product.back_in_stock",
       entityType: "product",
       entityId: productId,
       entityLabel: `Món ${p.name}`,
-      after: soldOut ? { het_den: until } : undefined,
+      after: soldOut ? { het_den: mode === "manual" ? "khi mở lại" : until } : undefined,
     });
   });
   return { soldOutUntil: until };
