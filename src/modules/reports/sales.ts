@@ -54,6 +54,8 @@ interface BuildInput {
   end: Date; // mốc cuối (không gồm) để tính hủy món, đơn hủy
   receipts: Prisma.OrderWhereInput;
   vouchers: Prisma.CashTransactionWhereInput;
+  /** Phiếu hoàn tiền tính theo ngày bán hàng, ca lúc lập phiếu (2.2, KE-HOACH 5.4) */
+  refunds: Prisma.RefundWhereInput;
 }
 
 async function build(branchId: string, input: BuildInput): Promise<SalesReport> {
@@ -184,11 +186,35 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
     where: { branchId, voidedAt: null, ...input.vouchers },
     orderBy: { createdAt: "asc" },
   });
+  const refundRows = await prisma.refund.findMany({
+    where: { branchId, ...input.refunds },
+    select: {
+      code: true,
+      kind: true,
+      methodName: true,
+      amount: true,
+      reason: true,
+      createdBy: true,
+      createdAt: true,
+      order: { select: { code: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
   const who = await userNames([
     ...cancelled.flatMap((c) => [c.cancelledBy, c.cancelApprovedBy]),
     ...cancelledOrders.map((o) => o.cancelledBy),
     ...voucherRows.map((v) => v.createdBy),
+    ...refundRows.map((r) => r.createdBy),
   ]);
+  const refundMethods = new Map<string, MethodTotal>();
+  for (const r of refundRows) {
+    const key = `${r.kind}:${r.methodName}`;
+    const m = refundMethods.get(key) ?? { kind: r.kind, name: r.methodName, amount: 0, count: 0 };
+    m.amount += r.amount;
+    m.count += 1;
+    refundMethods.set(key, m);
+  }
+  const refunded = refundRows.reduce((a, r) => a + r.amount, 0);
 
   const reasons = new Map<string, { reason: string; count: number; amount: number }>();
   const cancelLines: CancelLine[] = cancelled.map((c) => {
@@ -257,6 +283,7 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
     receipts: orders.length,
     guests: sum("guestCount"),
     revenue,
+    netRevenue: revenue - refunded,
     gross: itemsTotal + itemDiscount,
     itemDiscount,
     orderDiscount: sum("orderDiscount"),
@@ -284,6 +311,20 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
       at: o.cancelledAt!.toISOString(),
       by: o.cancelledBy ? (who.get(o.cancelledBy) ?? null) : null,
     })),
+    refunds: {
+      count: refundRows.length,
+      amount: refunded,
+      byMethod: [...refundMethods.values()].sort((a, b) => kindRank(a.kind) - kindRank(b.kind)),
+      list: refundRows.map((r) => ({
+        code: r.code,
+        order: r.order.code,
+        at: r.createdAt.toISOString(),
+        by: who.get(r.createdBy) ?? "",
+        method: r.methodName,
+        amount: r.amount,
+        reason: r.reason,
+      })),
+    },
     vouchers: {
       in: vouchers.filter((v) => v.kind === "IN").reduce((a, v) => a + v.amount, 0),
       out: vouchers.filter((v) => v.kind === "OUT").reduce((a, v) => a + v.amount, 0),
@@ -321,6 +362,7 @@ export async function dayReport(branchId: string, day: string): Promise<SalesRep
     end,
     receipts: { completedAt: { gte: start, lt: end } },
     vouchers: { businessDay: day },
+    refunds: { businessDay: day },
   });
   const shifts = await prisma.shift.findMany({
     where: { branchId, businessDay: day },
@@ -376,12 +418,14 @@ export async function shiftReport(
     end,
     receipts: { shiftId },
     vouchers: { shiftId },
+    refunds: { shiftId },
   });
   const sm = v.summary;
   report.cash = {
     openingCash: sm.openingCash,
     cashSales: sm.cashSales,
     cashVoids: sm.cashVoids,
+    cashRefunds: sm.cashRefunds ?? 0,
     cashIn: sm.cashIn,
     cashOut: sm.cashOut,
     expectedCash: sm.expectedCash,
@@ -419,5 +463,6 @@ export async function rangeReport(branchId: string, from: string, to: string) {
     end,
     receipts: { completedAt: { gte: start, lt: end } },
     vouchers: { businessDay: { gte: from, lte: to } },
+    refunds: { businessDay: { gte: from, lte: to } },
   });
 }

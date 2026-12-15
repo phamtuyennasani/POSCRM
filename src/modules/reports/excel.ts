@@ -2,6 +2,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 import { formatDateTime, formatDayKey, formatQty } from "@/lib/format";
 import { CASH_KIND_LABEL } from "@/modules/shifts/shared";
+import type { RefundRow } from "@/modules/refunds/shared";
 import {
   INVOICE_STATUS_LABEL,
   ORDER_TYPE_LABEL,
@@ -9,7 +10,7 @@ import {
   type SalesReport,
 } from "./shared";
 
-// Xuất Excel danh sách hóa đơn (1B.5.1) và báo cáo ngày, ca (1B.5.2, 1B.5.3).
+// Xuất Excel danh sách hóa đơn (1B.5.1), báo cáo ngày, ca (1B.5.2, 1B.5.3), phiếu hoàn tiền (2.2.5).
 
 const MONEY = "#,##0";
 
@@ -49,6 +50,7 @@ export async function invoicesWorkbook(rows: InvoiceRow[]) {
     money("Thuế", "tax", 12),
     money("Làm tròn", "rounding", 10),
     money("Tổng", "total"),
+    money("Đã hoàn", "refunded", 12),
     { header: "Hóa đơn điện tử", key: "einvoice", width: 20 },
     { header: "Ghi chú", key: "note", width: 30 },
   ]);
@@ -72,6 +74,7 @@ export async function invoicesWorkbook(rows: InvoiceRow[]) {
       tax: done ? r.tax : null,
       rounding: done ? r.rounding : null,
       total: done ? r.total : null,
+      refunded: r.refunded || null,
       einvoice: r.einvoice ?? "",
       note: r.note ?? "",
     });
@@ -96,6 +99,8 @@ export async function reportWorkbook(r: SalesReport) {
     ["Làm tròn", r.rounding],
     ["Doanh thu", r.revenue],
     ["Trong đó tiền thuế GTGT", r.taxTotal],
+    [`Hoàn tiền (${r.refunds.count} phiếu)`, -r.refunds.amount],
+    ["Doanh thu thuần", r.netRevenue],
     ["", ""],
     ...r.byMethod.map((m): [string, number] => [`${m.name} (${m.count} lần)`, m.amount]),
     ["", ""],
@@ -112,6 +117,7 @@ export async function reportWorkbook(r: SalesReport) {
       ["Tiền đầu ca", r.cash.openingCash],
       ["Thu tiền mặt", r.cash.cashSales],
       ["Hủy khoản tiền mặt ca trước", -r.cash.cashVoids],
+      ["Hoàn tiền mặt", -r.cash.cashRefunds],
       ["Tiền mặt lý thuyết", r.cash.expectedCash],
     );
     if (r.cash.countedCash != null) rows.push(["Tiền đếm được", r.cash.countedCash]);
@@ -188,6 +194,28 @@ export async function reportWorkbook(r: SalesReport) {
       by: v.by,
     });
 
+  if (r.refunds.list.length) {
+    const refunds = sheet(wb, "Hoàn tiền", [
+      { header: "Phiếu", key: "code", width: 12 },
+      { header: "Hóa đơn gốc", key: "order", width: 14 },
+      { header: "Lúc", key: "at", width: 18 },
+      money("Số tiền", "amount"),
+      { header: "Hoàn bằng", key: "method", width: 16 },
+      { header: "Người lập", key: "by", width: 14 },
+      { header: "Lý do", key: "reason", width: 30 },
+    ]);
+    for (const x of r.refunds.list)
+      refunds.addRow({
+        code: x.code,
+        order: x.order,
+        at: formatDateTime(x.at),
+        amount: -x.amount,
+        method: x.method,
+        by: x.by,
+        reason: x.reason,
+      });
+  }
+
   const cancels = sheet(wb, "Hủy món", [
     { header: "Lúc", key: "at", width: 18 },
     { header: "Đơn", key: "order", width: 14 },
@@ -212,6 +240,40 @@ export async function reportWorkbook(r: SalesReport) {
       by: c.by ?? "",
       approvedBy: c.approvedBy ?? "",
       after: c.afterProvisional ? "Có" : "",
+    });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function refundsWorkbook(rows: RefundRow[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = sheet(wb, "Phiếu hoàn tiền", [
+    { header: "Phiếu", key: "code", width: 12 },
+    { header: "Hóa đơn gốc", key: "order", width: 14 },
+    { header: "Ngày bán hàng", key: "day", width: 14 },
+    { header: "Lúc", key: "at", width: 18 },
+    { header: "Ca", key: "shift", width: 14 },
+    { header: "Món hoàn", key: "summary", width: 36 },
+    money("Số tiền", "amount"),
+    { header: "Hoàn bằng", key: "method", width: 16 },
+    { header: "Người làm", key: "by", width: 14 },
+    { header: "Người duyệt", key: "approvedBy", width: 14 },
+    { header: "Lý do", key: "reason", width: 30 },
+    { header: "Hóa đơn điện tử", key: "einvoice", width: 24 },
+  ]);
+  for (const r of rows)
+    ws.addRow({
+      code: r.code,
+      order: r.orderCode,
+      day: formatDayKey(r.businessDay),
+      at: formatDateTime(r.at),
+      shift: r.shift,
+      summary: r.summary,
+      amount: r.amount,
+      method: r.method,
+      by: r.by,
+      approvedBy: r.approvedBy ?? "",
+      reason: r.reason,
+      einvoice: r.einvoice.label,
     });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

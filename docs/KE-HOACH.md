@@ -193,6 +193,20 @@ Công thức này nằm trong một hàm duy nhất, có kiểm thử tự độ
 - In phiếu bàn giao ca khi kết ca (mặc định in, bỏ chọn được), in lại được. Danh sách ca ở Quản lý → Hóa đơn và ca; người chỉ có quyền xem báo cáo "chỉ ca của mình" thì chỉ thấy ca mình mở hoặc kết.
 - Hoàn tiền sau khi đã trả đủ: tạo chứng từ hoàn, cần quyền quản lý, kéo theo xử lý hóa đơn điện tử tương ứng.
 
+Quy tắc hoàn tiền (chi tiết khi làm 2.2, theo màn "Phiếu hoàn tiền"; cách ghi hóa đơn điện tử chờ kế toán xác nhận, mục C2.2):
+
+- **Hoàn theo một hóa đơn đã thu đủ**, mở từ chi tiết hóa đơn (Quản lý → Hóa đơn và ca). Chọn món và số lượng (món theo cân hoàn được số lẻ), chọn khoản thu khác, hoặc bấm "Hoàn toàn bộ". Một hóa đơn hoàn được nhiều lần cho tới khi hết; mỗi lần là một phiếu hoàn có mã riêng (PH-000001).
+- **Số tiền hoàn do phần mềm tính**, không gõ tay: mỗi món hoàn theo tiền khách thực trả cho món đó (đã trừ giảm giá của món và phần giảm giá cả đơn chia cho món, cộng thuế nếu giá chưa gồm thuế), theo tỷ lệ số lượng hoàn. Khoản thu khác hoàn nguyên khoản. Hoàn hết mọi món và khoản thu khác thì tổng các phiếu hoàn bằng đúng số khách đã trả, gồm cả tiền làm tròn.
+- **Hình thức hoàn**: mỗi phiếu một hình thức, mặc định là hình thức khách đã trả. Tiền mặt lấy từ két của ca đang mở: lưu phiếu thì in phiếu hoàn và mở két, tiền mặt lý thuyết của ca trừ đi khoản này. Chuyển khoản, thẻ: quán tự chuyển trả hoặc hoàn trên máy POS, phần mềm chỉ ghi nhận.
+- **Điều kiện**: cần ca đang mở; cần quyền hoàn tiền (thu ngân phải có quản lý nhập PIN); bắt buộc lý do; ghi nhật ký.
+- **Hóa đơn gốc giữ nguyên**: món, tiền, khoản thu của đơn không đổi; chi tiết hóa đơn hiện các phiếu hoàn của nó và số tiền còn hoàn được.
+- **Phiếu hoàn không hủy được.** Lập nhầm thì lập phiếu thu trong ca để cân két, ghi rõ lý do.
+- **Báo cáo**: tiền hoàn tính vào ngày bán hàng và ca lúc lập phiếu, không sửa doanh thu của ngày đã bán. Báo cáo ngày, báo cáo ca, phiếu bàn giao ca có thêm "Hoàn tiền" (theo hình thức) và "Doanh thu thuần" = doanh thu − hoàn tiền.
+- **Hóa đơn điện tử**: mỗi phiếu hoàn kéo theo đúng một yêu cầu gửi nhà cung cấp. Phiếu đầu tiên đã hoàn toàn bộ hóa đơn thì hủy hóa đơn điện tử; các trường hợp khác lập hóa đơn điều chỉnh giảm gồm các món, khoản thu khác được hoàn (số âm). Hóa đơn gốc chưa phát hành (chờ gửi, lỗi) thì chờ phát hành xong rồi mới gửi điều chỉnh, hủy; hóa đơn đã thay thế thì điều chỉnh trên hóa đơn thay thế; hóa đơn đã hủy thì không gửi gì.
+- **In phiếu hoàn**: tên quán, "PHIẾU HOÀN TIỀN", mã phiếu, giờ, ca, người lập, người duyệt, hóa đơn gốc, các món hoàn (số lượng, tiền), tổng tiền hoàn, hình thức, lý do, chỗ ký của người lập và khách nhận tiền. In lại được, có chữ "IN LẠI".
+- **Danh sách phiếu hoàn** ở Quản lý → Bán hàng → Phiếu hoàn tiền: lọc theo kỳ, tìm theo mã phiếu, mã hóa đơn; tổng tiền hoàn, tỷ lệ trên doanh thu, số phiếu chờ xử lý hóa đơn điện tử; xuất Excel. Cần quyền xem báo cáo; người chỉ xem "của mình" chỉ thấy phiếu mình lập.
+- Đơn có khuyến mại (GĐ3) và cộng món trả lại vào kho (GĐ4) làm ở giai đoạn sau.
+
 ### 5.5 Hóa đơn điện tử
 
 - Đơn trả đủ → tạo bản ghi hóa đơn ở trạng thái `chờ gửi` → hàng đợi gửi sang nhà cung cấp → `đã phát hành` (lưu mã tra cứu, mã cơ quan thuế) hoặc `lỗi` (tự thử lại, có màn hình theo dõi).
@@ -927,6 +941,17 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 48 | Lỗi mạng thử lại liên tục 7 ngày; có mạng lại thì gửi ngay mọi hóa đơn đang chờ; nhật ký mất kết nối có giờ bắt đầu, kết thúc, số lần lỗi | GĐ2: sửa 2.1.4, 2.1.9 |
 | 49 | Hóa đơn chưa phát hành kịp lúc in thì in dòng "đang phát hành"; in lại sau sẽ có mã tra cứu và QR | GĐ2: sửa 2.1.5 |
 | 50 | Thay thế, điều chỉnh, hủy hóa đơn đã phát hành cần quyền hoàn tiền và lý do; điều chỉnh tiền đi cùng hoàn tiền | GĐ2: sửa 2.1.10, thêm T2.16 |
+
+**15/12/2026: chi tiết hoàn tiền khi làm 2.2.** Thêm vào mục 5.4 "Quy tắc hoàn tiền".
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 51 | Số tiền hoàn do phần mềm tính theo tiền khách thực trả của từng món, không gõ tay; hoàn hết thì tổng các phiếu bằng đúng số khách đã trả | GĐ2: sửa 2.2.2 |
+| 52 | Mỗi phiếu một hình thức hoàn, mặc định hình thức đã thu; tiền mặt lấy từ két ca đang mở, in phiếu và mở két | GĐ2: sửa 2.2.3 |
+| 53 | Hóa đơn gốc giữ nguyên; tiền hoàn tính vào ngày và ca lập phiếu; báo cáo có "Hoàn tiền" và "Doanh thu thuần" | GĐ2: sửa 2.2.3, 2.2.5, thêm T2.17 |
+| 54 | Phiếu hoàn không hủy được; lập nhầm thì lập phiếu thu để cân két | GĐ2: sửa 2.2.3 |
+| 55 | Hóa đơn điện tử: hoàn toàn bộ ngay phiếu đầu thì hủy, còn lại lập điều chỉnh giảm; hóa đơn chưa phát hành thì chờ phát hành xong | GĐ2: sửa 2.2.4 |
+| 56 | Danh sách phiếu hoàn cần quyền xem báo cáo; người chỉ xem "của mình" chỉ thấy phiếu mình lập | GĐ2: sửa 2.2.5 |
 
 ## 11. Ngoài phạm vi
 

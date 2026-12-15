@@ -57,6 +57,7 @@ model Branch {
   einvoices        EInvoice[]
   shifts           Shift[]
   cashTransactions CashTransaction[]
+  refunds          Refund[]
 
   @@map("branches")
 }
@@ -733,6 +734,7 @@ model Order {
   surcharges     OrderSurcharge[]
   payments       Payment[]
   einvoice       EInvoice?
+  refunds        Refund[]
   customer       Customer?        @relation(fields: [customerId], references: [id])
 
   @@unique([branchId, code])
@@ -1102,6 +1104,7 @@ model Shift {
   branch           Branch            @relation(fields: [branchId], references: [id])
   payments         Payment[]         @relation("ShiftPayments")
   cashTransactions CashTransaction[]
+  refunds          Refund[]
 
   @@unique([branchId, openSlot])
   @@unique([branchId, code])
@@ -1246,10 +1249,73 @@ model EInvoiceCorrection {
   updatedAt         DateTime               @updatedAt @map("updated_at")
 
   einvoice EInvoice @relation(fields: [einvoiceId], references: [id])
+  refund   Refund?
 
   @@index([einvoiceId])
   @@index([branchId, createdAt])
   @@map("einvoice_corrections")
+}
+
+// Phiếu hoàn tiền (2.2, KE-HOACH 5.4 "Quy tắc hoàn tiền"): hoàn theo một hóa đơn đã thu đủ, không
+// sửa hóa đơn gốc; tiền hoàn tính vào ca và ngày bán hàng lúc lập phiếu; phiếu không hủy được.
+model Refund {
+  id                   String            @id @default(ulid()) @db.Char(26)
+  branchId             String            @map("branch_id") @db.Char(26)
+  code                 String            @db.VarChar(20) // PH-000001
+  orderId              String            @map("order_id") @db.Char(26)
+  shiftId              String            @map("shift_id") @db.Char(26)
+  businessDay          String            @map("business_day") @db.Char(10)
+  // Hình thức hoàn, chụp lại lúc lập phiếu
+  methodId             String            @map("method_id") @db.Char(26)
+  kind                 PaymentMethodKind
+  methodName           String            @map("method_name") @db.VarChar(100)
+  amount               Int
+  full                 Boolean           @default(false) // sau phiếu này hóa đơn đã hoàn hết
+  reason               String            @db.VarChar(255)
+  // Yêu cầu điều chỉnh, hủy hóa đơn điện tử đi kèm (2.2.4)
+  einvoiceCorrectionId String?           @unique @map("einvoice_correction_id") @db.Char(26)
+  createdBy            String            @map("created_by") @db.Char(26)
+  approvedBy           String?           @map("approved_by") @db.Char(26)
+  printCount           Int               @default(0) @map("print_count")
+  createdAt            DateTime          @default(now()) @map("created_at")
+
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  order              Order               @relation(fields: [orderId], references: [id])
+  shift              Shift               @relation(fields: [shiftId], references: [id])
+  einvoiceCorrection EInvoiceCorrection? @relation(fields: [einvoiceCorrectionId], references: [id])
+  items              RefundItem[]
+
+  @@unique([branchId, code])
+  @@index([orderId])
+  @@index([shiftId])
+  @@index([branchId, businessDay])
+  @@map("refunds")
+}
+
+enum RefundItemKind {
+  ITEM // món
+  SURCHARGE // khoản thu khác
+  ROUNDING // phần làm tròn, khi hoàn hết hóa đơn
+}
+
+model RefundItem {
+  id               String         @id @default(ulid()) @db.Char(26)
+  refundId         String         @map("refund_id") @db.Char(26)
+  kind             RefundItemKind
+  orderItemId      String?        @map("order_item_id") @db.Char(26)
+  orderSurchargeId String?        @map("order_surcharge_id") @db.Char(26)
+  // Chụp lại tên, đơn vị, thuế suất lúc hoàn
+  name             String         @db.VarChar(200)
+  unit             String         @default("") @db.VarChar(20)
+  quantity         Decimal        @db.Decimal(10, 3)
+  amount           Int
+  taxRateBp        Int?           @map("tax_rate_bp")
+
+  refund Refund @relation(fields: [refundId], references: [id], onDelete: Cascade)
+
+  @@index([refundId])
+  @@index([orderItemId])
+  @@map("refund_items")
 }
 
 /// Nhật ký mất kết nối tới dịch vụ bên ngoài (2.1.9): chứng cứ khi gửi hóa đơn điện tử trễ.

@@ -149,3 +149,15 @@ Bật ở **Quản lý → Bán hàng → Hóa đơn điện tử → Cài đặ
 - Lỗi dữ liệu (ví dụ mã số thuế người mua sai): hóa đơn dừng ở "Lỗi dữ liệu" và báo ở đầu trang quản lý. Bấm vào hóa đơn, sửa thông tin (nút "Tra cứu" điền tên, địa chỉ theo mã số thuế), bấm "Phát hành lại". Nhiều hóa đơn cùng lỗi (ví dụ quên mã số thuế của quán) thì sửa nguyên nhân rồi chọn nhiều dòng, bấm "Phát hành lại" một lần.
 - Hạn gửi theo cài đặt ("trong ngày lập" hoặc "ngày làm việc tiếp theo"); sắp quá hạn báo vàng, quá hạn báo đỏ ở đầu trang quản lý.
 - Sai sót sau khi phát hành: "Điều chỉnh" (sửa thông tin người mua), "Thay thế" (lập hóa đơn mới thay hóa đơn sai), "Hủy" (chỉ khi nhà cung cấp cho phép). Cần quyền hoàn tiền và ghi lý do; vai trò "cần PIN quản lý" thì nhập PIN.
+
+## 10. Hoàn tiền
+
+Khách trả lại món sau khi đã thanh toán: vào **Quản lý → Bán hàng → Hóa đơn và ca**, bấm vào hóa đơn, bấm **Hoàn tiền**.
+
+- Chọn món, số lượng (món theo cân nhập số kg), khoản thu khác, hoặc bấm "Hoàn toàn bộ phần còn lại". Số tiền do phần mềm tính theo tiền khách thực trả của từng món (đã trừ giảm giá), không gõ tay.
+- Chọn hình thức hoàn (mặc định hình thức khách đã trả), chọn hoặc ghi lý do. Thu ngân cần quản lý nhập PIN (khi vai trò thu ngân được đặt "cần PIN quản lý" cho quyền hoàn tiền).
+- Phải có ca đang mở. Tiền mặt: phần mềm in phiếu hoàn, mở két, tiền mặt lý thuyết của ca giảm đúng số hoàn. Chuyển khoản, thẻ: quán tự chuyển trả hoặc hoàn trên máy POS, phần mềm chỉ ghi nhận.
+- Hóa đơn gốc giữ nguyên. Báo cáo ngày, ca lập phiếu có thêm "Hoàn tiền" và "Doanh thu thuần".
+- Phiếu hoàn không hủy được. Lập nhầm thì lập phiếu thu trong ca để cân két, ghi rõ lý do.
+- Hóa đơn điện tử: phần mềm tự gửi hóa đơn điều chỉnh giảm (hoặc hủy, khi hoàn toàn bộ ngay lần đầu). Hóa đơn gốc chưa phát hành thì gửi sau khi phát hành xong. Theo dõi ở cột "Hóa đơn điện tử" của trang **Phiếu hoàn tiền**.
+- Danh sách, in lại phiếu, xuất Excel ở **Quản lý → Bán hàng → Phiếu hoàn tiền**.

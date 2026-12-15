@@ -7,6 +7,7 @@ import { getSettings } from "@/modules/settings/settings";
 import { getOrder } from "@/modules/orders/queries";
 import { paymentLabel } from "@/modules/payments/labels";
 import { shiftName } from "@/modules/shifts/shared";
+import { orderRefunds } from "@/modules/refunds/refunds";
 import { dayRange, orderLabel, today, userNames } from "./sales";
 import {
   EINVOICE_STATUS_LABEL,
@@ -133,6 +134,13 @@ export async function listInvoices(
         _sum: { discount: true },
       })
     : [];
+  const refunds = orders.length
+    ? await prisma.refund.groupBy({
+        by: ["orderId"],
+        where: { orderId: { in: orders.map((o) => o.id) } },
+        _sum: { amount: true },
+      })
+    : [];
   const merged = await prisma.order.findMany({
     where: { id: { in: orders.flatMap((o) => (o.mergedIntoId ? [o.mergedIntoId] : [])) } },
     select: { id: true, code: true },
@@ -176,6 +184,7 @@ export async function listInvoices(
       tax: o.taxTotal,
       rounding: o.rounding,
       total: o.total,
+      refunded: refunds.find((r) => r.orderId === o.id)?._sum.amount ?? 0,
       einvoice: o.einvoice ? (EINVOICE_STATUS_LABEL[o.einvoice.status] ?? o.einvoice.status) : null,
       shift: sh ? shiftName(sh.dayIndex, sh.businessDay) : null,
       note:
@@ -233,8 +242,12 @@ export async function getInvoice(branchId: string, id: string, onlyUser?: string
       })
     : null;
   const who = await userNames([row.cancelledBy]);
+  const refunds = row.status === "COMPLETED" ? await orderRefunds(branchId, id) : [];
   return {
     order,
+    // Phiếu hoàn của hóa đơn (2.2): hóa đơn gốc giữ nguyên, phần hoàn ghi riêng
+    refunds,
+    refunded: refunds.reduce((s, r) => s + r.amount, 0),
     // Tổng đã lưu lúc đóng đơn (hàm tính tiền ghi vào), dùng để đối chiếu với báo cáo
     savedTotal: row.total,
     shift: shift ? shiftName(shift.dayIndex, shift.businessDay) : null,

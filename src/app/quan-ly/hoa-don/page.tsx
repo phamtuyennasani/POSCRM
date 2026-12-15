@@ -26,6 +26,7 @@ export default async function InvoicesShiftsPage({ searchParams }: PageProps<"/q
     <ShiftsClient
       own={me.grants[P.REPORT] === "OWN"}
       canReprint={!!me.grants[P.PAYMENT]}
+      canRefund={!!me.grants[P.REFUND]}
       staff={staff.map((u) => ({ id: u.id, name: u.displayName }))}
       tables={tables.map((t) => ({ id: t.id, name: t.name }))}
       initialTab={sp.tab === "ca" ? "shifts" : "invoices"}

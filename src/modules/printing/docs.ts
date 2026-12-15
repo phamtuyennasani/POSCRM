@@ -452,6 +452,8 @@ export interface ShiftData {
   openingCash: number;
   cashSales?: number; // tiền mặt thu trong ca
   cashVoids?: number; // tiền mặt ca trước hủy trong ca này
+  cashRefunds?: number; // tiền mặt hoàn cho khách trong ca (2.2)
+  refunds?: { label: string; amount: number }[]; // hoàn tiền theo hình thức
   cashIn: { label: string; amount: number }[]; // phiếu thu
   cashOut: { label: string; amount: number }[]; // phiếu chi
   expectedCash: number; // tiền mặt lý thuyết
@@ -503,12 +505,25 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
         right: formatMoney(data.discountTotal),
         size: 22,
       });
+    const refunded = (data.refunds ?? []).reduce((s, r) => s + r.amount, 0);
+    if (refunded) {
+      b.push({ type: "row", left: "Hoàn tiền", right: minus(refunded), size: 22 });
+      b.push({
+        type: "row",
+        left: "Doanh thu thuần",
+        right: formatMoney(data.revenue - refunded),
+        size: 22,
+        bold: true,
+      });
+    }
   }
   if (o.showPaymentMethods && data.payments.length) {
     b.push({ type: "divider", style: "dashed" });
     b.push({ type: "text", text: "Theo hình thức", size: 20, bold: true });
     for (const p of data.payments)
       b.push({ type: "row", left: p.label, right: formatMoney(p.amount), size: 22 });
+    for (const r of data.refunds ?? [])
+      b.push({ type: "row", left: `Hoàn ${r.label}`, right: minus(r.amount), size: 22 });
     // Đối chiếu tiền thẻ với phiếu tổng kết của từng máy POS (1B.3.15)
     for (const c of data.cards ?? []) {
       b.push({ type: "row", left: `· ${c.terminal}`, right: formatMoney(c.amount), size: 20 });
@@ -554,6 +569,8 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
         right: minus(data.cashVoids),
         size: 22,
       });
+    if (data.cashRefunds)
+      b.push({ type: "row", left: "Hoàn tiền mặt", right: minus(data.cashRefunds), size: 22 });
     if (data.cashIn.length || data.cashOut.length) {
       const net =
         data.cashIn.reduce((s, t) => s + t.amount, 0) -
@@ -663,6 +680,70 @@ export function cashVoucherDoc(d: CashVoucherData, store: StoreInfo): PrintDoc {
   return { title: `${title} ${d.code}`, blocks: b };
 }
 
+// ───────────────────────────── Phiếu hoàn tiền (2.2.5) ─────────────────────────────
+
+export interface RefundSlipData {
+  code: string;
+  at: string; // ISO
+  shift: string;
+  by: string;
+  approvedBy: string | null;
+  orderCode: string;
+  orderAt: string | null; // lúc thu đủ hóa đơn gốc
+  items: { name: string; unit: string; quantity: number; amount: number; kind: string }[];
+  amount: number;
+  method: string;
+  reason: string;
+  reprint?: boolean;
+}
+
+export function refundDoc(d: RefundSlipData, store: StoreInfo): PrintDoc {
+  const b: PrintBlock[] = [];
+  if (store.name) b.push({ type: "text", text: store.name, align: "center", size: 24, bold: true });
+  if (store.address) b.push({ type: "text", text: store.address, align: "center", size: 18 });
+  b.push({ type: "text", text: "PHIẾU HOÀN TIỀN", align: "center", size: 30, bold: true });
+  if (d.reprint) b.push({ type: "text", text: "(IN LẠI)", align: "center", size: 20 });
+  b.push({ type: "row", left: d.code, right: formatDateTime(d.at), size: 20 });
+  b.push({ type: "row", left: d.shift, right: d.by, size: 20 });
+  if (d.approvedBy) b.push({ type: "row", left: "Người duyệt", right: d.approvedBy, size: 20 });
+  b.push({
+    type: "row",
+    left: "Hóa đơn gốc",
+    right: d.orderAt ? `${d.orderCode} · ${formatDateTime(d.orderAt)}` : d.orderCode,
+    size: 20,
+  });
+  b.push({ type: "divider" });
+  for (const i of d.items) {
+    const left =
+      i.kind === "ITEM"
+        ? `${qtyText(i.quantity)}${i.unit && !Number.isInteger(i.quantity) ? ` ${i.unit}` : ""} ${i.name}`
+        : i.name;
+    b.push({ type: "row", left, right: minus(i.amount), size: 22 });
+  }
+  b.push({ type: "divider", style: "dashed" });
+  b.push({
+    type: "row",
+    left: "Tiền hoàn",
+    right: `${formatMoney(d.amount)}đ`,
+    size: 28,
+    bold: true,
+  });
+  b.push({ type: "row", left: "Hoàn bằng", right: d.method, size: 22 });
+  b.push({ type: "text", text: `Lý do: ${d.reason}`, size: 22 });
+  b.push({ type: "space", height: 10 });
+  b.push({
+    type: "cols",
+    size: 20,
+    bold: true,
+    cols: [
+      { text: "Người lập", width: 50, align: "center" },
+      { text: "Khách nhận tiền", width: 50, align: "center" },
+    ],
+  });
+  b.push({ type: "space", height: 70 });
+  return { title: `PHIẾU HOÀN TIỀN ${d.code}`, blocks: b };
+}
+
 // ───────────────────────────── Báo cáo ngày, báo cáo ca (1B.5.2, 1B.5.3) ─────────────────────────────
 
 /** In báo cáo ra máy in hóa đơn (khổ giấy cuộn): tổng hợp, hình thức, ca, thu chi, hủy món, hàng hóa. */
@@ -721,6 +802,19 @@ export function salesReportDoc(r: SalesReport, store: StoreInfo): PrintDoc {
   b.push({ type: "row", left: "Doanh thu", right: formatMoney(r.revenue), size: 22, bold: true });
   if (r.taxTotal)
     b.push({ type: "row", left: "Trong đó thuế GTGT", right: formatMoney(r.taxTotal), size: 20 });
+  if (r.refunds.count) {
+    b.push({ type: "divider", style: "dashed" });
+    b.push({ type: "text", text: `Hoàn tiền (${r.refunds.count} phiếu)`, size: 22, bold: true });
+    for (const m of r.refunds.byMethod)
+      b.push({ type: "row", left: `${m.name} (${m.count})`, right: minus(m.amount), size: 22 });
+    b.push({
+      type: "row",
+      left: "Doanh thu thuần",
+      right: formatMoney(r.netRevenue),
+      size: 22,
+      bold: true,
+    });
+  }
   if (r.cash) {
     b.push({ type: "divider", style: "dashed" });
     b.push({ type: "text", text: "Tiền mặt trong két", size: 22, bold: true });
@@ -728,6 +822,8 @@ export function salesReportDoc(r: SalesReport, store: StoreInfo): PrintDoc {
     b.push({ type: "row", left: "Thu tiền mặt", right: signed(r.cash.cashSales), size: 22 });
     if (r.cash.cashVoids)
       b.push({ type: "row", left: "Hủy khoản ca trước", right: minus(r.cash.cashVoids), size: 22 });
+    if (r.cash.cashRefunds)
+      b.push({ type: "row", left: "Hoàn tiền mặt", right: minus(r.cash.cashRefunds), size: 22 });
     b.push({
       type: "row",
       left: "Phiếu thu − phiếu chi",

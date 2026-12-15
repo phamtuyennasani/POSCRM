@@ -243,7 +243,13 @@ export function ReportView({ r }: { r: SalesReport }) {
           dark
           label="Doanh thu"
           value={<span data-testid="doanh-thu-bao-cao">{formatMoney(r.revenue)}đ</span>}
-          hint={r.taxTotal ? `Gồm thuế GTGT ${formatMoney(r.taxTotal)}đ` : undefined}
+          hint={
+            r.refunds.count
+              ? `Hoàn ${formatMoney(r.refunds.amount)}đ · thuần ${formatMoney(r.netRevenue)}đ`
+              : r.taxTotal
+                ? `Gồm thuế GTGT ${formatMoney(r.taxTotal)}đ`
+                : undefined
+          }
         />
         <Kpi label="Hóa đơn · khách" value={`${r.receipts} · ${r.guests}`} />
         <Kpi label="Trung bình / hóa đơn" value={`${formatMoney(avg)}đ`} />
@@ -319,6 +325,25 @@ export function ReportView({ r }: { r: SalesReport }) {
           <div className="h-px bg-line-soft" />
           <Line strong label="Doanh thu" value={formatMoney(r.revenue)} />
           <Line muted label="Trong đó thuế GTGT" value={formatMoney(r.taxTotal)} />
+          {r.refunds.count ? (
+            <>
+              <div className="h-px bg-line-soft" />
+              {r.refunds.byMethod.map((m) => (
+                <Line
+                  key={`${m.kind}-${m.name}`}
+                  muted
+                  label={`Hoàn ${m.name.toLowerCase()} · ${m.count} phiếu`}
+                  value={minus(m.amount)}
+                  danger
+                />
+              ))}
+              <Line
+                strong
+                label="Doanh thu thuần"
+                value={<span data-testid="doanh-thu-thuan">{formatMoney(r.netRevenue)}</span>}
+              />
+            </>
+          ) : null}
         </Section>
 
         {r.cash ? (
@@ -330,6 +355,14 @@ export function ReportView({ r }: { r: SalesReport }) {
                 muted
                 label="− Hủy khoản tiền mặt ca trước"
                 value={minus(r.cash.cashVoids)}
+                danger
+              />
+            ) : null}
+            {r.cash.cashRefunds ? (
+              <Line
+                muted
+                label="− Hoàn tiền mặt cho khách"
+                value={minus(r.cash.cashRefunds)}
                 danger
               />
             ) : null}

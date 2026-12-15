@@ -58,7 +58,7 @@ async function names(db: Db, ids: (string | null | undefined)[]) {
 /**
  * Tính số liệu ca từ các khoản thu, phiếu thu chi, hóa đơn (T1B.14):
  * tiền mặt lý thuyết = đầu ca + tiền mặt thu trong ca + phiếu thu − phiếu chi
- * − tiền mặt của ca trước bị hủy trong ca này.
+ * − tiền mặt của ca trước bị hủy trong ca này − tiền mặt hoàn cho khách (2.2).
  */
 export async function computeSummary(
   db: Db,
@@ -115,6 +115,24 @@ export async function computeSummary(
     if (p.kind === "CASH") cashVoids += p.amount;
   }
 
+  // Phiếu hoàn tiền lập trong ca (KE-HOACH 5.4 "Quy tắc hoàn tiền"): tiền mặt lấy từ két ca này
+  const refundRows = await db.refund.findMany({
+    where: { shiftId: S },
+    select: { kind: true, methodName: true, amount: true },
+  });
+  const refundMethods = new Map<
+    string,
+    { kind: string; name: string; amount: number; count: number }
+  >();
+  for (const r of refundRows) {
+    const key = `${r.kind}:${r.methodName}`;
+    const m = refundMethods.get(key) ?? { kind: r.kind, name: r.methodName, amount: 0, count: 0 };
+    m.amount += r.amount;
+    m.count += 1;
+    refundMethods.set(key, m);
+  }
+  const cashRefunds = refundRows.filter((r) => r.kind === "CASH").reduce((a, r) => a + r.amount, 0);
+
   const tx = await db.cashTransaction.findMany({
     where: { shiftId: S, voidedAt: null },
     orderBy: { createdAt: "asc" },
@@ -159,9 +177,15 @@ export async function computeSummary(
     openingCash: shift.openingCash,
     cashSales,
     cashVoids,
+    cashRefunds,
+    refunds: {
+      count: refundRows.length,
+      amount: refundRows.reduce((a, r) => a + r.amount, 0),
+      byMethod: [...refundMethods.values()].sort((a, b) => order(a.kind) - order(b.kind)),
+    },
     cashIn,
     cashOut,
-    expectedCash: shift.openingCash + cashSales - cashVoids + cashIn - cashOut,
+    expectedCash: shift.openingCash + cashSales - cashVoids - cashRefunds + cashIn - cashOut,
     byMethod: [...methods.values()].sort((a, b) => order(a.kind) - order(b.kind)),
     cards: [...cards.values()],
     receipts: orders.length,
@@ -616,6 +640,8 @@ function shiftData(v: ShiftView, reprint: boolean): ShiftData {
       .map((t) => ({ label: `${t.code} ${t.category}`, amount: t.amount })),
     cashSales: s.cashSales,
     cashVoids: s.cashVoids,
+    cashRefunds: s.cashRefunds ?? 0,
+    refunds: (s.refunds?.byMethod ?? []).map((m) => ({ label: m.name, amount: m.amount })),
     expectedCash: s.expectedCash,
     countedCash: v.countedCash,
     diffReason: v.diffReason,

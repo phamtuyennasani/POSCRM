@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billDoc, kitchenTicketDoc, shiftDoc, taxSymbol } from "@/modules/printing/docs";
+import { billDoc, kitchenTicketDoc, refundDoc, shiftDoc, taxSymbol } from "@/modules/printing/docs";
 import type { PrintBlock, PrintDoc } from "@/modules/printing/document";
 import {
   sampleBillData,
@@ -281,5 +281,77 @@ describe("1A.3.4 phiếu bếp, phiếu hủy, phiếu bàn giao ca", () => {
       expect(r58.width).toBe(384);
       expect(r80.bits.some((b) => b !== 0)).toBe(true);
     }
+  });
+});
+
+describe("2.2.5 phiếu hoàn tiền", () => {
+  const data = {
+    code: "PH-000007",
+    at: "2026-12-15T06:03:00.000Z",
+    shift: "Ca 2 · 15/12",
+    by: "Mai",
+    approvedBy: "Hòa",
+    orderCode: "DH-000123",
+    orderAt: "2026-12-15T05:27:00.000Z",
+    items: [
+      { kind: "ITEM", name: "Gỏi cuốn", unit: "phần", quantity: 1, amount: 65_000 },
+      { kind: "ITEM", name: "Cua rang me", unit: "kg", quantity: 0.5, amount: 390_000 },
+      { kind: "SURCHARGE", name: "Phí phục vụ", unit: "", quantity: 1, amount: 22_750 },
+    ],
+    amount: 477_750,
+    method: "Tiền mặt",
+    reason: "Món lỗi, khách trả lại",
+  };
+
+  it("in đủ mã phiếu, hóa đơn gốc, món hoàn, tiền, hình thức, lý do, người duyệt, chỗ ký", () => {
+    const text = lines(refundDoc(data, { name: "Nhà hàng Thử" })).join("\n");
+    expect(text).toContain("PHIẾU HOÀN TIỀN");
+    expect(text).toContain("PH-000007");
+    expect(text).toContain("Hóa đơn gốc | DH-000123");
+    expect(text).toContain("1 Gỏi cuốn | −65.000");
+    expect(text).toContain("0,5 kg Cua rang me | −390.000");
+    expect(text).toContain("Phí phục vụ | −22.750");
+    expect(text).toContain("Tiền hoàn | 477.750đ");
+    expect(text).toContain("Hoàn bằng | Tiền mặt");
+    expect(text).toContain("Lý do: Món lỗi, khách trả lại");
+    expect(text).toContain("Người duyệt | Hòa");
+    expect(text).toContain("Người lập | Khách nhận tiền");
+    expect(text).not.toContain("IN LẠI");
+    expect(lines(refundDoc({ ...data, reprint: true }, { name: "" })).join("\n")).toContain(
+      "(IN LẠI)",
+    );
+  });
+
+  it("phiếu bàn giao ca in hoàn tiền và doanh thu thuần", () => {
+    const text = lines(
+      shiftDoc(
+        {
+          code: "Ca 2 · CA-000002",
+          cashier: "Mai",
+          openedAt: "2026-12-15T05:00:00.000Z",
+          closedAt: null,
+          receiptCount: 3,
+          revenue: 1_000_000,
+          discountTotal: 0,
+          payments: [{ label: "Tiền mặt", amount: 1_000_000 }],
+          openingCash: 500_000,
+          cashSales: 1_000_000,
+          cashRefunds: 100_000,
+          refunds: [{ label: "Tiền mặt", amount: 100_000 }],
+          cashIn: [],
+          cashOut: [],
+          expectedCash: 1_400_000,
+          countedCash: null,
+          cancelledItems: 0,
+          cancelledOrders: 0,
+        },
+        TEMPLATE_DEFAULTS.SHIFT,
+        { name: "Nhà hàng Thử" },
+      ),
+    ).join("\n");
+    expect(text).toContain("Hoàn tiền | −100.000");
+    expect(text).toContain("Doanh thu thuần | 900.000");
+    expect(text).toContain("Hoàn Tiền mặt | −100.000");
+    expect(text).toContain("Hoàn tiền mặt | −100.000");
   });
 });

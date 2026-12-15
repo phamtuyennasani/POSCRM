@@ -86,6 +86,13 @@ export interface ShiftSummary {
   openingCash: number;
   cashSales: number; // tiền mặt thu trong ca (đã trừ tiền thừa trả khách)
   cashVoids: number; // tiền mặt của ca trước bị hủy trong ca này (trả lại khách từ két)
+  /** Tiền mặt hoàn cho khách trong ca (2.2); ca kết trước khi có hoàn tiền không có trường này */
+  cashRefunds?: number;
+  refunds?: {
+    count: number;
+    amount: number;
+    byMethod: { kind: string; name: string; amount: number; count: number }[];
+  };
   cashIn: number; // tổng phiếu thu
   cashOut: number; // tổng phiếu chi
   expectedCash: number; // tiền mặt lý thuyết

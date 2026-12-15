@@ -718,6 +718,15 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
                   danger
                 />
               ) : null}
+              {s.cashRefunds ? (
+                <Line
+                  label={`− Hoàn tiền mặt cho khách · ${
+                    s.refunds?.byMethod.find((m) => m.kind === "CASH")?.count ?? 0
+                  } phiếu`}
+                  value={`−${formatMoney(s.cashRefunds)}`}
+                  danger
+                />
+              ) : null}
               <Line
                 label={`+ Phiếu thu · ${s.vouchers.filter((v) => v.kind === "IN").length} phiếu`}
                 value={formatMoney(s.cashIn)}

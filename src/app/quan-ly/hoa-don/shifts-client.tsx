@@ -275,6 +275,9 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
               {s.cashVoids ? (
                 <Row label="− Hủy khoản tiền mặt ca trước" value={`−${formatMoney(s.cashVoids)}`} />
               ) : null}
+              {s.cashRefunds ? (
+                <Row label="− Hoàn tiền mặt cho khách" value={`−${formatMoney(s.cashRefunds)}`} />
+              ) : null}
               <Row label="+ Phiếu thu" value={formatMoney(s.cashIn)} />
               <Row label="− Phiếu chi" value={s.cashOut ? `−${formatMoney(s.cashOut)}` : "0"} />
               <div className="h-px bg-line-2" />

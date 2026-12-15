@@ -182,6 +182,13 @@ export async function sendAllPending(branchId: string) {
     include: { order: { select: { code: true } } },
   });
   for (const inv of list) await sendNow(branchId, inv.id, `Hóa đơn ${inv.order.code}`);
+  // Yêu cầu điều chỉnh, hủy (hoàn tiền) của hóa đơn đã phát hành đang chờ bật lại
+  const waiting = await prisma.eInvoiceCorrection.findMany({
+    where: { branchId, status: "PENDING" },
+    select: { einvoiceId: true },
+    distinct: ["einvoiceId"],
+  });
+  for (const c of waiting) await kickCorrections(branchId, c.einvoiceId);
   return list.length;
 }
 
@@ -284,6 +291,8 @@ registerJobHandler(ISSUE_JOB, async (job) => {
       data: { ...issuedFields(r), status: "ISSUED" },
     });
     changed(inv.branchId, inv.id);
+    // Phiếu hoàn lập khi hóa đơn chưa phát hành: giờ mới gửi điều chỉnh, hủy (2.2.4)
+    await kickCorrections(inv.branchId, inv.id);
     return r;
   } catch (e) {
     await prisma.eInvoice.update({ where: { id: inv.id }, data: errorFields(e) });
@@ -315,12 +324,53 @@ async function adjustmentInput(
     seller: await seller(inv.branchId),
     buyer: (c.buyer as EInvoiceBuyer | null) ?? buyerOf(inv),
     lines,
-    taxBreakdown: [],
+    taxBreakdown: deduction ? breakdown(lines) : [],
     totalBeforeTax,
     totalTax,
     total: totalBeforeTax + totalTax,
     paymentMethod: "",
   };
+}
+
+function breakdown(lines: EInvoiceLine[]) {
+  const map = new Map<
+    string,
+    { vatRate: number | null; amountBeforeTax: number; vatAmount: number }
+  >();
+  for (const l of lines) {
+    const k = String(l.vatRate);
+    const b = map.get(k) ?? { vatRate: l.vatRate, amountBeforeTax: 0, vatAmount: 0 };
+    b.amountBeforeTax += l.amountBeforeTax;
+    b.vatAmount += l.vatAmount;
+    map.set(k, b);
+  }
+  return [...map.values()];
+}
+
+/**
+ * Hóa đơn nhận điều chỉnh, hủy: hóa đơn đã được thay thế thì là hóa đơn thay thế mới nhất
+ * (KE-HOACH 5.4 "Quy tắc hoàn tiền"); chưa phát hành thì null.
+ */
+async function targetInvoiceId(inv: EInvoice): Promise<string | null> {
+  const replaced = await prisma.eInvoiceCorrection.findFirst({
+    where: { einvoiceId: inv.id, kind: "REPLACE", status: "ISSUED" },
+    orderBy: { issuedAt: "desc" },
+    select: { providerInvoiceId: true },
+  });
+  return replaced?.providerInvoiceId ?? inv.providerInvoiceId;
+}
+
+/** Yêu cầu trước của cùng hóa đơn còn chưa gửi xong: các yêu cầu gửi lần lượt theo thứ tự lập. */
+async function earlierUnfinished(c: EInvoiceCorrection) {
+  return prisma.eInvoiceCorrection.findFirst({
+    where: {
+      einvoiceId: c.einvoiceId,
+      id: { not: c.id },
+      status: { in: ["PENDING", "SENDING"] },
+      OR: [{ createdAt: { lt: c.createdAt } }, { createdAt: c.createdAt, id: { lt: c.id } }],
+    },
+    select: { id: true },
+  });
 }
 
 const AFTER: Record<EInvoiceCorrection["kind"], "REPLACED" | "ADJUSTED" | "CANCELLED"> = {
@@ -338,9 +388,11 @@ registerJobHandler(CORRECT_JOB, async (job) => {
   if (!c) throw new PermanentJobError("Không tìm thấy yêu cầu sửa hóa đơn");
   if (c.status === "ISSUED") return { already: true };
   const inv = c.einvoice;
-  if (!inv.providerInvoiceId) throw new PermanentJobError("Hóa đơn gốc chưa phát hành");
+  const target = await targetInvoiceId(inv);
+  if (!target) throw new PermanentJobError("Hóa đơn gốc chưa phát hành");
   const provider = await providerFor(c.branchId);
   if (!provider) throw new PermanentJobError("Chưa bật phát hành hóa đơn điện tử");
+  if (await earlierUnfinished(c)) throw new Error("Chờ yêu cầu sửa trước của hóa đơn này gửi xong");
   await prisma.eInvoiceCorrection.update({
     where: { id: c.id },
     data: { status: "SENDING", attempts: { increment: 1 } },
@@ -348,7 +400,7 @@ registerJobHandler(CORRECT_JOB, async (job) => {
   try {
     let r: EInvoiceIssued | null = null;
     if (c.kind === "CANCEL") {
-      await callProvider(c.branchId, () => provider.cancel(inv.providerInvoiceId!, c.reason));
+      await callProvider(c.branchId, () => provider.cancel(target, c.reason));
     } else {
       const input =
         c.kind === "REPLACE"
@@ -363,8 +415,8 @@ registerJobHandler(CORRECT_JOB, async (job) => {
       });
       r = await callProvider(c.branchId, () =>
         c.kind === "REPLACE"
-          ? provider.replace(inv.providerInvoiceId!, input, c.reason)
-          : provider.adjust(inv.providerInvoiceId!, input, c.reason),
+          ? provider.replace(target, input, c.reason)
+          : provider.adjust(target, input, c.reason),
       );
     }
     await prisma.$transaction([
@@ -377,24 +429,64 @@ registerJobHandler(CORRECT_JOB, async (job) => {
       prisma.eInvoice.update({ where: { id: inv.id }, data: { status: AFTER[c.kind] } }),
     ]);
     changed(c.branchId, inv.id);
+    await kickCorrections(c.branchId, inv.id);
     return r ?? { cancelled: true };
   } catch (e) {
     await prisma.eInvoiceCorrection.update({ where: { id: c.id }, data: errorFields(e) });
     changed(c.branchId, inv.id);
-    if (isDataError(e)) throw new PermanentJobError(e.message);
+    if (isDataError(e)) {
+      await kickCorrections(c.branchId, inv.id);
+      throw new PermanentJobError(e.message);
+    }
     throw e;
   }
 });
 
-export async function queueCorrection(branchId: string, correctionId: string, label: string) {
-  return enqueue({
-    branchId,
-    type: CORRECT_JOB,
-    payload: { correctionId },
-    label,
-    dedupeKey: `einvoice-correct:${correctionId}`,
-    maxAttempts: MAX_ATTEMPTS,
+const correctionKey = (id: string) => `einvoice-correct:${id}`;
+
+export async function queueCorrection(
+  branchId: string,
+  correctionId: string,
+  label: string,
+  tx?: Tx,
+) {
+  return enqueue(
+    {
+      branchId,
+      type: CORRECT_JOB,
+      payload: { correctionId },
+      label,
+      dedupeKey: correctionKey(correctionId),
+      maxAttempts: MAX_ATTEMPTS,
+    },
+    tx,
+  );
+}
+
+/**
+ * Gửi yêu cầu sửa đang chờ sớm nhất của một hóa đơn, khi hóa đơn đã phát hành và đã bật nhà cung
+ * cấp: phiếu hoàn lập lúc hóa đơn chưa phát hành, hoặc lúc yêu cầu trước chưa gửi xong (2.2.4).
+ */
+export async function kickCorrections(branchId: string, einvoiceId: string) {
+  const inv = await prisma.eInvoice.findUnique({
+    where: { id: einvoiceId },
+    include: { order: { select: { code: true } } },
   });
+  if (!inv || inv.status === "CANCELLED" || !(await targetInvoiceId(inv))) return null;
+  if (!(await providerFor(branchId))) return null;
+  const next = await prisma.eInvoiceCorrection.findFirst({
+    where: { einvoiceId, status: { in: ["PENDING", "SENDING"] } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (!next) return null;
+  const job = await prisma.outboxJob.findUnique({ where: { dedupeKey: correctionKey(next.id) } });
+  if (!job) return queueCorrection(branchId, next.id, `Sửa hóa đơn ${inv.order.code}`);
+  if (job.status === "FAILED" || job.status === "DONE") return retryJob(job.id);
+  if (job.status !== "RUNNING") {
+    await prisma.outboxJob.update({ where: { id: job.id }, data: { runAt: new Date() } });
+    kickWorker();
+  }
+  return job;
 }
 
 /** Tra cứu tên, địa chỉ theo mã số thuế qua nhà cung cấp (2.1.8). */

@@ -58,6 +58,12 @@ export const ADMIN_NAV: NavGroup[] = [
         permission: P.REPORT,
         ready: true,
       },
+      {
+        label: "Phiếu hoàn tiền",
+        href: "/quan-ly/phieu-hoan-tien",
+        permission: P.REPORT,
+        ready: true,
+      },
     ],
   },
   {

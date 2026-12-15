@@ -1,7 +1,7 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1). Điều kiện: Giai đoạn 1 đã nghiệm thu.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
 
@@ -31,11 +31,11 @@ Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện
 
 ### 2.2 Hoàn tiền
 
-- [ ] 2.2.1 Migration: `refunds`, `refund_items`
-- [ ] 2.2.2 Hoàn theo hóa đơn: toàn bộ hoặc một số món; hoàn cả khoản thu khác
-- [ ] 2.2.3 Chọn hình thức hoàn; ghi vào ca; cần quyền quản lý; bắt buộc lý do
-- [ ] 2.2.4 Kéo theo xử lý hóa đơn điện tử tương ứng
-- [ ] 2.2.5 In phiếu hoàn; danh sách phiếu hoàn
+- [x] 2.2.1 Migration: `refunds`, `refund_items` (15/12/2026)
+- [x] 2.2.2 Hoàn theo hóa đơn: toàn bộ hoặc một số món (món theo cân hoàn số lẻ); hoàn cả khoản thu khác; hoàn nhiều lần tới khi hết; số tiền do phần mềm tính theo tiền thực trả của từng món (15/12/2026)
+- [x] 2.2.3 Chọn hình thức hoàn (mặc định hình thức đã thu); ghi vào ca đang mở, tiền mặt trừ vào két; cần quyền hoàn tiền (thu ngân: PIN quản lý); bắt buộc lý do; hóa đơn gốc giữ nguyên; phiếu không hủy được (15/12/2026)
+- [x] 2.2.4 Kéo theo xử lý hóa đơn điện tử tương ứng: hoàn toàn bộ ngay phiếu đầu thì hủy, còn lại điều chỉnh giảm; chờ hóa đơn gốc phát hành xong (15/12/2026)
+- [x] 2.2.5 In phiếu hoàn, in lại; danh sách phiếu hoàn (lọc kỳ, tìm, tỷ lệ trên doanh thu, xuất Excel); báo cáo ngày, ca có "Hoàn tiền" và "Doanh thu thuần" (15/12/2026)
 
 ### 2.3 Màn hình bếp
 
@@ -119,8 +119,8 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.2 Mất kết nối 10 lần liên tiếp rồi có lại: mỗi đơn đúng một hóa đơn, không trùng, không sót (15/12/2026)
 - [x] T2.3 Lỗi dữ liệu từ nhà cung cấp: dừng thử lại, hiện trong danh sách lỗi (15/12/2026)
 - [x] T2.4 Cảnh báo quá hạn bật đúng theo thời hạn cài đặt (15/12/2026)
-- [ ] T2.5 Hoàn tiền một phần: tiền hoàn đúng, ca ghi nhận đúng, đơn gốc không bị sửa
-- [ ] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử
+- [x] T2.5 Hoàn tiền một phần: tiền hoàn đúng, ca ghi nhận đúng, đơn gốc không bị sửa (15/12/2026)
+- [x] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử (15/12/2026)
 - [ ] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái
 - [ ] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được
 - [ ] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp
@@ -131,6 +131,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
 - T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
 - [x] T2.16 Thay thế, điều chỉnh, hủy hóa đơn đã phát hành: cần quyền và lý do, gửi nhà cung cấp đúng một lần, hóa đơn gốc đổi trạng thái (15/12/2026)
+- [x] T2.17 Hoàn nhiều lần tới hết: tổng các phiếu bằng đúng số khách đã trả; không hoàn quá số còn lại; báo cáo ngày lập phiếu có "Hoàn tiền" và "Doanh thu thuần" (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Download, Printer, Search, X } from "lucide-react";
+import { Download, Printer, RotateCcw, Search, X } from "lucide-react";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Notice } from "@/components/ui/card";
@@ -22,8 +22,10 @@ import {
   type InvoiceStatus,
 } from "@/modules/reports/shared";
 import type { InvoiceDetail } from "@/modules/reports/invoices";
+import { RefundDialog } from "@/components/refunds/refund-dialog";
+import { EINVOICE_STATE_TONE } from "@/modules/refunds/shared";
 
-// Danh sách hóa đơn (1B.5.1, KE-HOACH 5.8): lọc, xem chi tiết, in lại, xuất Excel.
+// Danh sách hóa đơn (1B.5.1, KE-HOACH 5.8): lọc, xem chi tiết, in lại, xuất Excel; hoàn tiền (2.2).
 
 type Preset = "today" | "yesterday" | "7d" | "custom";
 
@@ -36,11 +38,12 @@ const STATUS_TONE: Record<InvoiceStatus, Tone> = {
 export interface InvoiceBrowserProps {
   own: boolean;
   canReprint: boolean;
+  canRefund: boolean;
   staff: { id: string; name: string }[];
   tables: { id: string; name: string }[];
 }
 
-export function InvoiceBrowser({ own, canReprint, staff, tables }: InvoiceBrowserProps) {
+export function InvoiceBrowser({ own, canReprint, canRefund, staff, tables }: InvoiceBrowserProps) {
   const [today, setToday] = useState<string | null>(null);
   const [preset, setPreset] = useState<Preset>("today");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
@@ -55,6 +58,7 @@ export function InvoiceBrowser({ own, canReprint, staff, tables }: InvoiceBrowse
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [shifts, setShifts] = useState<{ id: string; name: string; openedBy: string }[]>([]);
+  const [tick, setTick] = useState(0);
 
   const params = useMemo(() => {
     const p = new URLSearchParams();
@@ -94,7 +98,7 @@ export function InvoiceBrowser({ own, canReprint, staff, tables }: InvoiceBrowse
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
+  }, [params, tick]);
 
   // Ca trong khoảng ngày đang xem, để lọc theo ca
   useEffect(() => {
@@ -367,6 +371,11 @@ export function InvoiceBrowser({ own, canReprint, staff, tables }: InvoiceBrowse
                         )}
                       >
                         {formatMoney(r.total)}
+                        {done && r.refunded ? (
+                          <span className="block text-xs font-normal text-danger-700">
+                            hoàn −{formatMoney(r.refunded)}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-5 py-3">
                         <Badge tone={STATUS_TONE[r.status]}>{INVOICE_STATUS_LABEL[r.status]}</Badge>
@@ -396,22 +405,44 @@ export function InvoiceBrowser({ own, canReprint, staff, tables }: InvoiceBrowse
           </div>
         )}
       </Card>
-      <InvoicePanel id={selected} canReprint={canReprint} onClose={() => setSelected(null)} />
+      <InvoicePanel
+        id={selected}
+        canReprint={canReprint}
+        canRefund={canRefund}
+        onClose={() => setSelected(null)}
+        onChanged={() => setTick((t) => t + 1)}
+      />
     </div>
   );
 }
 
+const EINVOICE_TEXT: Record<string, string> = {
+  PENDING: "chờ gửi sang nhà cung cấp.",
+  SENDING: "đang gửi.",
+  ISSUED: "đã phát hành.",
+  FAILED: "gửi lỗi, xử lý ở trang Hóa đơn điện tử.",
+  CANCELLED: "đã hủy.",
+  REPLACED: "đã thay thế.",
+  ADJUSTED: "đã điều chỉnh.",
+};
+
 function InvoicePanel({
   id,
   canReprint,
+  canRefund,
   onClose,
+  onChanged,
 }: {
   id: string | null;
   canReprint: boolean;
+  canRefund: boolean;
   onClose: () => void;
+  onChanged: () => void;
 }) {
   const [d, setD] = useState<InvoiceDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refunding, setRefunding] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!id) return;
@@ -422,7 +453,18 @@ function InvoicePanel({
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, version]);
+
+  async function reprintRefund(refundId: string, code: string) {
+    try {
+      const r = await apiFetch<{ printer: string }>(`/api/refunds/${refundId}/print`, {
+        method: "POST",
+      });
+      toast.success(`Đã gửi lệnh in lại ${code}`, r.printer);
+    } catch (e) {
+      toast.error("Chưa in được", errorMessage(e));
+    }
+  }
 
   async function reprint() {
     if (!d) return;
@@ -596,14 +638,54 @@ function InvoicePanel({
           ))}
       </div>
 
+      {d.refunds.length ? (
+        <div className="flex flex-col gap-2 rounded-[14px] bg-danger-50 px-4 py-3 text-sm">
+          <div className="num flex justify-between font-semibold text-danger-700">
+            <span>Đã hoàn {d.refunds.length} phiếu</span>
+            <span>−{formatMoney(d.refunded)}đ</span>
+          </div>
+          {d.refunds.map((r) => (
+            <div key={r.id} className="border-t border-danger-100 pt-2 first:border-0 first:pt-0">
+              <div className="num flex flex-wrap items-center gap-x-2 gap-y-1">
+                <b>{r.code}</b>
+                <span className="text-subtle">
+                  {formatShortDate(r.at)} {formatTime(r.at)} · {r.method} · {r.by}
+                  {r.approvedBy ? ` · duyệt ${r.approvedBy}` : ""}
+                </span>
+                <span className="ml-auto font-semibold">−{formatMoney(r.amount)}</span>
+              </div>
+              <div className="text-xs text-ink-2">{r.summary}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-subtle">Lý do: {r.reason}</span>
+                {r.einvoice.state !== "none" ? (
+                  <Badge tone={EINVOICE_STATE_TONE[r.einvoice.state]}>{r.einvoice.label}</Badge>
+                ) : null}
+                {canReprint ? (
+                  <button
+                    type="button"
+                    onClick={() => void reprintRefund(r.id, r.code)}
+                    className="ml-auto font-semibold text-brand-700"
+                  >
+                    In lại phiếu
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {o.invoice ? (
-        <Notice tone={o.invoice.status === "ISSUED" ? "green" : "gold"}>
-          Hóa đơn điện tử:{" "}
-          {o.invoice.status === "PENDING"
-            ? "đã tạo, chờ gửi sang nhà cung cấp (làm ở GĐ2)."
-            : o.invoice.status === "ISSUED"
-              ? "đã phát hành."
-              : o.invoice.status.toLowerCase()}
+        <Notice
+          tone={
+            o.invoice.status === "FAILED"
+              ? "red"
+              : o.invoice.status === "PENDING" || o.invoice.status === "SENDING"
+                ? "gold"
+                : "green"
+          }
+        >
+          Hóa đơn điện tử: {EINVOICE_TEXT[o.invoice.status] ?? o.invoice.status.toLowerCase()}
           {o.invoice.company ? (
             <>
               {" "}
@@ -618,10 +700,25 @@ function InvoicePanel({
           <Printer size={16} /> In lại hóa đơn
         </Button>
       ) : null}
+      {status === "COMPLETED" && canRefund && d.savedTotal - d.refunded > 0 ? (
+        <Button variant="danger" size="lg" onClick={() => setRefunding(true)}>
+          <RotateCcw size={16} /> Hoàn tiền
+        </Button>
+      ) : null}
       <p className="text-xs leading-relaxed text-subtle">
-        Hóa đơn đã thu đủ không sửa được. Hoàn tiền, hủy hóa đơn đã trả cần quyền quản lý, làm ở
-        Giai đoạn 2 cùng hóa đơn điện tử.
+        Hóa đơn đã thu đủ không sửa được. Khách trả lại món thì lập phiếu hoàn tiền: cần quyền hoàn
+        tiền (thu ngân nhờ quản lý nhập PIN), tiền hoàn ghi vào ca đang mở.
       </p>
+      {canRefund && refunding ? (
+        <RefundDialog
+          orderId={o.id}
+          onClose={() => setRefunding(false)}
+          onDone={() => {
+            setVersion((v) => v + 1);
+            onChanged();
+          }}
+        />
+      ) : null}
     </Card>
   );
 }

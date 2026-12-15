@@ -71,6 +71,7 @@ export interface InvoiceRow {
   tax: number;
   rounding: number;
   total: number;
+  refunded: number; // đã hoàn ở các phiếu hoàn (2.2)
   einvoice: string | null;
   shift: string | null;
   note: string | null; // lý do hủy, ghép vào đơn nào
@@ -133,6 +134,8 @@ export interface SalesReport {
   receipts: number;
   guests: number;
   revenue: number;
+  /** Doanh thu thuần = doanh thu − tiền hoàn trong kỳ (2.2, KE-HOACH 5.4) */
+  netRevenue: number;
   gross: number; // tiền hàng trước giảm giá món
   itemDiscount: number;
   orderDiscount: number;
@@ -158,6 +161,21 @@ export interface SalesReport {
     at: string;
     by: string | null;
   }[];
+  /** Phiếu hoàn tiền lập trong kỳ (theo ngày bán hàng, ca lúc lập phiếu) */
+  refunds: {
+    count: number;
+    amount: number;
+    byMethod: MethodTotal[];
+    list: {
+      code: string;
+      order: string;
+      at: string;
+      by: string;
+      method: string;
+      amount: number;
+      reason: string;
+    }[];
+  };
   vouchers: {
     in: number;
     out: number;
@@ -191,6 +209,7 @@ export interface SalesReport {
     openingCash: number;
     cashSales: number;
     cashVoids: number;
+    cashRefunds: number;
     cashIn: number;
     cashOut: number;
     expectedCash: number;

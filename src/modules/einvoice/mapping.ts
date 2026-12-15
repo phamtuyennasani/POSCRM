@@ -189,3 +189,49 @@ export function mapToEInvoice(m: MapInput): EInvoiceInput {
     paymentMethod: m.paymentMethod,
   };
 }
+
+/** Món, khoản thu khác của phiếu hoàn (số tiền là tiền khách thực trả, gồm thuế). */
+export interface RefundLineInput {
+  kind: "ITEM" | "SURCHARGE" | "ROUNDING";
+  name: string;
+  unit: string;
+  quantity: number; // số lượng thật (có thể lẻ)
+  amount: Money;
+  taxRateBp: number | null;
+}
+
+/**
+ * Dòng hóa đơn điều chỉnh giảm cho một phiếu hoàn (2.2.4, KE-HOACH 5.4): mỗi món, khoản thu khác,
+ * phần làm tròn thành một dòng âm. Tổng các dòng (chưa thuế + thuế) bằng đúng âm số tiền hoàn.
+ */
+/** Đổi dấu, không sinh "−0" */
+const neg = (x: number) => (x === 0 ? 0 : -x);
+
+export function refundAdjustmentLines(
+  items: RefundLineInput[],
+  tax: { method: TaxMethod; pricesIncludeTax: boolean },
+): EInvoiceLine[] {
+  const deduction = tax.method === "DEDUCTION";
+  return items
+    .filter((i) => i.amount !== 0)
+    .map((i) => {
+      const rate = i.kind === "ROUNDING" ? null : i.taxRateBp;
+      const vat = deduction && rate ? taxIncluded(i.amount, rate) : 0;
+      const before = i.amount - vat;
+      // Thành tiền theo cách nhập giá: giá chưa gồm thuế thì ghi số chưa thuế
+      const amount = deduction && !tax.pricesIncludeTax ? before : i.amount;
+      const quantity = i.kind === "ITEM" ? i.quantity : 1;
+      return {
+        kind: i.kind === "ITEM" ? "item" : i.kind === "SURCHARGE" ? "surcharge" : "rounding",
+        name: i.name.slice(0, 255),
+        unit: i.unit,
+        quantity,
+        unitPrice: neg(Math.round(amount / quantity)),
+        discount: 0,
+        amount: neg(amount),
+        amountBeforeTax: neg(before),
+        vatRate: deduction ? pct(rate) : null,
+        vatAmount: neg(vat),
+      };
+    });
+}
