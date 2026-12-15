@@ -1,9 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { notFound } from "@/lib/errors";
-import { toMilli } from "@/lib/quantity";
 import { priceOrder } from "./pricing";
 import { pricingSettings } from "./orders";
+import { priceInput } from "./price-input";
 
 // Đọc đơn cho màn thu ngân và ứng dụng phục vụ (1A.5.21): mọi số tiền lấy từ hàm tính tiền.
 
@@ -20,34 +20,36 @@ export async function getOrder(branchId: string, orderId: string) {
         include: { modifiers: true },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       },
+      discount: true,
+      surcharges: { orderBy: { createdAt: "asc" } },
     },
   });
   if (!order) throw notFound("Không tìm thấy đơn");
   const settings = await pricingSettings(branchId);
-  const price = priceOrder({
-    settings,
-    lines: order.items.map((i) => ({
-      id: i.id,
-      unitPrice: i.unitPrice,
-      quantity: toMilli(i.quantity),
-      returnedQty: toMilli(i.returnedQty),
-      modifierTotal: i.modifierTotal,
-      discount: i.discount,
-      taxRateBp: i.taxRateBp,
-      counted: i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM",
-    })),
-  });
+  const price = priceOrder(priceInput(order.items, order.discount, order.surcharges, settings));
   const mergedInto = order.mergedIntoId
     ? await prisma.order.findUnique({
         where: { id: order.mergedIntoId },
         select: { id: true, code: true, status: true },
       })
     : null;
-  const staffIds = [...new Set([order.staffId, order.createdBy].filter((x): x is string => !!x))];
+  const staffIds = [
+    ...new Set(
+      [
+        order.staffId,
+        order.createdBy,
+        order.discount?.createdBy,
+        order.discount?.approvedBy,
+        ...order.items.flatMap((i) => [i.discountBy, i.discountApprovedBy]),
+      ].filter((x): x is string => !!x),
+    ),
+  ];
   const staff = await prisma.user.findMany({
     where: { id: { in: staffIds } },
     select: { id: true, displayName: true },
   });
+  const nameOf = (id: string | null | undefined) =>
+    id ? (staff.find((s) => s.id === id)?.displayName ?? null) : null;
   const item = (i: (typeof order.items)[number]) => ({
     id: i.id,
     productId: i.productId,
@@ -67,7 +69,13 @@ export async function getOrder(branchId: string, orderId: string) {
       price: m.price,
       quantity: m.quantity,
     })),
-    discount: i.discount,
+    // Giảm giá dòng (1B.2.2): số tiền theo hàm tính tiền; % thì kèm mức %
+    discount: price.lines.find((l) => l.id === i.id)?.discount ?? 0,
+    discountRate: i.discountRate,
+    discountReason: i.discountReason,
+    discountApprovedBy: nameOf(i.discountApprovedBy),
+    originalPrice: i.originalPrice,
+    priceReason: i.priceReason,
     amount: price.lines.find((l) => l.id === i.id)?.amount ?? 0,
     taxRateBp: i.taxRateBp,
     note: i.note,
@@ -105,6 +113,27 @@ export async function getOrder(branchId: string, orderId: string) {
     items: parents.map((p) => ({
       ...item(p),
       children: order.items.filter((c) => c.parentId === p.id).map(item),
+    })),
+    // Giảm giá cả đơn (1B.2.3) và các khoản thu khác đã áp (1B.2.4)
+    discount: order.discount
+      ? {
+          type: order.discount.type,
+          value: order.discount.value,
+          reason: order.discount.reason,
+          by: nameOf(order.discount.createdBy),
+          approvedBy: nameOf(order.discount.approvedBy),
+        }
+      : null,
+    surcharges: order.surcharges.map((s) => ({
+      id: s.id,
+      surchargeId: s.surchargeId,
+      name: s.name,
+      type: s.type,
+      value: s.value,
+      taxRateBp: s.taxRateBp,
+      auto: s.auto,
+      active: s.active,
+      amount: s.active ? (price.surcharges.find((x) => x.id === s.id)?.amount ?? 0) : 0,
     })),
     totals: {
       itemsTotal: price.itemsTotal,

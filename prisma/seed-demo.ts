@@ -331,7 +331,17 @@ export async function seedDemo(prisma: PrismaClient, branchId: string) {
       ["ITEM", "Khách chờ lâu, không lấy nữa"],
       ["ORDER", "Khách bỏ về"],
       ["ORDER", "Mở nhầm bàn"],
-    ].map(([kind, text], i) => ({ branchId, kind: kind as "ITEM" | "ORDER", text, sortOrder: i })),
+      ["DISCOUNT", "Khách quen"],
+      ["DISCOUNT", "Món ra chậm"],
+      ["DISCOUNT", "Chủ quán mời"],
+      ["DISCOUNT", "Sinh nhật"],
+      ["DISCOUNT", "Nhân viên"],
+    ].map(([kind, text], i) => ({
+      branchId,
+      kind: kind as "ITEM" | "ORDER" | "DISCOUNT",
+      text,
+      sortOrder: i,
+    })),
   });
   return true;
 }

@@ -73,7 +73,15 @@ export function ActionsDialog({ line, onClose }: { line: OrderLine; onClose: () 
           text="Đã gửi bếp · cần lý do và quyền"
           onClick={() => setDialog({ kind: "cancel-item", line })}
         />
-        <Card title="Giảm giá món · sửa giá" text="Có ở chặng 1B" disabled />
+        <Card
+          title="Giảm giá món · sửa giá"
+          text={
+            line.discount
+              ? `Đang giảm ${formatMoney(line.discount)}${line.discountReason ? ` · ${line.discountReason}` : ""}`
+              : "Theo quyền, quá hạn mức cần PIN"
+          }
+          onClick={() => setDialog({ kind: "item-discount", line })}
+        />
         <Card
           title="Kiểm đồ · khách trả lại"
           text={
@@ -140,12 +148,12 @@ export function ActionsDialog({ line, onClose }: { line: OrderLine; onClose: () 
   );
 }
 
-function ReasonPicker({
+export function ReasonPicker({
   kind,
   value,
   onChange,
 }: {
-  kind: "ITEM" | "ORDER";
+  kind: "ITEM" | "ORDER" | "DISCOUNT";
   value: string;
   onChange: (v: string) => void;
 }) {

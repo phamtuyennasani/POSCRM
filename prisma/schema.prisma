@@ -50,6 +50,7 @@ model Branch {
   kitchenTickets KitchenTicket[]
   cancelReasons  CancelReason[]
   defaultItems   DefaultOrderItem[]
+  surcharges     Surcharge[]
 
   @@map("branches")
 }
@@ -717,11 +718,13 @@ model Order {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  branch         Branch          @relation(fields: [branchId], references: [id])
+  branch         Branch           @relation(fields: [branchId], references: [id])
   tables         OrderTable[]
   items          OrderItem[]
   kitchenTickets KitchenTicket[]
   returns        ItemReturn[]
+  discount       OrderDiscount?
+  surcharges     OrderSurcharge[]
 
   @@unique([branchId, code])
   @@index([branchId, status])
@@ -746,43 +749,48 @@ model OrderTable {
 }
 
 model OrderItem {
-  id               String     @id @default(ulid()) @db.Char(26)
-  orderId          String     @map("order_id") @db.Char(26)
-  productId        String?    @map("product_id") @db.Char(26)
-  variantId        String?    @map("variant_id") @db.Char(26)
-  parentId         String?    @map("parent_id") @db.Char(26) // dòng con của combo
-  splitFromId      String?    @map("split_from_id") @db.Char(26) // tách từ dòng nào (1B.1.5)
+  id                 String     @id @default(ulid()) @db.Char(26)
+  orderId            String     @map("order_id") @db.Char(26)
+  productId          String?    @map("product_id") @db.Char(26)
+  variantId          String?    @map("variant_id") @db.Char(26)
+  parentId           String?    @map("parent_id") @db.Char(26) // dòng con của combo
+  splitFromId        String?    @map("split_from_id") @db.Char(26) // tách từ dòng nào (1B.1.5)
   // Chụp lại lúc gọi món (KE-HOACH nguyên tắc 2)
-  name             String     @db.VarChar(200)
-  unit             String     @default("phần") @db.VarChar(20)
-  unitPrice        Int        @map("unit_price") // dòng con combo giá 0
-  quantity         Decimal    @db.Decimal(10, 3)
-  byWeight         Boolean    @default(false) @map("by_weight")
-  pendingWeight    Boolean    @default(false) @map("pending_weight") // chờ cân
-  modifierTotal    Int        @default(0) @map("modifier_total") // tiền topping cho một đơn vị món
-  discount         Int        @default(0) // giảm giá dòng (đồng)
-  discountReason   String?    @map("discount_reason") @db.VarChar(255)
-  amount           Int        @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
-  taxRateCode      String     @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
-  taxRateBp        Int?       @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
-  stationId        String?    @map("station_id") @db.Char(26)
-  note             String?    @db.VarChar(255)
-  priority         Boolean    @default(false)
-  takeaway         Boolean    @default(false) // món mang về trong đơn tại bàn
-  status           ItemStatus @default(DRAFT)
-  source           ItemSource @default(CASHIER)
-  kitchenTicketId  String?    @map("kitchen_ticket_id") @db.Char(26)
-  sentAt           DateTime?  @map("sent_at")
-  servedQty        Decimal    @default(0) @map("served_qty") @db.Decimal(10, 3)
-  returnedQty      Decimal    @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
-  cancelReason     String?    @map("cancel_reason") @db.VarChar(255)
-  cancelledBy      String?    @map("cancelled_by") @db.Char(26)
-  cancelApprovedBy String?    @map("cancel_approved_by") @db.Char(26)
-  cancelledAt      DateTime?  @map("cancelled_at")
-  sortOrder        Int        @default(0) @map("sort_order")
-  createdBy        String?    @map("created_by") @db.Char(26)
-  createdAt        DateTime   @default(now()) @map("created_at")
-  updatedAt        DateTime   @updatedAt @map("updated_at")
+  name               String     @db.VarChar(200)
+  unit               String     @default("phần") @db.VarChar(20)
+  unitPrice          Int        @map("unit_price") // dòng con combo giá 0
+  quantity           Decimal    @db.Decimal(10, 3)
+  byWeight           Boolean    @default(false) @map("by_weight")
+  pendingWeight      Boolean    @default(false) @map("pending_weight") // chờ cân
+  modifierTotal      Int        @default(0) @map("modifier_total") // tiền topping cho một đơn vị món
+  discount           Int        @default(0) // giảm giá dòng (đồng); giảm theo % thì hàm tính tiền ghi lại
+  discountRate       Int?       @map("discount_rate") // giảm theo %: phần vạn (1000 = 10%); null là giảm theo số tiền
+  discountReason     String?    @map("discount_reason") @db.VarChar(255)
+  discountBy         String?    @map("discount_by") @db.Char(26)
+  discountApprovedBy String?    @map("discount_approved_by") @db.Char(26)
+  originalPrice      Int?       @map("original_price") // giá trước khi sửa giá (1B.2.2); null là chưa sửa
+  priceReason        String?    @map("price_reason") @db.VarChar(255)
+  amount             Int        @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
+  taxRateCode        String     @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
+  taxRateBp          Int?       @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
+  stationId          String?    @map("station_id") @db.Char(26)
+  note               String?    @db.VarChar(255)
+  priority           Boolean    @default(false)
+  takeaway           Boolean    @default(false) // món mang về trong đơn tại bàn
+  status             ItemStatus @default(DRAFT)
+  source             ItemSource @default(CASHIER)
+  kitchenTicketId    String?    @map("kitchen_ticket_id") @db.Char(26)
+  sentAt             DateTime?  @map("sent_at")
+  servedQty          Decimal    @default(0) @map("served_qty") @db.Decimal(10, 3)
+  returnedQty        Decimal    @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
+  cancelReason       String?    @map("cancel_reason") @db.VarChar(255)
+  cancelledBy        String?    @map("cancelled_by") @db.Char(26)
+  cancelApprovedBy   String?    @map("cancel_approved_by") @db.Char(26)
+  cancelledAt        DateTime?  @map("cancelled_at")
+  sortOrder          Int        @default(0) @map("sort_order")
+  createdBy          String?    @map("created_by") @db.Char(26)
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
 
   order     Order               @relation(fields: [orderId], references: [id])
   parent    OrderItem?          @relation("ComboChildren", fields: [parentId], references: [id])
@@ -842,6 +850,7 @@ model KitchenTicket {
 enum CancelReasonKind {
   ITEM
   ORDER
+  DISCOUNT // lý do giảm giá (1B.2.2, 1B.2.3)
 }
 
 model CancelReason {
@@ -903,4 +912,74 @@ model IdempotencyKey {
 
   @@index([createdAt])
   @@map("idempotency_keys")
+}
+
+// ───────────────────────────── Giảm giá, thu khác (1B.2) ─────────────────────────────
+
+enum AdjustmentType {
+  PERCENT // giá trị tính bằng phần vạn: 1000 = 10%
+  AMOUNT // giá trị tính bằng đồng
+}
+
+/// Giảm giá cả đơn (KE-HOACH 5.3 bước 2): mỗi đơn tối đa một dòng
+model OrderDiscount {
+  id         String         @id @default(ulid()) @db.Char(26)
+  orderId    String         @unique @map("order_id") @db.Char(26)
+  type       AdjustmentType
+  value      Int
+  amount     Int            @default(0) // số tiền giảm thực tế, do hàm tính tiền ghi
+  reason     String         @db.VarChar(255)
+  createdBy  String?        @map("created_by") @db.Char(26)
+  approvedBy String?        @map("approved_by") @db.Char(26)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@map("order_discounts")
+}
+
+/// Các khoản thu khác quán khai báo (phí phục vụ, phụ thu lễ, phí đóng gói...)
+model Surcharge {
+  id         String         @id @default(ulid()) @db.Char(26)
+  branchId   String         @map("branch_id") @db.Char(26)
+  name       String         @db.VarChar(100)
+  type       AdjustmentType
+  value      Int
+  taxRate    TaxRateCode    @default(DEFAULT) @map("tax_rate")
+  autoApply  Boolean        @default(false) @map("auto_apply")
+  orderTypes Json           @map("order_types") // tự áp dụng cho loại đơn nào: ["DINE_IN"]
+  areaIds    Json           @map("area_ids") // chỉ áp ở các khu này; [] là mọi khu
+  active     Boolean        @default(true)
+  sortOrder  Int            @default(0) @map("sort_order")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+  deletedAt  DateTime?      @map("deleted_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId])
+  @@map("surcharges")
+}
+
+/// Khoản thu khác đã áp vào đơn: chụp lại tên, cách tính, thuế suất lúc áp
+model OrderSurcharge {
+  id          String         @id @default(ulid()) @db.Char(26)
+  orderId     String         @map("order_id") @db.Char(26)
+  surchargeId String?        @map("surcharge_id") @db.Char(26)
+  name        String         @db.VarChar(100)
+  type        AdjustmentType
+  value       Int
+  taxRateBp   Int?           @map("tax_rate_bp") // null là không chịu thuế
+  amount      Int            @default(0) // do hàm tính tiền ghi
+  auto        Boolean        @default(false) // phần mềm tự áp theo loại đơn, khu vực
+  active      Boolean        @default(true) // thu ngân tắt thì giữ dòng để không tự áp lại
+  createdBy   String?        @map("created_by") @db.Char(26)
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@unique([orderId, surchargeId])
+  @@map("order_surcharges")
 }

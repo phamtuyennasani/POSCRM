@@ -167,21 +167,21 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.1.4 Một đơn nhiều bàn; bỏ một bàn khỏi đơn gộp (15/12/2026)
 - [x] 1B.1.5 Tách bàn: chọn món và số lượng sang bàn khác (bàn trống tạo đơn mới, bàn có khách nhập vào đơn đó) (15/12/2026)
 - [ ] 1B.1.6 Tách hóa đơn cùng bàn; lối tắt "thanh toán trước một số món" ⛔ chờ: lối tắt "thanh toán trước một số món" cần màn thanh toán 1B.3.3; tách hóa đơn cùng bàn đã xong 15/12/2026
-- [ ] 1B.1.7 Quy tắc tách: tách một phần số lượng, combo và món theo cân tách nguyên dòng, giảm giá theo mục 5.7 ⛔ chờ: giảm giá cả đơn khi tách cần 1B.2.3; tách một phần số lượng, combo và món theo cân nguyên dòng, giảm giá từng món đi theo dòng đã xong 15/12/2026
+- [x] 1B.1.7 Quy tắc tách: tách một phần số lượng, combo và món theo cân tách nguyên dòng, giảm giá theo mục 5.7 (15/12/2026)
 - [x] 1B.1.8 Chặn chuyển, tách, ghép nguồn với đơn đã thu một phần tiền (15/12/2026)
 - [x] 1B.1.9 Phiếu thông báo chuyển bàn cho bếp (theo cài đặt); nhật ký cho mọi thao tác (15/12/2026)
 - [x] 1B.1.10 Giao diện: hộp thoại chuyển và ghép, hộp thoại tách có chọn số lượng (15/12/2026)
 
 ### 1B.2 Giảm giá, thu khác, thuế
 
-- [ ] 1B.2.1 Migration: `order_discounts`, `surcharges`, `order_surcharges`
-- [ ] 1B.2.2 Giảm giá từng món và sửa giá, theo quyền hoặc PIN quản lý, có lý do
-- [ ] 1B.2.3 Giảm giá cả đơn theo % hoặc số tiền, có lý do và người duyệt
-- [ ] 1B.2.4 Thu khác: khai báo nhiều khoản, theo % hoặc số tiền, tự áp dụng theo loại đơn (ví dụ phí phục vụ không áp cho mang về), thuế suất riêng
-- [ ] 1B.2.5 Thuế: cài đặt phương pháp trực tiếp hoặc khấu trừ; thuế suất theo món; giá đã gồm thuế hoặc cộng thêm
-- [ ] 1B.2.6 Làm tròn theo cài đặt, lưu riêng số tiền làm tròn
-- [ ] 1B.2.7 Thuế suất chung của quán kèm ngày tự đổi (8% đến hết 31/12/2026, 10% từ 01/01/2027); bia, rượu, thuốc lá luôn 10%; trang cài đặt thuế: phương pháp, giá đã gồm thuế, thuế suất theo nhóm món và số món mỗi nhóm
-- [ ] 1B.2.8 Màn thanh toán hiện khối thuế GTGT tách theo từng thuế suất: "đã gồm trong giá" khi giá đã gồm thuế, dòng cộng thêm khi giá chưa gồm thuế
+- [x] 1B.2.1 Migration: `order_discounts`, `surcharges`, `order_surcharges` (15/12/2026)
+- [x] 1B.2.2 Giảm giá từng món (% tự tính lại khi số lượng đổi, hoặc số tiền) và sửa giá (giữ giá gốc), theo quyền, hạn mức của thu ngân hoặc PIN quản lý, có lý do (15/12/2026)
+- [x] 1B.2.3 Giảm giá cả đơn theo % hoặc số tiền, có lý do và người duyệt; hạn mức của thu ngân cài được (15/12/2026)
+- [x] 1B.2.4 Thu khác: khai báo nhiều khoản, theo % hoặc số tiền, tự áp dụng theo loại đơn và khu vực bàn (ví dụ phí phục vụ không áp cho mang về), thuế suất riêng; thu ngân bật tắt từng khoản trên đơn (15/12/2026)
+- [x] 1B.2.5 Thuế: cài đặt phương pháp trực tiếp hoặc khấu trừ; thuế suất theo món; giá đã gồm thuế hoặc cộng thêm (15/12/2026)
+- [x] 1B.2.6 Làm tròn theo cài đặt, lưu riêng số tiền làm tròn (15/12/2026)
+- [x] 1B.2.7 Thuế suất chung của quán kèm ngày tự đổi (8% đến hết 31/12/2026, 10% từ 01/01/2027); bia, rượu, thuốc lá luôn 10%; trang cài đặt thuế: phương pháp, giá đã gồm thuế, thuế suất theo nhóm món và số món mỗi nhóm (15/12/2026)
+- [ ] 1B.2.8 Màn thanh toán hiện khối thuế GTGT tách theo từng thuế suất: "đã gồm trong giá" khi giá đã gồm thuế, dòng cộng thêm khi giá chưa gồm thuế ⛔ chờ: màn thanh toán 1B.3.3; khối thuế tách theo từng thuế suất đã có ở khung đơn của thu ngân 15/12/2026, màn thanh toán dùng lại
 
 ### 1B.3 Thanh toán
 
@@ -238,9 +238,9 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.3 Combo và món theo cân không tách lẻ được (15/12/2026)
 - [x] T1B.4 Đơn đã thu một phần không chuyển, tách, ghép nguồn được (15/12/2026)
 - [x] T1B.5 Ghép: đơn nguồn đóng "đã ghép", bàn nguồn trống hoặc gắn vào đơn đích theo lựa chọn (15/12/2026)
-- [ ] T1B.6 Tính tiền đủ các bước: giảm giá món, giảm giá đơn, hai khoản thu khác, thuế, làm tròn
-- [ ] T1B.7 Thuế: phương pháp trực tiếp không tách dòng thuế; khấu trừ tách đúng theo từng thuế suất
-- [ ] T1B.8 Giảm giá vượt quyền bị từ chối nếu không có PIN quản lý
+- [x] T1B.6 Tính tiền đủ các bước: giảm giá món, giảm giá đơn, hai khoản thu khác, thuế, làm tròn (15/12/2026)
+- [x] T1B.7 Thuế: phương pháp trực tiếp không tách dòng thuế; khấu trừ tách đúng theo từng thuế suất (15/12/2026)
+- [x] T1B.8 Giảm giá vượt quyền bị từ chối nếu không có PIN quản lý (15/12/2026)
 - [ ] T1B.9 Thu tiền: tổng các hình thức bằng tổng phải trả; trả thừa tiền mặt ra đúng tiền thừa
 - [ ] T1B.10 Bấm thu tiền hai lần liên tiếp chỉ tạo một khoản thu
 - [ ] T1B.11 Chưa mở ca thì không thu tiền được
@@ -251,8 +251,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [ ] T1B.16 Luồng: một bữa tại bàn trọn vẹn, trả nửa tiền mặt nửa chuyển khoản
 - [ ] T1B.17 Luồng: đơn mang về trả trước, bếp nhận phiếu sau khi thu tiền
 - [ ] T1B.18 Luồng: chia một bàn thành hai hóa đơn, trả riêng từng cái
-- [ ] T1B.19 Thuế suất chung đổi theo ngày: đơn lập trước ngày đổi giữ 8%, đơn sau ngày đổi tính 10%; món bia luôn 10%; in lại hóa đơn cũ vẫn đúng thuế suất cũ
-- [ ] T1B.20 Bảng thuế theo mức trên màn thanh toán và bản in khớp hàm tính tiền: tổng tiền thuế các mức bằng tiền thuế của đơn
+- [x] T1B.19 Thuế suất chung đổi theo ngày: đơn lập trước ngày đổi giữ 8%, đơn sau ngày đổi tính 10%; món bia luôn 10%; in lại hóa đơn cũ vẫn đúng thuế suất cũ (15/12/2026)
+- [x] T1B.20 Bảng thuế theo mức trên màn thanh toán và bản in khớp hàm tính tiền: tổng tiền thuế các mức bằng tiền thuế của đơn (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

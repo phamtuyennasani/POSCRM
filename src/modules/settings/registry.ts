@@ -65,6 +65,28 @@ export const SETTINGS = {
     default: "nearest",
     label: "Cách làm tròn",
   },
+  // Hạn mức giảm giá thu ngân tự làm không cần PIN quản lý (KE-HOACH 5.6, 1B.2.2, 1B.2.3).
+  // Chỉ áp cho người có quyền giảm giá ở mức "cần PIN quản lý"; 0 là mọi lần giảm đều cần PIN.
+  "discount.itemPercent": {
+    schema: z.number().int().min(0).max(100),
+    default: 0,
+    label: "Thu ngân tự giảm giá món tới (%)",
+  },
+  "discount.itemAmount": {
+    schema: z.number().int().min(0).max(100_000_000),
+    default: 0,
+    label: "Thu ngân tự giảm giá món tới (đồng)",
+  },
+  "discount.orderPercent": {
+    schema: z.number().int().min(0).max(100),
+    default: 0,
+    label: "Thu ngân tự giảm giá cả đơn tới (%)",
+  },
+  "discount.orderAmount": {
+    schema: z.number().int().min(0).max(100_000_000),
+    default: 0,
+    label: "Thu ngân tự giảm giá cả đơn tới (đồng)",
+  },
   // Gọi món, bếp (1A.4.9, 1A.4.14, 1A.4.21)
   "order.newItemsFirst": {
     schema: z.boolean(),

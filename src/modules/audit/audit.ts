@@ -34,6 +34,7 @@ const SENSITIVE_PREFIXES = [
   "settings.",
   "order.item_void",
   "order.discount",
+  "order.item_discount",
   "order.price_edit",
   "order.cancel",
   "payment.refund",

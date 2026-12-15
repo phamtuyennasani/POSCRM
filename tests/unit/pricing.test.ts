@@ -66,6 +66,25 @@ describe("T1A.1 tính tiền: món thường, topping, giảm giá món, số l�
     });
     expect(r.itemsTotal).toBe(0);
   });
+
+  it("1B.2.2 giảm giá dòng theo %: tính trên số lượng còn lại sau kiểm đồ, bỏ qua số tiền cũ", () => {
+    const r = priceOrder({
+      settings: included,
+      lines: [
+        {
+          id: "a",
+          unitPrice: 165000,
+          quantity: toMilli(3),
+          returnedQty: toMilli(1),
+          discount: 99999,
+          discountRate: 1000,
+          taxRateBp: 800,
+        },
+      ],
+    });
+    expect(r.lines[0]).toEqual({ id: "a", gross: 330000, discount: 33000, amount: 297000 });
+    expect(r.itemsTotal).toBe(297000);
+  });
 });
 
 describe("T1A.2 tính tiền combo: dòng cha mang giá, dòng con giá 0", () => {

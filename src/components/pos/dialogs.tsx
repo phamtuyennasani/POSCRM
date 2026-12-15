@@ -14,6 +14,7 @@ import {
   SoldOutDialog,
 } from "./misc-dialogs";
 import { TableOpsDialog, type TableOpsTab } from "./table-ops";
+import { ItemDiscountDialog, OrderDiscountDialog } from "./discount-dialogs";
 import type { CatalogProduct, OrderLine } from "./types";
 
 export type PosDialog =
@@ -34,7 +35,9 @@ export type PosDialog =
   | { kind: "prefs" }
   | { kind: "sold-out" }
   | { kind: "custom-item" }
-  | { kind: "printers" };
+  | { kind: "printers" }
+  | { kind: "discount" }
+  | { kind: "item-discount"; line: OrderLine };
 
 /** Mọi hộp thoại của màn thu ngân, mở một cái một lúc. */
 export function PosDialogs() {
@@ -78,5 +81,9 @@ export function PosDialogs() {
       return <CustomItemDialog onClose={close} />;
     case "printers":
       return <PrintersDialog onClose={close} />;
+    case "discount":
+      return <OrderDiscountDialog onClose={close} />;
+    case "item-discount":
+      return <ItemDiscountDialog line={d.line} onClose={close} />;
   }
 }

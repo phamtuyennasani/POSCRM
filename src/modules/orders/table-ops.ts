@@ -11,6 +11,7 @@ import { getSettings } from "@/modules/settings/settings";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { lockOrder, notify, recalcOrder } from "./orders";
+import { adjustmentText, syncAutoSurcharges } from "./surcharges";
 
 // Thao tác bàn (1B.1, KE-HOACH 5.7): chuyển bàn, đổi loại đơn, ghép đơn, một đơn nhiều bàn,
 // tách bàn, tách hóa đơn. Nguyên tắc chung:
@@ -206,6 +207,8 @@ export async function moveTable(
       joinedAt = from.joinedAt;
     }
     await tx.orderTable.create({ data: { orderId, tableId: target.id, joinedAt } });
+    // Thu khác theo khu vực bàn (1B.2.4) áp lại theo bàn mới
+    if (await syncAutoSurcharges(tx, orderId)) await recalcOrder(tx, orderId);
     const after = placeOf(order, await seatsOf(tx, orderId));
     const ticketIds =
       input.mode === "move" && notice
@@ -247,6 +250,7 @@ export async function detachTable(
     if (seats.length < 2)
       throw ruleViolation("Đơn chỉ còn một bàn, không bỏ được. Muốn đổi bàn thì dùng Chuyển bàn.");
     await tx.orderTable.update({ where: { id: seat.id }, data: { releasedAt: new Date() } });
+    if (await syncAutoSurcharges(tx, orderId)) await recalcOrder(tx, orderId);
     await writeAudit(tx, actor, {
       action: "order.detach_table",
       entityType: "order",
@@ -327,7 +331,8 @@ export async function changeOrderType(
       before: { loai: order.type === "DINE_IN" ? "Tại bàn" : "Mang về", ban: before },
       after: { loai: input.type === "DINE_IN" ? "Tại bàn" : "Mang về", ban: after },
     });
-    // Phí phục vụ theo loại đơn (1B.2.4) đổi theo, nên tính lại tiền
+    // Thu khác theo loại đơn, khu vực bàn (1B.2.4) áp lại, rồi tính lại tiền
+    await syncAutoSurcharges(tx, orderId);
     await recalcOrder(tx, orderId);
     return { version: order.version, ticketIds };
   });
@@ -370,6 +375,17 @@ export async function mergeOrders(
     const target = locked.get(targetId)!;
     const sources = input.sourceOrderIds.map((s) => locked.get(s)!);
     for (const s of sources) assertUnpaid(s, "ghép vào đơn khác");
+    // Giảm giá cả đơn của đơn nguồn không đi theo món: bắt bỏ trước để thu ngân biết (KE-HOACH 5.7)
+    const discounted = await tx.orderDiscount.findMany({
+      where: { orderId: { in: sources.map((s) => s.id) } },
+    });
+    if (discounted.length)
+      throw ruleViolation(
+        `Đơn ${sources
+          .filter((s) => discounted.some((d) => d.orderId === s.id))
+          .map((s) => s.code)
+          .join(", ")} đang có giảm giá cả đơn. Bỏ giảm giá trước khi ghép.`,
+      );
 
     const targetSeats = await seatsOf(tx, targetId);
     const targetPlaceBefore = placeOf(target, targetSeats);
@@ -448,6 +464,7 @@ export async function mergeOrders(
         ...(target.type === "TAKEAWAY" && keptTables ? { type: "DINE_IN" as const } : {}),
       },
     });
+    await syncAutoSurcharges(tx, targetId);
     const totals = await recalcOrder(tx, targetId);
     const targetPlace = placeOf(target, await seatsOf(tx, targetId));
     const ticketIds = notice
@@ -632,6 +649,32 @@ export async function splitOrder(
         data: { guestCount: Math.max(1, source.guestCount - guests) },
       });
     }
+    // Giảm giá cả đơn khi tách (KE-HOACH 5.7): theo % áp cho cả đơn mới; theo số tiền ở lại đơn gốc
+    let discountNotice: string | null = null;
+    const srcDiscount = await tx.orderDiscount.findUnique({ where: { orderId } });
+    if (srcDiscount?.type === "PERCENT" && created) {
+      await tx.orderDiscount.create({
+        data: {
+          orderId: target.id,
+          type: srcDiscount.type,
+          value: srcDiscount.value,
+          reason: srcDiscount.reason,
+          createdBy: srcDiscount.createdBy,
+          approvedBy: srcDiscount.approvedBy,
+        },
+      });
+    } else if (srcDiscount?.type === "PERCENT") {
+      discountNotice = `Món tách sang đơn ${target.code} không còn giảm ${adjustmentText(
+        "PERCENT",
+        srcDiscount.value,
+      )} của đơn ${source.code}. Đơn ${target.code} giữ giảm giá của chính nó.`;
+    } else if (srcDiscount) {
+      discountNotice = `Giảm giá ${adjustmentText(
+        "AMOUNT",
+        srcDiscount.value,
+      )} vẫn ở đơn ${source.code}. Kiểm tra lại số tiền giảm của hai đơn.`;
+    }
+    if (created) await syncAutoSurcharges(tx, target.id);
 
     // Chuyển món: cả dòng thì đổi đơn của dòng (kèm món con combo); một phần thì tách dòng
     let next = await nextSortOrder(tx, target.id);
@@ -654,6 +697,7 @@ export async function splitOrder(
       const quantity = toMilli(item.quantity);
       const served = toMilli(item.servedQty);
       const newServed = Math.min(qty, served);
+      // Giảm theo số tiền chia theo số lượng; theo % thì hàm tính tiền tính lại cho từng dòng
       const discount = item.discount ? mulRatio(item.discount, qty, billable) : 0;
       const kitchenStatus = (KITCHEN_PENDING as readonly string[]).includes(item.status);
       await tx.orderItem.update({
@@ -676,7 +720,12 @@ export async function splitOrder(
           quantity: milliToDecimalString(qty),
           modifierTotal: item.modifierTotal,
           discount,
+          discountRate: item.discountRate,
           discountReason: item.discountReason,
+          discountBy: item.discountBy,
+          discountApprovedBy: item.discountApprovedBy,
+          originalPrice: item.originalPrice,
+          priceReason: item.priceReason,
           taxRateCode: item.taxRateCode,
           taxRateBp: item.taxRateBp,
           stationId: item.stationId,
@@ -757,6 +806,7 @@ export async function splitOrder(
       targetVersion: target.version,
       created,
       ticketIds,
+      discountNotice,
     };
   });
   await queueKitchenPrint(actor.branchId, result.ticketIds);
@@ -767,5 +817,6 @@ export async function splitOrder(
     targetOrderId: result.targetOrderId,
     targetCode: result.targetCode,
     created: result.created,
+    discountNotice: result.discountNotice,
   };
 }

@@ -12,6 +12,8 @@ import { getSettings } from "@/modules/settings/settings";
 import { publish } from "@/modules/realtime/bus";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { priceOrder, resolveTaxRate, type PricingSettings } from "./pricing";
+import { priceInput } from "./price-input";
+import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
@@ -118,26 +120,29 @@ export async function lockOrder(
 
 /** Tính lại tiền cả đơn bằng hàm tính tiền duy nhất và ghi vào các cột (KE-HOACH 5.3). */
 export async function recalcOrder(tx: Tx, orderId: string) {
-  const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+  const order = await tx.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { discount: true, surcharges: { orderBy: { createdAt: "asc" } } },
+  });
   const items = await tx.orderItem.findMany({ where: { orderId } });
   const settings = await pricingSettings(order.branchId);
-  const result = priceOrder({
-    settings,
-    lines: items.map((i) => ({
-      id: i.id,
-      unitPrice: i.unitPrice,
-      quantity: toMilli(i.quantity),
-      returnedQty: toMilli(i.returnedQty),
-      modifierTotal: i.modifierTotal,
-      discount: i.discount,
-      taxRateBp: i.taxRateBp,
-      counted: i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM",
-    })),
-  });
+  const result = priceOrder(priceInput(items, order.discount, order.surcharges, settings));
   for (const l of result.lines) {
     const item = items.find((i) => i.id === l.id)!;
-    if (item.amount !== l.amount)
-      await tx.orderItem.update({ where: { id: l.id }, data: { amount: l.amount } });
+    // Giảm theo % thì ghi lại số tiền giảm theo số lượng mới
+    const discount = item.discountRate != null ? l.discount : item.discount;
+    if (item.amount !== l.amount || item.discount !== discount)
+      await tx.orderItem.update({ where: { id: l.id }, data: { amount: l.amount, discount } });
+  }
+  if (order.discount && order.discount.amount !== result.orderDiscount)
+    await tx.orderDiscount.update({
+      where: { id: order.discount.id },
+      data: { amount: result.orderDiscount },
+    });
+  for (const s of order.surcharges) {
+    const amount = s.active ? (result.surcharges.find((x) => x.id === s.id)?.amount ?? 0) : 0;
+    if (s.amount !== amount)
+      await tx.orderSurcharge.update({ where: { id: s.id }, data: { amount } });
   }
   await tx.order.update({
     where: { id: orderId },
@@ -213,6 +218,8 @@ export async function openOrder(
         tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
       },
     });
+    // Thu khác tự áp dụng theo loại đơn, khu vực bàn (1B.2.4)
+    const surcharged = await syncAutoSurcharges(tx, order.id);
     // Món tự thêm khi mở đơn (1A.4.8)
     const defaults = await tx.defaultOrderItem.findMany({ where: { branchId, active: true } });
     const auto = defaults.filter(
@@ -232,8 +239,8 @@ export async function openOrder(
         })),
         { skipSoldOut: true },
       );
-      await recalcOrder(tx, order.id);
     }
+    if (auto.length || surcharged) await recalcOrder(tx, order.id);
     await writeAudit(tx, actor, {
       action: "order.open",
       entityType: "order",

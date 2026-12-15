@@ -157,8 +157,10 @@ Trạng thái: `nháp` (chưa gửi bếp) → `đã gửi` → `đang làm` →
 Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng trên đơn:
 
 1. Tiền hàng = tổng (đơn giá × số lượng + topping − giảm giá từng món)
+   - Giảm giá từng món theo % hoặc số tiền, có lý do. Giảm theo % thì tự tính lại khi số lượng đổi (hủy bớt, kiểm đồ, tách); giảm theo số tiền không vượt thành tiền của dòng
+   - Sửa giá món: dòng món giữ giá gốc và lý do để đối chiếu
 2. Giảm giá cả đơn (theo % hoặc số tiền, có lý do và người duyệt)
-3. Thu khác: một hoặc nhiều khoản (phí dịch vụ, phụ thu ngày lễ, phí giao hàng...). Mỗi khoản tính theo % × (tiền hàng − giảm giá cả đơn) hoặc một số tiền cố định, có thể tự áp dụng cho mọi đơn, có thuế suất riêng
+3. Thu khác: một hoặc nhiều khoản (phí dịch vụ, phụ thu ngày lễ, phí giao hàng...). Mỗi khoản tính theo % × (tiền hàng − giảm giá cả đơn) hoặc một số tiền cố định, có thuế suất riêng. Khoản nào tự áp dụng thì chọn theo loại đơn và khu vực bàn (ví dụ phí phục vụ chỉ cho đơn tại bàn, hoặc chỉ ở Phòng VIP); thu ngân bật tắt được từng khoản trên từng đơn. Đơn đổi loại hoặc đổi bàn thì phần mềm áp lại các khoản tự áp dụng; khoản thu ngân đã tắt trên đơn đó thì giữ tắt. Giá trị và thuế suất của khoản được chụp vào đơn lúc áp dụng
 4. Thuế, theo cài đặt của quán (chờ mục A và B):
    - Phương pháp trực tiếp (thường là hộ kinh doanh): hóa đơn không tách dòng thuế, giá bán là giá cuối
    - Phương pháp khấu trừ (thường là công ty): mỗi món có thuế suất riêng, hóa đơn tách giá chưa thuế, thuế suất, tiền thuế; cài đặt "giá đã gồm thuế" hay "cộng thêm thuế"
@@ -218,13 +220,15 @@ Quyền gắn theo từng khả năng, vai trò chỉ là một bộ quyền m�
 | Báo cáo doanh thu, lãi lỗ | ✓ | tùy chọn | chỉ ca của mình | | |
 | Nhân viên, phân quyền, cài đặt | ✓ | | | | |
 
+Hạn mức giảm giá của thu ngân (người có quyền giảm giá ở mức "cần PIN quản lý"): chủ quán cài số % và số tiền tối đa thu ngân tự giảm không cần PIN, riêng cho giảm giá món và giảm giá cả đơn. Giảm theo % so với hạn mức %, giảm theo số tiền so với hạn mức tiền. Mặc định là 0, nghĩa là mọi lần giảm giá của thu ngân đều cần PIN quản lý như bảng trên. Bỏ giảm giá không cần duyệt. Sửa giá món theo quyền riêng "Sửa giá món tại thu ngân".
+
 ### 5.7 Chuyển bàn, ghép bàn, tách bàn, tách hóa đơn
 
 Nguyên tắc chung cho cả bốn thao tác:
 
 - Chỉ làm được trên đơn **đang mở và chưa thu đồng nào**. Đơn đã thu một phần thì chỉ được làm đơn nhận (đơn đích) khi ghép.
 - Món đã gửi bếp **giữ nguyên trạng thái**, bếp không phải làm lại. Bếp nhận một phiếu thông báo ngắn (ví dụ "Bàn 3 chuyển sang Bàn 7") nếu bật trong cài đặt.
-- Tổng tiền của tất cả các đơn trước và sau thao tác phải bằng nhau. Có kiểm thử tự động cho điều này.
+- Tổng tiền hàng của tất cả các đơn trước và sau thao tác phải bằng nhau. Có kiểm thử tự động cho điều này. Giảm giá cả đơn, thu khác theo %, thuế và làm tròn tính lại theo từng đơn, nên tổng phải trả có thể lệch vài đồng do làm tròn.
 - Mỗi thao tác ghi nhật ký: ai làm, lúc nào, từ đâu sang đâu, những món nào.
 
 | Thao tác | Cách hoạt động |
@@ -239,7 +243,9 @@ Chi tiết khi tách:
 - Tách một phần số lượng: dòng "5 bia" tách 2 thì dòng gốc còn 3, đơn mới có dòng 2, dòng mới ghi nhớ nó tách từ dòng nào.
 - Combo tách nguyên cả combo, không tách lẻ món con. Món theo cân tách nguyên dòng.
 - Topping, ghi chú và giảm giá từng món đi theo dòng món.
-- Giảm giá cả đơn theo %: áp dụng cho cả hai đơn. Giảm giá cả đơn theo số tiền: ở lại đơn gốc, phần mềm nhắc thu ngân kiểm tra lại.
+- Giảm giá cả đơn theo %: áp dụng cho cả hai đơn. Giảm giá cả đơn theo số tiền: ở lại đơn gốc, phần mềm nhắc thu ngân kiểm tra lại. Tách vào một đơn đang có sẵn thì đơn đó giữ giảm giá của chính nó.
+- Đơn mới tạo khi tách tự áp các khoản thu khác theo loại đơn và khu vực bàn của nó.
+- Ghép đơn: đơn nguồn đang có giảm giá cả đơn thì phải bỏ giảm giá trước khi ghép, để không mất giảm giá mà thu ngân không biết. Đơn nhận giữ giảm giá và thu khác của nó, áp cho toàn bộ món sau khi ghép.
 - Khách hàng gắn với đơn gốc được sao sang đơn mới, sửa được.
 
 ## 6. Cấu trúc dữ liệu
@@ -788,6 +794,15 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | # | Thay đổi | Nơi sửa trong `plans/` |
 |---|---|---|
 | 18 | Phần mềm tự kết nối lại MySQL sau khi MySQL hoặc máy chủ khởi động lại | GĐ0: thêm 0.2.9, T0.14 |
+
+**15/12/2026: chi tiết giảm giá và thu khác khi làm 1B.2.** Bổ sung những chỗ mục 5.3, 5.6, 5.7 chưa nói rõ, theo bộ giao diện đã vẽ (màn "Giảm giá, thu khác", "Thao tác trên món", "Cài đặt thuế GTGT"). Mặc định giữ đúng quy tắc cũ: thu ngân giảm giá vẫn cần PIN quản lý.
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 19 | Hạn mức giảm giá thu ngân tự làm không cần PIN, cài được, mặc định 0 | GĐ1: sửa 1B.2.2, 1B.2.3 |
+| 20 | Giảm giá món theo % tự tính lại khi số lượng đổi; sửa giá giữ giá gốc | GĐ1: sửa 1B.2.2 |
+| 21 | Thu khác tự áp dụng theo loại đơn và khu vực bàn; áp lại khi đổi loại đơn hoặc đổi bàn | GĐ1: sửa 1B.2.4 |
+| 22 | Chuyển, ghép, tách: bất biến là tổng tiền hàng; ghép đơn nguồn có giảm giá cả đơn phải bỏ giảm giá trước | GĐ1: sửa 1B.1.7 |
 
 ## 11. Ngoài phạm vi
 

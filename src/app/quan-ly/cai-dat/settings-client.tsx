@@ -14,6 +14,7 @@ import { businessDay } from "@/lib/business-day";
 import { formatDayKey } from "@/lib/format";
 import { OrderingTab } from "./ordering-tab";
 import { ReasonsTab } from "./reasons-tab";
+import { TaxTab } from "./tax-tab";
 
 type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "devices" | "remote";
 
@@ -242,12 +243,14 @@ export function SettingsClient({ initial }: { initial: SettingsMap }) {
         </Card>
       ) : tab === "ordering" ? (
         <OrderingTab s={s} set={set} />
+      ) : tab === "tax" ? (
+        <TaxTab s={s} set={set} />
       ) : tab === "reasons" ? (
         <ReasonsTab />
       ) : (
         <Notice tone="gold" className="max-w-2xl">
-          Nhóm cài đặt này làm cùng các chức năng thanh toán ở Giai đoạn 1 (thuế GTGT, thu khác, làm
-          tròn, phương thức thanh toán).
+          Nhóm cài đặt này làm cùng các chức năng thanh toán ở chặng 1B (hình thức thanh toán, mặc
+          định khi thu tiền).
         </Notice>
       )}
     </div>

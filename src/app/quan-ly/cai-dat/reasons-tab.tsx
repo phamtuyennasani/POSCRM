@@ -12,14 +12,14 @@ import { useApi } from "@/lib/client/use-api";
 
 interface Reason {
   id: string;
-  kind: "ITEM" | "ORDER";
+  kind: "ITEM" | "ORDER" | "DISCOUNT";
   text: string;
   active: boolean;
 }
 
-const KIND_LABEL = { ITEM: "Hủy món", ORDER: "Hủy đơn" } as const;
+const KIND_LABEL = { ITEM: "Hủy món", ORDER: "Hủy đơn", DISCOUNT: "Giảm giá, sửa giá" } as const;
 
-// Tab "Danh mục lý do" (1A.4.16): thu ngân bấm chọn nhanh khi hủy món, hủy đơn
+// Tab "Danh mục lý do" (1A.4.16, 1B.2.2): thu ngân bấm chọn nhanh khi hủy món, hủy đơn, giảm giá
 export function ReasonsTab() {
   const { data, reload } = useApi<{ reasons: Reason[] }>("/api/admin/cancel-reasons");
   const [draft, setDraft] = useState<(Omit<Reason, "id"> & { id?: string }) | null>(null);
@@ -45,8 +45,8 @@ export function ReasonsTab() {
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
-      {(["ITEM", "ORDER"] as const).map((kind) => {
+    <div className="grid gap-5 xl:grid-cols-3">
+      {(["ITEM", "ORDER", "DISCOUNT"] as const).map((kind) => {
         const list = (data?.reasons ?? []).filter((r) => r.kind === kind);
         return (
           <Card key={kind} className="pb-5">
@@ -103,7 +103,9 @@ export function ReasonsTab() {
                 autoFocus
                 value={draft.text}
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-                placeholder="Ví dụ: Khách đổi món"
+                placeholder={
+                  draft.kind === "DISCOUNT" ? "Ví dụ: Khách quen" : "Ví dụ: Khách đổi món"
+                }
               />
             </Field>
             <Switch

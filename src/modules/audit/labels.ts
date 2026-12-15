@@ -54,7 +54,12 @@ export const ACTION_LABELS: Record<string, string> = {
   "order.change_type": "Đổi loại đơn",
   "order.merge": "Ghép đơn",
   "order.split": "Tách bàn, tách hóa đơn",
-  "cancel_reason.save": "Sửa lý do hủy",
+  "order.item_discount": "Giảm giá món",
+  "order.discount": "Giảm giá cả đơn",
+  "order.surcharge": "Bật tắt thu khác trên đơn",
+  "surcharge.save": "Lưu khoản thu khác",
+  "surcharge.delete": "Xóa khoản thu khác",
+  "cancel_reason.save": "Sửa lý do hủy, giảm giá",
   "default_item.save": "Sửa món tự thêm khi mở đơn",
   "table.import": "Nhập bàn từ Excel",
   "print_template.save": "Lưu mẫu in",
@@ -141,6 +146,12 @@ export const FIELD_LABELS: Record<string, string> = {
   cach_tach: "Cách tách",
   sang: "Sang",
   tu: "Từ",
+  giam_gia: "Giảm giá",
+  giam_gia_don: "Giảm giá cả đơn",
+  gia_goc: "Giá gốc",
+  thu_khac: "Thu khác",
+  cach_tinh: "Cách tính",
+  tu_ap_dung: "Tự áp dụng",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

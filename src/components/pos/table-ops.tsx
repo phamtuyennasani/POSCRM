@@ -795,7 +795,7 @@ function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void })
 
   const split = async () => {
     const r = await run((o) =>
-      apiFetch<{ targetCode: string }>(`/api/orders/${o.id}/split`, {
+      apiFetch<{ targetCode: string; discountNotice: string | null }>(`/api/orders/${o.id}/split`, {
         body: {
           version: o.version,
           lines: picked.map((l) => ({ itemId: l.id, quantity: String(take[l.id]) })),
@@ -818,6 +818,8 @@ function SplitTab({ order, onClose }: { order: OrderView; onClose: () => void })
           ? "Mỗi hóa đơn in tạm tính và thanh toán riêng."
           : `Đơn nhận món: ${r.targetCode}`,
       );
+      // Giảm giá cả đơn theo số tiền ở lại đơn gốc: nhắc thu ngân kiểm tra (KE-HOACH 5.7)
+      if (r.discountNotice) toast.info("Kiểm tra lại giảm giá", r.discountNotice);
       onClose();
     }
   };

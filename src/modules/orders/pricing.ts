@@ -18,6 +18,7 @@ export interface PriceLine {
   returnedQty?: Milli; // khách trả lại khi kiểm đồ
   modifierTotal?: Money; // tiền topping cho một đơn vị món
   discount?: Money; // giảm giá dòng, tính bằng đồng
+  discountRate?: number | null; // giảm theo %: phần vạn (1000 = 10%), có thì bỏ qua discount
   taxRateBp: number | null; // phần vạn: 800 = 8%; null là không chịu thuế
   counted?: boolean; // false: dòng không tính tiền (đã hủy, chờ xác nhận QR)
 }
@@ -28,6 +29,7 @@ export interface Adjustment {
 }
 
 export interface Surcharge extends Adjustment {
+  id?: string;
   name: string;
   taxRateBp: number | null;
 }
@@ -54,10 +56,10 @@ export interface TaxBucket {
 }
 
 export interface PriceResult {
-  lines: { id: string; gross: Money; amount: Money }[]; // gross: trước giảm giá dòng
+  lines: { id: string; gross: Money; discount: Money; amount: Money }[]; // gross: trước giảm giá dòng
   itemsTotal: Money;
   orderDiscount: Money;
-  surcharges: { name: string; amount: Money; taxRateBp: number | null }[];
+  surcharges: { id?: string; name: string; amount: Money; taxRateBp: number | null }[];
   surchargeTotal: Money;
   taxBuckets: TaxBucket[];
   taxTotal: Money;
@@ -82,11 +84,16 @@ export function priceOrder(input: PriceInput): PriceResult {
   const { settings } = input;
   // 1. Tiền hàng
   const lines = input.lines.map((l) => {
-    if (l.counted === false) return { id: l.id, gross: 0, amount: 0, rateBp: l.taxRateBp };
+    if (l.counted === false)
+      return { id: l.id, gross: 0, discount: 0, amount: 0, rateBp: l.taxRateBp };
     const qty = Math.max(0, l.quantity - (l.returnedQty ?? 0));
     const gross = lineAmount(l.unitPrice + (l.modifierTotal ?? 0), qty);
-    const amount = Math.max(0, gross - Math.min(l.discount ?? 0, gross));
-    return { id: l.id, gross, amount, rateBp: l.taxRateBp };
+    // Giảm theo % tính lại theo số lượng còn lại; theo số tiền thì không vượt thành tiền
+    const discount =
+      l.discountRate != null
+        ? mulRatio(gross, Math.min(Math.max(l.discountRate, 0), 10000), 10000)
+        : Math.min(Math.max(l.discount ?? 0, 0), gross);
+    return { id: l.id, gross, discount, amount: gross - discount, rateBp: l.taxRateBp };
   });
   const itemsTotal = lines.reduce((s, l) => s + l.amount, 0);
 
@@ -96,6 +103,7 @@ export function priceOrder(input: PriceInput): PriceResult {
   // 3. Thu khác
   const surchargeBase = itemsTotal - orderDiscount;
   const surcharges = (input.surcharges ?? []).map((s) => ({
+    id: s.id,
     name: s.name,
     amount:
       s.type === "PERCENT"
@@ -152,7 +160,7 @@ export function priceOrder(input: PriceInput): PriceResult {
   const subtotalBeforeRounding = itemsTotal - orderDiscount + surchargeTotal + taxAdded;
   const rounded = roundTo(subtotalBeforeRounding, settings.roundingStep, settings.roundingMode);
   return {
-    lines: lines.map(({ id, gross, amount }) => ({ id, gross, amount })),
+    lines: lines.map(({ id, gross, discount, amount }) => ({ id, gross, discount, amount })),
     itemsTotal,
     orderDiscount,
     surcharges,

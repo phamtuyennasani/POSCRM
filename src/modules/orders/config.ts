@@ -5,10 +5,10 @@ import { badRequest, notFound } from "@/lib/errors";
 import { milliToDecimalString, toMilli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 
-// Danh mục lý do hủy (1A.4.16) và món tự thêm khi mở đơn (1A.4.8).
+// Danh mục lý do hủy (1A.4.16), lý do giảm giá (1B.2.2) và món tự thêm khi mở đơn (1A.4.8).
 
 export const cancelReasonSchema = z.object({
-  kind: z.enum(["ITEM", "ORDER"]),
+  kind: z.enum(["ITEM", "ORDER", "DISCOUNT"]),
   text: z.string().trim().min(1, "Chưa nhập lý do").max(150),
   active: z.boolean().default(true),
 });

@@ -4,10 +4,13 @@ import { P } from "@/modules/auth/permissions";
 import { approversFor } from "@/server/auth";
 import { getSettings } from "@/modules/settings/settings";
 import { listCancelReasons } from "./config";
+import { listSurcharges } from "./surcharges";
+import { resolveTaxRate } from "./pricing";
+import { businessDay } from "@/lib/business-day";
 
-// Dữ liệu dựng màn thu ngân một lần (1A.5): nhân viên, món tự thêm, lý do hủy, cài đặt, máy in.
+// Dữ liệu dựng màn thu ngân một lần (1A.5): nhân viên, món tự thêm, lý do hủy, giảm giá, thu khác, cài đặt, máy in.
 export async function getPosSetup(branchId: string) {
-  const [staff, defaults, reasons, settings, printers] = await Promise.all([
+  const [staff, defaults, reasons, settings, printers, surcharges] = await Promise.all([
     approversFor(branchId, P.ORDER),
     prisma.defaultOrderItem.findMany({
       where: { branchId, active: true },
@@ -19,6 +22,7 @@ export async function getPosSetup(branchId: string) {
       where: { branchId, deletedAt: null, active: true },
       select: { id: true, name: true, lastStatus: true, lastError: true },
     }),
+    listSurcharges(branchId, true),
   ]);
   const products = await prisma.product.findMany({
     where: { id: { in: defaults.map((d) => d.productId) }, deletedAt: null, active: true },
@@ -47,7 +51,38 @@ export async function getPosSetup(branchId: string) {
       remindMinutes: settings["kitchen.remindMinutes"],
       tableNotice: settings["kitchen.tableNotice"],
       storeName: settings["store.name"],
+      // Hạn mức thu ngân tự giảm giá không cần PIN (1B.2.2, 1B.2.3)
+      discountLimits: {
+        itemPercent: settings["discount.itemPercent"],
+        itemAmount: settings["discount.itemAmount"],
+        orderPercent: settings["discount.orderPercent"],
+        orderAmount: settings["discount.orderAmount"],
+      },
+      tax: {
+        method: settings["tax.method"],
+        pricesIncludeTax: settings["tax.pricesIncludeTax"],
+        roundingStep: settings["rounding.step"],
+        roundingMode: settings["rounding.mode"],
+      },
     },
+    // Các khoản thu khác thu ngân bật tắt trên đơn (1B.2.4)
+    surcharges: surcharges.map((x) => ({
+      id: x.id,
+      name: x.name,
+      type: x.type,
+      value: x.value,
+      autoApply: x.autoApply,
+      // Thuế suất nếu áp hôm nay, để màn hình xem trước tổng tiền; đơn vẫn chụp lại lúc áp
+      taxRateBp: resolveTaxRate(
+        { taxRate: x.taxRate, alcoholTobacco: false },
+        {
+          rateBp: settings["tax.defaultRate"],
+          rateAfterBp: settings["tax.rateAfter"],
+          switchDay: settings["tax.switchDay"],
+        },
+        businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]),
+      ),
+    })),
     printers: printers.map((p) => ({
       id: p.id,
       name: p.name,

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import {
   ArrowRightLeft,
+  BadgePercent,
   Info,
   Minus,
   MoreHorizontal,
@@ -18,7 +19,8 @@ import {
 import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney, formatQty } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { taxRateLabel } from "@/modules/orders/pricing";
+import { adjustmentText } from "@/modules/orders/adjustment-text";
+import { TaxBlock } from "./tax-block";
 import { needsOptions, useOrderTitle, usePos } from "./pos-app";
 import { usePosPrefs } from "./prefs";
 import type { OrderLine } from "./types";
@@ -268,6 +270,20 @@ export function OrderPanel() {
             >
               Làm trước
             </button>
+            <button
+              type="button"
+              aria-pressed={!!selected.discount}
+              onClick={() => setDialog({ kind: "item-discount", line: selected })}
+              className={cn(
+                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                selected.discount
+                  ? "border-danger-600 bg-danger-50 text-danger-700"
+                  : "border-line-2 bg-white hover:bg-sunk",
+              )}
+              data-testid="nut-giam-gia-mon"
+            >
+              Giảm giá
+            </button>
           </div>
         </div>
       ) : null}
@@ -276,7 +292,15 @@ export function OrderPanel() {
         <dl className="flex flex-col gap-1 text-sm text-ink-2">
           <Row label="Tiền hàng" value={formatMoney(t.itemsTotal)} />
           {t.orderDiscount ? (
-            <Row label="Giảm giá đơn" value={`−${formatMoney(t.orderDiscount)}`} />
+            <Row
+              label={`Giảm giá đơn${
+                order.discount?.type === "PERCENT"
+                  ? ` ${adjustmentText("PERCENT", order.discount.value)}`
+                  : ""
+              }${order.discount?.reason ? ` · ${order.discount.reason}` : ""}`}
+              value={`−${formatMoney(t.orderDiscount)}`}
+              tone="danger"
+            />
           ) : null}
           {t.surcharges.map((s) =>
             s.amount ? (
@@ -302,32 +326,36 @@ export function OrderPanel() {
             {formatMoney(t.total)}đ
           </span>
         </div>
-        {t.taxTotal && !t.taxAdded ? (
-          <div className="mt-1 text-right text-xs text-subtle">
-            Đã gồm thuế GTGT {formatMoney(t.taxTotal)} (
-            {t.taxBuckets
-              .filter((b) => b.tax)
-              .map((b) => taxRateLabel(b.rateBp))
-              .join(", ")}
-            )
-          </div>
-        ) : null}
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <TaxBlock totals={t} />
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => setDialog({ kind: "table-ops", tab: "move" })}
-            className="flex h-12 items-center justify-center gap-2 rounded-[13px] border border-line-2 bg-white text-[15px] font-semibold hover:bg-sunk"
+            className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
             data-testid="nut-chuyen-ghep"
           >
-            <ArrowRightLeft size={17} /> Chuyển · Ghép
+            <ArrowRightLeft size={16} /> Chuyển · Ghép
           </button>
           <button
             type="button"
             onClick={() => setDialog({ kind: "table-ops", tab: "split" })}
-            className="flex h-12 items-center justify-center gap-2 rounded-[13px] border border-line-2 bg-white text-[15px] font-semibold hover:bg-sunk"
+            className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
             data-testid="nut-tach"
           >
-            <Split size={17} /> Tách
+            <Split size={16} /> Tách
+          </button>
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "discount" })}
+            className={cn(
+              "flex h-12 items-center justify-center gap-1.5 rounded-[13px] border text-[14px] font-semibold whitespace-nowrap",
+              order.discount || order.surcharges.some((x) => x.active)
+                ? "border-danger-600 bg-danger-50 text-danger-700"
+                : "border-line-2 bg-white hover:bg-sunk",
+            )}
+            data-testid="nut-giam-gia"
+          >
+            <BadgePercent size={16} /> Giảm giá
           </button>
         </div>
         <div className="mt-2.5 grid grid-cols-[1fr_1.4fr] gap-2.5">
@@ -361,19 +389,36 @@ export function OrderPanel() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
   return (
-    <div className="flex justify-between">
-      <dt>{label}</dt>
-      <dd className="num">{value}</dd>
+    <div className={cn("flex justify-between gap-3", tone === "danger" && "text-danger-700")}>
+      <dt className="min-w-0 truncate">{label}</dt>
+      <dd className="num shrink-0">{value}</dd>
     </div>
   );
 }
 
 function Flags({ line }: { line: OrderLine }) {
-  if (!line.priority && !line.takeaway && !line.note && !line.modifiers.length) return null;
+  const priced = !!line.discount || line.originalPrice != null;
+  if (!line.priority && !line.takeaway && !line.note && !line.modifiers.length && !priced)
+    return null;
   return (
     <div className="mt-0.5 flex flex-col gap-0.5 text-xs">
+      {line.originalPrice != null ? (
+        <span className="num font-semibold text-gold-900">
+          Sửa giá từ {formatMoney(line.originalPrice)}
+          {line.priceReason ? ` · ${line.priceReason}` : ""}
+        </span>
+      ) : null}
+      {line.discount ? (
+        <span className="num font-semibold text-danger-700" data-testid="giam-gia-dong">
+          Giảm{" "}
+          {line.discountRate != null
+            ? `${adjustmentText("PERCENT", line.discountRate)} (−${formatMoney(line.discount)})`
+            : `${formatMoney(line.discount)}`}
+          {line.discountReason ? ` · ${line.discountReason}` : ""}
+        </span>
+      ) : null}
       {line.modifiers.length ? <span className="text-subtle">+ {modifierText(line)}</span> : null}
       {line.note ? <span className="font-semibold text-gold-900">* {line.note}</span> : null}
       {line.priority || line.takeaway ? (
