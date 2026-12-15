@@ -34,6 +34,7 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 - [x] 0.2.6 Migration nhóm Hệ thống: `branches`, `users`, `roles`, `role_permissions`, `user_branch_roles`, `sessions`, `settings`, `audit_logs`, `sequences`, `outbox_jobs`, `stations`, `printers` (14/12/2026)
 - [x] 0.2.7 Bộ đếm mã chứng từ theo chi nhánh và ngày (`sequences`), an toàn khi hai máy xin mã cùng lúc (14/12/2026)
 - [x] 0.2.8 Dữ liệu mẫu: 1 chi nhánh, 5 vai trò mặc định, 5 người dùng mẫu (14/12/2026)
+- [x] 0.2.9 Phần mềm tự kết nối lại được MySQL sau khi MySQL hoặc máy chủ khởi động lại (MySQL cùng máy được xin khóa công khai khi đăng nhập lần đầu) (15/12/2026)
 
 ### 0.3 Đăng nhập và phân quyền
 
@@ -122,6 +123,7 @@ Một ứng dụng chạy được trên máy chủ, đăng nhập bằng mã PI
 - [x] T0.11 In: hóa đơn mẫu dựng ra ảnh đúng chiều rộng khổ giấy (14/12/2026)
 - [x] T0.12 Hóa đơn điện tử: bộ kết nối giả trả lỗi thì việc được xếp lại hàng đợi (14/12/2026)
 - [x] T0.13 Luồng: đăng nhập thu ngân thấy đúng menu; đăng nhập bếp không vào được trang quản lý (14/12/2026)
+- [x] T0.14 Kết nối MySQL: cùng máy thì cho xin khóa công khai, MySQL ở máy khác thì không (15/12/2026)
 
 ### Thủ công trên thiết bị thật
 

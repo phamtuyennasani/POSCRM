@@ -783,6 +783,12 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 |---|---|---|
 | 17 | Mã PIN của nhân viên gồm đúng 4 chữ số; bàn phím không nhận số thứ năm; đủ 4 số tự đăng nhập hoặc tự duyệt | GĐ0: thêm 0.3.11 |
 
+**15/12/2026: tự kết nối lại MySQL sau khi khởi động lại.** Khi MySQL vừa khởi động lại (mất điện, khởi động lại máy chủ), phần mềm không đăng nhập được vào MySQL và báo "pool failed to retrieve a connection" cho tới khi có người can thiệp. Nay MySQL nằm cùng máy với phần mềm thì phần mềm tự kết nối lại được.
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 18 | Phần mềm tự kết nối lại MySQL sau khi MySQL hoặc máy chủ khởi động lại | GĐ0: thêm 0.2.9, T0.14 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:

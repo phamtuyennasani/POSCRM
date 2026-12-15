@@ -2,6 +2,7 @@ import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import * as mariadb from "mariadb";
+import { mariadbConfig } from "../../src/lib/db-config";
 
 // Đưa cơ sở dữ liệu kiểm thử về đúng cấu trúc mới nhất, rồi xóa sạch dữ liệu cũ.
 export default async function setup() {
@@ -15,14 +16,7 @@ export default async function setup() {
     env: { ...process.env, DATABASE_URL: url },
     stdio: "pipe",
   });
-  const u = new URL(url);
-  const conn = await mariadb.createConnection({
-    host: u.hostname,
-    port: Number(u.port || 3306),
-    user: decodeURIComponent(u.username),
-    password: decodeURIComponent(u.password),
-    database: u.pathname.slice(1),
-  });
+  const conn = await mariadb.createConnection(mariadbConfig(url));
   try {
     const rows: { name: string }[] = await conn.query(
       "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> '_prisma_migrations'",
