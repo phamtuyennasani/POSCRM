@@ -12,6 +12,7 @@ Cột "Ta" cho biết tình trạng của chức năng trong kế hoạch PosCRM
 | ＋ | Mới bổ sung sau lần đối chiếu này |
 | ◐ | Có, nhưng làm theo cách khác KiotViet (ghi lý do) |
 | ⏭ | Nâng cấp lần sau: chưa nằm trong lộ trình GĐ0 đến GĐ6, làm ở đợt nâng cấp kế tiếp. Điều kiện để làm ghi ở mục 13 của kế hoạch |
+| ✗ | Bỏ theo quyết định của bạn: quán không cần |
 
 Cột "GĐ" là giai đoạn sẽ làm. Các dòng ghi GĐ 6 thuộc tám nhóm mở rộng mà bạn quyết định đưa vào kế hoạch ngày 11/12/2026.
 
@@ -39,7 +40,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Trạng thái bàn: có yêu cầu thanh toán | ＋ | 2 | |
 | Trạng thái bàn: sắp đến giờ khách đặt | ✓ | 3 | |
 | Bàn "Mang về" | ✓ | 1 | |
-| Mục "Giao đi" | ＋ | 2 | |
+| Mục "Giao đi" | ◐ | 2 | Làm cho đơn từ app giao đồ ăn |
 | Nhiều đơn trên một bàn (KiotViet tối đa 20) | ✓ | 1 | |
 | Tùy chọn chọn bàn xong nhảy thẳng sang thực đơn | ＋ | 1 | |
 | Thiết lập khu vực, bàn, số ghế, thứ tự, ngừng dùng | ✓ | 1 | |
@@ -129,8 +130,8 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Chức năng KiotViet | Ta | GĐ | Ghi chú |
 |---|:-:|:-:|---|
 | Bán mang về | ✓ | 1 | |
-| Giao đi do quán tự giao: người giao, phí giao, thu hộ, đối soát | ＋ | 2 | |
-| Đặt xe qua hãng (Ahamove, Xanh SM): so phí, theo dõi hành trình | ⏭ | sau | Cần hợp đồng tích hợp với từng hãng. Ta ghi tay tên hãng và phí giao |
+| Giao đi do quán tự giao: người giao, phí giao, thu hộ, đối soát | ✗ | | Bỏ ngày 18/12/2026; phí ship không tính vào đơn (KE-HOACH quyết định 85) |
+| Đặt xe qua hãng (Ahamove, Xanh SM): so phí, theo dõi hành trình | ⏭ | sau | Cần hợp đồng tích hợp với từng hãng |
 | GrabFood, ShopeeFood: tự nhận đơn, đồng bộ thực đơn | ◐ | 2 | Các sàn chỉ mở kết nối cho công ty phần mềm đối tác. Ta nhập tay nhanh theo bảng giá riêng và đối soát |
 | Đơn từ website đặt món riêng | ＋ | 6 | |
 
@@ -164,7 +165,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Từng máy bán độc lập khi mất cả mạng nội bộ, đồng bộ sau | ◐ | 1 | Ta không có chế độ này. Cách xử lý: máy chủ chính là máy thu ngân, nên thu ngân vẫn bán được khi wifi hỏng |
 | Phím tắt | ✓ | 1 | |
 | Tùy chọn hiển thị (xếp món, hiện thành phần combo...) | ＋ | 1 | |
-| Màn hình phụ cho khách: hiện đơn, mã QR, ảnh quảng cáo | ＋ | 2 | |
+| Màn hình phụ cho khách: hiện đơn, mã QR, ảnh quảng cáo | ✗ | | Bỏ ngày 18/12/2026 (KE-HOACH quyết định 86) |
 
 ## B. Màn hình bếp, quầy bar
 
@@ -212,7 +213,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Phiếu hủy món, phiếu chuyển bàn | ✓ | 1 | |
 | Báo lỗi máy in (kẹt giấy, mất kết nối), in lại | ＋ | 1 | |
 | In từ điện thoại cần máy tính hoặc máy bán hàng làm trung gian | ✓ | 1 | Ta đơn giản hơn: mọi thiết bị gửi lệnh, máy chủ in |
-| In tem dán ly | ＋ | 2 | Chỉ làm nếu quán có máy in tem |
+| In tem dán ly | ✗ | | Bỏ ngày 18/12/2026 (KE-HOACH quyết định 86) |
 | Mở két tiền khi thanh toán | ＋ | 1 | |
 
 ## F. Thực đơn và kho
@@ -266,7 +267,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Lịch sử điểm, điều chỉnh điểm | ✓ | 3 | |
 | Nhóm khách tự động theo điều kiện | ＋ | 3 | |
 | Nhà cung cấp: hồ sơ, công nợ, lịch sử nhập | ✓ | 4 | |
-| Đối tác giao hàng | ＋ | 2 | |
+| Đối tác giao hàng | ✗ | | Bỏ ngày 18/12/2026 (KE-HOACH quyết định 85) |
 
 ## I. Khuyến mại và chăm sóc khách
 
@@ -340,7 +341,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Khách tự nhập thông tin xuất hóa đơn qua mã QR | ＋ | 5 | Cần mở truy cập từ internet |
 | Chữ ký số, tờ khai thuế, sổ kế toán | ⏭ | sau | Dùng dịch vụ của nhà cung cấp hóa đơn hoặc kế toán |
 | Máy cà thẻ, chạm thẻ trên điện thoại | ◐ | 1 | Ghi nhận hình thức "thẻ" bằng tay, không nối máy |
-| Máy in, két tiền, máy quét mã vạch, màn hình phụ | ✓ | 1, 2 | |
+| Máy in, két tiền, máy quét mã vạch; màn hình phụ | ◐ | 1 | Màn hình phụ bỏ ngày 18/12/2026 (KE-HOACH quyết định 86) |
 | Trợ lý hỏi số liệu bằng tiếng Việt | ＋ | 6 | Cần internet và có phí theo lượng dùng |
 | Vay vốn trong ứng dụng | ⏭ | sau | Không liên quan |
 | Cổng kết nối cho phần mềm khác | ⏭ | sau | Chưa có nhu cầu |

@@ -185,7 +185,7 @@ Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng 
    - Giảm giá từng món theo % hoặc số tiền, có lý do. Giảm theo % thì tự tính lại khi số lượng đổi (hủy bớt, kiểm đồ, tách); giảm theo số tiền không vượt thành tiền của dòng
    - Sửa giá món: dòng món giữ giá gốc và lý do để đối chiếu
 2. Giảm giá cả đơn (theo % hoặc số tiền, có lý do và người duyệt)
-3. Thu khác: một hoặc nhiều khoản (phí dịch vụ, phụ thu ngày lễ, phí giao hàng...). Mỗi khoản tính theo % × (tiền hàng − giảm giá cả đơn) hoặc một số tiền cố định, có thuế suất riêng. Khoản nào tự áp dụng thì chọn theo loại đơn và khu vực bàn (ví dụ phí phục vụ chỉ cho đơn tại bàn, hoặc chỉ ở Phòng VIP); thu ngân bật tắt được từng khoản trên từng đơn. Đơn đổi loại hoặc đổi bàn thì phần mềm áp lại các khoản tự áp dụng; khoản thu ngân đã tắt trên đơn đó thì giữ tắt. Giá trị và thuế suất của khoản được chụp vào đơn lúc áp dụng
+3. Thu khác: một hoặc nhiều khoản (phí dịch vụ, phụ thu ngày lễ, phí đóng gói...). Mỗi khoản tính theo % × (tiền hàng − giảm giá cả đơn) hoặc một số tiền cố định, có thuế suất riêng. Khoản nào tự áp dụng thì chọn theo loại đơn và khu vực bàn (ví dụ phí phục vụ chỉ cho đơn tại bàn, hoặc chỉ ở Phòng VIP); thu ngân bật tắt được từng khoản trên từng đơn. Đơn đổi loại hoặc đổi bàn thì phần mềm áp lại các khoản tự áp dụng; khoản thu ngân đã tắt trên đơn đó thì giữ tắt. Giá trị và thuế suất của khoản được chụp vào đơn lúc áp dụng
 4. Thuế, theo cài đặt của quán (chờ mục A và B):
    - Phương pháp trực tiếp (thường là hộ kinh doanh): hóa đơn không tách dòng thuế, giá bán là giá cuối
    - Phương pháp khấu trừ (thường là công ty): mỗi món có thuế suất riêng, hóa đơn tách giá chưa thuế, thuế suất, tiền thuế; cài đặt "giá đã gồm thuế" hay "cộng thêm thuế"
@@ -439,9 +439,7 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `item_returns` | Kiểm đồ: món khách trả lại trước khi thanh toán | 1 |
 | `print_templates` | Mẫu in theo loại phiếu và khổ giấy | 1 |
 | `table_layouts` | Vị trí bàn trên sơ đồ mặt bằng | Nâng cấp lần sau (mục 13) |
-| `delivery_partners`, `deliveries` | Người giao, phí giao, tiền thu hộ, đối soát | 2 |
 | `payment_requests` | Yêu cầu thanh toán từ phục vụ gửi thu ngân: hình thức khách muốn trả, cần hóa đơn công ty, trạng thái (chờ, thu ngân đã nhận, đã thu, đã hủy) | 2 |
-| `tips` | Tiền tip, tách khỏi doanh thu | 2 |
 | `customer_debts` | Sổ công nợ khách: ghi nợ, thu nợ, điều chỉnh | 3 |
 | `promotion_rules`, `promotion_codes` | Điều kiện khuyến mại và mã phát hành | 3 |
 | `reservation_deposits`, `reservation_items` | Tiền cọc và món đặt trước | 3 |
@@ -497,7 +495,6 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | Thu ngân | Chuyển bàn, ghép bàn, tách bàn, tách hóa đơn | 1 |
 | Thu ngân | Thông báo: phục vụ gọi thanh toán (bàn đỏ trên sơ đồ, mở thẳng màn thanh toán), bếp báo món xong, món hết | 2 |
 | Thu ngân | Món khách gọi qua mã QR chờ xác nhận: biểu tượng trên bàn và đơn, xác nhận thay hoặc bỏ | 5 |
-| Màn hình khách | Màn hình phụ tại quầy: đơn, tổng tiền, mã QR chuyển khoản | 2 |
 | Phục vụ | Ứng dụng Flutter trên điện thoại và tablet: bàn của tôi, mở bàn, gọi món, gửi bếp, trạng thái món, mang ra, kiểm đồ, thao tác bàn, tạm tính, yêu cầu thanh toán, thông báo, mất kết nối | 7 |
 | Phục vụ | Nhận bàn đặt trước (GĐ3 làm ở thu ngân) | 7 |
 | Phục vụ | Xác nhận món khách gọi qua mã QR (GĐ5 làm ở thu ngân); chấm công bằng mã QR | 7 |
@@ -508,7 +505,7 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | Quản lý | Cài đặt thuế GTGT: phương pháp, giá đã gồm thuế, thuế suất chung và ngày đổi, thuế suất theo nhóm món | 1 |
 | Quản lý | Báo cáo cuối ngày, theo món, theo ca, theo nhân viên, theo kênh | 1, bổ sung dần |
 | Quản lý | Theo dõi hóa đơn điện tử, hàng đợi in, nhật ký thao tác | 2 |
-| Quản lý | Kênh bán và bảng giá, đối soát app và giao hàng, phiếu hoàn tiền, dấu hiệu bất thường | 2 |
+| Quản lý | Kênh bán và bảng giá, đối soát app, phiếu hoàn tiền, dấu hiệu bất thường | 2 |
 | Quản lý | Khách hàng, điểm, hạng, khuyến mãi, voucher, đặt bàn | 3 |
 | Quản lý | Nguyên liệu, định lượng, nhập hàng, kiểm kho, nhà cung cấp, sổ quỹ, lãi lỗ | 4 |
 | Quản lý | Lịch làm việc, chấm công, bảng lương, gọi món bằng QR, tin nhắn | 5 |
@@ -603,15 +600,15 @@ Vẽ ngày 14/12/2026, 132 màn, cùng nội dung ở [Claude Design](https://cl
 
 | Trang | Số màn | Các màn |
 |---|:-:|---|
-| Thu ngân | 32 | Đăng nhập PIN và mở ca · Sơ đồ bàn · Tất cả đơn đang mở · Mở bàn · Gọi món · Thanh toán · Luồng chuyển, ghép, tách · Chuyển bàn · Ghép bàn, gộp đơn · Tách bàn · Tách hóa đơn cùng bàn · Một bàn nhiều hóa đơn · Cỡ, topping, ghi chú · Combo tùy chọn · Nhập cân · Thao tác trên món (hủy có PIN) · Lịch sử gửi bếp · Cảnh báo, trạng thái, phím tắt · Thông báo, yêu cầu thanh toán (GĐ2) · Thanh toán mở từ yêu cầu của phục vụ (GĐ2) · Chuyển khoản VietQR · Thẻ qua máy POS · Màn hình khách (GĐ2) · Giảm giá, thu khác · Gắn khách hàng · Chia đều theo đầu người · Bán nhanh mang về · Mẫu in · Phiếu thu, phiếu chi · Kết ca · Danh sách hóa đơn · Báo cáo cuối ngày |
+| Thu ngân | 32 | Đăng nhập PIN và mở ca · Sơ đồ bàn · Tất cả đơn đang mở · Mở bàn · Gọi món · Thanh toán · Luồng chuyển, ghép, tách · Chuyển bàn · Ghép bàn, gộp đơn · Tách bàn · Tách hóa đơn cùng bàn · Một bàn nhiều hóa đơn · Cỡ, topping, ghi chú · Combo tùy chọn · Nhập cân · Thao tác trên món (hủy có PIN) · Lịch sử gửi bếp · Cảnh báo, trạng thái, phím tắt · Thông báo, yêu cầu thanh toán (GĐ2) · Thanh toán mở từ yêu cầu của phục vụ (GĐ2) · Chuyển khoản VietQR · Thẻ qua máy POS · Màn hình khách (không làm, quyết định 86) · Giảm giá, thu khác · Gắn khách hàng · Chia đều theo đầu người · Bán nhanh mang về · Mẫu in · Phiếu thu, phiếu chi · Kết ca · Danh sách hóa đơn · Báo cáo cuối ngày |
 | Phục vụ (GĐ7) | 34 | Mỗi màn có bản điện thoại và bản tablet: Đăng nhập PIN · Danh sách bàn · Mở bàn · Nhận bàn đặt trước (GĐ3) · Gọi món · Cỡ, topping, ghi chú · Món theo cân · Combo tự chọn · Đơn của bàn, trạng thái món · Xác nhận món khách gọi qua QR (GĐ5) · Kiểm đồ trả lại · Thao tác bàn · Chuyển bàn, tách bàn · Tạm tính, yêu cầu thanh toán · Mất kết nối wifi · Thông báo · Tài khoản, chấm công (GĐ5) |
 | Bếp (GĐ2) | 5 | Theo bàn · Ưu tiên · Gộp theo món · Báo hết món · Cài đặt màn hình |
-| Quản lý | 49 | GĐ0–1: Tổng quan · Món · Sửa món · Nhập thực đơn từ Excel · Nhóm món, ghi chú mẫu · Topping, lựa chọn · Combo · Khu vực, bàn · Khu chế biến, máy in · Mẫu in · Người dùng · Vai trò, quyền · Cài đặt chung · Cài đặt thuế GTGT · Hóa đơn và ca · Báo cáo · Nhật ký thao tác · Hàng đợi, sao lưu. GĐ2: Hóa đơn điện tử · Kênh bán, bảng giá · Đối soát app, giao hàng · Phiếu hoàn tiền · Dấu hiệu bất thường. GĐ3: Khách hàng · Chi tiết khách · Tích điểm, hạng · Khuyến mại · Tạo khuyến mại · Đặt bàn. GĐ4: Nguyên liệu · Định lượng, giá vốn · Nhập hàng · Nhà cung cấp · Kiểm kho · Thẻ kho, chứng từ · Sổ quỹ · Lãi lỗ. GĐ5: Lịch làm việc · Chấm công · Bảng lương · Gọi món bằng QR · Tin nhắn. GĐ6: Tính giờ, buffet · Bản dịch · Ngoại tệ · Cân, tem mã vạch · Website đặt món · Trợ lý số liệu · Chi nhánh |
+| Quản lý | 49 | GĐ0–1: Tổng quan · Món · Sửa món · Nhập thực đơn từ Excel · Nhóm món, ghi chú mẫu · Topping, lựa chọn · Combo · Khu vực, bàn · Khu chế biến, máy in · Mẫu in · Người dùng · Vai trò, quyền · Cài đặt chung · Cài đặt thuế GTGT · Hóa đơn và ca · Báo cáo · Nhật ký thao tác · Hàng đợi, sao lưu. GĐ2: Hóa đơn điện tử · Kênh bán, bảng giá · Đối soát app, giao hàng (phần giao hàng không làm, quyết định 85) · Phiếu hoàn tiền · Dấu hiệu bất thường. GĐ3: Khách hàng · Chi tiết khách · Tích điểm, hạng · Khuyến mại · Tạo khuyến mại · Đặt bàn. GĐ4: Nguyên liệu · Định lượng, giá vốn · Nhập hàng · Nhà cung cấp · Kiểm kho · Thẻ kho, chứng từ · Sổ quỹ · Lãi lỗ. GĐ5: Lịch làm việc · Chấm công · Bảng lương · Gọi món bằng QR · Tin nhắn. GĐ6: Tính giờ, buffet · Bản dịch · Ngoại tệ · Cân, tem mã vạch · Website đặt món · Trợ lý số liệu · Chi nhánh |
 | Khách gọi món QR (GĐ5) | 12 | Thực đơn tại bàn · Cỡ, topping, ghi chú · Giỏ món, trả sau hoặc trả trước · Chuyển khoản trước · Đã gửi, chờ phục vụ xác nhận · Quán đã nhận món · Quán không nhận món, kèm lý do · Đơn của bàn, trạng thái món · Gọi nhân viên, yêu cầu thanh toán · Quán tạm ngưng nhận món · Ngoài khu vực quán · Mã QR không dùng được |
 
 Có trong kế hoạch nhưng chưa vẽ, vẽ khi rà lại giai đoạn tương ứng:
 
-- Thu ngân: nhập đơn giao qua app, đơn giao đi do quán tự giao, đổi bảng giá cho đơn, tiền tip, in tem dán ly (GĐ2); khuyến mại và voucher ở màn thanh toán (GĐ3); tính giờ, vé buffet, thanh toán ngoại tệ, nhận đơn từ website (GĐ6).
+- Thu ngân: nhập đơn giao qua app, đổi bảng giá cho đơn (GĐ2); khuyến mại và voucher ở màn thanh toán (GĐ3); tính giờ, vé buffet, thanh toán ngoại tệ, nhận đơn từ website (GĐ6).
 - Khách: tự nhập thông tin xuất hóa đơn qua mã QR, tự đặt bàn online (GĐ5).
 
 ## 8. Lộ trình
@@ -710,9 +707,9 @@ Việc cần làm:
   - Hóa đơn điện tử: phát hành lại hàng loạt, cảnh báo hóa đơn sắp quá hạn gửi, tra cứu mã số thuế tự điền tên và địa chỉ.
   - Màn hình bếp: hai cột chờ làm và chờ mang ra; ba cách xem (ưu tiên, gộp theo món, theo bàn); hoàn thành từng suất; lọc theo khu; chuông; đồng hồ chờ đổi màu; bếp báo hết thì tự khóa món.
   - (Chuyển sang GĐ7) Phục vụ gửi yêu cầu thanh toán kèm hình thức khách muốn trả; thu ngân thấy bàn "Gọi thanh toán", mở thẳng màn thanh toán đã điền sẵn.
-  - Giao đi do quán tự giao: người giao, phí giao, thu hộ, đối soát.
+  - (Bỏ ngày 18/12/2026, quyết định 85) Giao đi do quán tự giao: người giao, phí giao, thu hộ, đối soát.
   - Bảng giá: phạm vi theo khu vực bàn, kênh, nhóm khách, khung giờ; sửa giá niêm yết từ thu ngân.
-  - Màn hình phụ cho khách; in tem dán ly (nếu quán có máy in tem); tiền tip.
+  - (Bỏ ngày 18/12/2026, quyết định 86) Màn hình phụ cho khách; in tem dán ly; tiền tip.
   - Báo cáo dấu hiệu bất thường (mục 12).
 
 Nghiệm thu:
@@ -827,7 +824,7 @@ Ngày 11/12/2026 bạn quyết định đưa cả 8 nhóm vào kế hoạch. Ch�
 
 - Trang công khai của quán: xem thực đơn, đặt giao hàng hoặc đến lấy, tra cứu đơn theo số điện thoại.
 - Đơn về mục "Đơn online" ở thu ngân có chuông báo: xác nhận hoặc từ chối kèm lý do, đang chuẩn bị, giao hàng, hoàn thành.
-- Dùng lại phần giao đi và đối tác giao hàng của GĐ2, phần truy cập từ internet của GĐ5.
+- Dùng phần truy cập từ internet của GĐ5. Quán tự giao thì không quản lý người giao, phí ship không tính vào đơn (quyết định 85).
 - Cải tiến: khách trả trước bằng mã QR; khách đặt giờ nhận; món hết tự ẩn trên website.
 - Nghiệm thu: đặt một đơn từ điện thoại ngoài quán, thu ngân nhận trong vòng 5 giây, bếp nhận phiếu sau khi xác nhận.
 - Cần từ bạn: tên miền của quán.
@@ -1055,6 +1052,13 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 83 | Đánh dấu đã nhận theo từng app, từng kỳ, bỏ chọn được từng đơn app chưa trả; số app chuyển lệch phải ghi lý do; hủy được lần nhận | GĐ2: sửa 2.7.4 |
 | 84 | Xem và đánh dấu đối soát cần quyền xem báo cáo cả quán; chưa ghi vào sổ quỹ (GĐ4) | GĐ2: sửa 2.7.4 |
 
+**18/12/2026: bỏ 2.8 và 2.9** theo quyết định của bạn.
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 85 | Không làm phần giao đi do quán tự giao (người giao, trạng thái chuyến, thu hộ, đối soát): quán tự giao thì vẫn tính là đơn giao đi; phí ship không tính vào đơn hàng, nên không nằm trong tổng tiền, hóa đơn và doanh thu | GĐ2: bỏ 2.8.1 đến 2.8.4, T2.11; GĐ6: sửa điều kiện 6F |
+| 86 | Không làm màn hình phụ cho khách, in tem dán ly, ghi nhận tiền tip | GĐ2: bỏ 2.9.1 đến 2.9.3, M2.6 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:
@@ -1062,6 +1066,7 @@ Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sa
 - Tự nhận đơn GrabFood, ShopeeFood (các sàn chỉ mở kết nối cho công ty phần mềm đối tác). Thay bằng nhập tay nhanh và đối soát.
 - Ứng dụng cài từ App Store, Google Play cho thu ngân, bếp, quản lý: các màn này vẫn là trang web. Riêng ứng dụng phục vụ viết bằng Flutter (GĐ7, quyết định 18) cài trực tiếp lên thiết bị của quán; đưa lên kho ứng dụng hay không quyết định khi làm GĐ7.
 - Kết nối trực tiếp với máy cà thẻ. Thay bằng ghi nhận hình thức "thẻ" bằng tay.
+- Quản lý người giao, phí ship, thu hộ khi quán tự giao (quyết định 85); màn hình phụ cho khách, in tem dán ly, tiền tip (quyết định 86).
 - Bán phần mềm cho quán khác.
 
 ## 12. Cải tiến so với KiotViet
@@ -1077,7 +1082,7 @@ Mỗi cải tiến dựa trên một giới hạn đọc được từ chính t�
 | 5 | In thẳng từ máy chủ, không cần ứng dụng trung gian; chống in lặp; tự chuyển sang máy in dự phòng khi máy chính lỗi | Cần ứng dụng chạy ngầm trên máy tính; có cảnh báo in lặp khi in từ điện thoại | 1 |
 | 6 | Báo cáo dấu hiệu bất thường: hủy món sau khi in tạm tính, in tạm tính nhiều lần, tỷ lệ hủy và giảm giá theo từng nhân viên, đơn mở quá lâu, mở két không có giao dịch | Có báo cáo hủy món theo lý do và nhân viên | 2 |
 | 7 | Sơ đồ bàn theo mặt bằng thật, kéo thả sắp xếp | Tài liệu chỉ mô tả danh sách bàn theo khu vực | Nâng cấp lần sau (mục 13, #14) |
-| 8 | Chia đều hóa đơn theo đầu người; ghi nhận tiền tip tách khỏi doanh thu | Không tìm thấy trong tài liệu | 1, 2 |
+| 8 | Chia đều hóa đơn theo đầu người | Không tìm thấy trong tài liệu | 1 |
 | 9 | Ghi nợ ngay tại màn thanh toán cho khách quen và khách công ty, có hạn mức nợ | Công nợ chỉ thấy qua phiếu thu và tiền cọc dư | 3 |
 | 10 | Hạng thành viên tự nâng hạng theo chi tiêu, ưu đãi theo hạng; thẻ trả trước | Không tìm thấy trong tài liệu bản nhà hàng | 3 |
 | 11 | Tách, ghép đơn và hoàn tiền được cả với đơn có khuyến mại (tính lại khuyến mại sau khi tách) | Máy bán hàng không tách ghép đơn có khuyến mại; hóa đơn có khuyến mại không trả hàng được | 3 |

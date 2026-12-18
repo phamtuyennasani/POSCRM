@@ -1,11 +1,11 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7 xong; 2.8, 2.9 bỏ). Điều kiện: Giai đoạn 1 đã nghiệm thu.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
 
-Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện tử, bếp làm việc trên màn hình, có hoàn tiền, đơn giao hàng và báo cáo vận hành. Phục vụ gọi món bằng điện thoại chuyển sang GĐ7 (KE-HOACH quyết định 18); ở giai đoạn này thu ngân gọi món thay phục vụ.
+Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện tử, bếp làm việc trên màn hình, có hoàn tiền, đơn từ app giao đồ ăn và báo cáo vận hành. Phục vụ gọi món bằng điện thoại chuyển sang GĐ7 (KE-HOACH quyết định 18); ở giai đoạn này thu ngân gọi món thay phục vụ.
 
 ## Cần từ bạn
 
@@ -84,18 +84,22 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] 2.7.3 Ghi % chiết khấu và phí của app theo kênh: chụp vào đơn, tính số phải nhận của từng đơn, trừ khi hoàn tiền; migration `app_receivables`, `app_receipts` (quyết định 81, 82) (18/12/2026)
 - [x] 2.7.4 Màn đối soát: tổng phải nhận từ từng app theo kỳ, từng đơn, đánh dấu đã nhận, hủy lần nhận, xuất Excel (quyết định 83, 84) (18/12/2026)
 
-### 2.8 Giao đi do quán tự giao
+### 2.8 Giao đi do quán tự giao (bỏ ngày 18/12/2026)
 
-- [ ] 2.8.1 Migration: `delivery_partners`, `deliveries`
-- [ ] 2.8.2 Đơn giao đi: địa chỉ, người giao, phí giao, tiền thu hộ
-- [ ] 2.8.3 Trạng thái: mới, đang chuẩn bị, đang giao, hoàn thành, hủy chuyến
-- [ ] 2.8.4 Đối soát với người giao: thu hộ và phí giao
+Quán tự giao thì vẫn tính là đơn giao đi; phí ship không tính vào đơn hàng (KE-HOACH quyết định 85). Nội dung cũ giữ dưới đây để tra cứu.
 
-### 2.9 Màn hình phụ, tem ly, tiền tip
+- 2.8.1 (bỏ) Migration: `delivery_partners`, `deliveries`
+- 2.8.2 (bỏ) Đơn giao đi: địa chỉ, người giao, phí giao, tiền thu hộ
+- 2.8.3 (bỏ) Trạng thái: mới, đang chuẩn bị, đang giao, hoàn thành, hủy chuyến
+- 2.8.4 (bỏ) Đối soát với người giao: thu hộ và phí giao
 
-- [ ] 2.9.1 Trang màn hình phụ cho khách: đơn đang ghi, tổng tiền, mã QR, ảnh quảng cáo khi chờ
-- [ ] 2.9.2 In tem dán ly (chỉ làm nếu quán có máy in tem)
-- [ ] 2.9.3 Migration `tips`; ghi nhận tiền tip tách khỏi doanh thu
+### 2.9 Màn hình phụ, tem ly, tiền tip (bỏ ngày 18/12/2026)
+
+Quán không cần (KE-HOACH quyết định 86). Nội dung cũ giữ dưới đây để tra cứu.
+
+- 2.9.1 (bỏ) Trang màn hình phụ cho khách: đơn đang ghi, tổng tiền, mã QR, ảnh quảng cáo khi chờ
+- 2.9.2 (bỏ) In tem dán ly (chỉ làm nếu quán có máy in tem)
+- 2.9.3 (bỏ) Migration `tips`; ghi nhận tiền tip tách khỏi doanh thu
 
 ### 2.10 Báo cáo vận hành
 
@@ -125,7 +129,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được (15/12/2026)
 - [x] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp (18/12/2026)
 - [x] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu (18/12/2026)
-- [ ] T2.11 Giao đi: tiền thu hộ và phí giao đối soát đúng
+- T2.11 (bỏ) Giao đi: tiền thu hộ và phí giao đối soát đúng
 - [ ] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có 3 trường hợp, báo cáo bắt đủ cả 3
 - [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
 - T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
@@ -144,7 +148,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [ ] M2.3 Thu ngân gửi bếp, màn hình bếp hiện trong vòng 2 giây
 - [ ] M2.4 Màn hình bếp chạy cả ca trên thiết bị của bếp, không tắt màn hình, không treo
 - [ ] M2.5 Hoàn tiền một hóa đơn thật trên môi trường thử, kiểm tra hóa đơn điều chỉnh
-- [ ] M2.6 Màn hình phụ hiện đúng đơn và mã QR
+- M2.6 (bỏ) Màn hình phụ hiện đúng đơn và mã QR
 - [ ] M2.7 Một buổi bán thật có đủ thu ngân và bếp cùng dùng
 - M2.8 (chuyển sang GĐ7) Phục vụ dùng tablet trọn một ca: gọi món, mang ra, kiểm đồ, gửi yêu cầu thanh toán
 

@@ -116,13 +116,13 @@ Cần từ bạn: model cân và máy in tem.
 
 ## 6F. Website đặt món riêng
 
-Điều kiện: đã xong 2.8 (giao đi) và 5.3 (truy cập từ xa). Cần từ bạn: tên miền của quán.
+Điều kiện: đã xong 5.3 (truy cập từ xa). Cần từ bạn: tên miền của quán.
 
 ### Công việc
 
 - [ ] 6F.1 Migration `online_orders`
 - [ ] 6F.2 Trang công khai: giới thiệu quán, thực đơn, giỏ hàng; món hết tự ẩn
-- [ ] 6F.3 Đặt giao hàng hoặc đến lấy; chọn giờ nhận; tra cứu đơn theo số điện thoại
+- [ ] 6F.3 Đặt giao hàng hoặc đến lấy; chọn giờ nhận; tra cứu đơn theo số điện thoại; không quản lý người giao, phí ship không tính vào đơn (KE-HOACH quyết định 85)
 - [ ] 6F.4 Trả trước bằng mã QR chuyển khoản, hoặc trả khi nhận
 - [ ] 6F.5 Thu ngân: mục "Đơn online" có chuông; xác nhận hoặc từ chối kèm lý do; các trạng thái tiếp theo
 - [ ] 6F.6 Chống đơn rác: xác nhận số điện thoại, giới hạn số đơn
