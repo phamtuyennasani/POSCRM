@@ -30,6 +30,5 @@ export function appOrderName(o: {
 export function awayOrderName(o: OrderNameParts): string {
   const app = appOrderName(o);
   if (app) return app;
-  if (o.type === "DELIVERY") return `Giao đi ${o.code}`;
   return o.queueNumber ? `Mang về #${o.queueNumber}` : `Mang về ${o.code}`;
 }

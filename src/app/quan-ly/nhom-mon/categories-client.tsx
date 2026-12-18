@@ -275,6 +275,7 @@ export function CategoriesClient(props: {
               </Select>
             </Field>
             <Field
+              group
               label="Khu chế biến mặc định"
               hint="Món trong nhóm tự nhận khu này nếu món không chọn khu riêng"
             >
@@ -330,7 +331,7 @@ export function CategoriesClient(props: {
               text="Gắn cho tất cả món"
             />
             {!note.allProducts ? (
-              <Field label="Gắn cho nhóm món">
+              <Field group label="Gắn cho nhóm món">
                 <MultiChips
                   value={note.categoryIds ?? []}
                   onChange={(v) => setNote({ ...note, categoryIds: v })}

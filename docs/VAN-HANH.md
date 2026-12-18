@@ -218,6 +218,8 @@ Trùng mã trong ngày thì phần mềm không cho mở và đưa tới đơn �
 
 Khách báo app thiếu món, app trả lại tiền cho khách: hoàn tiền ở **Hóa đơn và ca**, hình thức **App đối soát**. Số phải nhận giảm ở ngày lập phiếu, két không đổi.
 
+Khách gọi điện đặt, quán tự giao thì không phải đơn app: bấm **Bán mang về**. Phí ship không nhập vào đơn.
+
 Đối soát ở **Quản lý → Bán hàng → Đối soát app** (cần quyền xem báo cáo cả quán):
 
 - **Phải nhận** là tiền đơn trừ hoàn tiền, trừ chiết khấu, trừ phí. Phần mềm lấy % và phí lúc nhập đơn, nên sửa hợp đồng giữa tháng chỉ áp cho đơn nhập sau.

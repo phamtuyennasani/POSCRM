@@ -11,8 +11,9 @@ import { adjustmentText } from "./adjustment-text";
 // Thu khác (1B.2.4, KE-HOACH 5.3 bước 3): quán khai báo nhiều khoản, mỗi khoản có cách tính và
 // thuế suất riêng; khoản tự áp dụng chọn theo loại đơn và khu vực bàn. Đơn chụp lại khoản lúc áp.
 
-const ORDER_TYPES = ["DINE_IN", "TAKEAWAY", "DELIVERY"] as const;
-const ORDER_TYPE_LABEL = { DINE_IN: "Tại bàn", TAKEAWAY: "Mang về", DELIVERY: "Giao đi" } as const;
+// Đơn từ app không tự áp khoản nào nên không có trong danh sách (quyết định 79, 85).
+const ORDER_TYPES = ["DINE_IN", "TAKEAWAY"] as const;
+const ORDER_TYPE_LABEL = { DINE_IN: "Tại bàn", TAKEAWAY: "Mang về" } as const;
 
 export const surchargeSchema = z
   .object({

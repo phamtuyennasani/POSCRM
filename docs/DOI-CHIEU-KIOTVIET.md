@@ -40,7 +40,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Trạng thái bàn: có yêu cầu thanh toán | ＋ | 2 | |
 | Trạng thái bàn: sắp đến giờ khách đặt | ✓ | 3 | |
 | Bàn "Mang về" | ✓ | 1 | |
-| Mục "Giao đi" | ◐ | 2 | Làm cho đơn từ app giao đồ ăn |
+| Mục "Giao đi" | ◐ | 2 | Đơn từ app có nút riêng; quán tự giao thì nhập như bán mang về (KE-HOACH quyết định 85) |
 | Nhiều đơn trên một bàn (KiotViet tối đa 20) | ✓ | 1 | |
 | Tùy chọn chọn bàn xong nhảy thẳng sang thực đơn | ＋ | 1 | |
 | Thiết lập khu vực, bàn, số ghế, thứ tự, ngừng dùng | ✓ | 1 | |
@@ -80,7 +80,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Chức năng KiotViet | Ta | GĐ | Ghi chú |
 |---|:-:|:-:|---|
 | Chuyển bàn | ✓ | 1 | |
-| Đổi loại đơn (tại bàn, mang về, giao đi) | ＋ | 1 | |
+| Đổi loại đơn (tại bàn, mang về, giao đi) | ◐ | 1 | Ta đổi giữa tại bàn và mang về; không có loại giao đi riêng |
 | Gộp bàn, một đơn nhiều bàn, bỏ bàn gộp nhầm | ✓ | 1 | |
 | Ghép đơn, tách đơn | ✓ | 1 | |
 | Thanh toán trước một số món | ✓ | 1 | Làm qua tách hóa đơn, có lối tắt riêng |

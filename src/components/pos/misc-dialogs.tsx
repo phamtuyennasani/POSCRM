@@ -158,7 +158,7 @@ export function PrefsDialog({ onClose }: { onClose: () => void }) {
       description="Lưu riêng trên máy này"
     >
       <div className="flex flex-col gap-4">
-        <Field label="Xếp món ở thực đơn">
+        <Field group label="Xếp món ở thực đơn">
           <Seg<PosPrefs["menuSort"]>
             value={prefs.menuSort}
             onChange={(v) => set({ menuSort: v })}
@@ -168,7 +168,7 @@ export function PrefsDialog({ onClose }: { onClose: () => void }) {
             ]}
           />
         </Field>
-        <Field label="Cỡ ô món">
+        <Field group label="Cỡ ô món">
           <Seg<PosPrefs["tileSize"]>
             value={prefs.tileSize}
             onChange={(v) => set({ tileSize: v })}

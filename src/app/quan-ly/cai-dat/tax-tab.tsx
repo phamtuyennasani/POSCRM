@@ -43,7 +43,6 @@ const pct = (bp: number) => `${bp / 100}%`;
 const ORDER_TYPES = [
   { value: "DINE_IN", label: "Tại bàn" },
   { value: "TAKEAWAY", label: "Mang về" },
-  { value: "DELIVERY", label: "Giao đi" },
 ];
 const ROUNDING = [0, 100, 500, 1000, 2000, 5000, 10000];
 
@@ -468,7 +467,7 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
                 maxLength={100}
               />
             </Field>
-            <Field label="Cách tính">
+            <Field group label="Cách tính">
               <div className="flex flex-wrap items-center gap-2">
                 <Pills
                   value={draft.type}
@@ -520,14 +519,14 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
             />
             {draft.autoApply ? (
               <>
-                <Field label="Cho loại đơn">
+                <Field group label="Cho loại đơn">
                   <MultiChips
                     value={draft.orderTypes}
                     onChange={(v) => setDraft({ ...draft, orderTypes: v })}
                     items={ORDER_TYPES}
                   />
                 </Field>
-                <Field label="Chỉ ở khu vực" hint="Không chọn khu nào là áp cho mọi khu">
+                <Field group label="Chỉ ở khu vực" hint="Không chọn khu nào là áp cho mọi khu">
                   <MultiChips
                     value={draft.areaIds}
                     onChange={(v) => setDraft({ ...draft, areaIds: v })}

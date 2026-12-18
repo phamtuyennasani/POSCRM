@@ -86,7 +86,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 
 ### 2.8 Giao đi do quán tự giao (bỏ ngày 18/12/2026)
 
-Quán tự giao thì vẫn tính là đơn giao đi; phí ship không tính vào đơn hàng (KE-HOACH quyết định 85). Nội dung cũ giữ dưới đây để tra cứu.
+Quán tự giao thì nhập như bán mang về, không có loại "giao đi" riêng; phí ship không tính vào đơn hàng (KE-HOACH quyết định 85). Nội dung cũ giữ dưới đây để tra cứu.
 
 - 2.8.1 (bỏ) Migration: `delivery_partners`, `deliveries`
 - 2.8.2 (bỏ) Đơn giao đi: địa chỉ, người giao, phí giao, tiền thu hộ

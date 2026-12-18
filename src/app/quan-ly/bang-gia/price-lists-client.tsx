@@ -350,14 +350,14 @@ function ScopeForm({
           />
         </Field>
       </div>
-      <Field label="Ngày trong tuần">
+      <Field group label="Ngày trong tuần">
         <MultiChips
           value={draft.weekdays.map(String)}
           onChange={(v) => set({ weekdays: WEEKDAY_ORDER.filter((d) => v.includes(String(d))) })}
           items={WEEKDAY_ORDER.map((d) => ({ value: String(d), label: WEEKDAY_LABEL[d] }))}
         />
       </Field>
-      <Field label="Kênh">
+      <Field group label="Kênh">
         <MultiChips
           value={draft.channelIds}
           onChange={(v) => set({ channelIds: v })}
@@ -367,6 +367,7 @@ function ScopeForm({
         />
       </Field>
       <Field
+        group
         label="Khu vực bàn"
         hint="Chọn khu thì bảng giá chỉ áp cho đơn ngồi tại bàn của khu đó"
       >

@@ -221,11 +221,11 @@ describe("2.7.1 nhập đơn từ app", () => {
   it("tổng khớp số tiền trên app: không tự áp thu khác, không làm tròn", async () => {
     await updateSettings(actor, { "rounding.step": 1000, "rounding.mode": "nearest" } as never);
     const fee = await saveSurcharge(actor, null, {
-      name: "APP phí giao",
+      name: "APP phí đóng gói",
       type: "AMOUNT",
       value: 10_000,
       autoApply: true,
-      orderTypes: ["DELIVERY", "TAKEAWAY"],
+      orderTypes: ["DINE_IN", "TAKEAWAY"],
     });
     const app = await open(ids.shopee);
     await add(app.id, ids.rice);

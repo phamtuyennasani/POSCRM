@@ -62,9 +62,7 @@ export const defaultItemsSchema = z
       variantId: z.string().length(26).nullable().optional(),
       quantity: z.union([z.number(), z.string()]).default(1),
       perGuest: z.boolean().default(false),
-      orderTypes: z
-        .array(z.enum(["DINE_IN", "TAKEAWAY", "DELIVERY"]))
-        .min(1, "Chọn ít nhất một loại đơn"),
+      orderTypes: z.array(z.enum(["DINE_IN", "TAKEAWAY"])).min(1, "Chọn ít nhất một loại đơn"),
       active: z.boolean().default(true),
     }),
   )

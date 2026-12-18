@@ -9,7 +9,8 @@ export const dayKeySchema = z
 export const ORDER_TYPE_LABEL: Record<string, string> = {
   DINE_IN: "Tại bàn",
   TAKEAWAY: "Mang về",
-  DELIVERY: "Giao hàng",
+  // Chỉ đơn từ app có loại này; quán tự giao thì bán mang về (quyết định 85)
+  DELIVERY: "Đơn app",
 };
 
 export const METHOD_KINDS = ["CASH", "BANK", "CARD", "APP"] as const;

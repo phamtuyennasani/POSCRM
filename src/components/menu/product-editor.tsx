@@ -199,7 +199,7 @@ export function ProductEditor({
           ) : null}
         </div>
 
-        <Field label="Khu chế biến (in phiếu và hiện trên màn hình bếp)">
+        <Field group label="Khu chế biến (in phiếu và hiện trên màn hình bếp)">
           <Chips
             value={draft.stationId ?? ""}
             onChange={(v) => set("stationId", v || null)}
@@ -210,7 +210,7 @@ export function ProductEditor({
           />
         </Field>
 
-        <Field label="Thuế GTGT">
+        <Field group label="Thuế GTGT">
           <Chips
             value={draft.alcoholTobacco ? "R10" : draft.taxRate}
             onChange={(v) => set("taxRate", v)}
@@ -302,6 +302,7 @@ export function ProductEditor({
         ) : (
           <>
             <Field
+              group
               label="Lựa chọn và topping"
               hint="Nhóm gắn theo nhóm món cũng áp dụng cho món này"
             >
@@ -312,7 +313,7 @@ export function ProductEditor({
                 empty="Chưa có nhóm lựa chọn. Tạo ở trang Topping, lựa chọn."
               />
             </Field>
-            <Field label="Ghi chú mẫu">
+            <Field group label="Ghi chú mẫu">
               <MultiChips
                 value={draft.noteGroupIds}
                 onChange={(v) => set("noteGroupIds", v)}

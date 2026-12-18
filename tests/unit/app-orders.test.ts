@@ -32,7 +32,6 @@ describe("tên đơn", () => {
     expect(appOrderName({ channelName: null, appOrderCode: null })).toBeNull();
     expect(awayOrderName({ ...base, type: "TAKEAWAY", queueNumber: 7 })).toBe("Mang về #7");
     expect(awayOrderName({ ...base, type: "TAKEAWAY" })).toBe("Mang về DH-000012");
-    expect(awayOrderName(base)).toBe("Giao đi DH-000012");
   });
 });
 

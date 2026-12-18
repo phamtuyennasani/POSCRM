@@ -305,7 +305,6 @@ export async function changeOrderType(
   const result = await runIdempotent(null, actor.branchId, "order.change_type", async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     assertNotApp(order, "đổi loại");
-    if (order.type === "DELIVERY") throw ruleViolation("Đơn giao đi không đổi loại được");
     if (order.type === input.type) throw badRequest("Đơn đã là loại này");
     assertUnpaid(order, "đổi loại đơn");
     const seats = await seatsOf(tx, orderId);

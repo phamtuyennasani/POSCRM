@@ -311,7 +311,7 @@ export function RefundDialog({
           </div>
           {calc.error ? <Notice tone="red">{calc.error}</Notice> : null}
 
-          <Field label="Hoàn bằng" required>
+          <Field group label="Hoàn bằng" required>
             <Chips
               value={methodId}
               onChange={setMethodId}

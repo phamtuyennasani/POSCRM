@@ -1056,7 +1056,7 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 
 | # | Thay đổi | Nơi sửa trong `plans/` |
 |---|---|---|
-| 85 | Không làm phần giao đi do quán tự giao (người giao, trạng thái chuyến, thu hộ, đối soát): quán tự giao thì vẫn tính là đơn giao đi; phí ship không tính vào đơn hàng, nên không nằm trong tổng tiền, hóa đơn và doanh thu | GĐ2: bỏ 2.8.1 đến 2.8.4, T2.11; GĐ6: sửa điều kiện 6F |
+| 85 | Không làm phần giao đi do quán tự giao (người giao, trạng thái chuyến, thu hộ, đối soát): quán tự giao thì nhập như bán mang về, không có loại "giao đi" riêng; phí ship không tính vào đơn hàng, nên không nằm trong tổng tiền, hóa đơn và doanh thu | GĐ2: bỏ 2.8.1 đến 2.8.4, T2.11; GĐ6: sửa điều kiện 6F |
 | 86 | Không làm màn hình phụ cho khách, in tem dán ly, ghi nhận tiền tip | GĐ2: bỏ 2.9.1 đến 2.9.3, M2.6 |
 
 ## 11. Ngoài phạm vi

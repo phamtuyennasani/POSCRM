@@ -225,7 +225,7 @@ export function TemplatesClient({
                     );
                   if (f.type === "font")
                     return (
-                      <Field key={f.key} label={f.label} className="md:col-span-2">
+                      <Field group key={f.key} label={f.label} className="md:col-span-2">
                         <Pills<FontScale>
                           value={(draft[f.key] as FontScale) ?? "normal"}
                           onChange={(v) => set(f.key, v)}

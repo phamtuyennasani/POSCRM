@@ -256,7 +256,11 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
                 </Button>
               </div>
             </Field>
-            <Field label="Gắn cho nhóm món" hint="Món trong nhóm và nhóm con đều có lựa chọn này">
+            <Field
+              group
+              label="Gắn cho nhóm món"
+              hint="Món trong nhóm và nhóm con đều có lựa chọn này"
+            >
               <MultiChips
                 value={draft.categoryIds}
                 onChange={(v) => setDraft({ ...draft, categoryIds: v })}
