@@ -1092,6 +1092,13 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 92 | Còn lại theo kênh = doanh thu − tiền hoàn − chiết khấu − phí app; chưa trừ giá vốn (GĐ4) | GĐ2: sửa 2.10.4 |
 | 93 | Ba trang báo cáo vận hành cần quyền xem báo cáo của cả quán | GĐ2: sửa 2.10.1 đến 2.10.4 |
 
+**19/12/2026. Rà soát thu tiền và mẫu in POS**
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 94 | Khi thu đủ, lưu cách tính và số tiền của đơn để in lại, hoàn tiền và phát hành hóa đơn điện tử sau khi đổi cấu hình. Dừng phát hành nếu các khoản thu không khớp. Mã chống trùng chỉ trả lại kết quả cho đúng chi nhánh, người thao tác, loại lệnh và nội dung ban đầu. | GĐ1 · 1B.3.16, T1B.27, T1B.28 |
+| 95 | Dàn lại năm mẫu POS cho giấy 58 và 80 mm. Hóa đơn và tạm tính ghi “Đã bao gồm thuế GTGT” ngay dưới tổng khi có tiền thuế, kể cả khi ẩn bảng chi tiết. Tạm tính sau khi thu một phần làm nổi bật số còn phải trả và chỉ tạo mã chuyển khoản cho phần còn thiếu. | GĐ1 · 1A.3.7, T1A.17 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:

@@ -58,6 +58,7 @@ Chia hai chặng, nghiệm thu từng chặng.
 - [x] 1A.3.4 Migration `print_templates`; mẫu in hóa đơn, tạm tính, phiếu bếp, phiếu hủy, phiếu bàn giao ca (14/12/2026)
 - [x] 1A.3.5 Trang chỉnh mẫu in: bật tắt từng dòng, logo, lời chào, cỡ chữ; xem trước; in thử (14/12/2026)
 - [x] 1A.3.6 Mẫu in hóa đơn và tạm tính: bảng thuế GTGT theo từng thuế suất (giá chưa thuế, tiền thuế), ký hiệu mức thuế cạnh từng món; bật tắt được (14/12/2026)
+- [x] 1A.3.7 Dàn lại hóa đơn, tạm tính, phiếu bếp, hủy món và bàn giao ca cho khổ 58 và 80 mm. Ghi “Đã bao gồm thuế GTGT” sát tổng khi có thuế. Tạm tính nêu rõ số còn phải trả sau mỗi lần thu (19/12/2026)
 
 ### 1A.4 Lõi đơn hàng
 
@@ -136,6 +137,7 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1A.14 Tìm món: gõ "pho bo" ra "Phở bò" (14/12/2026)
 - [x] T1A.15 Luồng: mở bàn, gọi 3 món, gửi bếp, gọi thêm 2 món, gửi bếp lần hai (14/12/2026)
 - [x] T1A.16 Luồng: hai trình duyệt cùng mở một bàn, thêm món ở máy này thấy ở máy kia (14/12/2026)
+- [x] T1A.17 Xem trước năm mẫu đúng tỷ lệ ở cả hai khổ giấy. Kiểm tra ghi chú thuế khi ẩn bảng chi tiết, trường hợp không phát sinh thuế và mã QR theo số còn phải trả (19/12/2026)
 
 ### Thủ công trên thiết bị thật
 
@@ -200,6 +202,7 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.3.13 In hóa đơn tự động, số liên, in lại, mở két tiền (15/12/2026)
 - [x] 1B.3.14 Bán nhanh trả trước cho mang về: chọn món, thu tiền, tự gửi bếp, in hóa đơn có số thứ tự (15/12/2026)
 - [x] 1B.3.15 Thanh toán thẻ: ghi số tiền, máy POS, loại thẻ, mã chuẩn chi, 4 số cuối (không bắt buộc), không nhập số thẻ đầy đủ; thẻ bị từ chối thì đơn còn phải thu, cho thử lại hoặc đổi hình thức; kết ca đối chiếu tổng tiền thẻ theo từng máy POS (15/12/2026)
+- [x] 1B.3.16 Chốt số tiền và cách tính khi thu đủ. Đối chiếu trước khi phát hành hóa đơn điện tử và kiểm tra đúng người, đúng nội dung khi gửi lại lệnh thu (19/12/2026)
 
 ### 1B.4 Ca và thu chi
 
@@ -259,6 +262,8 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] T1B.24 Xuất toàn bộ dữ liệu: đủ các trang, khớp số đơn và tiền theo khoảng ngày, không có mã PIN, mật khẩu (15/12/2026)
 - [x] T1B.25 Sao lưu: lưu trên máy chủ, kiểm tra trọn vẹn, chép ra ổ ngoài, giữ đúng số bản; ổ ngoài không có thì báo lỗi; cảnh báo hết khi lần sau thành công; kết ca thì có việc sao lưu (15/12/2026)
 - [x] T1B.26 Sao lưu rồi khôi phục vào cơ sở dữ liệu trống: đủ dữ liệu; file thiếu phần cuối bị từ chối (15/12/2026)
+- [x] T1B.27 Đổi thuế và làm tròn sau khi thu đủ vẫn giữ số tiền đã chốt khi in lại, hoàn và phát hành sau. Chặn phát hành nếu tổng khoản thu sai (19/12/2026)
+- [x] T1B.28 Dùng lại mã chống trùng cho đơn, số tiền, người thu hoặc thao tác khác bị từ chối. Gửi lại đúng giao dịch chỉ ghi nhận một lần (19/12/2026)
 
 ### Thủ công trên thiết bị thật
 
