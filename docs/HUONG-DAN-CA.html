@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PosCRM | Hướng dẫn ca bán hàng tại bàn</title>
+    <style>
+      @import url("../node_modules/@fontsource/be-vietnam-pro/400.css");
+      @import url("../node_modules/@fontsource/be-vietnam-pro/700.css");
+
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        --ink: #15201b;
+        --green: #08513b;
+        --rule: #b4c5bb;
+        --gutter: 41mm;
+        margin: 0;
+        font: 11pt/1.42 "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+        color: var(--ink);
+        background: #f6f5f1;
+      }
+      main {
+        width: 210mm;
+        margin: 8mm auto;
+        padding: 11mm 12mm;
+        background: white;
+        box-shadow: 0 2px 24px #15201b1a;
+      }
+      h1, h2, p, ol, dl, dd { margin: 0; }
+      header, .brand, .action, button, aside {
+        display: flex;
+        align-items: center;
+      }
+      header { justify-content: space-between; color: var(--green); }
+      .brand { gap: 2mm; font-size: 14pt; letter-spacing: -.04em; }
+      .action {
+        gap: 4mm;
+        font-size: 9pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .09em;
+      }
+      time { padding-left: 4mm; border-left: 1px solid var(--rule); }
+      button {
+        border: 0;
+        padding: 2mm 4mm;
+        gap: 2mm;
+        border-radius: 2mm;
+        font: inherit;
+        background: var(--green);
+        color: white;
+        cursor: pointer;
+      }
+      button:hover { background: #0b6b4e; }
+      svg {
+        width: 1.35em;
+        height: 1.35em;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+        flex-shrink: 0;
+      }
+      h1 { margin: 3mm 0 5mm; font-size: 25pt; line-height: 1.2; letter-spacing: -.035em; }
+      ol { padding: 0; list-style: none; }
+      li, .shift {
+        display: grid;
+        grid-template-columns: var(--gutter) 1fr;
+        padding: 3.1mm 0;
+        border-top: 1px solid var(--rule);
+        break-inside: avoid;
+      }
+      .shift { border-top: 2px solid var(--green); }
+      h2 {
+        color: var(--green);
+        font-size: 13pt;
+        line-height: 1.3;
+        letter-spacing: -.025em;
+      }
+      h2 span {
+        display: block;
+        margin-top: 1.4mm;
+        font-size: 10pt;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: #354b41;
+      }
+      p + p, dl, dl + p { margin-top: 1.4mm; }
+      b { white-space: nowrap; }
+      .example { color: var(--green); }
+      dl > div { display: grid; grid-template-columns: 33mm 1fr; }
+      dl > div + div { margin-top: .8mm; }
+      dt { font-weight: 700; color: var(--green); }
+      aside {
+        gap: 3mm;
+        padding: 3mm 4mm;
+        color: #573a0b;
+        background: #faf5ea;
+        border-left: 1.2mm solid #b98a3e;
+        break-inside: avoid;
+      }
+      aside svg { width: 7mm; height: 7mm; }
+      @media screen and (max-width: 820px) {
+        main { width: 100%; margin: 0; padding: 5vw; }
+        .action { gap: 2mm; }
+        .action time { display: none; }
+        h1 { font-size: clamp(23px, 5.4vw, 32px); margin: 5mm 0; }
+        body { --gutter: 34mm; }
+      }
+      @media screen and (max-width: 620px) {
+        body { font-size: 16px; }
+        li, .shift, dl > div { display: block; }
+        h2 { display: flex; align-items: baseline; gap: 3mm; margin-bottom: 2mm; }
+        h2 span { margin: 0; }
+        dl > div + div { margin-top: 2mm; }
+        .action { font-size: 8pt; }
+        aside { align-items: flex-start; }
+      }
+      @media print {
+        body { background: white; print-color-adjust: exact; }
+        main { margin: 0; box-shadow: none; }
+        button { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong class="brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 21V3l3 1.5L12 3l4 1.5L19 3v18l-3-1.5-4 1.5-4-1.5Z" />
+            <path d="m8.5 12 2.5 2.5 4.5-5" />
+          </svg>
+          PosCRM
+        </strong>
+        <div class="action">
+          Bán tại bàn
+          <time datetime="2026-12-19">19/12/2026</time>
+          <button type="button" onclick="window.print()">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1" />
+            </svg>
+            In A4
+          </button>
+        </div>
+      </header>
+      <h1>Từ gọi món đến thanh toán</h1>
+
+      <section class="shift">
+        <h2>Đầu ca</h2>
+        <div>
+          <p><b>Thu ngân</b> đếm tiền trong két. Nếu chưa có ca, chọn <b>Mở ca</b>, nhập <b>Tiền mặt đầu ca</b> và bấm <b>Mở ca và bắt đầu bán</b>.</p>
+          <p><b>Bếp</b> kiểm tra đúng khu chế biến và bấm <b>Bật chuông</b>.</p>
+        </div>
+      </section>
+
+      <ol>
+        <li>
+          <h2>1. Nhận món<span>Phục vụ</span></h2>
+          <div>
+            <p>Ghi số bàn, số khách, tên món, số phần và yêu cầu riêng. Đọc lại cho khách xác nhận rồi báo thu ngân.</p>
+            <p class="example">“Bàn 6, ba khách, hai phần bò lúc lắc, một phần không hành.”</p>
+          </div>
+        </li>
+        <li>
+          <h2>2. Gửi bếp<span>Thu ngân</span></h2>
+          <div>
+            <p>Vào <b>Phòng bàn</b>, chọn bàn trống, nhập <b>Số khách</b> rồi bấm <b>Mở bàn</b>. Khách gọi thêm thì mở lại đúng bàn đang có khách.</p>
+            <p>Chọn món, kiểm tra số phần và ghi chú. Bấm <b>Gửi bếp</b> (F10) một lần. Nếu chưa thấy báo thành công, xem <b>Lịch sử gửi bếp</b> trước khi gửi lại.</p>
+            <p>Để hủy món đã gửi, ghi lý do và nhờ quản lý nhập PIN.</p>
+          </div>
+        </li>
+        <li>
+          <h2>3. Làm món<span>Bếp</span></h2>
+          <div>
+            <p>Đọc số bàn và ghi chú. Bấm ô cạnh món để chuyển sang <b>Đang làm</b>. Bấm lần nữa khi xong hết hoặc chọn <b>Xong 1 suất</b> nếu mới xong một phần.</p>
+            <p>Với món <b>Chờ cân</b>, nhập số cân thực tế và <b>Lưu cân</b> trước khi báo xong.</p>
+            <p>Nếu hết nguyên liệu, bấm <b>Báo hết món</b>, chọn món và xác nhận. Báo thu ngân bàn nào thiếu món để phục vụ hỏi khách đổi món.</p>
+          </div>
+        </li>
+        <li>
+          <h2>4. Ra món<span>Thu ngân và phục vụ</span></h2>
+          <div>
+            <p>Thu ngân bấm chuông <b>Thông báo</b> và đọc tên món, số bàn cho phục vụ. Nếu thấy “Nay ở Bàn 7”, giao món đến bàn 7.</p>
+            <p>Phục vụ kiểm tra món, mang ra và báo lại để thu ngân bấm <b>Đã mang ra</b>. Khi khách muốn tính tiền, báo số bàn cho thu ngân.</p>
+          </div>
+        </li>
+        <li>
+          <h2>5. Thu tiền<span>Thu ngân</span></h2>
+          <div>
+            <p>Soát món nháp rồi chọn <b>In tạm tính</b> để khách kiểm tra. Bấm <b>Thanh toán</b>&nbsp;(F9). Nếu cần, bật <b>Xuất hóa đơn công ty</b> và điền thông tin.</p>
+            <dl>
+              <div><dt>Tiền mặt</dt><dd>Nhập số tiền <b>Khách đưa</b>, bấm thu và trả tiền thừa.</dd></div>
+              <div><dt>Chuyển khoản</dt><dd>Kiểm tra đúng số tiền vào tài khoản quán rồi mới đánh dấu xác nhận và bấm <b>Đã nhận tiền</b>.</dd></div>
+              <div><dt>Thẻ</dt><dd>Chỉ ghi nhận khi máy POS in phiếu thành công.</dd></div>
+            </dl>
+            <p>Kiểm tra <b>Còn phải thu</b> sau mỗi lần nhận tiền. Khi thấy <b>Đã thu đủ</b>, giao hóa đơn. Thuế GTGT ghi trên phiếu đã nằm trong tổng tiền, không thu thêm.</p>
+          </div>
+        </li>
+      </ol>
+
+      <section class="shift">
+        <h2>Cuối ca<span>Thu ngân</span></h2>
+        <p>Chọn <b>Kết ca</b>, nhập số tờ từng mệnh giá. Đối chiếu tiền thẻ theo từng máy POS. Kiểm tra và ghi lý do chênh lệch nếu có rồi xác nhận bàn giao.</p>
+      </section>
+      <aside>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z" />
+          <path d="M12 9v4m0 3.5v.1" />
+        </svg>
+        <p><b>Chưa rõ đã thu tiền?</b> Khoan thu lại. Xem <b>Đã thu</b> trên đơn hoặc bấm tên mình và chọn <b>Hóa đơn, in lại</b>. Nếu vẫn chưa rõ, báo quản lý trước khi thu tiếp.</p>
+      </aside>
+    </main>
+  </body>
+</html>

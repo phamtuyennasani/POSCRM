@@ -1,5 +1,7 @@
 # Hướng dẫn vận hành tại quán
 
+**Dành cho thu ngân, phục vụ và bếp.** [In hướng dẫn ca bán hàng trên một trang A4](../output/pdf/huong-dan-ca.pdf) hoặc [mở bản HTML](HUONG-DAN-CA.html). Tờ hướng dẫn đi từ mở ca đến bàn giao, kèm cách kiểm tra khi chưa rõ đã thu tiền hay chưa.
+
 Tài liệu cho người cài đặt và chủ quán. Viết cho máy chủ đặt tại quán, các máy khác (máy tính thu ngân, tablet) mở bằng trình duyệt qua wifi của quán. Phần mềm web không làm giao diện cho điện thoại; phục vụ dùng điện thoại sẽ có ứng dụng riêng ở Giai đoạn 7.
 
 ## 1. Máy chủ

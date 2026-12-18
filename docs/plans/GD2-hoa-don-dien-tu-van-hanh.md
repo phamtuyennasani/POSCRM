@@ -1,6 +1,9 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7, 2.10 xong; 2.8, 2.9 bỏ). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+**Đang làm 2.11.** Đã xong 2.2, 2.3, 2.5, 2.6, 2.7, 2.10 và 2.11.1. Tiếp theo là buổi tập với dữ liệu thử (2.11.2). Phần 2.1 còn chờ kết nối thật (2.1.1). Mục 2.4 chuyển sang GĐ7, 2.8 và 2.9 đã bỏ.
+
+Điều kiện của giai đoạn này là nghiệm thu Giai đoạn 1. Các mục nghiệm thu Giai đoạn 1 vẫn đang mở.
+
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
@@ -18,7 +21,7 @@ Quán dùng PosCRM chính thức: mỗi đơn trả đủ có hóa đơn điện
 
 ### 2.1 Hóa đơn điện tử
 
-- [ ] 2.1.1 Hoàn thiện bộ kết nối với nhà cung cấp trên môi trường thật
+- [ ] 2.1.1 Hoàn thiện bộ kết nối với nhà cung cấp trên môi trường thật ⛔ chờ: tài khoản và mẫu hóa đơn đã đăng ký (C2.1)
 - [x] 2.1.2 Ánh xạ dữ liệu đơn sang hóa đơn: người bán, món, đơn giá, số lượng, thu khác, giảm giá (dòng âm theo mức thuế), làm tròn, thuế theo phương pháp của quán; tổng các dòng khớp tổng đơn (15/12/2026)
 - [x] 2.1.3 Đơn trả đủ tự phát hành qua hàng đợi; trạng thái chờ gửi, đã phát hành, lỗi; bật bằng cài đặt nhà cung cấp, có nhà cung cấp "Thử nghiệm" (15/12/2026)
 - [x] 2.1.4 Tự thử lại khi lỗi mạng (liên tục 7 ngày, có mạng lại thì gửi ngay hóa đơn đang chờ); lỗi dữ liệu thì dừng và báo người xử lý (15/12/2026)
@@ -112,7 +115,7 @@ Quy tắc ở KE-HOACH mục 5.8 "Báo cáo vận hành" (quyết định 87 đ�
 
 ### 2.11 Đưa vào dùng chính thức
 
-- [ ] 2.11.1 Tài liệu hướng dẫn một trang cho thu ngân, phục vụ, bếp
+- [x] 2.11.1 Tài liệu hướng dẫn một trang cho thu ngân, phục vụ, bếp · [PDF in A4](../../output/pdf/huong-dan-ca.pdf) · [Bản HTML](../HUONG-DAN-CA.html) (19/12/2026)
 - [ ] 2.11.2 Buổi tập cho nhân viên với dữ liệu thử
 - [ ] 2.11.3 Xóa dữ liệu thử, đặt lại bộ đếm mã chứng từ
 - [ ] 2.11.4 Kế hoạch dự phòng nếu phần mềm lỗi trong giờ bán

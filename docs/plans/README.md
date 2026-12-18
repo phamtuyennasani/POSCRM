@@ -21,7 +21,7 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
-**19/12/2026 · Giai đoạn 2 đang chuẩn bị đưa vào dùng tại quán.** Đã xong báo cáo vận hành (2.10). Tiếp theo là hướng dẫn một trang cho nhân viên (2.11.1).
+**19/12/2026 · Đã xong 2.11.1.** Hướng dẫn ca bán hàng cho thu ngân, phục vụ và bếp có [bản in A4 một trang](../../output/pdf/huong-dan-ca.pdf) và [bản HTML](../HUONG-DAN-CA.html). Tiếp theo là [2.11.2, tập cho nhân viên với dữ liệu thử](GD2-hoa-don-dien-tu-van-hanh.md#211-đưa-vào-dùng-chính-thức).
 
 - **Hóa đơn và thanh toán** (1B.3.16, T1B.27, T1B.28). Số tiền đã chốt được dùng khi in lại, hoàn tiền và gửi hóa đơn điện tử. Gửi lại cùng lệnh chỉ ghi một khoản thu. Hệ thống từ chối dùng lại mã cho giao dịch khác.
 - **Mẫu in POS** (1A.3.7, T1A.17). Đã kiểm tra năm mẫu khổ 58 và 80 mm trên phần mềm. Hóa đơn và tạm tính ghi “Đã bao gồm thuế GTGT” ngay dưới tổng khi có thuế. Bản tạm tính nêu rõ số tiền còn phải trả.
@@ -34,13 +34,13 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 |---|:-:|:-:|:-:|:-:|:-:|
 | 0. Nền tảng | 55/59 | 14/14 | 0/7 | 0/4 | 0/2 |
 | 1. Bán hàng | 122/122 | 45/45 | 0/16 | 0/9 | 0/6 |
-| 2. Hóa đơn điện tử, vận hành | 37/42 | 18/19 | 0/6 | 0/6 | 0/4 |
+| 2. Hóa đơn điện tử, vận hành | 38/42 | 18/19 | 0/6 | 0/6 | 0/4 |
 | 3. Khách hàng | 0/37 | 0/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 0/37 | 0/15 | 0/4 | 0/4 | 0/5 |
 | 5. Nhân viên, kết nối | 0/38 | 0/14 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **214/406** | **77/152** | **0/54** | **0/42** | **0/29** |
+| **Tổng** | **215/406** | **77/152** | **0/54** | **0/42** | **0/29** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 
