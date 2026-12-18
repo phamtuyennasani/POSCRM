@@ -1099,6 +1099,14 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 94 | Khi thu đủ, lưu cách tính và số tiền của đơn để in lại, hoàn tiền và phát hành hóa đơn điện tử sau khi đổi cấu hình. Dừng phát hành nếu các khoản thu không khớp. Mã chống trùng chỉ trả lại kết quả cho đúng chi nhánh, người thao tác, loại lệnh và nội dung ban đầu. | GĐ1 · 1B.3.16, T1B.27, T1B.28 |
 | 95 | Dàn lại năm mẫu POS cho giấy 58 và 80 mm. Hóa đơn và tạm tính ghi “Đã bao gồm thuế GTGT” ngay dưới tổng khi có tiền thuế, kể cả khi ẩn bảng chi tiết. Tạm tính sau khi thu một phần làm nổi bật số còn phải trả và chỉ tạo mã chuyển khoản cho phần còn thiếu. | GĐ1 · 1A.3.7, T1A.17 |
 
+**19/12/2026. Triển khai khách hàng và đặt bàn theo yêu cầu**
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 96 | Triển khai phần mềm GĐ3 song song với các mục chờ thử và nghiệm thu GĐ2. Chưa bật tích điểm và ghi nợ tại quán. Cấu hình gợi ý có thể thay đổi, hạng tính theo chi sau hoàn trong 12 tháng. Chờ chủ quán chốt C3.1–C3.5. | GĐ3 · 3.1, 3.2, 3.4 |
+| 97 | Giữ ngân sách và mã khi bắt đầu thu. Tính lại khi tách, ghép. Ghi nhận bán thẻ, nạp thẻ, thu nợ bằng phiếu thu riêng để phân biệt với tiền bán hàng. | GĐ3 · 3.3, 3.4, 3.6 |
+| 98 | Nhận bàn tại quầy, đưa món đặt trước vào đơn nháp. Trừ cọc trong tạm tính và mã chuyển khoản, xác nhận trừ cọc trước khi thu thêm. Hủy đơn nhận nhầm khi chưa thu sẽ đưa phiếu về lịch. | GĐ3 · 3.5 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:

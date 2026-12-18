@@ -614,16 +614,17 @@ model Area {
 }
 
 model DiningTable {
-  id        String    @id @default(ulid()) @db.Char(26)
-  branchId  String    @map("branch_id") @db.Char(26)
-  areaId    String    @map("area_id") @db.Char(26)
-  name      String    @db.VarChar(50)
-  seats     Int       @default(4)
-  sortOrder Int       @default(0) @map("sort_order")
-  active    Boolean   @default(true)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  reservations Reservation[]
+  id           String        @id @default(ulid()) @db.Char(26)
+  branchId     String        @map("branch_id") @db.Char(26)
+  areaId       String        @map("area_id") @db.Char(26)
+  name         String        @db.VarChar(50)
+  seats        Int           @default(4)
+  sortOrder    Int           @default(0) @map("sort_order")
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  deletedAt    DateTime?     @map("deleted_at")
 
   branch      Branch       @relation(fields: [branchId], references: [id])
   area        Area         @relation(fields: [areaId], references: [id])
@@ -705,19 +706,24 @@ enum ItemSource {
 }
 
 model Order {
-  id            String        @id @default(ulid()) @db.Char(26)
-  branchId      String        @map("branch_id") @db.Char(26)
-  code          String        @db.VarChar(30) // mã hiển thị, ví dụ DH-000123
-  type          OrderType     @default(DINE_IN)
-  status        OrderStatus   @default(OPEN)
-  paymentStatus PaymentStatus @default(UNPAID) @map("payment_status")
-  businessDay   String        @map("business_day") @db.Char(10) // YYYY-MM-DD theo giờ cắt ngày
-  guestCount    Int           @default(1) @map("guest_count")
-  note          String?       @db.VarChar(500)
-  queueNumber   Int?          @map("queue_number") // số thứ tự đơn mang về trong ngày
-  staffId       String?       @map("staff_id") @db.Char(26) // nhân viên phụ trách
-  createdBy     String?       @map("created_by") @db.Char(26)
-  customerId    String?       @map("customer_id") @db.Char(26)
+  reservation     Reservation?
+  usages          PromotionUsage[]
+  benefits        Json?
+  promotionChoice Json?            @map("promotion_choice")
+  loyaltySnapshot Json?            @map("loyalty_snapshot")
+  id              String           @id @default(ulid()) @db.Char(26)
+  branchId        String           @map("branch_id") @db.Char(26)
+  code            String           @db.VarChar(30) // mã hiển thị, ví dụ DH-000123
+  type            OrderType        @default(DINE_IN)
+  status          OrderStatus      @default(OPEN)
+  paymentStatus   PaymentStatus    @default(UNPAID) @map("payment_status")
+  businessDay     String           @map("business_day") @db.Char(10) // YYYY-MM-DD theo giờ cắt ngày
+  guestCount      Int              @default(1) @map("guest_count")
+  note            String?          @db.VarChar(500)
+  queueNumber     Int?             @map("queue_number") // số thứ tự đơn mang về trong ngày
+  staffId         String?          @map("staff_id") @db.Char(26) // nhân viên phụ trách
+  createdBy       String?          @map("created_by") @db.Char(26)
+  customerId      String?          @map("customer_id") @db.Char(26)
 
   // Kênh bán (2.6.1): để trống là theo loại đơn (tại quán, mang về); đơn giao qua app ghi kênh của app
   channelId     String?            @map("channel_id") @db.Char(26)
@@ -731,14 +737,14 @@ model Order {
   priceListId   String?            @map("price_list_id") @db.Char(26) // CHOSEN, FIXED mà để trống: giá niêm yết
 
   // Các bước tính tiền (KE-HOACH 5.3), mỗi bước một cột, do hàm tính tiền duy nhất ghi vào.
-  itemsTotal     Int @default(0) @map("items_total") // tiền hàng (đã trừ giảm giá từng món)
-  orderDiscount  Int @default(0) @map("order_discount") // giảm giá cả đơn
-  surchargeTotal Int @default(0) @map("surcharge_total") // thu khác
-  taxTotal       Int @default(0) @map("tax_total") // tổng tiền thuế (gồm trong giá hoặc cộng thêm)
-  taxAdded       Int @default(0) @map("tax_added") // phần thuế cộng thêm vào tổng
-  rounding       Int @default(0) // số tiền làm tròn (+/-)
-  total          Int @default(0) // tổng phải trả
-  paidTotal      Int @default(0) @map("paid_total")
+  itemsTotal      Int   @default(0) @map("items_total") // tiền hàng (đã trừ giảm giá từng món)
+  orderDiscount   Int   @default(0) @map("order_discount") // giảm giá cả đơn
+  surchargeTotal  Int   @default(0) @map("surcharge_total") // thu khác
+  taxTotal        Int   @default(0) @map("tax_total") // tổng tiền thuế (gồm trong giá hoặc cộng thêm)
+  taxAdded        Int   @default(0) @map("tax_added") // phần thuế cộng thêm vào tổng
+  rounding        Int   @default(0) // số tiền làm tròn (+/-)
+  total           Int   @default(0) // tổng phải trả
+  paidTotal       Int   @default(0) @map("paid_total")
   // Cùng lần tính với total. Đơn đã đóng giữ nguyên chi tiết dù quán đổi thuế, làm tròn.
   pricingSnapshot Json? @map("pricing_snapshot")
 
@@ -1111,21 +1117,22 @@ model AppReceipt {
 
 // Bảng giá (2.6.2, KE-HOACH 5.3): điều kiện để trống là không giới hạn
 model PriceList {
-  id         String    @id @default(ulid()) @db.Char(26)
-  branchId   String    @map("branch_id") @db.Char(26)
-  name       String    @db.VarChar(100)
-  dateFrom   String?   @map("date_from") @db.Char(10) // ngày bán hàng YYYY-MM-DD
-  dateTo     String?   @map("date_to") @db.Char(10)
-  weekdays   Json // 0 = Chủ nhật ... 6 = Thứ 7; [] là mọi ngày
-  timeFrom   String?   @map("time_from") @db.Char(5) // HH:mm; qua nửa đêm được
-  timeTo     String?   @map("time_to") @db.Char(5) // không tính phút này
-  areaIds    Json      @map("area_ids") // [] là mọi khu
-  channelIds Json      @map("channel_ids") // [] là mọi kênh
-  active     Boolean   @default(true)
-  sortOrder  Int       @default(0) @map("sort_order")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
+  customerGroupIds Json?     @map("customer_group_ids")
+  id               String    @id @default(ulid()) @db.Char(26)
+  branchId         String    @map("branch_id") @db.Char(26)
+  name             String    @db.VarChar(100)
+  dateFrom         String?   @map("date_from") @db.Char(10) // ngày bán hàng YYYY-MM-DD
+  dateTo           String?   @map("date_to") @db.Char(10)
+  weekdays         Json // 0 = Chủ nhật ... 6 = Thứ 7; [] là mọi ngày
+  timeFrom         String?   @map("time_from") @db.Char(5) // HH:mm; qua nửa đêm được
+  timeTo           String?   @map("time_to") @db.Char(5) // không tính phút này
+  areaIds          Json      @map("area_ids") // [] là mọi khu
+  channelIds       Json      @map("channel_ids") // [] là mọi kênh
+  active           Boolean   @default(true)
+  sortOrder        Int       @default(0) @map("sort_order")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
   branch Branch          @relation(fields: [branchId], references: [id])
   items  PriceListItem[]
@@ -1200,6 +1207,10 @@ model OrderSurcharge {
 // ───────────────────────────── Thanh toán (1B.3, KE-HOACH 5.4, 5.5) ─────────────────────────────
 
 enum PaymentMethodKind {
+  POINTS
+  DEBT
+  PREPAID
+  DEPOSIT
   CASH // tiền mặt, có tiền thừa, vào két
   BANK // chuyển khoản VietQR
   CARD // thẻ qua máy POS của ngân hàng
@@ -1347,17 +1358,29 @@ model CashTransaction {
   @@map("cash_transactions")
 }
 
-/// Khách hàng tối giản cho thu ngân (1B.3.8): tên, số điện thoại. Hồ sơ đầy đủ ở GĐ3.
 model Customer {
-  id        String    @id @default(ulid()) @db.Char(26)
-  branchId  String    @map("branch_id") @db.Char(26)
-  name      String    @db.VarChar(191)
-  phone     String    @db.VarChar(20) // chỉ chữ số, bắt đầu bằng 0
-  note      String?   @db.VarChar(255)
-  createdBy String?   @map("created_by") @db.Char(26)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  birthday     String?              @db.Char(10)
+  gender       String?              @db.VarChar(20)
+  email        String?              @db.VarChar(191)
+  address      String?              @db.VarChar(255)
+  company      String?              @db.VarChar(191)
+  taxCode      String?              @map("tax_code") @db.VarChar(30)
+  debtLimit    Int                  @default(0) @map("debt_limit")
+  memberships  CustomerMembership[]
+  points       PointTransaction[]
+  debts        CustomerDebt[]
+  cards        PrepaidCard[]
+  prepaid      PrepaidTransaction[]
+  reservations Reservation[]
+  id           String               @id @default(ulid()) @db.Char(26)
+  branchId     String               @map("branch_id") @db.Char(26)
+  name         String               @db.VarChar(191)
+  phone        String               @db.VarChar(20) // chỉ chữ số, bắt đầu bằng 0
+  note         String?              @db.VarChar(255)
+  createdBy    String?              @map("created_by") @db.Char(26)
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  deletedAt    DateTime?            @map("deleted_at")
 
   branch Branch  @relation(fields: [branchId], references: [id])
   orders Order[]
@@ -1532,4 +1555,240 @@ model ConnectionOutage {
 
   @@index([branchId, service, startedAt])
   @@map("connection_outages")
+}
+
+model CrmPolicy {
+  branchId     String  @id @map("branch_id") @db.Char(26)
+  enabled      Boolean @default(false)
+  earnEvery    Int     @default(10000) @map("earn_every")
+  redeemValue  Int     @default(1000) @map("redeem_value")
+  minPoints    Int     @default(50) @map("min_points")
+  maxPercent   Int     @default(50) @map("max_percent")
+  earnDiscount Boolean @default(true) @map("earn_discount")
+  earnRedeemed Boolean @default(false) @map("earn_redeemed")
+  debtEnabled  Boolean @default(false) @map("debt_enabled")
+
+  @@map("crm_policies")
+}
+
+model CustomerTier {
+  id         String @id @default(ulid()) @db.Char(26)
+  branchId   String @map("branch_id") @db.Char(26)
+  name       String @db.VarChar(100)
+  threshold  Int
+  discountBp Int    @map("discount_bp")
+  benefit    String @db.VarChar(255)
+
+  @@unique([branchId, threshold])
+  @@unique([branchId, name])
+  @@map("customer_tiers")
+}
+
+model CustomerGroup {
+  id         String               @id @default(ulid()) @db.Char(26)
+  branchId   String               @map("branch_id") @db.Char(26)
+  name       String               @db.VarChar(100)
+  conditions Json?
+  members    CustomerMembership[]
+
+  @@unique([branchId, name])
+  @@map("customer_groups")
+}
+
+model CustomerMembership {
+  branchId   String        @map("branch_id") @db.Char(26)
+  customerId String        @map("customer_id") @db.Char(26)
+  groupId    String        @map("group_id") @db.Char(26)
+  customer   Customer      @relation(fields: [customerId], references: [id])
+  group      CustomerGroup @relation(fields: [groupId], references: [id])
+
+  @@id([customerId, groupId])
+  @@map("customer_memberships")
+}
+
+model PrepaidCard {
+  id         String               @id @default(ulid()) @db.Char(26)
+  branchId   String               @map("branch_id") @db.Char(26)
+  customerId String               @map("customer_id") @db.Char(26)
+  customer   Customer             @relation(fields: [customerId], references: [id])
+  code       String               @db.VarChar(50)
+  movements  PrepaidTransaction[]
+
+  @@unique([branchId, code])
+  @@index([customerId])
+  @@map("prepaid_cards")
+}
+
+model PointTransaction {
+  id         String   @id @default(ulid()) @db.Char(26)
+  branchId   String   @map("branch_id") @db.Char(26)
+  customerId String   @map("customer_id") @db.Char(26)
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  orderId   String?  @map("order_id") @db.Char(26)
+  paymentId String?  @map("payment_id") @db.Char(26)
+  voucherId String?  @unique @map("voucher_id") @db.Char(26)
+  amount    Int
+  reason    String   @db.VarChar(255)
+  kind      String   @db.VarChar(20)
+  createdBy String   @map("created_by") @db.Char(26)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([paymentId, kind])
+  @@index([branchId, customerId, createdAt])
+  @@index([orderId])
+  @@map("point_transactions")
+}
+
+model CustomerDebt {
+  id         String   @id @default(ulid()) @db.Char(26)
+  branchId   String   @map("branch_id") @db.Char(26)
+  customerId String   @map("customer_id") @db.Char(26)
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  orderId   String?  @map("order_id") @db.Char(26)
+  paymentId String?  @map("payment_id") @db.Char(26)
+  voucherId String?  @unique @map("voucher_id") @db.Char(26)
+  amount    Int
+  reason    String   @db.VarChar(255)
+  kind      String   @db.VarChar(20)
+  createdBy String   @map("created_by") @db.Char(26)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([paymentId, kind])
+  @@index([branchId, customerId, createdAt])
+  @@index([orderId])
+  @@map("customer_debts")
+}
+
+model PrepaidTransaction {
+  id         String      @id @default(ulid()) @db.Char(26)
+  branchId   String      @map("branch_id") @db.Char(26)
+  customerId String      @map("customer_id") @db.Char(26)
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  cardId     String      @map("card_id") @db.Char(26)
+  card       PrepaidCard @relation(fields: [cardId], references: [id])
+  orderId    String?     @map("order_id") @db.Char(26)
+  paymentId  String?     @map("payment_id") @db.Char(26)
+  voucherId  String?     @unique @map("voucher_id") @db.Char(26)
+  amount     Int
+  reason     String      @db.VarChar(255)
+  kind       String      @db.VarChar(20)
+  createdBy  String      @map("created_by") @db.Char(26)
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  @@unique([paymentId, kind])
+  @@index([branchId, customerId, createdAt])
+  @@index([orderId])
+  @@map("prepaid_transactions")
+}
+
+model Promotion {
+  id          String           @id @default(ulid()) @db.Char(26)
+  branchId    String           @map("branch_id") @db.Char(26)
+  name        String           @db.VarChar(150)
+  active      Boolean          @default(true)
+  budget      Int              @default(0)
+  perCustomer Int              @default(0) @map("per_customer")
+  stack       Boolean          @default(false)
+  coded       Boolean          @default(false)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  rule        PromotionRule?
+  codes       PromotionCode[]
+  usages      PromotionUsage[]
+
+  @@index([branchId, active])
+  @@map("promotions")
+}
+
+model PromotionRule {
+  promotionId String    @id @map("promotion_id") @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  promotion   Promotion @relation(fields: [promotionId], references: [id])
+  config      Json
+
+  @@map("promotion_rules")
+}
+
+model PromotionCode {
+  id          String          @id @default(ulid()) @db.Char(26)
+  branchId    String          @map("branch_id") @db.Char(26)
+  promotionId String          @map("promotion_id") @db.Char(26)
+  promotion   Promotion       @relation(fields: [promotionId], references: [id])
+  code        String          @db.VarChar(64)
+  active      Boolean         @default(true)
+  usage       PromotionUsage?
+
+  @@unique([branchId, code])
+  @@map("promotion_codes")
+}
+
+model PromotionUsage {
+  id          String         @id @default(ulid()) @db.Char(26)
+  branchId    String         @map("branch_id") @db.Char(26)
+  promotionId String         @map("promotion_id") @db.Char(26)
+  promotion   Promotion      @relation(fields: [promotionId], references: [id])
+  codeId      String?        @unique @map("code_id") @db.Char(26)
+  code        PromotionCode? @relation(fields: [codeId], references: [id])
+  orderId     String         @map("order_id") @db.Char(26)
+  order       Order          @relation(fields: [orderId], references: [id])
+  customerId  String?        @map("customer_id") @db.Char(26)
+  amount      Int
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  @@unique([orderId, promotionId])
+  @@index([promotionId, customerId])
+  @@map("promotion_usages")
+}
+
+model Reservation {
+  id         String               @id @default(ulid()) @db.Char(26)
+  branchId   String               @map("branch_id") @db.Char(26)
+  customerId String               @map("customer_id") @db.Char(26)
+  customer   Customer             @relation(fields: [customerId], references: [id])
+  tableId    String?              @map("table_id") @db.Char(26)
+  table      DiningTable?         @relation(fields: [tableId], references: [id])
+  guests     Int
+  startAt    DateTime             @map("start_at")
+  endAt      DateTime             @map("end_at")
+  note       String               @db.VarChar(255)
+  status     String               @default("BOOKED") @db.VarChar(20)
+  orderId    String?              @unique @map("order_id") @db.Char(26)
+  order      Order?               @relation(fields: [orderId], references: [id])
+  createdBy  String               @map("created_by") @db.Char(26)
+  deposits   ReservationDeposit[]
+  items      ReservationItem[]
+
+  @@index([branchId, status, startAt])
+  @@index([tableId, startAt])
+  @@map("reservations")
+}
+
+model ReservationItem {
+  id            String      @id @default(ulid()) @db.Char(26)
+  branchId      String      @map("branch_id") @db.Char(26)
+  reservationId String      @map("reservation_id") @db.Char(26)
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  productId     String      @map("product_id") @db.Char(26)
+  name          String      @db.VarChar(191)
+  quantity      Int
+
+  @@map("reservation_items")
+}
+
+model ReservationDeposit {
+  id            String      @id @default(ulid()) @db.Char(26)
+  branchId      String      @map("branch_id") @db.Char(26)
+  reservationId String      @map("reservation_id") @db.Char(26)
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  amount        Int
+  kind          String      @db.VarChar(16)
+  method        String      @db.VarChar(16)
+  voucherId     String?     @unique @map("voucher_id") @db.Char(26)
+  shiftId       String      @map("shift_id") @db.Char(26)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  createdBy     String      @map("created_by") @db.Char(26)
+
+  @@index([branchId, createdAt])
+  @@map("reservation_deposits")
 }
