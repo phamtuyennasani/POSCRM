@@ -44,6 +44,42 @@ export function orderLabel(o: OrderNameParts & { tables: { table: { name: string
   return ORDER_TYPE_LABEL[o.type] ?? o.code;
 }
 
+/** Cột cần đọc để gọi tên đơn theo các bàn lúc đóng đơn. Bàn đầu tiên là bàn chính. */
+export const PLACE_SELECT = {
+  ...ORDER_NAME_SELECT,
+  status: true,
+  completedAt: true,
+  cancelledAt: true,
+  tables: {
+    select: {
+      releasedAt: true,
+      table: { select: { id: true, name: true, area: { select: { id: true, name: true } } } },
+    },
+    orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.OrderSelect;
+
+/** Các bàn của đơn: đơn đang mở lấy bàn chưa trả, đơn đã đóng lấy bàn trả cùng lúc đóng đơn. */
+export function closingSeats<T extends { releasedAt: Date | null }>(o: {
+  completedAt: Date | null;
+  cancelledAt: Date | null;
+  tables: T[];
+}): T[] {
+  const closedAt = (o.completedAt ?? o.cancelledAt)?.getTime();
+  return o.tables.filter((t) =>
+    closedAt == null ? !t.releasedAt : t.releasedAt?.getTime() === closedAt,
+  );
+}
+
+/** Tên đơn theo bàn lúc đóng: đơn đã chuyển bàn chỉ ghi bàn cuối. */
+export function placeLabel(o: Prisma.OrderGetPayload<{ select: typeof PLACE_SELECT }>) {
+  return orderLabel({ ...o, tables: closingSeats(o) });
+}
+
+/** Khóa gộp theo kênh: mỗi app một khóa, còn lại theo loại đơn. */
+export const channelKey = (o: { type: string; channelName: string | null }) =>
+  o.channelName ? `APP:${o.channelName}` : o.type;
+
 interface BuildInput {
   kind: SalesReport["kind"];
   title: string;
@@ -133,7 +169,7 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
   const types = new Map<string, { type: string; label: string; amount: number; count: number }>();
   for (const o of orders) {
     // Đơn từ app tính riêng từng app (2.7)
-    const key = o.channelName ? `APP:${o.channelName}` : o.type;
+    const key = channelKey(o);
     const t = types.get(key) ?? {
       type: key,
       label: o.channelName ?? ORDER_TYPE_LABEL[o.type] ?? o.type,
@@ -148,10 +184,6 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
 
   // Hủy món: món đã gửi bếp bị hủy trong kỳ, kể cả hủy theo cả đơn (KE-HOACH 5.8)
   const window = { gte: input.start, lt: input.end };
-  const labelSelect = {
-    ...ORDER_NAME_SELECT,
-    tables: { select: { table: { select: { name: true } } } },
-  } as const;
   const cancelled = await prisma.orderItem.findMany({
     where: {
       parentId: null,
@@ -172,13 +204,13 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
       cancelledBy: true,
       cancelApprovedBy: true,
       cancelledAt: true,
-      order: { select: { ...labelSelect, provisionalAt: true } },
+      order: { select: { ...PLACE_SELECT, firstProvisionalAt: true } },
     },
     orderBy: { cancelledAt: "asc" },
   });
   const cancelledOrders = await prisma.order.findMany({
     where: { branchId, status: "CANCELLED", cancelledAt: window },
-    select: { ...labelSelect, cancelReason: true, cancelledAt: true, cancelledBy: true },
+    select: { ...PLACE_SELECT, cancelReason: true, cancelledBy: true },
     orderBy: { cancelledAt: "asc" },
   });
   const voucherRows = await prisma.cashTransaction.findMany({
@@ -230,14 +262,17 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
     return {
       at: c.cancelledAt!.toISOString(),
       order: c.order.code,
-      label: orderLabel(c.order),
+      label: placeLabel(c.order),
       name: c.name,
       qty,
       amount,
       reason,
       by: c.cancelledBy ? (who.get(c.cancelledBy) ?? null) : null,
       approvedBy: c.cancelApprovedBy ? (who.get(c.cancelApprovedBy) ?? null) : null,
-      afterProvisional: !!(c.order.provisionalAt && c.order.provisionalAt < c.cancelledAt!),
+      // So với lần in đầu tiên: hủy món rồi in lại tạm tính vẫn phải thấy (2.10.3)
+      afterProvisional: !!(
+        c.order.firstProvisionalAt && c.order.firstProvisionalAt < c.cancelledAt!
+      ),
     };
   });
 
@@ -305,7 +340,7 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
     },
     cancelledOrders: cancelledOrders.map((o) => ({
       code: o.code,
-      label: orderLabel(o),
+      label: placeLabel(o),
       reason: o.cancelReason,
       at: o.cancelledAt!.toISOString(),
       by: o.cancelledBy ? (who.get(o.cancelledBy) ?? null) : null,

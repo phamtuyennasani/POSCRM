@@ -55,10 +55,11 @@ export async function openPos(page: Page, who: { name: string; pin: string }) {
 export async function freeTable(page: Page, table: string) {
   await page.getByRole("tab", { name: "Phòng bàn" }).click();
   const tile = page.getByTestId(`ban-${table}`);
-  if (!(await tile.textContent())?.includes("Có khách")) return;
+  if (!/Có khách|Đã in tạm tính/.test((await tile.textContent()) ?? "")) return;
   await tile.click();
   await cancelCurrentOrder(page);
   await page.getByRole("tab", { name: "Phòng bàn" }).click();
+  await expect(tile).toContainText("Trống");
 }
 
 /** Hủy đơn đang mở; đơn đã gửi bếp thì quản lý nhập PIN duyệt. */

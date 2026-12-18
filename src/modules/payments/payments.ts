@@ -475,9 +475,14 @@ export async function printProvisional(
         ? (await sendDraftsInTx(tx, actor, order)).ticketIds
         : [];
       const count = order.provisionalCount + 1;
+      const now = new Date();
       await tx.order.update({
         where: { id: orderId },
-        data: { provisionalCount: count, provisionalAt: new Date() },
+        data: {
+          provisionalCount: count,
+          provisionalAt: now,
+          firstProvisionalAt: order.firstProvisionalAt ?? now,
+        },
       });
       await writeAudit(tx, actor, {
         action: "order.provisional",

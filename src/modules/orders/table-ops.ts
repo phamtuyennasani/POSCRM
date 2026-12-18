@@ -126,6 +126,12 @@ async function nextSortOrder(tx: Tx, orderId: string) {
   return (edge._max.sortOrder ?? 0) + 1;
 }
 
+/** Mốc in tạm tính sớm nhất của các đơn góp món vào một đơn (2.10.3). */
+function earliest(times: (Date | null)[]) {
+  const list = times.filter((t): t is Date => !!t).map((t) => t.getTime());
+  return list.length ? new Date(Math.min(...list)) : null;
+}
+
 async function newOrderRow(
   tx: Tx,
   actor: AuditActor,
@@ -138,8 +144,8 @@ async function newOrderRow(
     customerId: string | null;
     openedAt: Date;
     queueNumber: number | null;
-    // Đơn tách ra giữ kênh và bảng giá đã chọn của đơn gốc (2.6.4)
-    from: Pick<Locked, "channelId" | "priceListMode" | "priceListId">;
+    // Đơn tách ra giữ kênh, bảng giá đã chọn (2.6.4) và mốc in tạm tính đầu tiên (2.10.3) của đơn gốc
+    from: Pick<Locked, "channelId" | "priceListMode" | "priceListId" | "firstProvisionalAt">;
   },
 ) {
   const n = await nextSequence(actor.branchId, "DH", "", tx);
@@ -158,6 +164,7 @@ async function newOrderRow(
       channelId: data.from.channelId,
       priceListMode: data.from.priceListMode,
       priceListId: data.from.priceListId,
+      firstProvisionalAt: data.from.firstProvisionalAt,
       tables: { create: data.tableIds.map((tableId) => ({ tableId })) },
     },
   });
@@ -472,6 +479,7 @@ export async function mergeOrders(
         guestCount: Math.min(guests, 500),
         customerId,
         note: notes.join(" · ").slice(0, 500) || null,
+        firstProvisionalAt: earliest([target, ...sources].map((o) => o.firstProvisionalAt)),
         // Đơn mang về nhận thêm bàn thì thành đơn tại bàn
         ...(target.type === "TAKEAWAY" && keptTables ? { type: "DINE_IN" as const } : {}),
       },
@@ -634,7 +642,10 @@ export async function splitOrder(
         const locked = await lockOrder(tx, actor.branchId, pick.orderId, null);
         await tx.order.update({
           where: { id: locked.id },
-          data: { guestCount: Math.min(500, locked.guestCount + guests) },
+          data: {
+            guestCount: Math.min(500, locked.guestCount + guests),
+            firstProvisionalAt: earliest([locked.firstProvisionalAt, source.firstProvisionalAt]),
+          },
         });
         target = {
           id: locked.id,

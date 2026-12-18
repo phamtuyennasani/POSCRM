@@ -265,3 +265,15 @@ export async function getInvoice(branchId: string, id: string, onlyUser?: string
   };
 }
 export type InvoiceDetail = Awaited<ReturnType<typeof getInvoice>>;
+
+/** Đơn đã đóng để mở thẳng từ báo cáo (2.10): mã và ngày bán hàng lúc đóng. */
+export async function closedOrder(branchId: string, id: string) {
+  const o = await prisma.order.findFirst({
+    where: { id, branchId, status: { in: ["COMPLETED", "CANCELLED"] } },
+    select: { id: true, code: true, completedAt: true, cancelledAt: true },
+  });
+  const at = o?.completedAt ?? o?.cancelledAt;
+  if (!o || !at) return null;
+  const s = await getSettings(branchId);
+  return { id: o.id, code: o.code, day: businessDay(at, s["day.cutoff"], s["day.timezone"]) };
+}

@@ -6,7 +6,13 @@ import { SettingsClient } from "./settings-client";
 
 export const metadata: Metadata = { title: "Cài đặt chung" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: PageProps<"/quan-ly/cai-dat">) {
   const me = await pageUserWith(P.SYSTEM);
-  return <SettingsClient initial={await getSettings(me.branchId)} />;
+  const { tab } = await searchParams;
+  return (
+    <SettingsClient
+      initial={await getSettings(me.branchId)}
+      initialTab={tab === "bao-cao" ? "reports" : "store"}
+    />
+  );
 }

@@ -360,6 +360,27 @@ Chi tiết khi tách:
 - **Phân quyền xem**: người có quyền báo cáo "chỉ ca của mình" (thu ngân) chỉ xem hóa đơn và báo cáo của các ca mình mở hoặc kết, không xem báo cáo cả ngày và số liệu Tổng quan. Quản lý, chủ quán xem tất cả.
 - **Trang Tổng quan**: doanh thu, số hóa đơn, lượt khách, bàn đang dùng và khách đang ngồi, món bán chạy, hủy món theo lý do, doanh thu 14 ngày gần nhất, tiền mặt lý thuyết trong két của ca đang mở. So sánh doanh thu hôm nay với cùng thứ tuần trước, tính tới cùng giờ.
 
+**Báo cáo vận hành (2.10)** gồm ba trang: "Bán hàng theo kỳ", "Hủy món, giảm giá, hoàn tiền", "Dấu hiệu bất thường". Chọn kỳ: hôm nay, hôm qua, 7 ngày, tháng này, tháng trước, hoặc từ ngày đến ngày (tối đa một năm). Cả ba cần quyền xem báo cáo của cả quán và xuất được Excel.
+
+- **Bán hàng theo kỳ**: cùng một tập hóa đơn xem theo năm cách, tổng của cách nào cũng bằng doanh thu của kỳ:
+  - *Thời gian*: theo ngày bán hàng, theo giờ trong ngày, theo thứ, theo tháng. Giờ và thứ lấy lúc thu đủ tiền.
+  - *Nhân viên*: doanh thu tính cho nhân viên phụ trách đơn. Cột "tiền đã thu" tính cho người bấm thu tiền.
+  - *Món*: số lượng, tiền giảm, thành tiền (sau giảm giá từng món, trước giảm giá cả đơn), tỷ trọng, gộp được theo nhóm món. Riêng cách xem này tổng là tiền hàng, không phải doanh thu.
+  - *Phòng bàn*: đơn ngồi nhiều bàn tính cả cho bàn chính (bàn đầu tiên lúc thu tiền), không chia. Có thời gian ngồi trung bình. Đơn mang về, đơn app để dòng riêng.
+  - *Kênh bán*: tại quán, mang về, từng app. **Còn lại = doanh thu − tiền hoàn trong kỳ − chiết khấu app − phí app.** Chiết khấu và phí lấy đúng số ở trang Đối soát app. Giá vốn trừ thêm ở GĐ4.
+- **Hủy món, giảm giá, hoàn tiền**: mỗi loại xem tổng, theo lý do, theo người làm, từng lần kèm người duyệt.
+  - Hủy món: như quy tắc hủy món ở trên. Kèm danh sách đơn hủy cả đơn.
+  - Giảm giá: lấy ở các hóa đơn thu đủ tiền trong kỳ, gồm giảm giá món và giảm giá cả đơn, nên khớp với báo cáo cuối ngày. Sửa giá món liệt kê riêng, không cộng vào tiền giảm giá.
+  - Hoàn tiền: các phiếu hoàn lập trong kỳ.
+- **Dấu hiệu bất thường**: liệt kê để chủ quán xem lại, không chặn thao tác, không kết luận ai làm sai.
+  - *Hủy món sau khi in tạm tính*: so với lần in tạm tính **đầu tiên** của đơn, vì hủy món rồi in lại là cách che dấu dễ gặp nhất. Đơn tách ra, đơn nhận ghép giữ mốc này của đơn gốc. Hủy cả đơn tính một lần.
+  - *In tạm tính nhiều lần*: từ 2 lần trở lên, hiện số tiền từng lần in. Tổng giảm mà không phải do khách trả lại món khi kiểm đồ thì đánh dấu đỏ.
+  - *Đơn mở quá lâu*: quá 3 giờ từ lúc mở tới lúc thu đủ hoặc hủy; đơn đang mở thì tính tới lúc xem.
+  - *Mở két không có giao dịch*: thu ngân bấm "Mở két", in thử có mở két, hoặc mở két để đếm tiền mà 30 phút sau chưa kết ca. Mở két do thu tiền, phiếu thu chi, phiếu hoàn, mở ca, kết ca không tính.
+  - *Tỷ lệ hủy món, giảm giá theo nhân viên*: tỷ lệ hủy = tiền món hủy ÷ tiền hàng (gồm món hủy); tỷ lệ giảm = tiền giảm giá ÷ tiền hàng. Xem theo người thao tác hoặc theo nhân viên phụ trách đơn. Đánh dấu khi gấp 2 lần phần còn lại của quán và có từ 3 lần trở lên.
+  - Số lần in, số giờ, số lần gấp đổi được trong Cài đặt.
+- **Mở két ngoài giao dịch**: nút "Mở két" trong menu ca của thu ngân, phải chọn lý do (đổi tiền lẻ, kiểm tra tiền, khác), theo quyền "Mở két không có giao dịch" (thu ngân cần PIN quản lý), ghi nhật ký.
+
 ### 5.9 Xuất toàn bộ dữ liệu
 
 - Dữ liệu là của quán (cải tiến #16): người có quyền "Xuất toàn bộ dữ liệu" (mặc định chỉ chủ quán) tải về một file Excel nhiều trang bất cứ lúc nào. Mỗi lần xuất ghi vào nhật ký.
@@ -1058,6 +1079,18 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 |---|---|---|
 | 85 | Không làm phần giao đi do quán tự giao (người giao, trạng thái chuyến, thu hộ, đối soát): quán tự giao thì nhập như bán mang về, không có loại "giao đi" riêng; phí ship không tính vào đơn hàng, nên không nằm trong tổng tiền, hóa đơn và doanh thu | GĐ2: bỏ 2.8.1 đến 2.8.4, T2.11; GĐ6: sửa điều kiện 6F |
 | 86 | Không làm màn hình phụ cho khách, in tem dán ly, ghi nhận tiền tip | GĐ2: bỏ 2.9.1 đến 2.9.3, M2.6 |
+
+**18/12/2026: báo cáo vận hành** (mục 5.8, chờ bạn xem lại).
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 87 | Báo cáo bán hàng theo kỳ: giờ tính lúc thu đủ tiền; doanh thu tính cho nhân viên phụ trách đơn, kèm cột tiền đã thu theo người thu; đơn nhiều bàn tính cho bàn chính | GĐ2: sửa 2.10.1 |
+| 88 | Giảm giá trong báo cáo lấy theo hóa đơn thu đủ trong kỳ; sửa giá món liệt kê riêng, không cộng vào tiền giảm giá | GĐ2: sửa 2.10.2 |
+| 89 | Hủy món sau tạm tính tính từ lần in tạm tính đầu tiên, không phải lần in cuối; áp dụng cả báo cáo cuối ngày và Tổng quan | GĐ2: sửa 2.10.3 |
+| 90 | Ngưỡng bất thường ban đầu: in tạm tính từ 2 lần, đơn mở quá 3 giờ, tỷ lệ hủy hoặc giảm giá gấp 2 lần phần còn lại của quán và từ 3 lần; đổi được trong Cài đặt | GĐ2: sửa 2.10.3 |
+| 91 | Thêm nút "Mở két" cho thu ngân, phải chọn lý do, theo quyền "Mở két không có giao dịch". Mở két để đếm tiền mà 30 phút sau chưa kết ca cũng tính là bất thường | GĐ2: sửa 2.10.3 |
+| 92 | Còn lại theo kênh = doanh thu − tiền hoàn − chiết khấu − phí app; chưa trừ giá vốn (GĐ4) | GĐ2: sửa 2.10.4 |
+| 93 | Ba trang báo cáo vận hành cần quyền xem báo cáo của cả quán | GĐ2: sửa 2.10.1 đến 2.10.4 |
 
 ## 11. Ngoài phạm vi
 

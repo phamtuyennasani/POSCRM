@@ -1,4 +1,5 @@
 import "server-only";
+import type { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
 import { badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
@@ -26,6 +27,7 @@ import {
   cashTransactionSchema,
   closeShiftSchema,
   countTotal,
+  drawerSchema,
   openShiftSchema,
   shiftName,
   type CashKind,
@@ -596,6 +598,24 @@ export async function closeShift(
 
 /** Khoảng chờ từ lúc kết ca đến lúc sao lưu. */
 export const BACKUP_AFTER_CLOSE_MS = 2 * 60_000;
+
+/** Nút "Mở két" ngoài giao dịch (2.10.3, quyết định 91): phải có lý do, quyền kiểm tra ở API. */
+export async function openDrawerManually(
+  actor: AuditActor,
+  raw: z.input<typeof drawerSchema>,
+  approvedBy: { id: string; name: string } | null,
+) {
+  const { reason } = drawerSchema.parse(raw);
+  await openCashDrawer(actor.branchId, `drawer:manual:${newId()}`);
+  await writeAudit(prisma, actor, {
+    action: "cash.drawer_open",
+    entityType: "drawer",
+    entityLabel: "Mở két ngoài giao dịch",
+    reason,
+    approvedBy,
+  });
+  return { ok: true };
+}
 
 /** Mở két để đếm tiền lúc kết ca (ghi nhật ký như mọi lần mở két không có giao dịch). */
 export async function openDrawerForCount(actor: AuditActor, shiftId: string) {

@@ -77,6 +77,18 @@ export function formatDuration(minutes: number): string {
   return `${h}g${pad(m)}′`;
 }
 
+/** Khoảng thời gian viết trong câu: "45 phút", "3 giờ", "5 giờ 06 phút", "3 ngày 23 giờ". */
+export function formatSpan(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes));
+  const hours = Math.floor(m / 60);
+  const rest = (n: number, unit: string) => (n ? ` ${String(n).padStart(2, "0")} ${unit}` : "");
+  if (hours >= 24) {
+    const left = hours % 24;
+    return `${Math.floor(hours / 24)} ngày${left ? ` ${left} giờ` : ""}`;
+  }
+  return hours ? `${hours} giờ${rest(m % 60, "phút")}` : `${m} phút`;
+}
+
 export function greeting(at: Date, timeZone = DEFAULT_TIMEZONE): string {
   const h = localParts(at, timeZone).hour;
   if (h < 11) return "Chào buổi sáng";

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutGrid,
   ReceiptText,
@@ -52,9 +52,12 @@ export function AdminSidebar({
 }) {
   const path = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const activeGroup = ADMIN_NAV.find((g) =>
-    g.children?.some((c) => path === c.href || path.startsWith(c.href + "/")),
-  )?.key;
+  // Mục khớp dài nhất: /quan-ly/bao-cao/ban-hang chỉ sáng "Bán hàng theo kỳ", không sáng mục cha
+  const activeHref = ADMIN_NAV.flatMap((g) => g.children ?? [])
+    .map((c) => c.href)
+    .filter((h) => path === h || path.startsWith(h + "/"))
+    .sort((a, b) => b.length - a.length)[0];
+  const activeGroup = ADMIN_NAV.find((g) => g.children?.some((c) => c.href === activeHref))?.key;
   const [open, setOpen] = useState<Record<string, boolean>>(
     activeGroup ? { [activeGroup]: true } : {},
   );
@@ -67,7 +70,7 @@ export function AdminSidebar({
   const nav = (
     <nav
       aria-label="Menu quản lý"
-      className="flex h-full flex-col gap-0.5 overflow-y-auto px-3 py-[18px]"
+      className="flex h-full flex-col gap-0.5 overflow-y-auto px-3 py-[18px] [&>*]:shrink-0"
     >
       <div className="flex items-center gap-2.5 px-2 pb-3.5">
         <LogoMark dark />
@@ -137,25 +140,26 @@ export function AdminSidebar({
                     c.ready &&
                     (!c.full || grants[c.permission] === "ALL") &&
                     (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));
-                  const active = path === c.href || path.startsWith(c.href + "/");
+                  const active = c.href === activeHref;
                   return allowed ? (
                     <Link
                       key={c.href}
                       href={c.href}
                       onClick={() => setMobileOpen(false)}
                       className={cn(
-                        "flex h-[34px] items-center rounded-[8px] px-2.5 text-sm",
+                        "flex min-h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-sm leading-tight",
                         active
                           ? "bg-brand-950 font-semibold text-white"
                           : "text-ink-2 hover:bg-sunk",
                       )}
                     >
                       {c.label}
+                      {c.badge ? <NavBadge url={c.badge} path={path} /> : null}
                     </Link>
                   ) : (
                     <div
                       key={c.href}
-                      className="flex h-[34px] items-center rounded-[8px] px-2.5 text-sm text-ghost"
+                      className="flex min-h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-sm leading-tight text-ghost"
                     >
                       {c.label}
                       {c.phase ? (
@@ -254,5 +258,28 @@ export function AdminSidebar({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Số việc cần xem của hôm nay cạnh tên mục; tải lại mỗi khi đổi trang. Bằng 0 hoặc lỗi thì ẩn. */
+function NavBadge({ url, path }: { url: string; path: string }) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    apiFetch<{ count: number }>(url)
+      .then((r) => alive && setCount(r.count))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [url, path]);
+  if (!count) return null;
+  return (
+    <span
+      className="num ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-50 px-1.5 text-[11px] font-bold text-danger-700"
+      title="Số sự việc của hôm nay"
+    >
+      {count > 99 ? "99+" : count}
+    </span>
   );
 }

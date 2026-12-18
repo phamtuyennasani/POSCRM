@@ -65,6 +65,22 @@ export const SETTINGS = {
     default: "nearest",
     label: "Cách làm tròn",
   },
+  // Ngưỡng báo cáo dấu hiệu bất thường (2.10.3, quyết định 90)
+  "anomaly.provisionalPrints": {
+    schema: z.number().int().min(2).max(20),
+    default: 2,
+    label: "Dấu hiệu bất thường: in tạm tính từ (lần)",
+  },
+  "anomaly.openMinutes": {
+    schema: z.number().int().min(30).max(1440),
+    default: 180,
+    label: "Dấu hiệu bất thường: đơn mở quá (phút)",
+  },
+  "anomaly.rateTimes": {
+    schema: z.number().min(1.1).max(20),
+    default: 2,
+    label: "Dấu hiệu bất thường: tỷ lệ hủy, giảm giá gấp (lần)",
+  },
   // Hạn mức giảm giá thu ngân tự làm không cần PIN quản lý (KE-HOACH 5.6, 1B.2.2, 1B.2.3).
   // Chỉ áp cho người có quyền giảm giá ở mức "cần PIN quản lý"; 0 là mọi lần giảm đều cần PIN.
   "discount.itemPercent": {

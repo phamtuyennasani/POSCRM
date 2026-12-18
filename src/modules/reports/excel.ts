@@ -16,7 +16,7 @@ import {
 
 const MONEY = "#,##0";
 
-function sheet(wb: ExcelJS.Workbook, name: string, columns: Partial<ExcelJS.Column>[]) {
+export function sheet(wb: ExcelJS.Workbook, name: string, columns: Partial<ExcelJS.Column>[]) {
   const ws = wb.addWorksheet(name);
   ws.columns = columns;
   ws.getRow(1).font = { bold: true };
@@ -25,7 +25,7 @@ function sheet(wb: ExcelJS.Workbook, name: string, columns: Partial<ExcelJS.Colu
   return ws;
 }
 
-const money = (header: string, key: string, width = 14): Partial<ExcelJS.Column> => ({
+export const money = (header: string, key: string, width = 14): Partial<ExcelJS.Column> => ({
   header,
   key,
   width,

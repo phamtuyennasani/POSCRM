@@ -11,6 +11,8 @@ export interface NavLeaf {
   full?: boolean;
   ready: boolean;
   phase?: string;
+  /** API trả về {count}: số việc của hôm nay, hiện cạnh tên mục */
+  badge?: string;
 }
 
 export interface NavGroup {
@@ -165,9 +167,36 @@ export const ADMIN_NAV: NavGroup[] = [
     key: "reports",
     label: "Báo cáo",
     icon: "chart",
-    href: "/quan-ly/bao-cao",
-    permission: P.REPORT,
-    ready: true,
+    children: [
+      {
+        label: "Cuối ngày, theo ca",
+        href: "/quan-ly/bao-cao",
+        permission: P.REPORT,
+        ready: true,
+      },
+      {
+        label: "Bán hàng theo kỳ",
+        href: "/quan-ly/bao-cao/ban-hang",
+        permission: P.REPORT,
+        full: true,
+        ready: true,
+      },
+      {
+        label: "Hủy, giảm giá, hoàn tiền",
+        href: "/quan-ly/bao-cao/huy-giam-hoan",
+        permission: P.REPORT,
+        full: true,
+        ready: true,
+      },
+      {
+        label: "Dấu hiệu bất thường",
+        href: "/quan-ly/bao-cao/bat-thuong",
+        permission: P.REPORT,
+        full: true,
+        ready: true,
+        badge: "/api/reports/anomalies/today",
+      },
+    ],
   },
   {
     key: "system",

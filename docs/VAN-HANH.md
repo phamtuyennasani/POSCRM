@@ -227,3 +227,21 @@ Khách gọi điện đặt, quán tự giao thì không phải đơn app: bấm
 - App chuyển tiền thì bấm **Đánh dấu đã nhận**, bỏ chọn đơn app chưa trả, nhập đúng số tiền về tài khoản. Lệch thì phải ghi lý do, ví dụ app trừ quảng cáo hoặc trừ thuế.
 - Đánh dấu nhầm thì bấm **Hủy** ở mục Các lần nhận tiền rồi làm lại.
 - **Kỳ trước còn …** nghĩa là có đơn cũ app chưa trả; chọn lại khoảng ngày để xem và đánh dấu.
+
+## 15. Báo cáo vận hành, mở két
+
+Ba trang ở **Quản lý → Báo cáo**, cần quyền xem báo cáo cả quán. Chọn kỳ ở đầu trang, tối đa một năm; nút **Xuất Excel** tải đúng kỳ đang xem.
+
+- **Bán hàng theo kỳ**: doanh thu theo ngày, giờ, thứ, tháng; theo nhân viên; theo món, nhóm món; theo phòng bàn; theo kênh bán. Giờ lấy lúc khách trả đủ tiền, không phải lúc gọi món. Doanh thu tính cho nhân viên phụ trách đơn; ai bấm thu tiền xem ở cột **Tiền đã thu**. **Còn lại** ở cách xem Kênh bán đã trừ tiền hoàn, chiết khấu và phí app, chưa trừ giá vốn.
+- **Hủy, giảm giá, hoàn tiền**: theo lý do, theo người làm, rồi từng lần kèm người duyệt. Bấm mã đơn để mở hóa đơn. Danh sách dài hơn 300 dòng thì xuất Excel để xem đủ.
+- **Dấu hiệu bất thường**: các thao tác nên xem lại. Số đỏ cạnh tên trang là số sự việc của hôm nay. Bấm vào một ô đếm để chỉ xem loại đó.
+
+Đọc trang Dấu hiệu bất thường:
+
+- **Hủy sau tạm tính**: khách đã xem phiếu tạm tính rồi mới có món bị hủy. Tính từ lần in đầu tiên, nên hủy rồi in lại phiếu mới vẫn hiện.
+- **Tạm tính nhiều lần**: xem số tiền từng lần in. Nhãn đỏ là tiền giảm mà không phải do khách trả lại món.
+- **Mở két**: mở két mà không thu, chi, hoàn tiền; gồm cả mở két để đếm tiền rồi 30 phút sau chưa kết ca.
+- **Tỷ lệ theo nhân viên**: so một người với phần còn lại của quán. **Người thao tác** là người bấm hủy, bấm giảm giá; **Nhân viên phụ trách đơn** là người đứng tên đơn, dù ai bấm.
+- Danh sách quá dài hoặc quá ít thì đổi mức ở **Quản lý → Hệ thống → Cài đặt chung → Báo cáo**. Đổi xong, các kỳ cũ cũng tính lại.
+
+Mở két khi không thu tiền, ví dụ đổi tiền lẻ: trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.

@@ -20,6 +20,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/field";
+import { Chips } from "@/components/ui/chips";
 import { MoneyInput } from "@/components/ui/money-input";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
@@ -32,6 +33,7 @@ import {
   CASH_CATEGORIES,
   CASH_KIND_LABEL,
   DENOMINATIONS,
+  DRAWER_REASONS,
   OTHER_CATEGORY,
   countTotal,
   type CashKind,
@@ -100,6 +102,16 @@ export function ShiftChip() {
           >
             <ArrowUpRight size={16} /> Phiếu thu, phiếu chi
           </button>
+          {can(P.DRAWER_OPEN) ? (
+            <button
+              type="button"
+              className={item}
+              onClick={() => (setOpen(false), setDialog({ kind: "drawer" }))}
+              data-testid="menu-mo-ket"
+            >
+              <Vault size={16} /> Mở két
+            </button>
+          ) : null}
           <button
             type="button"
             className={item}
@@ -247,6 +259,81 @@ export function OpenShiftDialog({ then, onClose }: { then?: "payment"; onClose: 
               </b>
             </span>
           </div>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
+// ───────────────────────────── Mở két ngoài giao dịch ─────────────────────────────
+
+/** Mở két không gắn hóa đơn (2.10.3): chọn lý do; thu ngân cần PIN quản lý; hiện ở Dấu hiệu bất thường. */
+export function DrawerDialog({ onClose }: { onClose: () => void }) {
+  const { me } = usePos();
+  const withApproval = useApproval();
+  const [choice, setChoice] = useState("");
+  const [other, setOther] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reason = choice === OTHER_CATEGORY ? other.trim() : choice;
+
+  async function open() {
+    setBusy(true);
+    try {
+      await withApproval(
+        { permission: P.DRAWER_OPEN, what: "mở két", userName: me.name },
+        (approval) => apiFetch("/api/drawer", { body: { reason }, approval }),
+      );
+      toast.success("Đã mở két", reason);
+      onClose();
+    } catch (e) {
+      if (!(e instanceof ApprovalCancelled)) toast.error("Chưa mở được két", errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Mở két"
+      description="Dùng khi không thu tiền, ví dụ đổi tiền lẻ. Mỗi lần mở đều ghi lại để chủ quán xem. Lấy tiền ra, bỏ tiền vào thì lập phiếu thu, phiếu chi."
+      dismissable={!busy}
+      footer={
+        <>
+          <Button size="lg" onClick={onClose} disabled={busy}>
+            Thôi
+          </Button>
+          <Button
+            size="lg"
+            variant="primary"
+            loading={busy}
+            disabled={!reason}
+            onClick={() => void open()}
+            data-testid="xac-nhan-mo-ket"
+          >
+            Mở két
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label="Lý do" required group>
+          <Chips
+            value={choice}
+            onChange={setChoice}
+            items={[...DRAWER_REASONS, OTHER_CATEGORY].map((r) => ({ value: r, label: r }))}
+          />
+        </Field>
+        {choice === OTHER_CATEGORY ? (
+          <Input
+            value={other}
+            onChange={(e) => setOther(e.target.value)}
+            maxLength={200}
+            placeholder="Ghi lý do mở két"
+            aria-label="Ghi lý do mở két"
+            autoFocus
+          />
         ) : null}
       </div>
     </Dialog>

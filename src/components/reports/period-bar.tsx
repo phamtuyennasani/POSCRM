@@ -1,0 +1,130 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { Input } from "@/components/ui/field";
+import { Pills } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
+import { useApi } from "@/lib/client/use-api";
+import { formatDayKey } from "@/lib/format";
+import {
+  MAX_PERIOD_DAYS,
+  PERIOD_LABEL,
+  PERIOD_PRESETS,
+  periodDays,
+  presetOf,
+  presetPeriod,
+  type Period,
+  type PeriodPreset,
+} from "@/modules/reports/ops-shared";
+
+export const periodText = (p: Period) =>
+  p.from === p.to
+    ? `Ngày bán hàng ${formatDayKey(p.from)}`
+    : `Ngày bán hàng ${formatDayKey(p.from)} – ${formatDayKey(p.to)}`;
+
+/**
+ * Tải một báo cáo vận hành (2.10) theo kỳ. Kỳ ghi lên địa chỉ trang để mở hóa đơn xong quay lại vẫn
+ * đúng kỳ đang xem. `loading` là đang hiện số của kỳ trước trong lúc chờ kỳ mới.
+ */
+export function usePeriodReport<T extends Period>(
+  api: string,
+  today: string,
+  initial: Period | null,
+  events: string[] = [],
+) {
+  const [period, setPeriod] = useState<Period>(initial ?? { from: today, to: today });
+  const [preset, setPreset] = useState<PeriodPreset>(() => presetOf(period, today));
+  const { data, error } = useApi<T>(`${api}?${new URLSearchParams({ ...period })}`, events);
+  useEffect(() => {
+    if (error) toast.error("Không tải được báo cáo", error);
+  }, [error]);
+  function change(p: PeriodPreset, next: Period) {
+    setPreset(p);
+    setPeriod(next);
+    window.history.replaceState(
+      null,
+      "",
+      `?${new URLSearchParams({ tu: next.from, den: next.to })}`,
+    );
+  }
+  return {
+    period,
+    preset,
+    change,
+    data,
+    error,
+    loading: !!data && !error && (data.from !== period.from || data.to !== period.to),
+    exportHref: `${api}?${new URLSearchParams({ ...period, export: "xlsx" })}`,
+  };
+}
+
+/** Hàng chọn kỳ: nút chọn nhanh, hoặc từ ngày đến ngày. */
+export function PeriodBar({
+  period,
+  preset,
+  today,
+  onChange,
+}: {
+  period: Period;
+  preset: PeriodPreset;
+  today: string;
+  onChange: (preset: PeriodPreset, period: Period) => void;
+}) {
+  function setDay(side: keyof Period, day: string) {
+    if (!day) return;
+    // Chọn ngày đầu sau ngày cuối (hoặc ngược lại) thì lấy luôn một ngày đó
+    const next = { ...period, [side]: day };
+    if (next.from > next.to) next[side === "from" ? "to" : "from"] = day;
+    if (periodDays(next) > MAX_PERIOD_DAYS) {
+      toast.error("Kỳ quá dài", "Chọn tối đa một năm.");
+      return;
+    }
+    onChange("custom", next);
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
+      <Pills
+        value={preset}
+        onChange={(p) => onChange(p, p === "custom" ? period : presetPeriod(p, today))}
+        items={PERIOD_PRESETS.map((p) => ({ value: p, label: PERIOD_LABEL[p] }))}
+      />
+      {preset === "custom" ? (
+        <span className="flex flex-wrap items-center gap-2 text-sm">
+          <Input
+            type="date"
+            value={period.from}
+            max={today}
+            onChange={(e) => setDay("from", e.target.value)}
+            className="h-10 w-[160px]"
+            aria-label="Từ ngày"
+          />
+          <span className="text-subtle">đến</span>
+          <Input
+            type="date"
+            value={period.to}
+            max={today}
+            onChange={(e) => setDay("to", e.target.value)}
+            className="h-10 w-[160px]"
+            aria-label="Đến ngày"
+          />
+        </span>
+      ) : (
+        <span className="text-[13px] text-subtle" data-testid="ky-bao-cao">
+          {periodText(period)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ExportLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
+    >
+      <Download size={16} /> Xuất Excel
+    </a>
+  );
+}

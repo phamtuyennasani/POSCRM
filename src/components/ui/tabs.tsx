@@ -17,7 +17,11 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}
+      className={cn(
+        // Ẩn thanh cuộn: gạch chân của tab đè lên viền 1px làm trình duyệt hiện thanh cuộn dọc thừa
+        "flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]",
+        className,
+      )}
     >
       {items.map((it) => {
         const active = it.value === value;

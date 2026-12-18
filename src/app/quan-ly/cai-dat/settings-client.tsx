@@ -16,12 +16,19 @@ import { OrderingTab } from "./ordering-tab";
 import { ReasonsTab } from "./reasons-tab";
 import { TaxTab } from "./tax-tab";
 import { PaymentTab } from "./payment-tab";
+import { ReportsTab } from "./reports-tab";
 
-type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "devices" | "remote";
+type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "reports" | "devices" | "remote";
 
-export function SettingsClient({ initial }: { initial: SettingsMap }) {
+export function SettingsClient({
+  initial,
+  initialTab = "store",
+}: {
+  initial: SettingsMap;
+  initialTab?: Tab;
+}) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("store");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [s, setS] = useState<SettingsMap>(initial);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -93,6 +100,7 @@ export function SettingsClient({ initial }: { initial: SettingsMap }) {
           { value: "tax", label: "Thuế, thu khác" },
           { value: "payment", label: "Thanh toán" },
           { value: "reasons", label: "Danh mục lý do" },
+          { value: "reports", label: "Báo cáo" },
           { value: "devices", label: "Đăng nhập, thiết bị" },
         ]}
       />
@@ -248,6 +256,8 @@ export function SettingsClient({ initial }: { initial: SettingsMap }) {
         <TaxTab s={s} set={set} />
       ) : tab === "reasons" ? (
         <ReasonsTab />
+      ) : tab === "reports" ? (
+        <ReportsTab s={s} set={set} />
       ) : (
         <PaymentTab s={s} set={set} />
       )}

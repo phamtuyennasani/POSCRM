@@ -42,13 +42,24 @@ export interface InvoiceBrowserProps {
   canRefund: boolean;
   staff: { id: string; name: string }[];
   tables: { id: string; name: string }[];
+  /** Mở thẳng một hóa đơn (từ báo cáo): ngày bán hàng lúc đóng, mã, id */
+  initial?: { id: string; code: string; day: string } | null;
 }
 
-export function InvoiceBrowser({ own, canReprint, canRefund, staff, tables }: InvoiceBrowserProps) {
+export function InvoiceBrowser({
+  own,
+  canReprint,
+  canRefund,
+  staff,
+  tables,
+  initial,
+}: InvoiceBrowserProps) {
   const [today, setToday] = useState<string | null>(null);
-  const [preset, setPreset] = useState<Preset>("today");
-  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const [q, setQ] = useState("");
+  const [preset, setPreset] = useState<Preset>(initial ? "custom" : "today");
+  const [range, setRange] = useState<{ from: string; to: string } | null>(
+    initial ? { from: initial.day, to: initial.day } : null,
+  );
+  const [q, setQ] = useState(initial?.code ?? "");
   const [shiftId, setShiftId] = useState("");
   const [tableId, setTableId] = useState("");
   const [staffId, setStaffId] = useState("");
@@ -57,7 +68,7 @@ export function InvoiceBrowser({ own, canReprint, canRefund, staff, tables }: In
   const [data, setData] = useState<InvoiceList | null>(null);
   const [more, setMore] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initial?.id ?? null);
   const [shifts, setShifts] = useState<{ id: string; name: string; openedBy: string }[]>([]);
   const [tick, setTick] = useState(0);
 

@@ -740,18 +740,20 @@ model Order {
   total          Int @default(0) // tổng phải trả
   paidTotal      Int @default(0) @map("paid_total")
 
-  provisionalCount Int       @default(0) @map("provisional_count") // số lần in tạm tính
-  provisionalAt    DateTime? @map("provisional_at")
-  mergedIntoId     String?   @map("merged_into_id") @db.Char(26)
-  cancelReason     String?   @map("cancel_reason") @db.VarChar(255)
-  cancelledBy      String?   @map("cancelled_by") @db.Char(26)
-  cancelledAt      DateTime? @map("cancelled_at")
-  completedAt      DateTime? @map("completed_at")
-  shiftId          String?   @map("shift_id") @db.Char(26) // ca thu đủ tiền, đóng đơn (1B.4.2)
-  version          Int       @default(1) // tăng mỗi lần sửa; máy gửi sai phiên bản bị báo tải lại
-  openedAt         DateTime  @default(now()) @map("opened_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  provisionalCount   Int       @default(0) @map("provisional_count") // số lần in tạm tính
+  provisionalAt      DateTime? @map("provisional_at") // lần in gần nhất
+  // Lần in đầu tiên (2.10.3): mốc "hủy món sau khi in tạm tính"; đơn tách, đơn nhận ghép giữ mốc của đơn gốc
+  firstProvisionalAt DateTime? @map("first_provisional_at")
+  mergedIntoId       String?   @map("merged_into_id") @db.Char(26)
+  cancelReason       String?   @map("cancel_reason") @db.VarChar(255)
+  cancelledBy        String?   @map("cancelled_by") @db.Char(26)
+  cancelledAt        DateTime? @map("cancelled_at")
+  completedAt        DateTime? @map("completed_at")
+  shiftId            String?   @map("shift_id") @db.Char(26) // ca thu đủ tiền, đóng đơn (1B.4.2)
+  version            Int       @default(1) // tăng mỗi lần sửa; máy gửi sai phiên bản bị báo tải lại
+  openedAt           DateTime  @default(now()) @map("opened_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   branch         Branch           @relation(fields: [branchId], references: [id])
   tables         OrderTable[]
@@ -768,6 +770,7 @@ model Order {
 
   @@unique([branchId, code])
   @@index([branchId, status])
+  @@index([branchId, completedAt])
   @@index([channelId, appOrderCode])
   @@index([branchId, businessDay])
   @@index([shiftId])
@@ -850,6 +853,7 @@ model OrderItem {
   @@index([orderId, status])
   @@index([parentId])
   @@index([splitFromId])
+  @@index([cancelledAt])
   @@map("order_items")
 }
 

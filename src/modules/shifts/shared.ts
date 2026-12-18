@@ -149,3 +149,9 @@ export interface LastShiftInfo {
 
 export const countTotal = (rows: { value: number; qty: number }[]) =>
   rows.reduce((s, r) => s + r.value * r.qty, 0);
+
+/** Lý do mở két ngoài giao dịch (quyết định 91). */
+export const DRAWER_REASONS = ["Đổi tiền lẻ", "Kiểm tra tiền trong két"] as const;
+export const drawerSchema = z.object({
+  reason: z.string().trim().min(1, "Phải chọn hoặc nhập lý do mở két").max(200),
+});

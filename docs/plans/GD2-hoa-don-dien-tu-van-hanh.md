@@ -1,6 +1,6 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7 xong; 2.8, 2.9 bỏ). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7, 2.10 xong; 2.8, 2.9 bỏ). Điều kiện: Giai đoạn 1 đã nghiệm thu.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
@@ -103,10 +103,12 @@ Quán không cần (KE-HOACH quyết định 86). Nội dung cũ giữ dưới �
 
 ### 2.10 Báo cáo vận hành
 
-- [ ] 2.10.1 Bán hàng theo thời gian, nhân viên, món, phòng bàn, kênh bán
-- [ ] 2.10.2 Báo cáo hủy món, giảm giá, hoàn tiền
-- [ ] 2.10.3 Báo cáo dấu hiệu bất thường: hủy món sau khi in tạm tính, in tạm tính nhiều lần, tỷ lệ hủy và giảm giá theo nhân viên, đơn mở quá lâu, mở két không có giao dịch
-- [ ] 2.10.4 Lãi theo kênh sau khi trừ chiết khấu app (phần giá vốn bổ sung ở GĐ4)
+Quy tắc ở KE-HOACH mục 5.8 "Báo cáo vận hành" (quyết định 87 đến 93).
+
+- [x] 2.10.1 Trang Bán hàng theo kỳ: theo thời gian (ngày, giờ, thứ, tháng), nhân viên, món và nhóm món, phòng bàn, kênh bán; tổng mỗi cách xem khớp doanh thu; xuất Excel (18/12/2026)
+- [x] 2.10.2 Trang Hủy món, giảm giá, hoàn tiền: theo lý do, theo người làm, từng lần kèm người duyệt; sửa giá món liệt kê riêng; xuất Excel (18/12/2026)
+- [x] 2.10.3 Trang Dấu hiệu bất thường: hủy món sau khi in tạm tính, in tạm tính nhiều lần, tỷ lệ hủy và giảm giá theo nhân viên, đơn mở quá lâu, mở két không có giao dịch; ngưỡng đổi được trong Cài đặt; nút "Mở két" có lý do cho thu ngân (18/12/2026)
+- [x] 2.10.4 Tiền còn lại theo kênh sau khi trừ tiền hoàn, chiết khấu và phí app (phần giá vốn bổ sung ở GĐ4) (18/12/2026)
 
 ### 2.11 Đưa vào dùng chính thức
 
@@ -130,7 +132,7 @@ Quán không cần (KE-HOACH quyết định 86). Nội dung cũ giữ dưới �
 - [x] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp (18/12/2026)
 - [x] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu (18/12/2026)
 - T2.11 (bỏ) Giao đi: tiền thu hộ và phí giao đối soát đúng
-- [ ] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có 3 trường hợp, báo cáo bắt đủ cả 3
+- [x] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có đủ các loại dấu hiệu, báo cáo bắt đủ; đơn bình thường không bị liệt kê (18/12/2026)
 - [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
 - T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
 - T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
@@ -140,6 +142,7 @@ Quán không cần (KE-HOACH quyết định 86). Nội dung cũ giữ dưới �
 - [x] T2.19 Thông báo từ bếp: bếp báo xong tạo đúng một thông báo cho mỗi đơn, đơn tại bàn đã trả thì không; trạng thái thông báo đổi theo mang ra, sửa nhầm, hủy món; mang ra từ thông báo được cả đơn mang về đã trả, không đổi phiên bản đơn; báo hết và mở bán lại có thông báo kèm phần đang chờ (18/12/2026)
 - [x] T2.20 Giá chốt lúc gọi món: hết khung giờ, chuyển bàn, tách, ghép không đổi giá món đã gọi; chọn bảng giá không khớp phải có PIN quản lý; sửa giá niêm yết từ thu ngân cần quyền, ghi nhật ký, món đã gọi giữ giá cũ (18/12/2026)
 - [x] T2.21 Đơn app: trùng mã trong ngày bị chặn, kể cả hai máy nhập cùng lúc; không ghép, tách, đổi bàn; hoàn tiền trừ đúng số phải nhận; đánh dấu đã nhận rồi hủy thì số còn lại trở về như cũ (18/12/2026)
+- [x] T2.22 Báo cáo theo kỳ: tổng theo thời gian, nhân viên, bàn, kênh đều bằng doanh thu; còn lại theo kênh khớp trang Đối soát app; người "chỉ ca của mình" không xem được (18/12/2026)
 
 ### Thủ công trên thiết bị thật
 

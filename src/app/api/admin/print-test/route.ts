@@ -40,5 +40,14 @@ export const POST = api({ permission: P.MENU }, async ({ req, user, actor }) => 
     entityId: printer.id,
     entityLabel: printer.name,
   });
+  // In thử có mở két cũng là mở két không có giao dịch (2.10.3)
+  if (openDrawer)
+    await writeAudit(prisma, actor, {
+      action: "cash.drawer_open",
+      entityType: "printer",
+      entityId: printer.id,
+      entityLabel: printer.name,
+      reason: "In thử máy in",
+    });
   return { jobId: job.id };
 });

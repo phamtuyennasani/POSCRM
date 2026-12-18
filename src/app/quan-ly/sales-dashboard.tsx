@@ -144,9 +144,12 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
           tone={r.cancels.afterProvisional ? "danger" : undefined}
           hint={
             r.cancels.afterProvisional ? (
-              <b className="text-danger-700">
+              <Link
+                href={`/quan-ly/bao-cao/bat-thuong?tu=${d.days.from}&den=${d.days.to}`}
+                className="font-bold text-danger-700 underline"
+              >
                 {r.cancels.afterProvisional} lần hủy sau khi in tạm tính
-              </b>
+              </Link>
             ) : (
               `Hủy ${formatMoney(r.cancels.amount)}đ · giảm ${formatMoney(r.itemDiscount + r.orderDiscount)}đ`
             )
