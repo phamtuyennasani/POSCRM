@@ -308,45 +308,58 @@ describe.skipIf(!shadow)("T1B.26 khôi phục", () => {
     );
   });
 
-  it("sao lưu rồi khôi phục vào cơ sở dữ liệu chưa có: tự tạo, đủ dữ liệu", async () => {
-    const b = await backupDatabase(TEST_URL, path.join(root, "khoi-phuc"), "thu-cong");
-    await mysqlQuery(shadowUrl(), `DROP DATABASE IF EXISTS \`${shadow}\``, false);
-    expect(await tableCount(shadowUrl())).toBeNull();
-    const lines: string[] = [];
-    const r = await restoreFromBackup({
-      url: TEST_URL,
-      target: shadow!,
-      file: b.file,
-      backupDir: path.join(root, "khoi-phuc"),
-      log: (l) => lines.push(l),
-    });
-    expect(r.safety).toBeNull(); // không phải cơ sở dữ liệu chính thì không cần sao lưu trước
-    expect(lines.some((l) => l.includes("tạo mới"))).toBe(true);
-    expect(await tableCount(shadowUrl())).toBe(await tableCount(TEST_URL));
-    const want = await dataSummary(TEST_URL);
-    expect(want.shifts).toBeGreaterThan(0);
-    expect(want.users).toBeGreaterThan(0);
-    expect(r.summary).toEqual(want);
-    const [u] = await mysqlQuery(shadowUrl(), "SELECT username FROM users WHERE username = 'minh'");
-    expect(u).toBe("minh");
-  });
+  // Việc tạo lại toàn bộ bảng và khóa ngoại trên ổ cứng Windows có thể vượt 30 giây.
+  const restoreTimeout = 300_000;
+  it(
+    "sao lưu rồi khôi phục vào cơ sở dữ liệu chưa có: tự tạo, đủ dữ liệu",
+    async () => {
+      const b = await backupDatabase(TEST_URL, path.join(root, "khoi-phuc"), "thu-cong");
+      await mysqlQuery(shadowUrl(), `DROP DATABASE IF EXISTS \`${shadow}\``, false);
+      expect(await tableCount(shadowUrl())).toBeNull();
+      const lines: string[] = [];
+      const r = await restoreFromBackup({
+        url: TEST_URL,
+        target: shadow!,
+        file: b.file,
+        backupDir: path.join(root, "khoi-phuc"),
+        log: (l) => lines.push(l),
+      });
+      expect(r.safety).toBeNull(); // không phải cơ sở dữ liệu chính thì không cần sao lưu trước
+      expect(lines.some((l) => l.includes("tạo mới"))).toBe(true);
+      expect(await tableCount(shadowUrl())).toBe(await tableCount(TEST_URL));
+      const want = await dataSummary(TEST_URL);
+      expect(want.shifts).toBeGreaterThan(0);
+      expect(want.users).toBeGreaterThan(0);
+      expect(r.summary).toEqual(want);
+      const [u] = await mysqlQuery(
+        shadowUrl(),
+        "SELECT username FROM users WHERE username = 'minh'",
+      );
+      expect(u).toBe("minh");
+    },
+    restoreTimeout,
+  );
 
-  it("ghi đè cơ sở dữ liệu chính thì tự sao lưu dữ liệu đang có trước", async () => {
-    const files = await readdir(path.join(root, "khoi-phuc"));
-    const src = path.join(
-      root,
-      "khoi-phuc",
-      files.find((f) => f.endsWith("_thu-cong.sql.gz"))!,
-    );
-    const r = await restoreFromBackup({
-      url: shadowUrl(), // coi poscrm_shadow là cơ sở dữ liệu chính
-      target: shadow!,
-      file: src,
-      backupDir: path.join(root, "truoc"),
-    });
-    expect(r.safety?.file).toMatch(/_truoc-khoi-phuc\.sql\.gz$/);
-    await verifyBackup(r.safety!.file);
-  });
+  it(
+    "ghi đè cơ sở dữ liệu chính thì tự sao lưu dữ liệu đang có trước",
+    async () => {
+      const files = await readdir(path.join(root, "khoi-phuc"));
+      const src = path.join(
+        root,
+        "khoi-phuc",
+        files.find((f) => f.endsWith("_thu-cong.sql.gz"))!,
+      );
+      const r = await restoreFromBackup({
+        url: shadowUrl(), // coi poscrm_shadow là cơ sở dữ liệu chính
+        target: shadow!,
+        file: src,
+        backupDir: path.join(root, "truoc"),
+      });
+      expect(r.safety?.file).toMatch(/_truoc-khoi-phuc\.sql\.gz$/);
+      await verifyBackup(r.safety!.file);
+    },
+    restoreTimeout,
+  );
 
   it("file thiếu phần cuối bị từ chối, dữ liệu đang có không bị đụng", async () => {
     const before = await dataSummary(shadowUrl());
