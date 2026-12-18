@@ -247,3 +247,35 @@ Ba trang ở **Quản lý → Báo cáo**, cần quyền xem báo cáo cả quá
 - Danh sách quá dài hoặc quá ít thì đổi mức ở **Quản lý → Hệ thống → Cài đặt chung → Báo cáo**. Đổi xong, các kỳ cũ cũng tính lại.
 
 Mở két khi không thu tiền, ví dụ đổi tiền lẻ: trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.
+
+## 16. Khách hàng, ưu đãi và đặt bàn
+
+### Chuẩn bị trước ca
+
+- Sau khi sao lưu, chạy `pnpm db:deploy` và `pnpm db:generate` trên máy chủ khi cập nhật phiên bản. Bản này có migration `20261218190000_crm`. Khởi động lại ứng dụng sau khi dựng bản mới.
+- Người có quyền **Khách hàng, khuyến mại** quản lý hồ sơ, hạng, điều chỉnh và chương trình. Người có quyền **Thu tiền, mở và kết ca** có thể đặt bàn và ghi nhận tiền. Cần quyền gọi món để nhận bàn. Mở ca trước khi nhận hoặc hoàn tiền.
+- Trong **Quản lý → Khách hàng → Tích điểm, hạng**, tích điểm và ghi nợ mặc định tắt. Quán kiểm tra các mức trước khi bật. Mức gợi ý là 10.000đ được 1 điểm, mỗi điểm đổi 1.000đ, tối thiểu 50 điểm và tối đa 50% giá trị đơn. Có thể đổi cả bốn mức.
+- Tạo từng hạng theo tổng chi sau hoàn tiền trong 12 tháng gần nhất. Phần mềm tự chọn hạng cao nhất đủ điều kiện. Mức giảm của hạng được tính riêng với khuyến mại. Mỗi khách có hạn mức nợ riêng, mặc định bằng 0.
+
+### Hồ sơ và báo cáo
+
+1. Mở **Khách hàng → Khách hàng**. Dùng **Xuất Excel** lấy mẫu. Bổ sung tên và số điện thoại dưới dạng văn bản để giữ số 0 đầu. Ngày sinh theo dạng `YYYY-MM-DD`. Để nhập, chỉ giữ các khách mới và tiêu đề ở trang tính đầu tiên. Các cột tổng chi, điểm, công nợ và lần cuối do hệ thống tính.
+2. Chọn **Nhập Excel** với tệp .xlsx tối đa 5 MB và 5.000 dòng dữ liệu. Số bắt đầu bằng +84 được đổi về đầu 0. Nếu có số trùng trong tệp hoặc đã có trong quán, sửa tệp rồi nhập lại. Hệ thống lưu cả đợt trong một giao dịch.
+3. Tạo nhóm thủ công hoặc theo điều kiện. Có thể giới hạn bảng giá trong **Quản lý → Thực đơn → Kênh bán, bảng giá** cho các nhóm đã chọn. Ở màn thu ngân, **Chọn khách** trước khi gọi món để dùng đúng bảng giá. Món đã gọi giữ đơn giá đã chốt.
+4. Bấm tên khách để xem lịch sử, món hay gọi, sổ điểm, công nợ và thẻ. Điều chỉnh tay phải có lý do và sẽ vào nhật ký. Báo cáo tổng hợp ở dưới danh sách. Tỷ lệ quay lại tính trên khách có giao dịch trong 30 ngày gần nhất, trong đó khách quay lại là người đã có ít nhất hai lần mua. Nhóm vắng 60 ngày tính từ lần mua cuối.
+
+### Tính tiền
+
+- **Khuyến mại** cho phép tạo hoặc sao chép chương trình. Với mã, nhập từng dòng, tạo theo mẫu có ký tự X hoặc nhập tệp Excel có tiêu đề và mã ở cột A. Ở màn thanh toán chọn **Khuyến mại, mã giảm giá** để nhập mã, đổi món được giảm hoặc bỏ ưu đãi. Nếu món tặng chưa có, chọn món rồi bấm **Thêm phần còn thiếu vào đơn**. Kiểm tra món khách thực sự gọi trước khi gửi bếp.
+- Chốt mã, lượt và ngân sách khi bắt đầu thu tiền. Hủy hết các khoản đã thu trên đơn mở để đổi ưu đãi. Khi tách hoặc ghép, đối chiếu lại từng đơn. Khi hoàn món, phần mềm lấy tiền thực trả theo món. Bấm tên chương trình để xem các hóa đơn đã dùng, tiền giảm và doanh thu sau hoàn.
+- Với khách đã gắn, chọn **Điểm, thẻ trả trước, ghi nợ**. Hệ thống kiểm tra số dư và hạn mức ngay khi thu. Mặc định đơn giảm giá vẫn tích điểm, đơn trả bằng điểm không tích thêm. Tiền trả bằng điểm và ghi nợ không vào số tiền tích điểm. Hoàn tiền sẽ tính lại điểm đã cộng theo tỷ lệ lúc bán.
+- Trên đơn đang mở, hủy khoản thu bằng điểm, thẻ hoặc ghi nợ sẽ ghi bút toán ngược vào sổ tương ứng. Với đơn đã hoàn tất, **Hoàn tiền** dùng hình thức chi trả trên phiếu hoàn. Phần mềm tính lại điểm đã tích, không tự nạp lại thẻ, trả lại điểm đã đổi hoặc xóa nợ. Kiểm tra sổ khách và cách trả tiền trước khi xác nhận để tránh hoàn hai lần.
+- Tại **Phòng bàn → Thu nợ, thẻ trả trước**, chọn khách và nghiệp vụ để bán thẻ, nạp thẻ hoặc thu nợ bằng tiền mặt. Mỗi lần lập một phiếu thu. Đối chiếu phiếu và sổ của khách. Bán và nạp thẻ là tiền nhận trước. Doanh thu bán hàng chỉ ghi nhận khi hoàn tất đơn dùng thẻ.
+
+### Từ đặt bàn đến thanh toán
+
+1. Mở **Đặt bàn → + Phiếu đặt**. Tìm khách hoặc thêm nhanh, chọn giờ, thời lượng, số người, món trước và tiền cọc. Bỏ trống bàn để vào **Chờ xếp bàn**. Lịch có chế độ ngày, tuần và danh sách. Kéo phiếu để xếp bàn hoặc bấm **Đổi giờ, đổi bàn**.
+2. Chỉ chọn chuyển khoản sau khi đối chiếu giao dịch ngân hàng. Cọc bổ sung dùng cùng hình thức với lần đầu. Có thể in phiếu qua trình duyệt. Sơ đồ thu ngân nhắc trong 30 phút trước giờ đến và khi quá giờ.
+3. Bấm **Nhận bàn**. Đơn mở với khách và các món ở trạng thái nháp. Nếu món hết hoặc cần chọn cỡ, sau khi nhận bàn báo lỗi, chọn **Nhận bàn và chọn lại món tại quầy**. Đọc danh sách trong ghi chú, nhập lại món và kiểm tra với khách trước khi gửi bếp.
+4. Kiểm tra ưu đãi trước khi bấm **Trừ tiền cọc**. Tạm tính và mã QR đã trừ cọc đang giữ. Ví dụ đơn 25.000đ được giảm 2.500đ và đã cọc 10.000đ thì chỉ thu thêm **12.500đ**. Nếu cọc lớn hơn tiền đơn, hoàn phần dư. Chuyển khoản hoàn tiền do nhân viên thực hiện ngoài ứng dụng.
+5. Nếu nhận nhầm, hủy đơn chưa thu tiền để trả phiếu về lịch cùng tiền cọc. Khi hủy phiếu, nhập lý do và phần giữ lại. Phần còn lại trả khách. Kiểm tra phiếu thu chi tiền mặt trong ca và phần cọc giữ lại ở báo cáo khách hàng.
