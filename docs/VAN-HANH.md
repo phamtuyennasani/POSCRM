@@ -174,3 +174,12 @@ Tablet ngang, tivi hoặc máy tính đặt ở bếp mở địa chỉ máy ch�
 - **Báo hết món**: chọn món, chọn tự mở lại đầu ngày mới hoặc giữ tới khi mở lại. Thu ngân không gọi thêm được món đó tới khi mở lại.
 - **Ẩn món khỏi màn bếp** (bia lon, nước suối...): ở trang cài đặt màn bếp, cần quản lý nhập PIN; áp dụng cho mọi màn bếp.
 - Mất wifi: màn bếp báo "Mất kết nối máy chủ quán" và tự nối lại; phiếu bếp in vẫn chạy ở máy in của từng khu.
+
+## 12. Thông báo từ bếp trên thu ngân
+
+Nút chuông ở thanh trên cùng màn thu ngân báo khi bếp làm xong món, báo hết món hoặc mở bán lại. Số đỏ là số thông báo máy này chưa xem.
+
+- Có thông báo mới thì hiện một dòng nhắc dưới chuông và kêu một tiếng. Bấm vào dòng nhắc hoặc nút chuông để mở danh sách (giữ trong ngày bán hàng, tối đa 50).
+- Món xong: báo phục vụ mang ra, rồi bấm **Đã mang ra** ngay trên thông báo. Bấm **Mở đơn** để xem cả đơn. Nhãn "Nay ở Bàn 7" nghĩa là khách đã chuyển bàn sau khi bếp báo, mang ra bàn mới.
+- Món hết: thông báo ghi còn mấy phần đang chờ bếp làm ở bàn nào. Bếp không đủ nguyên liệu thì đổi món cho khách.
+- Không nghe chuông: chạm vào màn thu ngân một lần sau khi mở trang (trình duyệt chặn âm thanh tự phát), kiểm tra loa của máy và mục **Kêu chuông khi bếp báo món xong, hết món** ở menu tên người dùng → **Tùy chọn hiển thị** (cài riêng từng máy).

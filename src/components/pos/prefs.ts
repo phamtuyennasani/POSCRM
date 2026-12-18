@@ -8,6 +8,8 @@ export interface PosPrefs {
   showComboParts: boolean;
   tileSize: "sm" | "md" | "lg";
   jumpToMenu: boolean;
+  /** Kêu một tiếng khi bếp báo món xong, hết món (2.5.2, quyết định 69) */
+  noticeBell: boolean;
 }
 
 const KEY = "poscrm_pos_prefs";
@@ -16,6 +18,7 @@ const DEFAULTS: PosPrefs = {
   showComboParts: true,
   tileSize: "md",
   jumpToMenu: true,
+  noticeBell: true,
 };
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; value: PosPrefs } | null = null;
@@ -86,4 +89,50 @@ export function useRecentOrders(): [string[], (next: string[]) => void] {
     recentListeners.forEach((l) => l());
   };
   return [value, set];
+}
+
+// Thông báo từ bếp máy này đã mở xem (2.5.2, quyết định 65): chỉ giữ mã các thông báo còn trong danh sách
+const SEEN_KEY = "poscrm_pos_notices_seen";
+let seenCache: { raw: string | null; value: string[] } | null = null;
+const seenListeners = new Set<() => void>();
+
+function readSeen(): string[] {
+  const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(SEEN_KEY);
+  if (seenCache && seenCache.raw === raw) return seenCache.value;
+  let value: string[] = EMPTY;
+  try {
+    value = raw ? (JSON.parse(raw) as string[]) : EMPTY;
+  } catch {
+    value = EMPTY;
+  }
+  seenCache = { raw, value };
+  return value;
+}
+
+/** Đánh dấu đã xem; mã mới nhất đứng trước, giữ tối đa 100. */
+export function markNoticesSeen(ids: string[]) {
+  const before = readSeen();
+  if (ids.every((id) => before.includes(id))) return;
+  const next = [...new Set([...ids, ...before])].slice(0, 100);
+  localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+  seenListeners.forEach((l) => l());
+}
+
+export function isNoticeSeen(id: string): boolean {
+  return readSeen().includes(id);
+}
+
+export function useSeenNotices(): string[] {
+  return useSyncExternalStore(
+    (cb) => {
+      seenListeners.add(cb);
+      window.addEventListener("storage", cb);
+      return () => {
+        seenListeners.delete(cb);
+        window.removeEventListener("storage", cb);
+      };
+    },
+    readSeen,
+    () => EMPTY,
+  );
 }

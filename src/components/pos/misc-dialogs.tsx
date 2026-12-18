@@ -17,7 +17,7 @@ import { matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
 import { useOrderTitle, usePos } from "./pos-app";
-import { usePosPrefs, type PosPrefs } from "./prefs";
+import { markNoticesSeen, usePosPrefs, type PosPrefs } from "./prefs";
 
 // Rời đơn còn món chưa gửi bếp (1A.5.13)
 export function LeaveDialog({ next, onClose }: { next: () => void; onClose: () => void }) {
@@ -188,6 +188,11 @@ export function PrefsDialog({ onClose }: { onClose: () => void }) {
           onChange={(v) => set({ jumpToMenu: v })}
           text="Mở bàn xong nhảy sang thực đơn"
         />
+        <Switch
+          checked={prefs.noticeBell}
+          onChange={(v) => set({ noticeBell: v })}
+          text="Kêu chuông khi bếp báo món xong, hết món"
+        />
         <p className="text-[13px] text-subtle">
           Món mới thêm vào đơn đang hiện ở {setup.settings.newItemsFirst ? "đầu" : "cuối"} danh sách
           (chủ quán đổi ở Cài đặt chung → Gọi món, bếp).
@@ -247,7 +252,12 @@ export function SoldOutDialog({ onClose }: { onClose: () => void }) {
               onChange={async (on) => {
                 setBusy(p.id);
                 try {
-                  await apiFetch(`/api/menu/products/${p.id}/sold-out`, { body: { soldOut: !on } });
+                  const r = await apiFetch<{ noticeId: string | null }>(
+                    `/api/menu/products/${p.id}/sold-out`,
+                    { body: { soldOut: !on } },
+                  );
+                  // Chính máy này bấm thì không tính là thông báo mới (quyết định 69)
+                  if (r.noticeId) markNoticesSeen([r.noticeId]);
                   await reloadCatalog();
                   toast.success(on ? `${p.name} bán lại` : `${p.name} đã báo hết`);
                 } catch (e) {

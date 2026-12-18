@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { KitchenTone } from "./prefs";
 
-// Chuông màn bếp (2.3.9, quyết định 64). Trình duyệt chỉ cho phát âm thanh sau khi người dùng chạm
-// vào trang, nên màn bếp có nút "Bật chuông"; chạm bất kỳ đâu trên trang cũng bật được.
+export type BellTone = "one" | "three" | "loop";
+
+// Chuông của màn bếp (2.3.9, quyết định 64) và thông báo trên thu ngân (2.5.2, quyết định 69).
+// Trình duyệt chỉ cho phát âm thanh sau khi người dùng chạm vào trang, nên màn bếp có nút "Bật chuông";
+// chạm bất kỳ đâu trên trang cũng bật được.
 
 let ctx: AudioContext | null = null;
 let unlocked = false;
@@ -72,7 +74,7 @@ function beep(a: AudioContext, at: number, freq: number) {
 }
 
 /** Một tiếng cho "Một tiếng"; ba tiếng cho "Ba tiếng" và mỗi nhịp của "Lặp tới khi xem". */
-export function ring(tone: KitchenTone) {
+export function ring(tone: BellTone) {
   const a = audio();
   if (!a || a.state !== "running") return;
   const t = a.currentTime + 0.02;

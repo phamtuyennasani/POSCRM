@@ -1,11 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { BellTone } from "@/lib/client/bell";
 
 // Cài đặt riêng từng màn bếp (2.3.9, quyết định 60), lưu trong trình duyệt của thiết bị.
 export type KitchenView = "table" | "priority" | "item";
 export type KitchenFont = "md" | "lg" | "xl";
-export type KitchenTone = "one" | "three" | "loop";
+export type KitchenTone = BellTone;
 
 export interface KitchenPrefs {
   name: string;

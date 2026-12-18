@@ -5,6 +5,7 @@ import { badRequest, conflict, notFound } from "@/lib/errors";
 import { businessDay, businessDayRange } from "@/lib/business-day";
 import { searchKey } from "@/lib/text";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
+import { createSoldOutNotice, publishNotices } from "@/modules/notifications/notifications";
 import { nextSequence } from "@/modules/sequences/sequences";
 import { getSettings } from "@/modules/settings/settings";
 import { TAX_RATE_CODES, TAX_RATE_LABELS } from "./labels";
@@ -565,17 +566,19 @@ export async function setSoldOut(
     where: { id: productId, branchId: actor.branchId, deletedAt: null },
   });
   if (!p) throw notFound("Không tìm thấy món");
+  const now = new Date();
   const until = !soldOut
     ? null
     : mode === "manual"
       ? SOLD_OUT_MANUAL_UNTIL
       : await soldOutResetAt(actor.branchId);
-  await transaction(async (tx) => {
+  const wasSoldOut = !!p.soldOutUntil && p.soldOutUntil > now;
+  const notice = await transaction(async (tx) => {
     await tx.product.update({
       where: { id: productId },
       data: {
         soldOutUntil: until,
-        soldOutAt: soldOut ? new Date() : null,
+        soldOutAt: soldOut ? now : null,
         soldOutBy: soldOut ? actor.userId : null,
       },
     });
@@ -586,6 +589,11 @@ export async function setSoldOut(
       entityLabel: `Món ${p.name}`,
       after: soldOut ? { het_den: mode === "manual" ? "khi mở lại" : until } : undefined,
     });
+    // Báo mọi máy thu ngân khi món chuyển sang hết hoặc bán lại (2.5.2, quyết định 68)
+    return soldOut === wasSoldOut
+      ? null
+      : createSoldOutNotice(tx, actor, { id: p.id, name: p.name }, soldOut, mode, now);
   });
-  return { soldOutUntil: until };
+  if (notice) publishNotices(actor.branchId, [notice]);
+  return { soldOutUntil: until, noticeId: notice };
 }

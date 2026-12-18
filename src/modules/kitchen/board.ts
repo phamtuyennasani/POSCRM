@@ -22,7 +22,7 @@ import type {
 /** Báo hủy, báo chuyển bàn hiện tối đa 2 giờ (quyết định 61). */
 const NOTICE_WINDOW_MS = 2 * 60 * 60_000;
 
-type OrderForLabel = {
+export type OrderForLabel = {
   code: string;
   type: string;
   queueNumber: number | null;
@@ -30,7 +30,7 @@ type OrderForLabel = {
 };
 
 /** "Bàn 3", "Bàn 9 + 10", "Mang về #12"; đơn đã trả trả lại bàn thì lấy bàn ghi trên phiếu bếp. */
-function whereOf(o: OrderForLabel, ticketTables?: string | null): string {
+export function whereOf(o: OrderForLabel, ticketTables?: string | null): string {
   const names = [...new Set(o.tables.map((t) => t.table.name))];
   if (names.length) return names.join(" + ");
   if (ticketTables) return ticketTables;
@@ -40,7 +40,7 @@ function whereOf(o: OrderForLabel, ticketTables?: string | null): string {
   return o.code;
 }
 
-async function dayStartOf(branchId: string, now: Date) {
+export async function dayStartOf(branchId: string, now: Date) {
   const s = await getSettings(branchId);
   const day = businessDay(now, s["day.cutoff"], s["day.timezone"]);
   return businessDayRange(day, s["day.cutoff"], s["day.timezone"]).start;

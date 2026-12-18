@@ -169,6 +169,14 @@ Quy tắc màn hình bếp (chi tiết khi làm 2.3, theo màn "Màn hình bếp
 - **Chuông** kêu khi có phiếu mới hoặc báo hủy; thẻ phiếu mới viền vàng tới khi bấm xem. Trình duyệt chặn âm thanh tự phát nên sau khi mở màn phải bấm "Bật chuông" một lần.
 - Chạy trên tablet ngang, tivi, máy tính; không có bố cục điện thoại (quyết định 17).
 
+Quy tắc thông báo từ bếp trên thu ngân (chi tiết khi làm 2.5.2, theo màn "Thông báo, yêu cầu thanh toán"):
+
+- **Chuông trên thanh trên cùng** của màn thu ngân, số đỏ là số thông báo máy này chưa mở xem mà còn phải để ý (món chờ mang ra, món đang hết, món vừa mở bán lại); món đã mang ra, đã hủy thì thôi không tính. Mở danh sách là coi như đã xem. Danh sách giữ thông báo trong ngày bán hàng, mới nhất ở trên, tối đa 50. Thông báo lưu ở máy chủ: máy mở sau, mất mạng rồi có lại vẫn thấy; ứng dụng phục vụ ở GĐ7 dùng chung.
+- **Món xong**: mỗi lần bếp báo xong món của một đơn tạo một thông báo, ví dụ "Bàn 5 · 2 Bò lúc lắc đã xong", ghi khu chế biến báo. Báo xong nhiều món cùng lúc thì gom thành "Bàn 5 · 3 món đã xong" kèm danh sách. Đơn tại bàn đã thanh toán thì không báo (bếp bấm xong cho gọn màn).
+- **Thông báo món xong tự cập nhật trạng thái**: "Chờ mang ra" (có nút "Đã mang ra" và "Mở đơn"), "Đã mang ra", "Bếp trả về đang làm" (bếp sửa bấm nhầm), "Món đã hủy", "Đơn đã thanh toán". Khách chuyển, ghép, tách bàn sau khi bếp báo thì thông báo ghi thêm "Nay ở Bàn 7" để mang đúng chỗ. "Đã mang ra" chỉ tính đúng phần bếp báo trong thông báo đó. Bấm "Đã mang ra" trên thông báo được cả với đơn mang về đã trả trước; giống bếp, thao tác này không đổi tiền nên không đổi phiên bản đơn.
+- **Món hết, mở bán lại**: báo hết ở bất kỳ đâu (màn bếp, máy thu ngân khác) đều có thông báo cho mọi máy thu ngân, kèm ai báo, phần còn chờ bếp làm ở bàn nào và cách tự mở lại. Mở bán lại thủ công cũng có thông báo; tự mở lại đầu ngày bán hàng mới thì không báo. Thông báo hết món đổi sang "Đã mở bán lại" khi món bán lại được.
+- **Khi có thông báo mới**: hiện một dòng nhắc ngay dưới chuông trong 6 giây (không che nút Gửi bếp, Thanh toán), bấm vào là mở danh sách; nhiều thông báo tới cùng lúc thì gom một dòng. Kêu một tiếng chuông nhỏ; tắt chuông ở "Tùy chọn hiển thị" của từng máy. Món hết, mở bán lại do chính máy này bấm thì không tính mới, không nhắc, không kêu.
+
 ### 5.3 Công thức tính tiền
 
 Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng trên đơn:
@@ -385,6 +393,7 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `order_item_modifiers` | Lựa chọn và topping của dòng món, đã chụp lại tên và giá |
 | `order_discounts` | Giảm giá: loại, giá trị, lý do, người duyệt |
 | `kitchen_tickets` | Phiếu bếp: đơn, khu chế biến, lần gửi, giờ gửi |
+| `notifications` | Thông báo cho thu ngân (và ứng dụng phục vụ ở GĐ7): loại (món xong, hết món, mở bán lại), đơn, nội dung đã chụp lại, các món kèm số đã xong, người tạo, giờ |
 | `payment_methods`, `payments` | Hình thức; từng lần thu: số tiền, ca, mã tham chiếu (mã chuẩn chi và 4 số cuối thẻ, nội dung chuyển khoản), mã chống trùng |
 | `refunds`, `refund_items` | Chứng từ hoàn tiền |
 | `shifts` | Ca: người mở, tiền đầu ca, tiền lý thuyết, tiền đếm được, chênh lệch |
@@ -982,6 +991,16 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 62 | Báo hết món chọn tự mở lại đầu ngày bán hàng mới hoặc giữ tới khi mở lại; ghi ai báo, lúc nào | GĐ2: sửa 2.3.6 |
 | 63 | Ẩn món khỏi màn bếp áp dụng mọi màn, cần quyền sửa thực đơn hoặc PIN quản lý; món ẩn vẫn tính tiền, vẫn in phiếu nếu có khu | GĐ2: sửa 2.3.8 |
 | 64 | Chuông kêu khi có phiếu mới hoặc báo hủy; mở màn phải bấm "Bật chuông" một lần | GĐ2: sửa 2.3.9 |
+
+**18/12/2026: chi tiết thông báo từ bếp trên thu ngân khi làm 2.5.2.** Thêm vào mục 5.2 "Quy tắc thông báo từ bếp trên thu ngân", thêm bảng `notifications` vào mục 6.
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 65 | Thông báo nằm ở chuông trên thanh trên cùng của thu ngân; số "mới" tính riêng từng máy, chỉ đếm việc còn phải để ý, mở danh sách là đã xem; giữ trong ngày bán hàng, tối đa 50; lưu ở máy chủ, GĐ7 dùng chung | GĐ2: sửa 2.5.2, thêm T2.19 |
+| 66 | Mỗi lần bếp báo xong món của một đơn là một thông báo; đơn tại bàn đã thanh toán thì không báo | GĐ2: sửa 2.5.2 |
+| 67 | Thông báo món xong tự cập nhật trạng thái và bàn hiện tại ("Nay ở Bàn 7"); bấm "Đã mang ra" ngay trên thông báo, được cả đơn mang về đã trả, không đổi phiên bản đơn | GĐ2: sửa 2.5.2 |
+| 68 | Báo hết món ở đâu cũng báo mọi máy thu ngân, kèm phần đang chờ; mở bán lại thủ công cũng báo, tự mở lại đầu ngày thì không | GĐ2: sửa 2.5.2 |
+| 69 | Thông báo mới hiện dòng nhắc dưới chuông và kêu một tiếng, tắt chuông được từng máy; hết món do chính máy này bấm thì không tính mới | GĐ2: sửa 2.5.2 |
 
 ## 11. Ngoài phạm vi
 

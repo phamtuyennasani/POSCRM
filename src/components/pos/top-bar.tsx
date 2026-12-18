@@ -28,10 +28,11 @@ import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
 import { P } from "@/modules/auth/permissions";
 import { usePos } from "./pos-app";
 import { ShiftChip } from "./shift-dialogs";
+import { NoticeBell } from "./notices";
 import { orderLabel, type FloorOrder } from "./types";
 
 // Thanh trên cùng (1A.5.1, 1A.5.2, 1A.5.20): thẻ 4 đơn gần nhất, danh sách mọi đơn đang mở,
-// trạng thái kết nối máy chủ, máy in lỗi, menu người dùng.
+// trạng thái kết nối máy chủ, máy in lỗi, chuông thông báo từ bếp (2.5.2), menu người dùng.
 export function TopBar() {
   const {
     floor,
@@ -154,6 +155,7 @@ export function TopBar() {
               ? "Đang kết nối…"
               : "Mất kết nối máy chủ"}
         </span>
+        <NoticeBell />
         <UserMenu
           name={me.name}
           roleName={me.roleName}

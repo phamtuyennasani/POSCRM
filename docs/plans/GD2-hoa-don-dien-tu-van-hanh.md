@@ -1,7 +1,7 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
 
@@ -66,7 +66,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 ### 2.5 Thông báo trên thu ngân
 
 - 2.5.1 (chuyển sang GĐ7) Migration `payment_requests`; thu ngân nhận yêu cầu thanh toán có chuông, bàn đổi trạng thái
-- [ ] 2.5.2 Thông báo từ bếp: món xong, món hết
+- [x] 2.5.2 Migration `notifications`; thông báo từ bếp trên thu ngân: chuông trên thanh trên cùng, món xong (tự cập nhật trạng thái, bấm "Đã mang ra" ngay trên thông báo), món hết và mở bán lại, dòng nhắc và tiếng chuông (KE-HOACH 5.2 "Quy tắc thông báo từ bếp trên thu ngân", quyết định 65–69) (18/12/2026)
 - 2.5.3 (chuyển sang GĐ7) Yêu cầu thanh toán trên thu ngân: bàn "Gọi thanh toán" màu đỏ trên sơ đồ và thẻ đơn, băng thông báo trên sơ đồ bàn (để sau, mở thanh toán), danh sách ở chuông; mở thẳng màn thanh toán đã điền hình thức và hóa đơn công ty; phục vụ nhận báo "thu ngân đã nhận" và "đã thu xong"
 
 ### 2.6 Kênh bán và bảng giá
@@ -133,6 +133,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.16 Thay thế, điều chỉnh, hủy hóa đơn đã phát hành: cần quyền và lý do, gửi nhà cung cấp đúng một lần, hóa đơn gốc đổi trạng thái (15/12/2026)
 - [x] T2.17 Hoàn nhiều lần tới hết: tổng các phiếu bằng đúng số khách đã trả; không hoàn quá số còn lại; báo cáo ngày lập phiếu có "Hoàn tiền" và "Doanh thu thuần" (15/12/2026)
 - [x] T2.18 Bếp đổi trạng thái món của đơn mang về đã trả trước được; không đổi phiên bản đơn ở thu ngân; món theo cân chưa cân không báo xong; báo hủy và ẩn món đúng màn (15/12/2026)
+- [x] T2.19 Thông báo từ bếp: bếp báo xong tạo đúng một thông báo cho mỗi đơn, đơn tại bàn đã trả thì không; trạng thái thông báo đổi theo mang ra, sửa nhầm, hủy món; mang ra từ thông báo được cả đơn mang về đã trả, không đổi phiên bản đơn; báo hết và mở bán lại có thông báo kèm phần đang chờ (18/12/2026)
 
 ### Thủ công trên thiết bị thật
 

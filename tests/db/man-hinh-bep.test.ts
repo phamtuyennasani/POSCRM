@@ -111,7 +111,8 @@ beforeAll(async () => {
   ids.bia = await mk("Bếp bia lon", 25_000, "lon");
   const area = await saveArea(owner, null, { name: "Bếp khu thử", active: true });
   await bulkCreateTables(owner, { areaId: area.id, prefix: "BT", start: 1, count: 2, seats: 4 });
-  tableId = (await prisma.diningTable.findFirstOrThrow({ where: { areaId: area.id } })).id;
+  tableId = (await prisma.diningTable.findFirstOrThrow({ where: { areaId: area.id, name: "BT1" } }))
+    .id;
   cash = (await ensurePaymentMethods(branchId)).find((m) => m.kind === "CASH")!.id;
   await ensureOpenShift(owner);
 });

@@ -30,7 +30,7 @@ Trước khi bắt đầu, Claude rà lại file này với API đã có ở GĐ
 ### 7.2 Bàn và gọi món
 
 - [ ] 7.2.1 Danh sách bàn, mở bàn, gọi món (cỡ, topping, ghi chú, combo tự chọn, món theo cân nhập số kg ước tính), gửi bếp (từ 2.4.1)
-- [ ] 7.2.2 Xem trạng thái từng món; nhận thông báo món xong và món hết (từ 2.4.2)
+- [ ] 7.2.2 Xem trạng thái từng món; nhận thông báo món xong và món hết (từ 2.4.2; dùng chung bảng `notifications` và API thông báo của 2.5.2)
 - [ ] 7.2.3 "Bàn của tôi": lọc bàn mình phụ trách; thông báo chia nhóm khách gọi, món xong, món hết, có số chưa đọc trên biểu tượng chuông (từ 2.4.7)
 - [ ] 7.2.4 Mang món ra theo số lượng; món bếp báo hết thì đổi món ngay trên đơn; kiểm đồ trả lại và ghi chú cả bàn (từ 2.4.8)
 - [ ] 7.2.5 Mất wifi: hiện cảnh báo, giữ món nháp trên máy, gửi bếp khi có mạng lại; máy khác vừa sửa cùng bàn thì báo và cập nhật mà không mất món đang ghi (từ 2.4.9)

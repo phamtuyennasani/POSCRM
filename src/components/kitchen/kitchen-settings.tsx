@@ -11,7 +11,7 @@ import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
 import { toast } from "@/components/ui/toast";
 import { P } from "@/modules/auth/permissions";
 import type { KitchenProduct } from "@/modules/kitchen/shared";
-import { ring, unlockBell } from "./bell";
+import { ring, unlockBell } from "@/lib/client/bell";
 import {
   saveKitchenPrefs,
   useKitchenPrefs,

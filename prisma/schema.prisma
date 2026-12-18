@@ -48,6 +48,7 @@ model Branch {
   printTemplates   PrintTemplate[]
   orders           Order[]
   kitchenTickets   KitchenTicket[]
+  notifications    Notification[]
   cancelReasons    CancelReason[]
   defaultItems     DefaultOrderItem[]
   surcharges       Surcharge[]
@@ -821,6 +822,7 @@ model OrderItem {
 
   @@index([orderId, status])
   @@index([parentId])
+  @@index([splitFromId])
   @@map("order_items")
 }
 
@@ -866,6 +868,33 @@ model KitchenTicket {
 
   @@index([orderId])
   @@map("kitchen_tickets")
+}
+
+// Thông báo cho thu ngân, sau này cho ứng dụng phục vụ GĐ7 (2.5.2; KE-HOACH 5.2
+// "Quy tắc thông báo từ bếp trên thu ngân", quyết định 65–69)
+enum NotificationKind {
+  KITCHEN_READY // bếp báo món xong
+  SOLD_OUT // báo hết món
+  BACK_ON_SALE // mở bán lại món
+}
+
+model Notification {
+  id        String           @id @default(ulid()) @db.Char(26)
+  branchId  String           @map("branch_id") @db.Char(26)
+  kind      NotificationKind
+  // Không đặt khóa ngoại tới đơn: bếp báo xong không được chờ khóa đơn của thu ngân (quyết định 58)
+  orderId   String?          @map("order_id") @db.Char(26)
+  productId String?          @map("product_id") @db.Char(26)
+  title     String           @db.VarChar(200)
+  body      String?          @db.VarChar(500)
+  data      Json? // món kèm số đã xong lúc báo (để tính trạng thái), nơi ngồi, khu chế biến
+  createdBy String?          @map("created_by") @db.Char(26)
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@map("notifications")
 }
 
 enum CancelReasonKind {

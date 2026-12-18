@@ -5,6 +5,12 @@ import { notFound, ruleViolation } from "@/lib/errors";
 import { milliToDecimalString, toMilli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { publish } from "@/modules/realtime/bus";
+import {
+  createReadyNotices,
+  markNoticesUndone,
+  publishNotices,
+  type ReadyChange,
+} from "@/modules/notifications/notifications";
 import { flowStatus, readyOf } from "./progress";
 import { kitchenActionSchema, type KitchenActionInput } from "./shared";
 
@@ -37,6 +43,8 @@ export async function kitchenAction(
     let updated = 0;
     const skipped: string[] = [];
     const orderIds = new Set<string>();
+    const readyChanges: ReadyChange[] = [];
+    const undone: string[] = [];
     for (const it of items) {
       if (!WORKING.includes(it.status)) continue;
       const quantity = toMilli(it.quantity);
@@ -70,17 +78,29 @@ export async function kitchenAction(
             startedAt: it.startedAt ?? now,
             readyAt: now,
           };
+          readyChanges.push({
+            id: it.id,
+            orderId: it.orderId,
+            stationId: it.stationId,
+            name: it.name,
+            unit: it.unit,
+            byWeight: it.byWeight,
+            added: next - ready,
+            readyTo: next,
+          });
           break;
         }
         case "undo":
           // Bấm nhầm "xong": trả về đang làm, phần đã mang ra giữ nguyên
-          if (ready > served)
+          if (ready > served) {
+            undone.push(it.id);
             data = {
               readyQty: milliToDecimalString(served),
               status: "PREPARING",
               readyAt: null,
               startedAt: it.startedAt ?? now,
             };
+          }
           break;
         case "serve":
           if (ready > served)
@@ -95,11 +115,15 @@ export async function kitchenAction(
       orderIds.add(it.orderId);
       updated += 1;
     }
-    return { updated, skipped, orderIds: [...orderIds] };
+    // Báo thu ngân món xong (2.5.2, quyết định 66), cùng giao dịch với thao tác bếp
+    const notices = await createReadyNotices(tx, actor, readyChanges);
+    await markNoticesUndone(tx, actor.branchId, undone, now);
+    return { updated, skipped, orderIds: [...orderIds], notices };
   });
   if (result.updated === 0 && result.skipped.length === 0)
     throw ruleViolation("Món đã đổi trạng thái ở máy khác. Màn bếp sẽ tải lại.");
   if (result.orderIds.length) publishKitchen(actor.branchId, result.orderIds);
+  publishNotices(actor.branchId, result.notices);
   return { updated: result.updated, skipped: result.skipped };
 }
 

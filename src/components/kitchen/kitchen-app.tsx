@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/toast";
 import type { KitchenAction, KitchenBoard, KitchenItem } from "@/modules/kitchen/shared";
 import { inZone, passes, readyGroups, type KitchenFilter } from "@/modules/kitchen/view";
 import { Ctx, type KitchenCtx } from "./context";
-import { ring, unlockBell, useBellUnlocked, useWakeLock } from "./bell";
+import { ring, unlockBell, useBellUnlocked, useWakeLock } from "@/lib/client/bell";
 import { FONT_PX, useKitchenPrefs, useSeen, type KitchenView } from "./prefs";
 import { ItemView, LEVEL_CLS, PriorityView, ReadyColumn, TableView } from "./kitchen-views";
 import { SoldOutPanel } from "./sold-out-panel";
