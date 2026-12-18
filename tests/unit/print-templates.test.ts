@@ -462,3 +462,17 @@ describe("đơn từ app (2.7.1)", () => {
     expect(lines(bill).some((l) => l.includes("Mang về"))).toBe(false);
   });
 });
+
+it("T3.12 tạm tính tách cọc và chỉ yêu cầu số còn phải trả", () => {
+  const data = sampleBillData(deduction, "PROVISIONAL");
+  const rows = lines(
+    billDoc(
+      "PROVISIONAL",
+      { ...data, deposit: 50000, paidTotal: 20000 },
+      TEMPLATE_DEFAULTS.PROVISIONAL,
+      store,
+    ),
+  );
+  expect(rows).toContain("Cọc đặt bàn | 50.000");
+  expect(moneyOf(rows.find((l) => l.includes("CÒN PHẢI TRẢ"))!)).toBe(data.total - 70000);
+});

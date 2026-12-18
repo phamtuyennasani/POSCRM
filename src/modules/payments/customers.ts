@@ -3,28 +3,12 @@ import { z } from "zod";
 import { prisma, transaction } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
-import { lockOrder, notify } from "@/modules/orders/orders";
+import { lockOrder, notify, recalcOrder } from "@/modules/orders/orders";
 import { matchesSearch } from "@/lib/text";
 
-// Gắn khách hàng vào đơn (1B.3.8): tìm theo số điện thoại, thêm khách mới ngay tại chỗ.
-// GĐ1 chỉ cần tên và số điện thoại; điểm, hạng, lịch sử ăn uống làm ở GĐ3.
-
-/** Số điện thoại chỉ giữ chữ số, đổi đầu +84 thành 0: "+84 903 456 789" → "0903456789". */
-export function normalizePhone(raw: string): string {
-  let d = raw.replace(/\D/g, "");
-  if (d.startsWith("84") && d.length >= 11) d = `0${d.slice(2)}`;
-  return d;
-}
-
-export const customerSchema = z.object({
-  name: z.string().trim().min(1, "Chưa nhập tên khách").max(191),
-  phone: z
-    .string()
-    .transform(normalizePhone)
-    .refine((v) => /^0\d{9,10}$/.test(v), "Số điện thoại gồm 10 hoặc 11 chữ số, bắt đầu bằng 0"),
-  note: z.string().trim().max(255).optional().nullable(),
-});
-
+import { customerSchema, normalizePhone } from "./customer-input";
+export { customerSchema, normalizePhone } from "./customer-input";
+import { profiles } from "@/modules/crm/profiles";
 function view(c: { id: string; name: string; phone: string; note: string | null }, visits = 0) {
   return { id: c.id, name: c.name, phone: c.phone, note: c.note, visits };
 }
@@ -45,12 +29,12 @@ export async function searchCustomers(branchId: string, q: string) {
   });
   const hits = digits.length >= 3 ? rows : rows.filter((r) => matchesSearch(r.name, text));
   const top = hits.slice(0, 20);
-  const counts = await prisma.order.groupBy({
-    by: ["customerId"],
-    where: { customerId: { in: top.map((c) => c.id) }, status: "COMPLETED" },
-    _count: { _all: true },
-  });
-  return top.map((c) => view(c, counts.find((x) => x.customerId === c.id)?._count._all ?? 0));
+  const list = await profiles(
+    prisma,
+    branchId,
+    top.map((c) => c.id),
+  );
+  return list.map((c) => ({ ...view(c, c.visits), points: c.points, tier: c.tier?.name ?? null }));
 }
 
 export async function createCustomer(actor: AuditActor, raw: z.input<typeof customerSchema>) {
@@ -105,10 +89,13 @@ export async function setOrderCustomer(
       : null;
     if (customerId && !customer) throw notFound("Không tìm thấy khách hàng");
     if (order.customerId === (customer?.id ?? null)) return { version: order.version };
+    if (order.paidTotal || (await tx.reservation.findUnique({ where: { orderId } })))
+      throw conflict("Không thể đổi khách sau khi thu tiền hoặc nhận bàn đặt");
     const before = order.customerId
       ? await tx.customer.findUnique({ where: { id: order.customerId } })
       : null;
     await tx.order.update({ where: { id: orderId }, data: { customerId: customer?.id ?? null } });
+    await recalcOrder(tx, orderId);
     // Khách vừa gắn lên đầu danh sách tìm
     if (customer)
       await tx.customer.update({ where: { id: customer.id }, data: { updatedAt: new Date() } });

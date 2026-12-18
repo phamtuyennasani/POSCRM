@@ -70,10 +70,13 @@ export async function ensurePaymentMethods(branchId: string, db: Db = prisma) {
       skipDuplicates: true,
     });
   }
-  return db.paymentMethod.findMany({
+  const available = await db.paymentMethod.findMany({
     where: { branchId },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
+  return available.filter((r): r is typeof r & { kind: "CASH" | "BANK" | "CARD" | "APP" } =>
+    DEFAULTS.some((d) => d.kind === r.kind),
+  );
 }
 
 /** Hình thức dùng được cho một đơn: app đối soát theo loại đơn, các hình thức khác theo cài đặt. */
@@ -81,7 +84,9 @@ export function methodUsable(
   m: { kind: PaymentMethodKind; active: boolean },
   order: { appOrderCode: string | null },
 ) {
-  return m.kind === "APP" ? !!order.appOrderCode : m.active;
+  return m.kind === "APP"
+    ? !!order.appOrderCode
+    : m.active && DEFAULTS.some((d) => d.kind === m.kind);
 }
 
 /** Danh sách cho màn thu ngân và trang cài đặt, kèm cấu hình đã kiểm tra. */
@@ -109,7 +114,8 @@ export async function updatePaymentMethod(
   const input = methodUpdateSchema.parse(raw);
   return prisma.$transaction(async (tx) => {
     const row = await tx.paymentMethod.findFirst({ where: { id, branchId: actor.branchId } });
-    if (!row) throw notFound("Không tìm thấy hình thức thanh toán");
+    if (!row || !DEFAULTS.some((d) => d.kind === row.kind))
+      throw notFound("Không tìm thấy hình thức thanh toán");
     if (row.kind === "APP") input.active = true;
     let config: Record<string, unknown> | null = (row.config as Record<string, unknown>) ?? null;
     if (input.config !== undefined) {

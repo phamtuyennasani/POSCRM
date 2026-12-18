@@ -101,6 +101,7 @@ export interface BillData {
   rounding: number;
   total: number;
   paidTotal?: number;
+  deposit?: number;
   taxBuckets: TaxBucket[];
   tax: { method: TaxMethod; pricesIncludeTax: boolean };
   payments?: { label: string; amount: number }[];
@@ -248,7 +249,8 @@ export function billDoc(
       ? "Đã bao gồm thuế GTGT"
       : undefined;
   const paid = data.paidTotal ?? 0;
-  if (kind === "PROVISIONAL" && paid > 0) {
+  const deposit = data.deposit ?? 0;
+  if (kind === "PROVISIONAL" && (paid > 0 || deposit > 0)) {
     b.push({
       type: "row",
       left: "TỔNG TẠM TÍNH",
@@ -257,8 +259,10 @@ export function billDoc(
       size: 22,
       bold: true,
     });
-    b.push({ type: "row", left: "Đã thanh toán", right: formatMoney(paid), size: 22 });
-    b.push(totalRow("CÒN PHẢI TRẢ", `${formatMoney(data.total - paid)}đ`));
+    if (paid) b.push({ type: "row", left: "Đã thanh toán", right: formatMoney(paid), size: 22 });
+    if (deposit)
+      b.push({ type: "row", left: "Cọc đặt bàn", right: formatMoney(deposit), size: 22 });
+    b.push(totalRow("CÒN PHẢI TRẢ", `${formatMoney(data.total - paid - deposit)}đ`));
   } else {
     b.push(
       totalRow(
@@ -327,7 +331,7 @@ export function billDoc(
   }
 
   // Mã QR
-  if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr && data.total > paid) {
+  if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr && data.total > paid + deposit) {
     b.push({ type: "qr", data: data.paymentQr.data, size: 264, caption: data.paymentQr.caption });
   }
   if (kind === "RECEIPT" && o.showLookupQr && data.lookup) {

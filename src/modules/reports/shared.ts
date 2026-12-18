@@ -13,12 +13,25 @@ export const ORDER_TYPE_LABEL: Record<string, string> = {
   DELIVERY: "Đơn app",
 };
 
-export const METHOD_KINDS = ["CASH", "BANK", "CARD", "APP"] as const;
+export const METHOD_KINDS = [
+  "CASH",
+  "BANK",
+  "CARD",
+  "APP",
+  "DEPOSIT",
+  "POINTS",
+  "PREPAID",
+  "DEBT",
+] as const;
 export const METHOD_KIND_LABEL: Record<(typeof METHOD_KINDS)[number], string> = {
   CASH: "Tiền mặt",
   BANK: "Chuyển khoản",
   CARD: "Thẻ",
   APP: "App đối soát",
+  DEPOSIT: "Cọc đặt bàn",
+  POINTS: "Điểm thành viên",
+  PREPAID: "Thẻ trả trước",
+  DEBT: "Ghi nợ",
 };
 
 export const INVOICE_STATUSES = ["COMPLETED", "CANCELLED", "MERGED"] as const;

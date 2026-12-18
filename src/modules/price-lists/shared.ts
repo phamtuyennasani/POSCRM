@@ -24,6 +24,7 @@ export interface PriceListScope {
   weekdays: number[]; // 0 = Chủ nhật ... 6 = Thứ 7
   timeFrom: string | null; // HH:mm
   timeTo: string | null; // không tính phút này
+  customerGroupIds?: string[];
   areaIds: string[];
   channelIds: string[];
   active: boolean;
@@ -50,12 +51,13 @@ export interface PriceRow {
 export interface MatchContext {
   day: string; // ngày bán hàng
   minutes: number; // phút trong ngày theo giờ quán
+  customerGroupIds?: string[];
   areaIds: string[]; // khu của các bàn đơn đang ngồi
   channelId: string | null;
 }
 
 export type Mismatch =
-  "inactive" | "not_started" | "expired" | "weekday" | "time" | "area" | "channel";
+  "inactive" | "not_started" | "expired" | "weekday" | "time" | "area" | "channel" | "group";
 
 export const MISMATCH_LABEL: Record<Mismatch, string> = {
   inactive: "Ngừng dùng",
@@ -63,6 +65,7 @@ export const MISMATCH_LABEL: Record<Mismatch, string> = {
   expired: "Hết hạn",
   weekday: "Khác thứ",
   time: "Ngoài giờ",
+  group: "Khác nhóm khách",
   area: "Khác khu",
   channel: "Khác kênh",
 };
@@ -103,6 +106,11 @@ export function timeMismatch(
 export function mismatchOf(l: PriceListScope, ctx: MatchContext): Mismatch | null {
   const t = timeMismatch(l, ctx);
   if (t) return t;
+  if (
+    l.customerGroupIds?.length &&
+    !l.customerGroupIds.some((id) => ctx.customerGroupIds?.includes(id))
+  )
+    return "group";
   if (l.channelIds.length && !(ctx.channelId && l.channelIds.includes(ctx.channelId)))
     return "channel";
   if (l.areaIds.length && !l.areaIds.some((a) => ctx.areaIds.includes(a))) return "area";
@@ -290,6 +298,7 @@ export function scopeText(
   return [
     ...(when.length ? when : ["Luôn hiệu lực"]),
     l.channelIds.length ? l.channelIds.map(names.channel).join(", ") : "Mọi kênh",
+    ...(l.customerGroupIds?.length ? [l.customerGroupIds.length + " nhóm khách"] : []),
     ...(l.areaIds.length ? [l.areaIds.map(names.area).join(", ")] : []),
   ].join(" · ");
 }

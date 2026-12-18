@@ -1,4 +1,6 @@
 import "server-only";
+import { member } from "@/modules/crm/profiles";
+import type { Benefits } from "@/modules/crm/discounts";
 import { prisma } from "@/lib/db";
 import { notFound } from "@/lib/errors";
 import { priceOrder } from "./pricing";
@@ -26,6 +28,7 @@ export async function getOrder(branchId: string, orderId: string) {
       surcharges: { orderBy: { createdAt: "asc" } },
       payments: { where: { voidedAt: null }, orderBy: { createdAt: "asc" } },
       customer: true,
+      reservation: { include: { deposits: true } },
       einvoice: true,
     },
   });
@@ -51,6 +54,10 @@ export async function getOrder(branchId: string, orderId: string) {
     };
   }
   const { price, tax } = snapshot;
+  const c =
+    order.customer && order.status === "OPEN"
+      ? await member(prisma, branchId, order.customer.id)
+      : null;
   const mergedInto = order.mergedIntoId
     ? await prisma.order.findUnique({
         where: { id: order.mergedIntoId },
@@ -196,8 +203,28 @@ export async function getOrder(branchId: string, orderId: string) {
       by: nameOf(p.createdBy),
       at: p.createdAt.toISOString(),
     })),
+    benefits: order.benefits as unknown as Benefits | null,
+    reservationId: order.reservation?.id ?? null,
+    deposit: order.reservation
+      ? Math.max(
+          0,
+          order.reservation.deposits.reduce((s, d) => s + d.amount, 0) -
+            order.payments.filter((p) => p.kind === "DEPOSIT").reduce((s, p) => s + p.amount, 0),
+        )
+      : 0,
     customer: order.customer
-      ? { id: order.customer.id, name: order.customer.name, phone: order.customer.phone }
+      ? {
+          id: order.customer.id,
+          name: order.customer.name,
+          phone: order.customer.phone,
+          points: c?.points ?? 0,
+          tier: c?.tier?.name ?? null,
+          note: c?.note ?? null,
+          company: c?.company ?? "",
+          address: c?.address ?? "",
+          email: c?.email ?? "",
+          taxCode: c?.taxCode ?? "",
+        }
       : null,
     invoice: order.einvoice
       ? {
@@ -231,7 +258,7 @@ export type OrderView = Awaited<ReturnType<typeof getOrder>>;
 
 /** Sơ đồ bàn cho thu ngân (1A.5.3, 1A.5.4): bàn, đơn đang mở trên bàn, đơn mang về. */
 export async function getFloor(branchId: string) {
-  const [areas, tables, orders] = await Promise.all([
+  const [areas, tables, orders, bookings] = await Promise.all([
     prisma.area.findMany({
       where: { branchId, active: true, deletedAt: null },
       orderBy: { sortOrder: "asc" },
@@ -251,6 +278,11 @@ export async function getFloor(branchId: string) {
         },
       },
       orderBy: { openedAt: "asc" },
+    }),
+    prisma.reservation.findMany({
+      where: { branchId, status: "BOOKED", startAt: { lte: new Date(Date.now() + 86400000) } },
+      select: { startAt: true, tableId: true, guests: true },
+      orderBy: { startAt: "asc" },
     }),
   ]);
   const summary = (o: (typeof orders)[number]) => ({
@@ -278,6 +310,7 @@ export async function getFloor(branchId: string) {
       (areaRank.get(a.areaId) ?? 99) - (areaRank.get(b.areaId) ?? 99) || a.sortOrder - b.sortOrder,
   );
   return {
+    bookings: bookings.map((b) => ({ ...b, startAt: b.startAt.toISOString() })),
     areas: visibleAreas.map((a) => ({ id: a.id, name: a.name })),
     tables: tables
       .filter((t) => visibleAreas.some((a) => a.id === t.areaId))

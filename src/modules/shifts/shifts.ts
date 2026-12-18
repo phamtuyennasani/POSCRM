@@ -453,6 +453,12 @@ export async function voidCashTransaction(
     const t = await tx.cashTransaction.findFirst({ where: { id, branchId: actor.branchId } });
     if (!t) throw notFound("Không tìm thấy phiếu");
     if (t.voidedAt) throw ruleViolation("Phiếu này đã hủy");
+    if (
+      (await tx.prepaidTransaction.findFirst({ where: { voucherId: id } })) ||
+      (await tx.customerDebt.findFirst({ where: { voucherId: id } })) ||
+      (await tx.reservationDeposit.findFirst({ where: { voucherId: id } }))
+    )
+      throw ruleViolation("Phiếu gắn với giao dịch khách hàng, không thể hủy riêng.");
     const open = await lockOpenShift(tx, actor.branchId);
     if (open?.id !== t.shiftId) throw ruleViolation("Phiếu thuộc ca đã kết, không hủy được nữa");
     await tx.cashTransaction.update({

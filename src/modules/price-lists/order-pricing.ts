@@ -1,4 +1,5 @@
 import "server-only";
+import { member } from "@/modules/crm/profiles";
 import { prisma, type Tx } from "@/lib/db";
 import { businessDay, localParts, parseCutoff } from "@/lib/business-day";
 import { getSettings } from "@/modules/settings/settings";
@@ -31,6 +32,10 @@ export async function pricingContext(db: Db, orderId: string, now: Date) {
   const ctx: MatchContext = {
     day: businessDay(now, s["day.cutoff"], s["day.timezone"]),
     minutes: p.hour * 60 + p.minute,
+    customerGroupIds:
+      order.customerId && lists.some((l) => l.customerGroupIds?.length)
+        ? (await member(db, order.branchId, order.customerId)).groupIds
+        : [],
     areaIds: order.tables.map((t) => t.table.areaId),
     channelId: lists.length
       ? (channelOfOrder(await listChannels(order.branchId, db), order)?.id ?? null)

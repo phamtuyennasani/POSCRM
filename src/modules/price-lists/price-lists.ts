@@ -31,6 +31,7 @@ export const priceListSchema = z
     weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
     timeFrom: timeField.nullable().default(null),
     timeTo: timeField.nullable().default(null),
+    customerGroupIds: z.array(id).max(100).default([]),
     areaIds: z.array(id).max(50).default([]),
     channelIds: z.array(id).max(50).default([]),
     active: z.boolean().default(true),
@@ -55,6 +56,7 @@ const scopeOf = (r: Row): PriceListScope => ({
   weekdays: r.weekdays as number[],
   timeFrom: r.timeFrom,
   timeTo: r.timeTo,
+  customerGroupIds: (r.customerGroupIds ?? []) as string[],
   areaIds: r.areaIds as string[],
   channelIds: r.channelIds as string[],
   active: r.active,
@@ -147,6 +149,10 @@ export async function priceListPage(branchId: string) {
     lists,
     rows,
     areas,
+    groups: await prisma.customerGroup.findMany({
+      where: { branchId },
+      select: { id: true, name: true },
+    }),
     categories,
     now: {
       day: businessDay(now, settings["day.cutoff"], settings["day.timezone"]),
@@ -185,6 +191,13 @@ export async function savePriceList(
     const n = await names(tx, actor.branchId);
     const bad = <T extends { id: string; deletedAt: Date | null }>(ids: string[], rows: T[]) =>
       ids.some((x) => !rows.some((r) => r.id === x && !r.deletedAt));
+    if (
+      input.customerGroupIds.length !==
+      (await tx.customerGroup.count({
+        where: { branchId: actor.branchId, id: { in: input.customerGroupIds } },
+      }))
+    )
+      throw badRequest("Nhóm khách không hợp lệ");
     if (bad(input.areaIds, n.areas)) throw badRequest("Có khu vực không còn");
     if (bad(input.channelIds, n.channels)) throw badRequest("Có kênh bán không còn");
     const last = await tx.priceList.aggregate({

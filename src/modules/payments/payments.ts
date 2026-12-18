@@ -1,4 +1,13 @@
 import "server-only";
+import {
+  applyTender,
+  tenderMethod,
+  tenderSchema,
+  reverseTender,
+  earn,
+} from "@/modules/crm/accounts";
+import { reserveBenefits } from "@/modules/crm/promotions";
+import { settleReservation } from "@/modules/crm/reservations";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
 import { badRequest, notFound, ruleViolation } from "@/lib/errors";
@@ -50,7 +59,8 @@ const finishFields = {
 
 export const collectSchema = z
   .object({
-    methodId: z.string().length(26),
+    methodId: z.string().length(26).optional(),
+    crm: tenderSchema.optional(),
     amount: z.number().int().positive("Số tiền phải lớn hơn 0").max(10_000_000_000),
     received: z.number().int().positive().max(10_000_000_000).nullable().optional(),
     reference: z.string().trim().max(100).nullable().optional(),
@@ -114,6 +124,8 @@ async function completeInTx(
     data: { releasedAt: now },
   });
   // Đơn app: ghi số phải nhận từ app sau chiết khấu và phí (2.7.3)
+  await settleReservation(tx, actor, order, shiftId);
+  await earn(tx, actor, order);
   await recordOrderReceivable(tx, order);
   const einvoice = await tx.eInvoice.upsert({
     where: { orderId: order.id },
@@ -176,16 +188,38 @@ export async function collectPayment(
       // Chưa mở ca thì không thu tiền; mọi khoản thu gắn với ca đang mở (KE-HOACH 5.4)
       const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
-      const method = await tx.paymentMethod.findFirst({
-        where: { id: input.methodId, branchId: actor.branchId },
-      });
+      await reserveBenefits(tx, order);
+      if (Boolean(input.crm) === Boolean(input.methodId))
+        throw badRequest("Chọn đúng một hình thức thanh toán");
+      const method = input.crm
+        ? await tenderMethod(tx, order, input.crm)
+        : await tx.paymentMethod.findFirst({
+            where: { id: input.methodId, branchId: actor.branchId },
+          });
       if (method?.kind === "APP" && !order.appOrderCode)
         throw ruleViolation(`“${method.name}” chỉ dùng cho đơn từ app giao đồ ăn`);
-      if (!method || !methodUsable(method, order))
+      if (!method || (!input.crm && !methodUsable(method, order)))
         throw badRequest("Hình thức thanh toán này đang ngừng dùng");
 
       const remaining = order.total - order.paidTotal;
       if (remaining <= 0) throw ruleViolation("Đơn đã thu đủ tiền. Bấm Hoàn tất để đóng đơn.");
+      const reservation = await tx.reservation.findUnique({
+        where: { orderId },
+        include: { deposits: true },
+      });
+      if (reservation) {
+        const used = await tx.payment.aggregate({
+          where: { orderId, kind: "DEPOSIT", voidedAt: null },
+          _sum: { amount: true },
+        });
+        const pending =
+          reservation.deposits.reduce((sum, d) => sum + d.amount, 0) - (used._sum.amount ?? 0);
+        if (
+          pending > 0 &&
+          (input.crm?.kind !== "DEPOSIT" || input.amount !== Math.min(remaining, pending))
+        )
+          throw ruleViolation("Trừ tiền cọc trước khi nhận thêm tiền");
+      }
       if (input.amount > remaining)
         throw badRequest(`Số tiền lớn hơn số còn phải thu (${formatMoney(remaining)}đ)`);
 
@@ -249,6 +283,7 @@ export async function collectPayment(
           createdBy: actor.userId,
         },
       });
+      if (input.crm) await applyTender(tx, actor, order, payment, input.crm);
       const paidTotal = order.paidTotal + input.amount;
       await tx.order.update({
         where: { id: orderId },
@@ -338,6 +373,7 @@ export async function completeOrder(
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
+      await reserveBenefits(tx, order);
       if (order.paidTotal < order.total)
         throw ruleViolation(`Còn phải thu ${formatMoney(order.total - order.paidTotal)}đ`);
       let ticketIds: string[] = [];
@@ -392,6 +428,8 @@ export async function voidPayment(
     const shift = await requireShift(tx, actor.branchId, "hủy khoản đã thu");
     const p = await tx.payment.findFirst({ where: { id: paymentId, orderId, voidedAt: null } });
     if (!p) throw notFound("Không tìm thấy khoản thu");
+    await reverseTender(tx, actor, p, reason);
+    if (p.amount === order.paidTotal) await tx.promotionUsage.deleteMany({ where: { orderId } });
     await tx.payment.update({
       where: { id: p.id },
       data: {
@@ -494,13 +532,16 @@ export async function printProvisional(
   );
   await queueKitchenPrint(actor.branchId, result.ticketIds);
   const { view, data } = await billData(actor.branchId, orderId, actor.userName);
-  const due = view.totals.total - view.totals.paidTotal;
+  const remaining = view.totals.total - view.totals.paidTotal;
+  const deposit = Math.min(view.deposit, remaining);
+  const due = remaining - deposit;
   // Khách đơn app trả tiền cho app nên tạm tính không in mã chuyển khoản
-  const qr = view.appOrderCode ? null : await transferQr(actor.branchId, due, view.code);
+  const qr = view.appOrderCode || !due ? null : await transferQr(actor.branchId, due, view.code);
   const doc = billDoc(
     "PROVISIONAL",
     {
       ...data,
+      deposit,
       printCount: result.count,
       paymentQr: qr
         ? {

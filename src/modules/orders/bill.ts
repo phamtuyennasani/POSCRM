@@ -33,9 +33,11 @@ export function billDataFromView(
     })),
     itemsTotal: o.totals.itemsTotal,
     orderDiscount: o.totals.orderDiscount,
-    orderDiscountLabel: o.discount
-      ? `Giảm giá${o.discount.type === "PERCENT" ? ` ${adjustmentText("PERCENT", o.discount.value)}` : ""}`
-      : null,
+    orderDiscountLabel: o.benefits?.total
+      ? "Giảm giá và ưu đãi"
+      : o.discount
+        ? `Giảm giá${o.discount.type === "PERCENT" ? ` ${adjustmentText("PERCENT", o.discount.value)}` : ""}`
+        : null,
     surcharges: o.surcharges
       .filter((s) => s.active && s.amount)
       .map((s) => ({ name: s.name, amount: s.amount })),

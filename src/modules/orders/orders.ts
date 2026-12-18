@@ -1,4 +1,7 @@
 import "server-only";
+import { policy } from "@/modules/crm/profiles";
+import { crmPrice } from "@/modules/crm/promotions";
+import { choiceSchema, type Benefits } from "@/modules/crm/discounts";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -12,7 +15,7 @@ import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
 import { getSettings } from "@/modules/settings/settings";
 import { publish } from "@/modules/realtime/bus";
 import { runIdempotent } from "@/modules/system/idempotency";
-import { priceOrder, resolveTaxRate, type PricingSettings } from "./pricing";
+import { resolveTaxRate, type PricingSettings } from "./pricing";
 import { priceInput, type PricingSnapshot } from "./price-input";
 import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
@@ -134,7 +137,7 @@ export async function lockOrder(
 }
 
 /** Tính lại tiền cả đơn bằng hàm tính tiền duy nhất và ghi vào các cột (KE-HOACH 5.3). */
-export async function recalcOrder(tx: Tx, orderId: string) {
+export async function recalcOrder(tx: Tx, orderId: string, verifyCode = false) {
   const order = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { discount: true, surcharges: { orderBy: { createdAt: "asc" } } },
@@ -144,7 +147,35 @@ export async function recalcOrder(tx: Tx, orderId: string) {
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
   const settings = await pricingSettings(order.branchId, order);
-  const result = priceOrder(priceInput(items, order.discount, order.surcharges, settings));
+  const {
+    price: result,
+    benefits,
+    base,
+  } = await crmPrice(
+    tx,
+    order,
+    items,
+    priceInput(items, order.discount, order.surcharges, settings),
+    verifyCode,
+  );
+  if (
+    order.paidTotal &&
+    JSON.stringify(
+      (order.benefits as unknown as Benefits | null)?.applied.map((b) => [b.id, b.amount]) ?? [],
+    ) !== JSON.stringify(benefits?.applied.map((b) => [b.id, b.amount]) ?? [])
+  )
+    throw ruleViolation("Khuyến mại thay đổi. Hủy khoản đã thu trước khi sửa đơn.");
+  if (order.paidTotal && order.customerId && result.total < order.total) {
+    const redeemed = await tx.payment.aggregate({
+      where: { orderId, kind: "POINTS", voidedAt: null },
+      _sum: { amount: true },
+    });
+    if (
+      redeemed._sum.amount &&
+      redeemed._sum.amount * 100 > result.total * (await policy(tx, order.branchId)).maxPercent
+    )
+      throw ruleViolation("Tổng mới vượt hạn mức đổi điểm. Hủy khoản thu bằng điểm trước khi sửa.");
+  }
   // Ghi cùng giao dịch với tổng tiền. Thu tiền luôn dùng đúng lần tính cuối của đơn.
   const snapshot: PricingSnapshot = {
     tax: { method: settings.taxMethod, pricesIncludeTax: settings.pricesIncludeTax },
@@ -158,14 +189,17 @@ export async function recalcOrder(tx: Tx, orderId: string) {
   for (const l of result.lines) {
     const item = items.find((i) => i.id === l.id)!;
     // Giảm theo % thì ghi lại số tiền giảm theo số lượng mới
-    const discount = item.discountRate != null ? l.discount : item.discount;
+    const discount =
+      item.discountRate != null
+        ? base.lines.find((line) => line.id === l.id)!.discount
+        : item.discount;
     if (item.amount !== l.amount || item.discount !== discount)
       await tx.orderItem.update({ where: { id: l.id }, data: { amount: l.amount, discount } });
   }
-  if (order.discount && order.discount.amount !== result.orderDiscount)
+  if (order.discount && order.discount.amount !== base.orderDiscount)
     await tx.orderDiscount.update({
       where: { id: order.discount.id },
-      data: { amount: result.orderDiscount },
+      data: { amount: base.orderDiscount },
     });
   for (const s of order.surcharges) {
     const amount = s.active ? (result.surcharges.find((x) => x.id === s.id)?.amount ?? 0) : 0;
@@ -175,6 +209,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
   await tx.order.update({
     where: { id: orderId },
     data: {
+      benefits: benefits ? (benefits as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       itemsTotal: result.itemsTotal,
       orderDiscount: result.orderDiscount,
       surchargeTotal: result.surchargeTotal,
@@ -211,92 +246,114 @@ export async function openOrder(
   } else if (channelId || appOrderCode) throw badRequest("Chỉ đơn từ app mới ghi mã đơn của app");
   const settings = await getSettings(branchId);
   const day = businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]);
-  const result = await runIdempotent(idempotencyKey, actor, "order.open", input, async (tx) => {
-    const tables = await tx.diningTable.findMany({
-      where: { id: { in: input.tableIds }, branchId, deletedAt: null, active: true },
-    });
-    if (tables.length !== input.tableIds.length) throw badRequest("Có bàn không còn dùng");
-    // Khóa các bàn để hai máy mở cùng một bàn cùng lúc thì máy sau thấy bàn đã có khách
-    if (input.tableIds.length) {
-      await tx.$queryRaw`SELECT id FROM tables WHERE id IN (${Prisma.join(input.tableIds)}) FOR UPDATE`;
-    }
-    if (!input.allowShared && tables.length) {
-      const busy = await tx.orderTable.findFirst({
-        where: { tableId: { in: input.tableIds }, releasedAt: null, order: { status: "OPEN" } },
-        include: { table: true, order: true },
-      });
-      if (busy)
-        throw conflict(`${busy.table.name} đang có khách (đơn ${busy.order.code})`, {
-          orderId: busy.orderId,
-        });
-    }
-    if (input.staffId) {
-      const staff = await tx.userBranchRole.findFirst({
-        where: { userId: input.staffId, branchId, user: { active: true, deletedAt: null } },
-      });
-      if (!staff) throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
-    }
-    const app =
-      channelId && appOrderCode
-        ? await appOrderFields(tx, branchId, day, { channelId, appOrderCode })
-        : null;
-    const n = await nextSequence(branchId, "DH", "", tx);
-    const queueNumber =
-      input.type === "TAKEAWAY" ? await nextSequence(branchId, "STT", day, tx) : null;
-    const order = await tx.order.create({
-      data: {
-        branchId,
-        code: formatDocCode("DH", n),
-        type: input.type,
-        businessDay: day,
-        guestCount: input.guestCount,
-        note: input.note || null,
-        queueNumber,
-        staffId: input.staffId ?? actor.userId,
-        createdBy: actor.userId,
-        ...app,
-        tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
-      },
-    });
-    // Thu khác tự áp dụng theo loại đơn, khu vực bàn (1B.2.4)
-    const surcharged = await syncAutoSurcharges(tx, order.id);
-    // Món tự thêm khi mở đơn (1A.4.8)
-    const defaults = await tx.defaultOrderItem.findMany({ where: { branchId, active: true } });
-    const auto = defaults.filter(
-      (d) =>
-        !app &&
-        (d.orderTypes as string[]).includes(input.type) &&
-        !input.skipDefaultItemIds.includes(d.id),
-    );
-    if (auto.length) {
-      await insertItems(
-        tx,
-        actor,
-        order.id,
-        day,
-        auto.map((d) => ({
-          productId: d.productId,
-          variantId: d.variantId,
-          quantity: d.perGuest ? toMilli(d.quantity) * input.guestCount : toMilli(d.quantity),
-        })),
-        { skipSoldOut: true },
-      );
-    }
-    if (auto.length || surcharged) await recalcOrder(tx, order.id);
-    await writeAudit(tx, actor, {
-      action: "order.open",
-      entityType: "order",
-      entityId: order.id,
-      entityLabel: `Đơn ${order.code}`,
-      after: {
-        ban: tables.map((t) => t.name).join(", ") || (app && appOrderName(app)) || "Mang về",
-        so_khach: input.guestCount,
-      },
-    });
-    return { id: order.id, code: order.code, version: order.version };
-  });
+  const result = await runIdempotent(idempotencyKey, actor, "order.open", input, (tx) =>
+    openInTx(tx, actor, input, day),
+  );
   notify(branchId, result.id, result.version, true);
   return result;
+}
+
+export async function openInTx(
+  tx: Tx,
+  actor: AuditActor,
+  input: z.output<typeof openOrderSchema>,
+  day: string,
+  booking?: { customerId: string; items: { productId: string; quantity: number }[] },
+) {
+  const { branchId } = actor,
+    { channelId, appOrderCode } = input;
+
+  const tables = await tx.diningTable.findMany({
+    where: { id: { in: input.tableIds }, branchId, deletedAt: null, active: true },
+  });
+  if (tables.length !== input.tableIds.length) throw badRequest("Có bàn không còn dùng");
+  // Khóa các bàn để hai máy mở cùng một bàn cùng lúc thì máy sau thấy bàn đã có khách
+  if (input.tableIds.length) {
+    await tx.$queryRaw`SELECT id FROM tables WHERE id IN (${Prisma.join(input.tableIds)}) FOR UPDATE`;
+  }
+  if (!input.allowShared && tables.length) {
+    const busy = await tx.orderTable.findFirst({
+      where: { tableId: { in: input.tableIds }, releasedAt: null, order: { status: "OPEN" } },
+      include: { table: true, order: true },
+    });
+    if (busy)
+      throw conflict(`${busy.table.name} đang có khách (đơn ${busy.order.code})`, {
+        orderId: busy.orderId,
+      });
+  }
+  if (input.staffId) {
+    const staff = await tx.userBranchRole.findFirst({
+      where: { userId: input.staffId, branchId, user: { active: true, deletedAt: null } },
+    });
+    if (!staff) throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
+  }
+  const app =
+    channelId && appOrderCode
+      ? await appOrderFields(tx, branchId, day, { channelId, appOrderCode })
+      : null;
+  const n = await nextSequence(branchId, "DH", "", tx);
+  const queueNumber =
+    input.type === "TAKEAWAY" ? await nextSequence(branchId, "STT", day, tx) : null;
+  const order = await tx.order.create({
+    data: {
+      branchId,
+      code: formatDocCode("DH", n),
+      type: input.type,
+      businessDay: day,
+      customerId: booking?.customerId,
+      guestCount: input.guestCount,
+      note: input.note || null,
+      queueNumber,
+      staffId: input.staffId ?? actor.userId,
+      createdBy: actor.userId,
+      ...app,
+      tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
+    },
+  });
+  // Thu khác tự áp dụng theo loại đơn, khu vực bàn (1B.2.4)
+  const surcharged = await syncAutoSurcharges(tx, order.id);
+  // Món tự thêm khi mở đơn (1A.4.8)
+  const defaults = await tx.defaultOrderItem.findMany({ where: { branchId, active: true } });
+  const auto = defaults.filter(
+    (d) =>
+      !app &&
+      (d.orderTypes as string[]).includes(input.type) &&
+      !input.skipDefaultItemIds.includes(d.id),
+  );
+  if (auto.length) {
+    await insertItems(
+      tx,
+      actor,
+      order.id,
+      day,
+      auto.map((d) => ({
+        productId: d.productId,
+        variantId: d.variantId,
+        quantity: d.perGuest ? toMilli(d.quantity) * input.guestCount : toMilli(d.quantity),
+      })),
+      { skipSoldOut: true },
+    );
+  }
+  if (booking?.items.length)
+    await insertItems(
+      tx,
+      actor,
+      order.id,
+      day,
+      booking.items.map((i) => ({ productId: i.productId, quantity: i.quantity * 1000 })),
+    );
+  if (auto.length || surcharged || booking) await recalcOrder(tx, order.id);
+  await writeAudit(tx, actor, {
+    action: "order.open",
+    entityType: "order",
+    entityId: order.id,
+    entityLabel: `Đơn ${order.code}`,
+    after: {
+      ban: tables.map((t) => t.name).join(", ") || (app && appOrderName(app)) || "Mang về",
+      so_khach: input.guestCount,
+    },
+  });
+  return { id: order.id, code: order.code, version: order.version };
 }
 
 // ───────────────────────────── Gọi món ─────────────────────────────
@@ -1026,8 +1083,24 @@ export async function cancelOrder(
   if (!reason.trim()) throw badRequest("Phải nhập lý do hủy đơn");
   const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
+
     if (order.paidTotal > 0)
       throw ruleViolation("Đơn đã thu tiền, không hủy được. Dùng chức năng hoàn tiền.");
+    // Nhận nhầm bàn: trả phiếu và toàn bộ tiền cọc về lịch để có thể nhận lại hoặc hủy đặt.
+    const booking = await tx.reservation.findUnique({ where: { orderId } });
+    if (booking) {
+      await tx.reservation.update({
+        where: { id: booking.id },
+        data: { orderId: null, status: "BOOKED" },
+      });
+      await writeAudit(tx, actor, {
+        action: "reservation.reopen",
+        entityType: "reservation",
+        entityId: booking.id,
+        before: { orderId },
+        reason,
+      });
+    }
     const sent = await tx.orderItem.findMany({
       where: { orderId, status: { in: ["SENT", "PREPARING", "READY"] } },
     });
@@ -1206,4 +1279,47 @@ export async function paymentBlockers(orderId: string): Promise<string[]> {
     select: { name: true },
   });
   return pending.map((p) => `${p.name} chưa nhập cân`);
+}
+export async function chooseBenefits(
+  actor: AuditActor,
+  orderId: string,
+  version: number,
+  choice: z.output<typeof choiceSchema>,
+  addGift?: string,
+) {
+  const result = await transaction(async (tx) => {
+    const o = await lockOrder(tx, actor.branchId, orderId, version);
+    if (o.paidTotal) throw ruleViolation("Đã thu một phần, không đổi được ưu đãi");
+    await tx.order.update({ where: { id: orderId }, data: { promotionChoice: choice } });
+    const recalculate = async () => {
+      await recalcOrder(tx, orderId, true);
+      const saved = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      return saved.benefits as unknown as Benefits | null;
+    };
+    let b = await recalculate();
+    if (addGift) {
+      const gift = b?.matches.find((m) => m.id === addGift);
+      if (!choice.gift || !gift?.giftMissing || !gift.giftIds.includes(choice.gift))
+        throw ruleViolation("Kiểm tra lại món tặng đã chọn");
+      await insertItems(tx, actor, orderId, o.businessDay, [
+        { productId: choice.gift, quantity: gift.giftMissing },
+      ]);
+      b = await recalculate();
+      if (!b?.applied.some((m) => m.id === addGift))
+        throw ruleViolation("Không thể áp dụng khuyến mại, chưa thêm món tặng");
+    }
+    if (choice.code && !b?.applied.some((p) => p.codeId))
+      throw ruleViolation(
+        b?.matches.find((p) => p.codeId)?.reason || "Đơn chưa đủ điều kiện sử dụng mã",
+      );
+    await writeAudit(tx, actor, {
+      action: "order.promotion",
+      entityType: "order",
+      entityId: orderId,
+      after: { ...choice, addGift: addGift ?? null },
+    });
+    return { version: o.version };
+  });
+  notify(actor.branchId, orderId, result.version);
+  return result;
 }

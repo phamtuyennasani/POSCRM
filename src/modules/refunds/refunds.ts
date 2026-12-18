@@ -1,4 +1,5 @@
 import "server-only";
+import { reverseEarn } from "@/modules/crm/accounts";
 import { prisma, type Tx } from "@/lib/db";
 import { badRequest, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
@@ -301,6 +302,7 @@ export async function createRefund(
           },
         },
       });
+      await reverseEarn(tx, actor, input.orderId);
       if (method.kind === "APP")
         await recordRefundReceivable(tx, {
           orderId: input.orderId,

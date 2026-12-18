@@ -407,6 +407,8 @@ export async function mergeOrders(
           .join(", ")} đang có giảm giá cả đơn. Bỏ giảm giá trước khi ghép.`,
       );
 
+    if (await tx.reservation.count({ where: { orderId: { in: sources.map((s) => s.id) } } }))
+      throw ruleViolation("Chọn đơn đặt bàn làm đơn đích để giữ tiền cọc");
     const targetSeats = await seatsOf(tx, targetId);
     const targetPlaceBefore = placeOf(target, targetSeats);
     const seatIds = new Set(targetSeats.map((s) => s.tableId));
