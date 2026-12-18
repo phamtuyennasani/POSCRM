@@ -103,13 +103,17 @@ export async function pricingSettings(
   };
 }
 
-/** Khóa đơn để sửa: đúng phiên bản thì tăng phiên bản, sai thì báo xung đột. */
+/**
+ * Khóa đơn để sửa: đúng phiên bản thì tăng phiên bản, sai thì báo xung đột. Khóa trước rồi mới đọc để
+ * máy chờ khóa thấy đúng món, tiền, trạng thái máy trước vừa ghi (ví dụ đơn vừa thu đủ).
+ */
 export async function lockOrder(
   tx: Tx,
   branchId: string,
   orderId: string,
   version: number | null | undefined,
 ) {
+  await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
   const order = await tx.order.findFirst({ where: { id: orderId, branchId } });
   if (!order) throw notFound("Không tìm thấy đơn");
   if (order.status !== "OPEN") throw ruleViolation("Đơn đã đóng, không sửa được nữa");

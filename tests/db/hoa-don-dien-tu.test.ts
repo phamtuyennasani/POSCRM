@@ -274,6 +274,9 @@ describe("T2.1 dữ liệu gửi đi khớp từng dòng và tổng tiền của
 describe("T2.2 mất kết nối 10 lần liên tiếp rồi có lại", () => {
   it("mỗi đơn đúng một hóa đơn, không trùng, không sót; nhật ký mất kết nối", async () => {
     mock.mode = "network-error";
+    // Hóa đơn chờ gửi của bài khác (bật lại hóa đơn điện tử thì được đưa vào hàng đợi) không tính vào
+    // số lần lỗi của đợt mất mạng này
+    await prisma.outboxJob.deleteMany({ where: { status: { in: ["PENDING", "RETRYING"] } } });
     await prisma.connectionOutage.updateMany({
       where: { branchId, endedAt: null },
       data: { endedAt: new Date() },

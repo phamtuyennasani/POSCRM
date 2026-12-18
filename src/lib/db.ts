@@ -28,6 +28,10 @@ function isRetryableLockError(e: unknown): boolean {
 /**
  * Chạy một giao dịch, tự thử lại tối đa 4 lần nếu MySQL báo khóa chéo.
  * Mọi thao tác ghi nghiệp vụ nên đi qua hàm này.
+ *
+ * Mức cô lập READ COMMITTED: khóa dòng xong (SELECT ... FOR UPDATE, lockOrder) thì các lệnh đọc sau đó
+ * thấy dữ liệu máy khác vừa ghi. Mặc định của MySQL (REPEATABLE READ) đọc theo ảnh chụp từ lệnh đọc đầu
+ * tiên, nên hai máy gọi món cùng lúc vào một đơn thì máy sau tính tổng tiền thiếu món của máy trước.
  */
 export async function transaction<T>(
   fn: (tx: Tx) => Promise<T>,
@@ -36,7 +40,11 @@ export async function transaction<T>(
   let attempt = 0;
   for (;;) {
     try {
-      return await prisma.$transaction(fn, { timeout: opts?.timeout ?? 15_000, maxWait: 10_000 });
+      return await prisma.$transaction(fn, {
+        timeout: opts?.timeout ?? 15_000,
+        maxWait: 10_000,
+        isolationLevel: "ReadCommitted",
+      });
     } catch (e) {
       attempt += 1;
       if (attempt >= 5 || !isRetryableLockError(e)) throw e;

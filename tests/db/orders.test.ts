@@ -132,7 +132,7 @@ beforeAll(async () => {
   });
   ids.comboGroup = full.comboGroups[0].id;
   const area = await saveArea(actor, null, { name: "ĐH khu thử", active: true });
-  await bulkCreateTables(actor, { areaId: area.id, prefix: "ĐH", start: 1, count: 12, seats: 4 });
+  await bulkCreateTables(actor, { areaId: area.id, prefix: "ĐH", start: 1, count: 13, seats: 4 });
   tables = (
     await prisma.diningTable.findMany({ where: { areaId: area.id }, orderBy: { sortOrder: "asc" } })
   ).map((t) => t.id);
@@ -377,6 +377,33 @@ describe("1A.4 lõi đơn hàng", () => {
     const o1 = await openOrder(actor, { tableIds: [tables[11]], guestCount: 2 }, k2);
     const o2 = await openOrder(actor, { tableIds: [tables[11]], guestCount: 2 }, k2);
     expect(o2.id).toBe(o1.id);
+  });
+
+  it("nhiều máy gọi món cùng lúc vào một đơn: không mất món, tổng tiền đủ mọi món", async () => {
+    for (let i = 0; i < 5; i++) {
+      const o = await openOrder(actor, { type: "TAKEAWAY" });
+      await Promise.all(
+        [ids.beef, ids.rice, ids.roll, ids.beer].map((productId) =>
+          addItems(actor, o.id, null, [{ productId }], key()),
+        ),
+      );
+      const row = await prisma.order.findUniqueOrThrow({
+        where: { id: o.id },
+        include: { items: true },
+      });
+      expect(row.items).toHaveLength(4);
+      expect(row.itemsTotal).toBe(165000 + 95000 + 65000 + 25000);
+      expect(row.version).toBe(o.version + 4);
+    }
+  });
+
+  it("hai máy mở cùng một bàn trống cùng lúc: chỉ một máy mở được", async () => {
+    const r = await Promise.allSettled(
+      [1, 2, 3].map(() =>
+        openOrder(actor, { type: "DINE_IN", tableIds: [tables[12]], guestCount: 2 }, key()),
+      ),
+    );
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
   });
 
   it("hủy đơn: bàn trở về trống, món đã gửi có phiếu hủy", async () => {

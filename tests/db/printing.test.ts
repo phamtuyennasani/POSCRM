@@ -13,6 +13,8 @@ let branchId = "";
 beforeAll(async () => {
   branchId = (await ensureSeed()).branch.id;
   process.env.PRINT_DRY_RUN_DIR = "./tmp/print-test";
+  // Bài khác chạy trước có thể để lại hơn 10 việc chờ in; mỗi lượt hàng đợi chỉ nhận 10 việc cũ nhất
+  await prisma.outboxJob.deleteMany({ where: { status: { in: ["PENDING", "RETRYING"] } } });
 });
 
 // T0.11 In: hóa đơn mẫu dựng ra ảnh đúng chiều rộng khổ giấy
