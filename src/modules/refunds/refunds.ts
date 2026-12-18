@@ -26,6 +26,12 @@ import { shiftName } from "@/modules/shifts/shared";
 import { refundAdjustmentLines } from "@/modules/einvoice/mapping";
 import { kickCorrections } from "@/modules/einvoice/service";
 import { dayRange, today, userNames } from "@/modules/reports/sales";
+import { methodUsable } from "@/modules/payments/methods";
+import {
+  appRefundable,
+  notifyAppChanged,
+  recordRefundReceivable,
+} from "@/modules/app-orders/receivables";
 import { calcRefund, payables, RefundError, type RefundBasis } from "./compute";
 import {
   refundFilterSchema,
@@ -131,11 +137,11 @@ async function completedOrder(branchId: string, orderId: string) {
 export async function refundBasis(branchId: string, orderId: string): Promise<RefundBasisView> {
   const { view, total } = await completedOrder(branchId, orderId);
   const basis = await withRefunded(prisma, orderId, orderBasis(view, total));
-  const [methods, payments, shift, inv] = await Promise.all([
+  const [allMethods, payments, shift, inv, appLeft] = await Promise.all([
     prisma.paymentMethod.findMany({
-      where: { branchId, active: true },
+      where: { branchId },
       orderBy: { sortOrder: "asc" },
-      select: { id: true, kind: true, name: true },
+      select: { id: true, kind: true, name: true, active: true },
     }),
     prisma.payment.findMany({
       where: { orderId, voidedAt: null },
@@ -146,7 +152,12 @@ export async function refundBasis(branchId: string, orderId: string): Promise<Re
       where: { orderId },
       select: { status: true, corrections: { select: { kind: true, status: true } } },
     }),
+    view.appOrderCode ? appRefundable(prisma, orderId) : null,
   ]);
+  // Đơn từ app: hoàn qua app thì trừ vào số phải nhận, không vượt phần app đã giữ (2.7.3)
+  const methods = allMethods.filter(
+    (m) => methodUsable(m, view) && (m.kind !== "APP" || !!appLeft),
+  );
   const top = [...payments].sort((a, b) => b.amount - a.amount)[0];
   const remaining = basis.total - basis.refundedTotal;
   return {
@@ -161,6 +172,7 @@ export async function refundBasis(branchId: string, orderId: string): Promise<Re
       methods[0]?.id ??
       null,
     shiftOpen: !!shift,
+    appRefundable: appLeft,
     einvoice: !inv
       ? null
       : inv.status === "CANCELLED"
@@ -222,9 +234,10 @@ export async function createRefund(
         throw e;
       }
       const method = await tx.paymentMethod.findFirst({
-        where: { id: input.methodId, branchId: actor.branchId, active: true },
+        where: { id: input.methodId, branchId: actor.branchId },
       });
-      if (!method) throw badRequest("Hình thức hoàn không còn dùng, chọn lại");
+      if (!method || !methodUsable(method, view))
+        throw badRequest("Hình thức hoàn không còn dùng, chọn lại");
       const code = formatDocCode("PH", await nextSequence(actor.branchId, "PH", "", tx));
 
       // Hóa đơn điện tử (2.2.4): mỗi phiếu đúng một yêu cầu; hóa đơn đã hủy thì không gửi gì
@@ -256,13 +269,14 @@ export async function createRefund(
         correctionId = c.id;
       }
 
+      const day = businessDay(new Date(), s["day.cutoff"], s["day.timezone"]);
       const refund = await tx.refund.create({
         data: {
           branchId: actor.branchId,
           code,
           orderId: input.orderId,
           shiftId: shift.id,
-          businessDay: businessDay(new Date(), s["day.cutoff"], s["day.timezone"]),
+          businessDay: day,
           methodId: method.id,
           kind: method.kind,
           methodName: method.name,
@@ -286,6 +300,13 @@ export async function createRefund(
           },
         },
       });
+      if (method.kind === "APP")
+        await recordRefundReceivable(tx, {
+          orderId: input.orderId,
+          refundId: refund.id,
+          amount: calc.amount,
+          businessDay: day,
+        });
       await writeAudit(tx, actor, {
         action: "refund.create",
         entityType: "order",
@@ -335,6 +356,7 @@ export async function createRefund(
   }
   publish({ type: "shift.changed", branchId: actor.branchId, data: { shiftId: result.shiftId } });
   changed(actor.branchId, { id: result.id, orderId: input.orderId });
+  if (result.kind === "APP") notifyAppChanged(actor.branchId);
   return {
     id: result.id,
     code: result.code,

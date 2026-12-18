@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { formatDateTime, formatDayKey, formatQty } from "@/lib/format";
 import { CASH_KIND_LABEL } from "@/modules/shifts/shared";
 import type { RefundRow } from "@/modules/refunds/shared";
+import type { ReconLine, ReconReport } from "@/modules/app-orders/shared";
 import {
   INVOICE_STATUS_LABEL,
   ORDER_TYPE_LABEL,
@@ -10,7 +11,8 @@ import {
   type SalesReport,
 } from "./shared";
 
-// Xuất Excel danh sách hóa đơn (1B.5.1), báo cáo ngày, ca (1B.5.2, 1B.5.3), phiếu hoàn tiền (2.2.5).
+// Xuất Excel danh sách hóa đơn (1B.5.1), báo cáo ngày, ca (1B.5.2, 1B.5.3), phiếu hoàn tiền (2.2.5),
+// đối soát app (2.7.4).
 
 const MONEY = "#,##0";
 
@@ -274,6 +276,86 @@ export async function refundsWorkbook(rows: RefundRow[]) {
       approvedBy: r.approvedBy ?? "",
       reason: r.reason,
       einvoice: r.einvoice.label,
+    });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/** Đối soát app (2.7.4): tổng theo app, từng đơn để dò với bảng kê của app, các lần nhận. */
+export async function reconWorkbook(report: ReconReport, lines: ReconLine[]) {
+  const wb = new ExcelJS.Workbook();
+  const sums = sheet(wb, "Theo app", [
+    { header: "App", key: "name", width: 20 },
+    { header: "Số đơn", key: "orders", width: 9 },
+    money("Doanh thu theo giá kênh", "gross", 24),
+    money("Hoàn tiền", "refunds", 12),
+    money("Chiết khấu", "commission"),
+    money("Phí", "fee", 12),
+    money("Phải nhận", "net"),
+    money("Đã nhận", "settled"),
+    money("Còn lại", "remaining"),
+  ]);
+  for (const c of [...report.channels, { ...report.total, name: "Tổng" }])
+    sums.addRow({ ...c, refunds: -c.refunds, commission: -c.commission, fee: -c.fee });
+  sums.lastRow!.font = { bold: true };
+
+  const ws = sheet(wb, "Từng đơn", [
+    { header: "App", key: "channel", width: 16 },
+    { header: "Mã đơn app", key: "app", width: 18 },
+    { header: "Đơn", key: "order", width: 14 },
+    { header: "Loại", key: "kind", width: 12 },
+    { header: "Ngày bán hàng", key: "day", width: 14 },
+    { header: "Lúc", key: "at", width: 18 },
+    money("App đối soát", "amount"),
+    { header: "% chiết khấu", key: "rate", width: 12 },
+    money("Chiết khấu", "commission", 12),
+    money("Phí", "fee", 10),
+    money("Phải nhận", "net"),
+    { header: "Đã nhận ở", key: "receipt", width: 12 },
+  ]);
+  for (const l of lines)
+    ws.addRow({
+      channel: l.channel,
+      app: l.appOrderCode,
+      order: l.orderCode,
+      kind: l.kind === "REFUND" ? `Hoàn ${l.refundCode ?? ""}`.trim() : "Đơn",
+      day: formatDayKey(l.businessDay),
+      at: formatDateTime(l.at),
+      amount: l.amount,
+      rate: l.commissionBp / 100,
+      commission: -l.commission,
+      fee: -l.fee,
+      net: l.net,
+      receipt: l.receipt?.code ?? "",
+    });
+
+  const rs = sheet(wb, "Lần nhận", [
+    { header: "Mã", key: "code", width: 12 },
+    { header: "App", key: "channel", width: 16 },
+    { header: "Đơn từ ngày", key: "from", width: 13 },
+    { header: "Đến ngày", key: "to", width: 13 },
+    { header: "Số dòng", key: "count", width: 9 },
+    money("Phải nhận", "expected"),
+    money("App chuyển", "received"),
+    money("Lệch", "difference", 12),
+    { header: "Ngày nhận", key: "day", width: 13 },
+    { header: "Ghi chú", key: "note", width: 34 },
+    { header: "Người ghi", key: "by", width: 16 },
+    { header: "Trạng thái", key: "state", width: 30 },
+  ]);
+  for (const r of report.receipts)
+    rs.addRow({
+      code: r.code,
+      channel: r.channel,
+      from: formatDayKey(r.dayFrom),
+      to: formatDayKey(r.dayTo),
+      count: r.lineCount,
+      expected: r.expected,
+      received: r.received,
+      difference: r.difference,
+      day: formatDayKey(r.receivedDay),
+      note: r.note ?? "",
+      by: r.by,
+      state: r.voided ? `Đã hủy: ${r.voided.reason}` : "Đã nhận",
     });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

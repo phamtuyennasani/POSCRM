@@ -507,7 +507,8 @@ function MergeTab({ order, onClose }: { order: OrderView; onClose: () => void })
   const { floor, setup, selectOrder } = usePos();
   const { busy, run } = useRun();
   const paid = order.totals.paidTotal > 0;
-  const open = floor.orders;
+  // Đơn từ app không ghép (2.7.1)
+  const open = floor.orders.filter((o) => !o.appOrderCode);
   const [target, setTarget] = useState<string | null>(paid ? order.id : null);
   const [sources, setSources] = useState<string[]>(paid ? [] : [order.id]);
   const [keep, setKeep] = useState(false);

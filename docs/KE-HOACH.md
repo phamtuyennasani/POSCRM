@@ -139,7 +139,7 @@ Hai trạng thái độc lập:
 |---|---|
 | Ăn xong mới trả | Mở bàn → gọi món → gửi bếp (lặp lại nhiều lần) → in tạm tính → thu tiền → hoàn tất → bàn trống |
 | Trả trước tại quầy | Chọn món → thu tiền → tự gửi bếp, in hóa đơn kèm số thứ tự → giao món → hoàn tất |
-| Giao qua app | Chọn kênh, nhập mã đơn của app → chọn món theo bảng giá kênh → gửi bếp → ghi nhận thanh toán "app đối soát" → hoàn tất |
+| Giao qua app | Chọn app, nhập mã đơn của app → chọn món theo bảng giá kênh → gửi bếp → ghi nhận thanh toán "app đối soát" → hoàn tất (chi tiết ở 5.4 "Quy tắc đơn từ app giao đồ ăn") |
 
 ### 5.2 Dòng món
 
@@ -200,7 +200,7 @@ Công thức này nằm trong một hàm duy nhất, có kiểm thử tự độ
 
 Quy tắc kênh bán, bảng giá (chi tiết khi làm 2.6, theo màn "Kênh bán, bảng giá"):
 
-- **Kênh bán**: "Tại quán" và "Mang về" có sẵn, không xóa được; đơn tại bàn, đơn mang về tự thuộc hai kênh này. Quán thêm kênh cho từng app giao đồ ăn, ghi % chiết khấu và phí mỗi đơn của app. Nhập đơn của app và đối soát làm ở 2.7.
+- **Kênh bán**: "Tại quán" và "Mang về" có sẵn, không xóa được; đơn tại bàn, đơn mang về tự thuộc hai kênh này. Quán thêm kênh cho từng app giao đồ ăn, ghi % chiết khấu và phí mỗi đơn của app. Nhập đơn của app và đối soát theo quy tắc ở mục 5.4.
 - **Giá niêm yết** là giá trên thực đơn. Mỗi **bảng giá** ghi giá riêng cho từng món, từng cỡ món, cả combo; món không có giá riêng trong bảng thì bán theo giá niêm yết. Topping và tiền đổi món trong combo giữ giá chung, không theo bảng giá.
 - **Phạm vi của bảng giá**: ngày hiệu lực từ, đến; thứ trong tuần; khung giờ (được qua nửa đêm); khu vực bàn; kênh bán. Để trống điều kiện nào là không giới hạn điều kiện đó. Ngày và thứ tính theo ngày bán hàng; khung giờ 14:00–17:00 gồm món gọi lúc 16:59, không gồm món gọi lúc 17:00. Phạm vi theo nhóm khách làm ở GĐ3 khi có nhóm khách.
 - **Tự áp**: lúc gọi món, đúng một bảng giá khớp thì dùng bảng đó. Không bảng nào khớp thì dùng giá niêm yết. Từ hai bảng cùng khớp thì không tự áp: món tính giá niêm yết, đơn hiện nhắc để thu ngân chọn.
@@ -243,6 +243,19 @@ Quy tắc hoàn tiền (chi tiết khi làm 2.2, theo màn "Phiếu hoàn tiền
 - **In phiếu hoàn**: tên quán, "PHIẾU HOÀN TIỀN", mã phiếu, giờ, ca, người lập, người duyệt, hóa đơn gốc, các món hoàn (số lượng, tiền), tổng tiền hoàn, hình thức, lý do, chỗ ký của người lập và khách nhận tiền. In lại được, có chữ "IN LẠI".
 - **Danh sách phiếu hoàn** ở Quản lý → Bán hàng → Phiếu hoàn tiền: lọc theo kỳ, tìm theo mã phiếu, mã hóa đơn; tổng tiền hoàn, tỷ lệ trên doanh thu, số phiếu chờ xử lý hóa đơn điện tử; xuất Excel. Cần quyền xem báo cáo; người chỉ xem "của mình" chỉ thấy phiếu mình lập.
 - Đơn có khuyến mại (GĐ3) và cộng món trả lại vào kho (GĐ4) làm ở giai đoạn sau.
+
+Quy tắc đơn từ app giao đồ ăn (chi tiết khi làm 2.7, theo màn "Đối soát app, giao hàng"; % chiết khấu, phí thật của từng app chờ mục C2.3):
+
+- **Nhập đơn app**: bấm "Đơn từ app" ở thu ngân, chọn app, nhập mã đơn hiện trên app. Bắt buộc có mã. Cùng một app, cùng một mã trong cùng ngày bán hàng mà đơn trước chưa hủy thì không cho nhập lần hai, phần mềm báo đơn đã nhập và mở đơn đó. Khác ngày thì được, vì app dùng lại mã ngắn.
+- **Đơn app là một đơn riêng**: không xếp bàn, không có số thứ tự mang về, không ghép, không tách, không đổi loại. Mọi màn hình, phiếu bếp, hóa đơn ghi tên app và mã đơn, ví dụ "GrabFood · GF-123", để đối chiếu khi tài xế tới lấy.
+- **Sửa app, mã đơn** được khi đơn còn mở và chưa thu tiền, có ghi nhật ký. Đổi sang app khác thì món đã gọi tính lại theo bảng giá của app mới, món đã sửa giá tay giữ nguyên.
+- **Tổng đơn phải khớp số tiền trên app**: giá theo bảng giá của kênh, không tự thêm món khi mở đơn, không tự áp khoản thu khác, không làm tròn. Khuyến mại quán chịu thì ghi bằng giảm giá đơn. Thu ngân so tổng đơn với app trước khi gửi bếp.
+- **"App đối soát"** tự có khi nhập đơn app, không cần bật trong cài đặt và chỉ dùng cho đơn app. Khoản này không vào két, không tính vào tiền mặt lý thuyết của ca; kết ca chỉ hiện tổng. Vẫn cần mở ca vì hóa đơn và doanh thu thuộc về ca. Tài xế trả tiền tại quầy thì thu tiền mặt hoặc chuyển khoản như đơn thường; phần đó không tính vào số phải nhận từ app.
+- **Chiết khấu và phí** của app chụp lại vào đơn lúc nhập đơn; sửa % ở kênh bán chỉ áp dụng cho đơn nhập sau. Phải nhận của một đơn = tiền ghi "app đối soát" − chiết khấu − phí mỗi đơn. Chiết khấu = tiền ghi "app đối soát" × %, làm tròn tới đồng.
+- **Hoàn tiền đơn app**: phiếu hoàn mặc định bằng "app đối soát", nghĩa là app trả lại khách và trừ của quán. Số phải nhận giảm ở ngày lập phiếu hoàn, chiết khấu tính lại trên phần còn lại; hoàn hết thì phí mỗi đơn cũng không tính. Đơn đã nhận tiền rồi mới hoàn thì phần giảm nằm ở lần nhận sau.
+- **Đối soát** ở Quản lý → Bán hàng → Đối soát app: chọn kỳ theo ngày bán hàng; mỗi app một dòng gồm số đơn, doanh thu theo giá kênh, hoàn tiền, chiết khấu, phí, phải nhận, đã nhận, còn lại; bấm vào app để xem từng đơn. Kỳ trước còn tiền chưa nhận thì có nhắc. Xuất Excel.
+- **Đánh dấu đã nhận**: chọn app và kỳ, mọi đơn chưa nhận được chọn sẵn, bỏ chọn đơn app chưa trả; nhập số tiền app chuyển và ngày nhận. Số app chuyển khác số phải nhận thì ghi lý do (app trừ quảng cáo, thuế, khuyến mại). Mỗi lần nhận có mã riêng (DS-000001). Đánh dấu nhầm thì hủy lần nhận, ghi lý do, các đơn trở về chưa nhận. Có ghi nhật ký.
+- Xem và đánh dấu cần quyền xem báo cáo của cả quán (quản lý, chủ quán). Lần nhận tiền app chưa ghi vào sổ quỹ; sổ quỹ làm ở GĐ4.
 
 ### 5.5 Hóa đơn điện tử
 
@@ -399,7 +412,7 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | Bảng | Nội dung chính |
 |---|---|
 | `areas`, `tables` | Khu vực, bàn, số chỗ, vị trí trên sơ đồ |
-| `orders` | Mã, loại, kênh, bảng giá thu ngân chọn, khách, hai trạng thái, số khách, các cột tiền (tiền hàng, giảm giá, phí dịch vụ, thuế, làm tròn, tổng, đã trả), ngày bán hàng, ca, mã đơn của app, đã ghép vào đơn nào, số phiên bản |
+| `orders` | Mã, loại, kênh, bảng giá thu ngân chọn, khách, hai trạng thái, số khách, các cột tiền (tiền hàng, giảm giá, phí dịch vụ, thuế, làm tròn, tổng, đã trả), ngày bán hàng, ca, đơn app (mã đơn của app, tên app, % chiết khấu và phí đã chụp lại), đã ghép vào đơn nào, số phiên bản |
 | `order_tables` | Đơn nào đang ngồi bàn nào. Một đơn nhiều bàn, một bàn nhiều đơn |
 | `order_items` | Tên, giá và thuế suất đã chụp lại, bảng giá đã dùng và giá niêm yết lúc gọi, số lượng, chờ cân, dòng cha (combo), tách từ dòng nào, ghi chú, trạng thái, nguồn gọi (thu ngân, phục vụ, mã QR), phiếu bếp, thông tin hủy |
 | `order_item_modifiers` | Lựa chọn và topping của dòng món, đã chụp lại tên và giá |
@@ -408,6 +421,8 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `notifications` | Thông báo cho thu ngân (và ứng dụng phục vụ ở GĐ7): loại (món xong, hết món, mở bán lại), đơn, nội dung đã chụp lại, các món kèm số đã xong, người tạo, giờ |
 | `payment_methods`, `payments` | Hình thức; từng lần thu: số tiền, ca, mã tham chiếu (mã chuẩn chi và 4 số cuối thẻ, nội dung chuyển khoản), mã chống trùng |
 | `refunds`, `refund_items` | Chứng từ hoàn tiền |
+| `app_receivables` | Khoản phải nhận từ app: mỗi đơn app thu đủ một dòng, mỗi phiếu hoàn qua app một dòng âm; tiền ghi "app đối soát", chiết khấu, phí, phải nhận, đã nhận ở lần nào |
+| `app_receipts` | Lần nhận tiền từ app: mã, kênh, kỳ của các đơn, ngày nhận, số phải nhận, số app chuyển, lý do lệch, người ghi, thông tin hủy |
 | `shifts` | Ca: người mở, tiền đầu ca, tiền lý thuyết, tiền đếm được, chênh lệch |
 | `einvoices` | Hóa đơn điện tử: đơn, trạng thái, nhà cung cấp, mã tra cứu, mã cơ quan thuế, thông tin người mua, lỗi |
 
@@ -1026,6 +1041,19 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 74 | Công thức chỉ để nhập nhanh, áp cho cả bảng hoặc món đang lọc; đổi giá niêm yết sau đó không tự đổi các bảng giá | GĐ2: sửa 2.6.3 |
 | 75 | Sửa giá niêm yết từ thu ngân cần quyền sửa thực đơn hoặc PIN quản lý; món đã gọi giữ giá cũ; nhật ký ghi cả giá từng cỡ món | GĐ2: sửa 2.6.5 |
 | 76 | Phạm vi bảng giá theo nhóm khách chuyển sang GĐ3, khi có nhóm khách | GĐ2: sửa 2.6.2; GĐ3: sửa 3.1.4 |
+
+**18/12/2026: chi tiết đơn từ app giao đồ ăn khi làm 2.7.** Thêm vào mục 5.4 "Quy tắc đơn từ app giao đồ ăn", thêm bảng `app_receivables`, `app_receipts` vào mục 6. % chiết khấu và phí thật của từng app vẫn chờ C2.3, quán tự nhập ở trang "Kênh bán, bảng giá".
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 77 | Nhập đơn app phải chọn app và nhập mã đơn; trùng mã cùng app trong một ngày bán hàng thì chặn và mở đơn đã nhập; màn hình, phiếu bếp, hóa đơn ghi "GrabFood · GF-123" | GĐ2: sửa 2.7.1 |
+| 78 | Đơn app là một đơn riêng: không xếp bàn, không ghép, tách, đổi loại; sửa được app, mã đơn khi chưa thu tiền, đổi app thì tính lại giá | GĐ2: sửa 2.7.1 |
+| 79 | Tổng đơn phải khớp số tiền trên app: không tự thêm món, không tự áp thu khác, không làm tròn | GĐ2: sửa 2.7.1 |
+| 80 | "App đối soát" tự có khi nhập đơn app, chỉ dùng cho đơn app, không cần bật trong cài đặt, không vào két; tài xế trả tại quầy thì thu như đơn thường và không tính phải nhận từ app | GĐ2: sửa 2.7.2 |
+| 81 | % chiết khấu và phí chụp lại lúc nhập đơn; phải nhận = tiền app đối soát − chiết khấu (làm tròn tới đồng) − phí mỗi đơn | GĐ2: sửa 2.7.3 |
+| 82 | Hoàn tiền đơn app mặc định qua app đối soát, trừ vào số phải nhận ở ngày lập phiếu; chiết khấu tính lại trên phần còn lại, hoàn hết thì bỏ cả phí | GĐ2: sửa 2.7.3 |
+| 83 | Đánh dấu đã nhận theo từng app, từng kỳ, bỏ chọn được từng đơn app chưa trả; số app chuyển lệch phải ghi lý do; hủy được lần nhận | GĐ2: sửa 2.7.4 |
+| 84 | Xem và đánh dấu đối soát cần quyền xem báo cáo cả quán; chưa ghi vào sổ quỹ (GĐ4) | GĐ2: sửa 2.7.4 |
 
 ## 11. Ngoài phạm vi
 

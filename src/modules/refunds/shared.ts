@@ -96,6 +96,8 @@ export interface RefundBasisView extends RefundBasis {
   methods: { id: string; kind: MethodKind; name: string }[];
   defaultMethodId: string | null;
   shiftOpen: boolean;
+  /** Đơn từ app: phần còn hoàn được qua app; đơn thường là null */
+  appRefundable: number | null;
   einvoice: string | null; // ghi chú hóa đơn điện tử sẽ làm gì
   refunds: RefundRow[];
 }

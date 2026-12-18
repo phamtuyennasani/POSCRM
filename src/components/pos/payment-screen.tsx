@@ -24,6 +24,7 @@ import { apiFetch } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
 import { formatMoney, formatQty, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { awayOrderName } from "@/modules/orders/label";
 import { taxRateLabel } from "@/modules/orders/pricing";
 import { adjustmentText } from "@/modules/orders/adjustment-text";
 import { CARD_TYPES } from "@/modules/payments/labels";
@@ -96,11 +97,7 @@ function useQrImage(data: string | null) {
  */
 export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose: () => void }) {
   const { order, setup, me, printers, mutate, selectOrder, setDialog, printProvisional } = usePos();
-  const methods = setup.payment.methods; // chỉ các hình thức đang dùng
-  const firstKind = (methods.find((m) => m.kind === setup.payment.defaultMethod) ?? methods[0])
-    ?.kind as Kind | undefined;
-
-  const [kind, setKind] = useState<Kind>(firstKind ?? "CASH");
+  const [pickedKind, setKind] = useState<Kind | null>(null); // null: hình thức chọn sẵn của đơn
   const [entry, setEntry] = useState<number | null>(null); // null: dùng số mặc định
   const [splitCount, setSplitCount] = useState<number | null>(null);
   const [splitPick, setSplitPick] = useState<number | null>(null);
@@ -109,7 +106,6 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const [approvalCode, setApprovalCode] = useState("");
   const [last4, setLast4] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [appRef, setAppRef] = useState("");
   const [print, setPrint] = useState(setup.payment.autoPrint);
   const [drawer, setDrawer] = useState(setup.payment.openDrawerOnCash);
   const [invoiceOn, setInvoiceOn] = useState(false);
@@ -132,6 +128,18 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     return () => clearTimeout(t);
   }, [loading]);
   const o = done?.order ?? (loading ? null : order);
+  // "App đối soát" chỉ dùng cho đơn từ app và đứng đầu ở đơn đó (2.7.2)
+  const isApp = !!o?.appOrderCode;
+  const methods = isApp
+    ? [...setup.payment.methods].sort((a, b) => Number(b.kind === "APP") - Number(a.kind === "APP"))
+    : setup.payment.methods.filter((m) => m.kind !== "APP");
+  const kind: Kind =
+    pickedKind ??
+    ((isApp
+      ? methods[0]
+      : (methods.find((m) => m.kind === setup.payment.defaultMethod) ?? methods[0])
+    )?.kind as Kind | undefined) ??
+    "CASH";
   const method = methods.find((m) => m.kind === kind) ?? null;
   const total = o?.totals.total ?? 0;
   const paid = o?.totals.paidTotal ?? 0;
@@ -200,14 +208,13 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         : `Ghi nhận tiền mặt ${formatMoney(amount)}`
       : kind === "BANK"
         ? `Đã nhận tiền · ${formatMoney(amount)}${completing ? " · hoàn tất" : ""}`
-        : `Ghi nhận ${method.name.toLowerCase()} · ${formatMoney(amount)}${completing ? " · hoàn tất" : ""}`;
+        : `Ghi nhận ${kind === "APP" ? "" : `${method.name.toLowerCase()} · `}${formatMoney(amount)}${completing ? " · hoàn tất" : ""}`;
 
   function resetEntry() {
     setEntry(null);
     setConfirmed(false);
     setApprovalCode("");
     setLast4("");
-    setAppRef("");
     setSplitPick(null);
   }
 
@@ -262,7 +269,6 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
       methodId: method.id,
       amount,
       received: kind === "CASH" ? Math.max(shown, amount) : null,
-      reference: kind === "APP" ? appRef.trim() || null : null,
       cardType: kind === "CARD" ? cardType : null,
       approvalCode: kind === "CARD" ? approvalCode.trim() : null,
       cardLast4: kind === "CARD" ? last4 || null : null,
@@ -401,11 +407,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     );
   }
 
-  const where = o.tables.length
-    ? o.tables.map((t) => t.name).join(" + ")
-    : o.queueNumber
-      ? `Mang về #${o.queueNumber}`
-      : `Mang về ${o.code}`;
+  const where = o.tables.length ? o.tables.map((t) => t.name).join(" + ") : awayOrderName(o);
 
   const header = (
     <header className="flex flex-wrap items-center gap-3 bg-brand-950 px-4 py-2.5 text-white lg:px-5">
@@ -501,9 +503,15 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             <TaxBlock totals={t} defaultOpen />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <SideButton icon={<Users size={16} />} onClick={() => setSub("split")} active={!!count}>
-              {count ? `Chia đều ${count} người` : "Chia đều"}
-            </SideButton>
+            {isApp ? null : (
+              <SideButton
+                icon={<Users size={16} />}
+                onClick={() => setSub("split")}
+                active={!!count}
+              >
+                {count ? `Chia đều ${count} người` : "Chia đều"}
+              </SideButton>
+            )}
             <SideButton icon={<Printer size={16} />} onClick={() => void printProvisional()}>
               In tạm tính{o.provisionalCount ? ` (${o.provisionalCount})` : ""}
             </SideButton>
@@ -514,14 +522,16 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             >
               Giảm giá, thu khác
             </SideButton>
-            <SideButton
-              icon={<Split size={16} />}
-              onClick={() => setDialog({ kind: "table-ops", tab: "split", pay: true })}
-              disabled={paid > 0}
-              title={paid > 0 ? "Đơn đã thu một phần, không tách được" : undefined}
-            >
-              Tách hóa đơn
-            </SideButton>
+            {isApp ? null : (
+              <SideButton
+                icon={<Split size={16} />}
+                onClick={() => setDialog({ kind: "table-ops", tab: "split", pay: true })}
+                disabled={paid > 0}
+                title={paid > 0 ? "Đơn đã thu một phần, không tách được" : undefined}
+              >
+                Tách hóa đơn
+              </SideButton>
+            )}
           </div>
 
           <div className="flex items-center gap-3 rounded-[14px] border border-line px-3.5 py-3">
@@ -626,7 +636,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                   type="button"
                   onClick={() => chooseKind(m.kind as Kind)}
                   className={cn(
-                    "flex h-14 flex-col items-center justify-center gap-0.5 rounded-[14px] border-2 text-[14px] font-semibold",
+                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[14px] border-2 px-1 py-1 text-center text-[13px] leading-tight font-semibold xl:text-[14px]",
                     on
                       ? "border-brand-700 bg-brand-700 text-white"
                       : "border-line-2 bg-white text-ink hover:bg-sunk",
@@ -834,14 +844,12 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
 
           {kind === "APP" ? (
             <div className="flex flex-col gap-3">
-              <AmountBox label="Số tiền app đối soát" value={amount} />
-              <Field label="Mã đơn trên app" hint="Để đối soát với app giao hàng cuối kỳ">
-                <Input
-                  value={appRef}
-                  onChange={(e) => setAppRef(e.target.value)}
-                  data-enter="pay"
-                />
-              </Field>
+              <AmountBox label={`Khách trả qua ${o.channelName}`} value={amount} />
+              <p className="text-[13px] leading-relaxed text-subtle">
+                Mã đơn <b className="text-ink">{o.appOrderCode}</b>. Khoản này không vào két, nằm ở
+                phần phải nhận từ app cho tới khi quản lý đánh dấu đã nhận. Tài xế trả tiền tại quầy
+                thì chọn Tiền mặt hoặc Chuyển khoản.
+              </p>
             </div>
           ) : null}
 

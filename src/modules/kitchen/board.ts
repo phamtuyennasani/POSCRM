@@ -6,6 +6,7 @@ import { getSettings } from "@/modules/settings/settings";
 import { userNames } from "@/modules/reports/sales";
 import { isManualSoldOut } from "@/modules/menu/sold-out";
 import type { TicketContent } from "@/modules/printing/docs";
+import { awayOrderName, ORDER_NAME_SELECT, type OrderNameParts } from "@/modules/orders/label";
 import { readyOf } from "./progress";
 import type {
   KitchenBoard,
@@ -22,22 +23,14 @@ import type {
 /** Báo hủy, báo chuyển bàn hiện tối đa 2 giờ (quyết định 61). */
 const NOTICE_WINDOW_MS = 2 * 60 * 60_000;
 
-export type OrderForLabel = {
-  code: string;
-  type: string;
-  queueNumber: number | null;
-  tables: { table: { name: string } }[];
-};
+export type OrderForLabel = OrderNameParts & { tables: { table: { name: string } }[] };
 
-/** "Bàn 3", "Bàn 9 + 10", "Mang về #12"; đơn đã trả trả lại bàn thì lấy bàn ghi trên phiếu bếp. */
+/** "Bàn 3", "Bàn 9 + 10", "Mang về #12", "GrabFood · GF-123"; đơn đã trả trả lại bàn thì lấy bàn ghi trên phiếu bếp. */
 export function whereOf(o: OrderForLabel, ticketTables?: string | null): string {
   const names = [...new Set(o.tables.map((t) => t.table.name))];
   if (names.length) return names.join(" + ");
   if (ticketTables) return ticketTables;
-  if (o.type === "TAKEAWAY")
-    return o.queueNumber ? `Mang về #${o.queueNumber}` : `Mang về ${o.code}`;
-  if (o.type === "DELIVERY") return `Giao đi ${o.code}`;
-  return o.code;
+  return o.type === "DINE_IN" ? o.code : awayOrderName(o);
 }
 
 export async function dayStartOf(branchId: string, now: Date) {
@@ -87,11 +80,9 @@ export async function kitchenBoard(branchId: string, now = new Date()): Promise<
     : {};
 
   const orderSelect = {
+    ...ORDER_NAME_SELECT,
     id: true,
-    code: true,
-    type: true,
     status: true,
-    queueNumber: true,
     guestCount: true,
     staffId: true,
     createdBy: true,

@@ -8,6 +8,7 @@ import { publish } from "@/modules/realtime/bus";
 import { dayStartOf, whereOf } from "@/modules/kitchen/board";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 import { qtyText } from "@/modules/kitchen/shared";
+import { ORDER_NAME_SELECT } from "@/modules/orders/label";
 import { NOTICE_LIMIT, type NoticeStatus, type NoticeView, type ReadyNoticeData } from "./shared";
 
 // Thông báo từ bếp trên thu ngân (2.5.2; KE-HOACH 5.2 "Quy tắc thông báo từ bếp trên thu ngân",
@@ -52,7 +53,7 @@ export async function createReadyNotices(
   const stationIds = [...new Set(changes.flatMap((c) => (c.stationId ? [c.stationId] : [])))];
   const orders = await tx.order.findMany({
     where: { id: { in: orderIds }, branchId: actor.branchId },
-    select: { id: true, code: true, type: true, status: true, queueNumber: true, tables: TABLES },
+    select: { ...ORDER_NAME_SELECT, id: true, status: true, tables: TABLES },
   });
   const stations = stationIds.length
     ? await tx.station.findMany({
@@ -136,7 +137,7 @@ export async function createSoldOutNotice(
         servedQty: true,
         byWeight: true,
         order: {
-          select: { code: true, type: true, queueNumber: true, tables: TABLES },
+          select: { ...ORDER_NAME_SELECT, tables: TABLES },
         },
       },
     });
@@ -194,7 +195,7 @@ const ITEM_SELECT = {
   servedQty: true,
   createdAt: true,
   order: {
-    select: { id: true, code: true, type: true, status: true, queueNumber: true, tables: TABLES },
+    select: { ...ORDER_NAME_SELECT, id: true, status: true, tables: TABLES },
   },
 } as const;
 

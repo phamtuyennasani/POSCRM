@@ -11,6 +11,7 @@ import { getSettings } from "@/modules/settings/settings";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
+import { appOrderName, awayOrderName, type OrderNameParts } from "./label";
 import { lockOrder, notify, recalcOrder } from "./orders";
 import { adjustmentText, syncAutoSurcharges } from "./surcharges";
 
@@ -54,13 +55,16 @@ async function seatsOf(tx: Tx, orderId: string) {
   });
 }
 
+/** Đơn từ app là một đơn riêng: không xếp bàn, ghép, tách, đổi loại (2.7.1, quyết định 78). */
+function assertNotApp(o: Locked, what: string) {
+  if (o.appOrderCode)
+    throw ruleViolation(`Đơn ${appOrderName(o)} là đơn từ app, không ${what} được`);
+}
+
 /** Tên chỗ ngồi của đơn để ghi nhật ký và phiếu báo: "Bàn 3", "Bàn 9 + 10", "Mang về #12". */
-function placeOf(
-  o: { queueNumber: number | null; code: string },
-  seats: { table: { name: string } }[],
-) {
+function placeOf(o: OrderNameParts, seats: { table: { name: string } }[]) {
   if (seats.length) return seats.map((s) => s.table.name).join(" + ");
-  return o.queueNumber ? `Mang về #${o.queueNumber}` : `Mang về ${o.code}`;
+  return awayOrderName(o);
 }
 
 /** Khóa các bàn (hai máy cùng thao tác thì máy sau thấy đúng trạng thái), trả về đơn đang mở trên bàn. */
@@ -84,7 +88,7 @@ function busyTable(name: string, busy: { orderId: string; order: { code: string 
   });
 }
 
-async function noticeOn(branchId: string, override: boolean | undefined) {
+export async function noticeOn(branchId: string, override: boolean | undefined) {
   if (override !== undefined) return override;
   return (await getSettings(branchId))["kitchen.tableNotice"];
 }
@@ -93,7 +97,7 @@ async function noticeOn(branchId: string, override: boolean | undefined) {
  * Phiếu báo cho bếp (1B.1.9): chỉ in ở khu có món đang chờ làm hoặc chờ mang ra của các dòng này.
  * Món chưa gửi hoặc đã ra món thì bếp không cần biết.
  */
-async function kitchenNotice(
+export async function kitchenNotice(
   tx: Tx,
   actor: AuditActor,
   orderId: string,
@@ -109,7 +113,7 @@ async function kitchenNotice(
   return createKitchenTickets(tx, actor, orderId, ids, "NOTICE", message);
 }
 
-async function pendingParents(tx: Tx, orderId: string) {
+export async function pendingParents(tx: Tx, orderId: string) {
   const rows = await tx.orderItem.findMany({
     where: { orderId, parentId: null, status: { in: [...KITCHEN_PENDING] } },
     select: { id: true },
@@ -186,6 +190,7 @@ export async function moveTable(
   const notice = await noticeOn(actor.branchId, input.notifyKitchen);
   const result = await runIdempotent(null, actor.branchId, "order.move_table", async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
+    assertNotApp(order, "xếp bàn");
     if (order.type !== "DINE_IN")
       throw ruleViolation("Đơn mang về chưa ngồi bàn. Dùng Đổi sang tại bàn.");
     if (input.mode === "move") assertUnpaid(order, "chuyển bàn");
@@ -299,7 +304,8 @@ export async function changeOrderType(
   const notice = await noticeOn(actor.branchId, input.notifyKitchen);
   const result = await runIdempotent(null, actor.branchId, "order.change_type", async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
-    if (order.type === "DELIVERY") throw ruleViolation("Đơn giao qua app không đổi loại được");
+    assertNotApp(order, "đổi loại");
+    if (order.type === "DELIVERY") throw ruleViolation("Đơn giao đi không đổi loại được");
     if (order.type === input.type) throw badRequest("Đơn đã là loại này");
     assertUnpaid(order, "đổi loại đơn");
     const seats = await seatsOf(tx, orderId);
@@ -380,6 +386,7 @@ export async function mergeOrders(
     }
     const target = locked.get(targetId)!;
     const sources = input.sourceOrderIds.map((s) => locked.get(s)!);
+    for (const o of [target, ...sources]) assertNotApp(o, "ghép");
     for (const s of sources) assertUnpaid(s, "ghép vào đơn khác");
     // Giảm giá cả đơn của đơn nguồn không đi theo món: bắt bỏ trước để thu ngân biết (KE-HOACH 5.7)
     const discounted = await tx.orderDiscount.findMany({
@@ -554,6 +561,7 @@ export async function splitOrder(
   const notice = toTable && (await noticeOn(actor.branchId, input.notifyKitchen));
   const result = await runIdempotent(idempotencyKey, actor.branchId, "order.split", async (tx) => {
     const source = await lockOrder(tx, actor.branchId, orderId, version);
+    assertNotApp(source, "tách");
     assertUnpaid(source, "tách");
     const items = await tx.orderItem.findMany({
       where: { orderId, parentId: null },
@@ -789,7 +797,11 @@ export async function splitOrder(
     const sourceTotals = await recalcOrder(tx, orderId);
     const targetTotals = await recalcOrder(tx, target.id);
     const targetPlace = placeOf(
-      { queueNumber: input.target.kind === "bill" ? source.queueNumber : null, code: target.code },
+      {
+        type: source.type,
+        queueNumber: input.target.kind === "bill" ? source.queueNumber : null,
+        code: target.code,
+      },
       await seatsOf(tx, target.id),
     );
     // Tách sang hóa đơn khác ở cùng bàn: món không đổi chỗ, bếp không cần báo

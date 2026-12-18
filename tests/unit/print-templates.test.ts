@@ -355,3 +355,23 @@ describe("2.2.5 phiếu hoàn tiền", () => {
     expect(text).toContain("Hoàn tiền mặt | −100.000");
   });
 });
+
+describe("đơn từ app (2.7.1)", () => {
+  it("phiếu bếp và hóa đơn ghi tên app, mã đơn thay cho tên bàn", () => {
+    const app = "GrabFood · GF-123";
+    const ticket = kitchenTicketDoc(
+      "ORDER",
+      { ...sampleTicketContent("KITCHEN"), tables: "", queueNumber: null, app },
+      TEMPLATE_DEFAULTS.KITCHEN,
+    );
+    expect(lines(ticket)).toContain(app);
+    const bill = billDoc(
+      "RECEIPT",
+      { ...sampleBillData(deduction, "RECEIPT"), tables: "", queueNumber: null, app },
+      TEMPLATE_DEFAULTS.RECEIPT,
+      store,
+    );
+    expect(lines(bill).some((l) => l.startsWith(app))).toBe(true);
+    expect(lines(bill).some((l) => l.includes("Mang về"))).toBe(false);
+  });
+});

@@ -2,6 +2,7 @@ import type { BillData } from "@/modules/printing/docs";
 import type { TaxMethod } from "./pricing";
 import type { OrderView } from "./queries";
 import { adjustmentText } from "./adjustment-text";
+import { appOrderName } from "./label";
 
 // Dữ liệu in tạm tính, hóa đơn từ đơn đang xem (1B.2.8, dùng ở 1B.3.2 và 1B.3.13).
 // Mọi số tiền lấy từ getOrder, tức là từ hàm tính tiền duy nhất, nên bản in khớp màn hình (T1B.20).
@@ -16,6 +17,7 @@ export function billDataFromView(
     code: o.code,
     tables: o.tables.map((t) => t.name).join(" + "),
     queueNumber: o.queueNumber,
+    app: appOrderName(o),
     guestCount: o.guestCount,
     cashier: opts.cashier ?? o.staff,
     at: opts.at ?? new Date().toISOString(),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Clock, Search, ShoppingBag, Users } from "lucide-react";
+import { Clock, Search, ShoppingBag, Smartphone, Users } from "lucide-react";
 import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney } from "@/lib/format";
 import { matchesSearch } from "@/lib/text";
@@ -42,7 +42,16 @@ type StatusFilter = "all" | "free" | "busy" | "provisional";
 
 // Sơ đồ bàn dạng lưới theo khu vực (1A.5.3 đến 1A.5.6); bàn phụ của đơn nhiều bàn hiện "đã gộp"
 export function FloorView() {
-  const { floor, order, tapTable, startTakeaway, selectOrder, tableSearchRef } = usePos();
+  const {
+    floor,
+    catalog,
+    order,
+    tapTable,
+    startTakeaway,
+    startAppOrder,
+    selectOrder,
+    tableSearchRef,
+  } = usePos();
   const [area, setArea] = useState<string>("all");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [q, setQ] = useState("");
@@ -65,9 +74,11 @@ export function FloorView() {
   const guests = floor.orders
     .filter((o) => o.type === "DINE_IN")
     .reduce((s, o) => s + o.guestCount, 0);
-  const takeaways = floor.orders.filter(
+  const away = floor.orders.filter(
     (o) => o.type !== "DINE_IN" && matchesSearch(orderLabel(o, floor), q),
   );
+  const takeaways = away.filter((o) => !o.appOrderCode);
+  const appOrders = away.filter((o) => o.appOrderCode);
   const count = (f: StatusFilter) =>
     inArea.filter(
       (t) =>
@@ -89,9 +100,21 @@ export function FloorView() {
           className="flex h-12 items-center gap-2 rounded-[12px] border border-gold-100 bg-gold-50 px-4 text-[15px] font-semibold text-gold-900 hover:bg-[#f5ecd9]"
         >
           <ShoppingBag size={17} /> Bán mang về
-          <kbd className="rounded-[5px] bg-gold-100 px-1.5 text-[11px]">F2</kbd>
+          <kbd className="hidden rounded-[5px] bg-gold-100 px-1.5 text-[11px] xl:inline">F2</kbd>
         </button>
-        <label className="ml-auto flex h-12 w-full max-w-[260px] items-center gap-2 rounded-[12px] border border-line-2 bg-white px-3.5">
+        {/* Quán chưa khai báo app nào thì không hiện (2.7.1) */}
+        {catalog.apps.length ? (
+          <button
+            type="button"
+            onClick={startAppOrder}
+            className="flex h-12 items-center gap-2 rounded-[12px] border border-line-2 bg-white px-4 text-[15px] font-semibold hover:bg-sunk"
+            data-testid="nut-don-app"
+          >
+            <Smartphone size={17} /> Đơn từ app
+            <kbd className="hidden rounded-[5px] bg-sunk-2 px-1.5 text-[11px] xl:inline">F8</kbd>
+          </button>
+        ) : null}
+        <label className="ml-auto flex h-12 max-w-[260px] min-w-[130px] flex-1 items-center gap-2 rounded-[12px] border border-line-2 bg-white px-3.5">
           <Search size={16} className="text-subtle" />
           <input
             ref={tableSearchRef}
@@ -119,6 +142,11 @@ export function FloorView() {
           <span>
             <b className="num text-lg text-ink">{takeaways.length}</b> đơn mang về
           </span>
+          {catalog.apps.length || appOrders.length ? (
+            <span>
+              <b className="num text-lg text-ink">{appOrders.length}</b> đơn app
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -249,33 +277,58 @@ export function FloorView() {
         </p>
       ) : null}
 
-      {takeaways.length && (status === "all" || status === "busy") ? (
-        <>
-          <div className="mt-2 text-[11px] font-bold tracking-wide text-subtle uppercase">
-            Mang về · {takeaways.length}
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
-            {takeaways.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                onClick={() => selectOrder(o.id)}
-                className={cn(
-                  "flex min-h-[96px] flex-col rounded-[16px] border border-info-50 bg-white p-3.5 text-left hover:border-info-700",
-                  order?.id === o.id && "border-2 border-brand-700 p-[13px]",
-                )}
-              >
-                <span className="flex items-center justify-between">
-                  <span className="text-lg font-bold">{orderLabel(o, floor)}</span>
-                  <span className="text-[13px] text-subtle">{formatDuration(minutes(o))}</span>
-                </span>
-                <span className="text-xs text-subtle">{o.code}</span>
-                <span className="num mt-auto pt-2 text-lg font-bold">{formatMoney(o.total)}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
+      {status === "all" || status === "busy"
+        ? (
+            [
+              ["Mang về", takeaways],
+              ["Đơn từ app", appOrders],
+            ] as const
+          ).map(([heading, list]) =>
+            list.length ? (
+              <section key={heading} className="flex flex-col gap-3">
+                <div className="mt-2 text-[11px] font-bold tracking-wide text-subtle uppercase">
+                  {heading} · {list.length}
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
+                  {list.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => selectOrder(o.id)}
+                      className={cn(
+                        "flex min-h-[96px] flex-col rounded-[16px] border border-info-50 bg-white p-3.5 text-left hover:border-info-700",
+                        order?.id === o.id && "border-2 border-brand-700 p-[13px]",
+                      )}
+                    >
+                      {o.appOrderCode ? (
+                        <span className="text-[13px] font-semibold text-info-700">
+                          {o.channelName}
+                        </span>
+                      ) : null}
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 text-lg leading-snug font-bold break-words">
+                          {o.appOrderCode ?? orderLabel(o, floor)}
+                        </span>
+                        <span className="shrink-0 pt-0.5 text-[13px] text-subtle">
+                          {formatDuration(minutes(o))}
+                        </span>
+                      </span>
+                      <span className="text-xs text-subtle">{o.code}</span>
+                      <span className="mt-auto flex items-end justify-between gap-2 pt-2">
+                        <span className="num text-lg font-bold">{formatMoney(o.total)}</span>
+                        {o.drafts > 0 ? (
+                          <span className="rounded-[6px] bg-warn-100 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warn-900">
+                            chưa gửi
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null,
+          )
+        : null}
     </div>
   );
 }

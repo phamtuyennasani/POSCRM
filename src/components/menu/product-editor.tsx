@@ -228,7 +228,7 @@ export function ProductEditor({
         </Field>
 
         {!isCombo ? (
-          <Field label="Cỡ món" hint="Mỗi cỡ có giá riêng; để trống nếu món chỉ có một cỡ">
+          <Field label="Cỡ món" hint="Mỗi cỡ có giá riêng; để trống nếu món chỉ có một cỡ" group>
             <div className="flex flex-col gap-2">
               {draft.variants.map((v, i) => (
                 <div key={v.id ?? i} className="grid grid-cols-[1fr_96px_130px_40px] gap-2">
@@ -436,6 +436,7 @@ function ComboSection({
     <>
       <Field
         label="Món cố định trong combo"
+        group
         hint="Dòng con giá 0, đi về đúng khu chế biến của từng món"
       >
         <div className="flex flex-col gap-2">

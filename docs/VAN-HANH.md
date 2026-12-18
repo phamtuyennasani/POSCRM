@@ -200,3 +200,28 @@ Trên màn thu ngân:
 - Bấm nút bảng giá để đổi cho đơn, chọn **Tính lại cả món đã gọi** hoặc **Chỉ món gọi thêm**. Chọn bảng không khớp với đơn thì cần PIN quản lý.
 - **Sửa giá niêm yết**: menu tên người dùng → **Sửa giá niêm yết**, tìm món, nhập giá mới, quản lý nhập PIN. Giá mới dùng cho món gọi sau ở mọi máy. Giá riêng trong các bảng giá không đổi theo, cần thì sửa ở trang Kênh bán, bảng giá.
 - Xem lại ai đổi giá, ai duyệt: **Quản lý → Hệ thống → Nhật ký thao tác**.
+
+## 14. Đơn từ app giao đồ ăn, đối soát
+
+Phần mềm chưa nối với app. Thu ngân nhận đơn trên máy của app rồi nhập lại vào phần mềm để bếp làm và chủ quán đối soát tiền.
+
+Chuẩn bị ở **Quản lý → Thực đơn → Kênh bán, bảng giá**: mỗi app một kênh (% chiết khấu, phí mỗi đơn theo hợp đồng) và một bảng giá riêng cho kênh đó. Nút **Đơn từ app** chỉ hiện khi có ít nhất một kênh app đang dùng.
+
+Trên màn thu ngân:
+
+1. Bấm **Đơn từ app** (F8), chọn app, gõ mã đơn trên app rồi chọn món. Giá tự theo bảng giá của app.
+2. So **Tổng thanh toán** với tiền món trên app. Đơn app không tự thêm khoản thu khác và không làm tròn. Món trên app đang khuyến mại do quán chịu thì nhập bằng nút **Giảm giá**.
+3. Gửi bếp như thường. Phiếu bếp và màn hình bếp ghi tên app, mã đơn để giao đúng túi cho tài xế.
+4. Thanh toán: **App đối soát** được chọn sẵn. Tiền này không vào két. Tài xế trả tiền tại quầy thì chọn Tiền mặt hoặc Chuyển khoản; đơn đó không tính vào số phải nhận.
+
+Trùng mã trong ngày thì phần mềm không cho mở và đưa tới đơn đã nhập. Nhập nhầm app hoặc nhầm mã thì bấm **Sửa app, mã đơn** khi chưa thu tiền; đổi app thì giá tính lại theo app mới. Đơn app không xếp bàn, không ghép, không tách.
+
+Khách báo app thiếu món, app trả lại tiền cho khách: hoàn tiền ở **Hóa đơn và ca**, hình thức **App đối soát**. Số phải nhận giảm ở ngày lập phiếu, két không đổi.
+
+Đối soát ở **Quản lý → Bán hàng → Đối soát app** (cần quyền xem báo cáo cả quán):
+
+- **Phải nhận** là tiền đơn trừ hoàn tiền, trừ chiết khấu, trừ phí. Phần mềm lấy % và phí lúc nhập đơn, nên sửa hợp đồng giữa tháng chỉ áp cho đơn nhập sau.
+- Bấm vào tên app để dò từng đơn với bảng kê app gửi.
+- App chuyển tiền thì bấm **Đánh dấu đã nhận**, bỏ chọn đơn app chưa trả, nhập đúng số tiền về tài khoản. Lệch thì phải ghi lý do, ví dụ app trừ quảng cáo hoặc trừ thuế.
+- Đánh dấu nhầm thì bấm **Hủy** ở mục Các lần nhận tiền rồi làm lại.
+- **Kỳ trước còn …** nghĩa là có đơn cũ app chưa trả; chọn lại khoảng ngày để xem và đánh dấu.

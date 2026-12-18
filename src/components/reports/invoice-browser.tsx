@@ -24,6 +24,7 @@ import {
 import type { InvoiceDetail } from "@/modules/reports/invoices";
 import { RefundDialog } from "@/components/refunds/refund-dialog";
 import { EINVOICE_STATE_TONE } from "@/modules/refunds/shared";
+import { appOrderName } from "@/modules/orders/label";
 
 // Danh sách hóa đơn (1B.5.1, KE-HOACH 5.8): lọc, xem chi tiết, in lại, xuất Excel; hoàn tiền (2.2).
 
@@ -500,9 +501,11 @@ function InvoicePanel({
   const itemDiscount = o.items.reduce((s, i) => s + (i.status === "CANCELLED" ? 0 : i.discount), 0);
   const label = o.tables.length
     ? o.tables.map((x) => x.name).join(" + ")
-    : o.type === "TAKEAWAY"
-      ? `Mang về${o.queueNumber ? ` #${o.queueNumber}` : ""}`
-      : (ORDER_TYPE_LABEL[o.type] ?? "");
+    : o.appOrderCode
+      ? appOrderName(o)
+      : o.type === "TAKEAWAY"
+        ? `Mang về${o.queueNumber ? ` #${o.queueNumber}` : ""}`
+        : (ORDER_TYPE_LABEL[o.type] ?? "");
   const cashier = o.payments.at(-1)?.by ?? null;
 
   return (

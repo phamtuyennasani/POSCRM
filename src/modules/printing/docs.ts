@@ -80,6 +80,7 @@ export interface BillData {
   code: string;
   tables: string; // để trống nếu mang về
   queueNumber?: number | null;
+  app?: string | null; // đơn từ app: "GrabFood · GF-123"
   guestCount: number;
   cashier: string | null;
   at: string; // ISO
@@ -142,11 +143,8 @@ export function billDoc(
     b.push({ type: "text", text: `(In lần ${data.printCount})`, align: "center", size: 20 });
 
   // Thông tin đơn
-  const where = data.tables
-    ? data.tables
-    : data.queueNumber
-      ? `Mang về · Số ${data.queueNumber}`
-      : "Mang về";
+  const where =
+    data.tables || data.app || (data.queueNumber ? `Mang về · Số ${data.queueNumber}` : "Mang về");
   const left1 = [
     o.showTable ? where : "",
     o.showGuestCount && data.tables ? `${data.guestCount} khách` : "",
@@ -348,6 +346,7 @@ export interface TicketContent {
   orderType: string;
   tables: string;
   queueNumber: number | null;
+  app?: string | null; // đơn từ app: "GrabFood · GF-123" (phiếu in trước 2.7 không có)
   guestCount: number;
   staff: string | null;
   station: string;
@@ -383,7 +382,7 @@ export function kitchenTicketDoc(
 ): PrintDoc {
   const d = new Date(c.at);
   const time = formatDateTime(d).replace(/^(\d{2}\/\d{2})\/\d{4} (.+)$/, "$2 $1");
-  const where = c.tables || (c.queueNumber ? `Mang về · Số ${c.queueNumber}` : "Mang về");
+  const where = c.tables || c.app || (c.queueNumber ? `Mang về · Số ${c.queueNumber}` : "Mang về");
   const title = ticketTitle(kind, o);
   const blocks: PrintBlock[] = [
     { type: "text", text: title, align: "center", size: 26, bold: true, invert: kind !== "ORDER" },

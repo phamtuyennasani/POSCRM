@@ -50,6 +50,7 @@ export function Field({
   children,
   className,
   required,
+  group,
 }: {
   label: ReactNode;
   hint?: ReactNode;
@@ -57,9 +58,17 @@ export function Field({
   children: ReactNode;
   className?: string;
   required?: boolean;
+  /** Bên trong có nút hoặc nhiều ô: không dùng thẻ label, vì chạm vào chữ sẽ bấm luôn nút đầu tiên. */
+  group?: boolean;
 }) {
+  const Box = group ? "div" : "label";
   return (
-    <label className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <Box
+      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+      {...(group
+        ? { role: "group", "aria-label": typeof label === "string" ? label : undefined }
+        : {})}
+    >
       <span className="text-[13px] font-semibold text-ink-2">
         {label}
         {required ? <span className="text-danger-700"> *</span> : null}
@@ -70,7 +79,7 @@ export function Field({
       ) : hint ? (
         <small className="text-xs text-subtle">{hint}</small>
       ) : null}
-    </label>
+    </Box>
   );
 }
 

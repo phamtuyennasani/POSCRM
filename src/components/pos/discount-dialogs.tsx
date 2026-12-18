@@ -168,7 +168,7 @@ function preview(
     settings: {
       taxMethod: tax.method,
       pricesIncludeTax: tax.pricesIncludeTax,
-      roundingStep: tax.roundingStep,
+      roundingStep: order.appOrderCode ? 0 : tax.roundingStep, // đơn app không làm tròn (2.7.1)
       roundingMode: tax.roundingMode,
     },
     lines: order.items.map((i) => ({
@@ -405,7 +405,7 @@ export function OrderDiscountDialog({ onClose }: { onClose: () => void }) {
                   : "—"
             }
           />
-          {setup.settings.tax.roundingStep > 1 ? (
+          {setup.settings.tax.roundingStep > 1 && !order.appOrderCode ? (
             <Line
               label={`5. Làm tròn đến ${fmt(setup.settings.tax.roundingStep)}đ`}
               value={`${result.rounding >= 0 ? "+" : "−"}${fmt(Math.abs(result.rounding))}`}

@@ -7,6 +7,7 @@ import { queuePrint } from "@/modules/printing/print-service";
 import { kitchenTicketDoc, type TicketContent, type TicketKind } from "@/modules/printing/docs";
 import { getTemplateOptions } from "@/modules/printing/template-service";
 import { publish } from "@/modules/realtime/bus";
+import { appOrderName } from "./label";
 
 // Phiếu bếp (1A.6): mỗi lần gửi, mỗi khu chế biến có món một phiếu (T1A.6).
 // Nội dung phiếu chụp lại vào kitchen_tickets.lines để in lại đúng như lần đầu.
@@ -70,6 +71,7 @@ export async function createKitchenTickets(
         orderType: order.type,
         tables: order.tables.map((t) => t.table.name).join(", "),
         queueNumber: order.queueNumber,
+        app: appOrderName(order),
         guestCount: order.guestCount,
         staff: staff?.displayName ?? actor.userName,
         station: st.name,

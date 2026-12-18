@@ -18,6 +18,9 @@ import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 import { priceLookup } from "@/modules/price-lists/order-pricing";
+import { appOrderFields } from "@/modules/app-orders/fields";
+import { appCodeSchema } from "@/modules/app-orders/shared";
+import { appOrderName } from "./label";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
 // Mọi lệnh sửa đơn mang số phiên bản (1A.4.11); lệnh tạo đơn và thêm món có mã chống trùng (1A.4.12).
@@ -35,7 +38,10 @@ const qtySchema = z.union([z.number(), z.string()]).transform((v, ctx) => {
 });
 
 export const openOrderSchema = z.object({
-  type: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
+  type: z.enum(["DINE_IN", "TAKEAWAY", "DELIVERY"]).default("DINE_IN"),
+  // Đơn từ app giao đồ ăn (2.7.1): app nào, mã đơn trên app
+  channelId: id.nullable().optional(),
+  appOrderCode: appCodeSchema.nullable().optional(),
   tableIds: z.array(id).max(20).default([]),
   guestCount: z.number().int().min(1).max(500).default(1),
   note: z.string().max(500).optional().nullable(),
@@ -87,14 +93,16 @@ function versionConflict() {
   );
 }
 
+/** Đơn app không làm tròn: tổng đơn phải khớp số tiền trên app (2.7.1, quyết định 79). */
 export async function pricingSettings(
   branchId: string,
+  order?: { appOrderCode: string | null },
 ): Promise<PricingSettings & { tax: { rateBp: number; rateAfterBp: number; switchDay: string } }> {
   const s = await getSettings(branchId);
   return {
     taxMethod: s["tax.method"],
     pricesIncludeTax: s["tax.pricesIncludeTax"],
-    roundingStep: s["rounding.step"],
+    roundingStep: order?.appOrderCode ? 0 : s["rounding.step"],
     roundingMode: s["rounding.mode"],
     tax: {
       rateBp: s["tax.defaultRate"],
@@ -132,7 +140,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
     include: { discount: true, surcharges: { orderBy: { createdAt: "asc" } } },
   });
   const items = await tx.orderItem.findMany({ where: { orderId } });
-  const settings = await pricingSettings(order.branchId);
+  const settings = await pricingSettings(order.branchId, order);
   const result = priceOrder(priceInput(items, order.discount, order.surcharges, settings));
   // Đã thu một phần thì không cho tổng xuống dưới số đã thu (KE-HOACH 5.4); hoàn tiền làm ở GĐ2
   if (result.total < order.paidTotal)
@@ -186,6 +194,12 @@ export async function openOrder(
   const input = openOrderSchema.parse(raw);
   const branchId = actor.branchId;
   if (input.type === "DINE_IN" && input.tableIds.length === 0) throw badRequest("Chưa chọn bàn");
+  const { channelId, appOrderCode } = input;
+  if (input.type === "DELIVERY") {
+    if (!channelId) throw badRequest("Chọn app của đơn");
+    if (!appOrderCode) throw badRequest("Nhập mã đơn trên app");
+    if (input.tableIds.length) throw badRequest("Đơn từ app không xếp bàn");
+  } else if (channelId || appOrderCode) throw badRequest("Chỉ đơn từ app mới ghi mã đơn của app");
   const settings = await getSettings(branchId);
   const day = businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]);
   const result = await runIdempotent(idempotencyKey, branchId, "order.open", async (tx) => {
@@ -213,6 +227,10 @@ export async function openOrder(
       });
       if (!staff) throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
     }
+    const app =
+      channelId && appOrderCode
+        ? await appOrderFields(tx, branchId, day, { channelId, appOrderCode })
+        : null;
     const n = await nextSequence(branchId, "DH", "", tx);
     const queueNumber =
       input.type === "TAKEAWAY" ? await nextSequence(branchId, "STT", day, tx) : null;
@@ -227,6 +245,7 @@ export async function openOrder(
         queueNumber,
         staffId: input.staffId ?? actor.userId,
         createdBy: actor.userId,
+        ...app,
         tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
       },
     });
@@ -236,7 +255,9 @@ export async function openOrder(
     const defaults = await tx.defaultOrderItem.findMany({ where: { branchId, active: true } });
     const auto = defaults.filter(
       (d) =>
-        (d.orderTypes as string[]).includes(input.type) && !input.skipDefaultItemIds.includes(d.id),
+        !app &&
+        (d.orderTypes as string[]).includes(input.type) &&
+        !input.skipDefaultItemIds.includes(d.id),
     );
     if (auto.length) {
       await insertItems(
@@ -258,7 +279,10 @@ export async function openOrder(
       entityType: "order",
       entityId: order.id,
       entityLabel: `Đơn ${order.code}`,
-      after: { ban: tables.map((t) => t.name).join(", ") || "Mang về", so_khach: input.guestCount },
+      after: {
+        ban: tables.map((t) => t.name).join(", ") || (app && appOrderName(app)) || "Mang về",
+        so_khach: input.guestCount,
+      },
     });
     return { id: order.id, code: order.code, version: order.version };
   });

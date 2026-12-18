@@ -73,6 +73,8 @@ export interface Catalog {
   stations: { id: string; name: string }[];
   // Giá riêng của các bảng giá đang dùng (2.6.4), theo mã cỡ món hoặc mã món không có cỡ
   priceLists: { id: string; name: string; prices: Record<string, number> }[];
+  // App giao đồ ăn đang dùng, để nhập đơn từ app (2.7.1)
+  apps: { id: string; name: string }[];
 }
 
 export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog> {
@@ -87,6 +89,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
     sales,
     splitCombo,
     priceLists,
+    apps,
   ] = await Promise.all([
     prisma.category.findMany({
       where: { branchId, deletedAt: null, active: true },
@@ -138,6 +141,11 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
     }),
     getSetting(branchId, "kitchen.splitCombo"),
     activeListPrices(branchId),
+    prisma.salesChannel.findMany({
+      where: { branchId, kind: "APP", active: true, deletedAt: null },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, name: true },
+    }),
   ]);
   const popularity = new Map(sales.map((r) => [r.productId, r._count._all]));
 
@@ -276,5 +284,6 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
     })),
     stations: stations.map((s) => ({ id: s.id, name: s.name })),
     priceLists,
+    apps,
   };
 }

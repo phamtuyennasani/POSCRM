@@ -205,8 +205,11 @@ describe("T1B.9 thu tiền nhiều hình thức", () => {
     await expect(pay(o.id, "CASH", 95000, { received: 90000 })).rejects.toThrow(/ít hơn/);
     await expect(pay(o.id, "BANK", 50000, { received: 60000 })).rejects.toThrow(/Chỉ tiền mặt/);
     await expect(pay(o.id, "CASH", 0)).rejects.toThrow();
-    // Hình thức ngừng dùng không thu được
-    await expect(pay(o.id, "APP", 10000)).rejects.toThrow(/ngừng dùng/);
+    // "App đối soát" chỉ dùng cho đơn từ app (2.7.2); hình thức ngừng dùng không thu được
+    await expect(pay(o.id, "APP", 10000)).rejects.toThrow(/chỉ dùng cho đơn từ app/);
+    await prisma.paymentMethod.update({ where: { id: method.CARD }, data: { active: false } });
+    await expect(pay(o.id, "CARD", 10000)).rejects.toThrow(/ngừng dùng/);
+    await prisma.paymentMethod.update({ where: { id: method.CARD }, data: { active: true } });
     expect((await row(o.id)).paidTotal).toBe(0);
   });
 

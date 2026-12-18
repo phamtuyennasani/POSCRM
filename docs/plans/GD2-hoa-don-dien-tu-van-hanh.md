@@ -1,6 +1,6 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6, 2.7 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
@@ -79,10 +79,10 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 
 ### 2.7 Đơn từ app giao đồ ăn (nhập tay)
 
-- [ ] 2.7.1 Tạo đơn theo kênh: nhập mã đơn của app, giá theo bảng giá kênh
-- [ ] 2.7.2 Hình thức thanh toán "app đối soát": không tính vào tiền trong két
-- [ ] 2.7.3 Ghi % chiết khấu và phí của app theo kênh
-- [ ] 2.7.4 Màn đối soát: tổng phải nhận từ từng app theo kỳ, đánh dấu đã nhận
+- [x] 2.7.1 Tạo đơn theo kênh: chọn app, nhập mã đơn (chặn trùng trong ngày), giá theo bảng giá kênh; tên app và mã đơn hiện ở thu ngân, bếp, phiếu in, hóa đơn; sửa app, mã đơn khi chưa thu; không ghép, tách, đổi loại, không tự áp thu khác, không làm tròn (KE-HOACH 5.4 "Quy tắc đơn từ app giao đồ ăn", quyết định 77–79) (18/12/2026)
+- [x] 2.7.2 Hình thức thanh toán "app đối soát": không tính vào tiền trong két, tự có và chỉ dùng cho đơn app (quyết định 80) (18/12/2026)
+- [x] 2.7.3 Ghi % chiết khấu và phí của app theo kênh: chụp vào đơn, tính số phải nhận của từng đơn, trừ khi hoàn tiền; migration `app_receivables`, `app_receipts` (quyết định 81, 82) (18/12/2026)
+- [x] 2.7.4 Màn đối soát: tổng phải nhận từ từng app theo kỳ, từng đơn, đánh dấu đã nhận, hủy lần nhận, xuất Excel (quyết định 83, 84) (18/12/2026)
 
 ### 2.8 Giao đi do quán tự giao
 
@@ -124,7 +124,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái (15/12/2026)
 - [x] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được (15/12/2026)
 - [x] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp (18/12/2026)
-- [ ] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu
+- [x] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu (18/12/2026)
 - [ ] T2.11 Giao đi: tiền thu hộ và phí giao đối soát đúng
 - [ ] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có 3 trường hợp, báo cáo bắt đủ cả 3
 - [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
@@ -135,6 +135,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.18 Bếp đổi trạng thái món của đơn mang về đã trả trước được; không đổi phiên bản đơn ở thu ngân; món theo cân chưa cân không báo xong; báo hủy và ẩn món đúng màn (15/12/2026)
 - [x] T2.19 Thông báo từ bếp: bếp báo xong tạo đúng một thông báo cho mỗi đơn, đơn tại bàn đã trả thì không; trạng thái thông báo đổi theo mang ra, sửa nhầm, hủy món; mang ra từ thông báo được cả đơn mang về đã trả, không đổi phiên bản đơn; báo hết và mở bán lại có thông báo kèm phần đang chờ (18/12/2026)
 - [x] T2.20 Giá chốt lúc gọi món: hết khung giờ, chuyển bàn, tách, ghép không đổi giá món đã gọi; chọn bảng giá không khớp phải có PIN quản lý; sửa giá niêm yết từ thu ngân cần quyền, ghi nhật ký, món đã gọi giữ giá cũ (18/12/2026)
+- [x] T2.21 Đơn app: trùng mã trong ngày bị chặn, kể cả hai máy nhập cùng lúc; không ghép, tách, đổi bàn; hoàn tiền trừ đúng số phải nhận; đánh dấu đã nhận rồi hủy thì số còn lại trở về như cũ (18/12/2026)
 
 ### Thủ công trên thiết bị thật
 

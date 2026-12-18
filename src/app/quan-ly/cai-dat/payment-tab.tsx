@@ -31,7 +31,7 @@ const KIND_TEXT: Record<Kind, string> = {
   CASH: "Có tiền thừa, vào két, mở két khi thu",
   BANK: "Hiện mã VietQR đúng số tiền; thu ngân xác nhận khi thấy tiền về",
   CARD: "Quẹt trên máy POS của ngân hàng; ghi máy POS, loại thẻ, mã chuẩn chi",
-  APP: "Đơn app giao hàng, đối soát với app cuối kỳ; không vào két",
+  APP: "Chỉ dùng cho đơn từ app giao đồ ăn; không vào két, theo dõi ở Bán hàng → Đối soát app",
 };
 
 // Thẻ "Thanh toán" (1B.3.4 đến 1B.3.6, 1B.3.13): hình thức thanh toán, tài khoản nhận chuyển khoản,
@@ -85,7 +85,7 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
                     ) : (
                       <button
                         type="button"
-                        className="font-semibold text-brand-700 hover:underline"
+                        className="text-left font-semibold text-brand-700 hover:underline"
                         onClick={() => setEdit(m)}
                         data-testid={`sua-hinh-thuc-${m.kind}`}
                       >
@@ -112,11 +112,15 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
                     <div className="text-xs text-subtle">{KIND_TEXT[m.kind]}</div>
                   </td>
                   <td className="py-3 align-top">
-                    <Switch
-                      checked={m.active}
-                      onChange={(v) => void toggle(m, v)}
-                      label={`${m.name} đang dùng`}
-                    />
+                    {m.kind === "APP" ? (
+                      <span className="text-xs text-subtle">Tự có ở đơn app</span>
+                    ) : (
+                      <Switch
+                        checked={m.active}
+                        onChange={(v) => void toggle(m, v)}
+                        label={`${m.name} đang dùng`}
+                      />
+                    )}
                   </td>
                 </tr>
               ))}

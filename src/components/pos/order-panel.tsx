@@ -97,7 +97,7 @@ export function OrderPanel() {
         <div className="text-lg font-bold">Chưa chọn đơn</div>
         <p className="text-sm text-subtle">
           Chạm một bàn ở Phòng bàn để mở bàn hoặc xem đơn. Khách mua mang về thì bấm Bán mang về
-          (F2).
+          (F2){catalog.apps.length ? ", đơn từ app giao đồ ăn thì bấm Đơn từ app (F8)" : ""}.
         </p>
         {floor.orders.length ? (
           <p className="text-xs text-faint">
@@ -138,9 +138,17 @@ export function OrderPanel() {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="max-w-full truncate text-[24px] leading-tight font-bold">{title}</h2>
+              {/* Mã đơn app phải đọc được đủ để đối chiếu với app, nên xuống dòng chứ không cắt */}
+              <h2
+                className={cn(
+                  "max-w-full text-[24px] leading-tight font-bold",
+                  order.appOrderCode ? "break-words" : "truncate",
+                )}
+              >
+                {title}
+              </h2>
               <span className="shrink-0 rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
-                {order.type === "DINE_IN" ? "Tại bàn" : "Mang về"}
+                {order.appOrderCode ? "Đơn app" : order.type === "DINE_IN" ? "Tại bàn" : "Mang về"}
               </span>
               {/* Quán chưa khai báo bảng giá nào thì không hiện (2.6.4) */}
               {priceInfo?.lists.length ? (
@@ -187,6 +195,16 @@ export function OrderPanel() {
           >
             In tạm tính{order.provisionalCount ? ` (${order.provisionalCount})` : ""}
           </button>
+          {order.appOrderCode && !t.paidTotal ? (
+            <button
+              type="button"
+              className="text-brand-700 hover:underline"
+              onClick={() => setDialog({ kind: "app-order", edit: true })}
+              data-testid="nut-sua-don-app"
+            >
+              Sửa app, mã đơn
+            </button>
+          ) : null}
           <button
             type="button"
             className="text-danger-700 hover:underline"
@@ -377,7 +395,14 @@ export function OrderPanel() {
           ) : null}
         </dl>
         <div className="mt-2 flex items-end justify-between">
-          <span className="text-[15px] font-semibold">Tổng thanh toán</span>
+          <span className="text-[15px] font-semibold">
+            Tổng thanh toán
+            {order.appOrderCode ? (
+              <span className="block text-xs font-normal text-subtle">
+                phải bằng tiền món trên app
+              </span>
+            ) : null}
+          </span>
           <span
             className="num text-[28px] leading-none font-bold text-brand-700"
             data-testid="tong-tien"
@@ -395,23 +420,28 @@ export function OrderPanel() {
             <span className="num">Còn {formatMoney(Math.max(0, t.total - t.paidTotal))}đ</span>
           </div>
         ) : null}
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "table-ops", tab: "move" })}
-            className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
-            data-testid="nut-chuyen-ghep"
-          >
-            <ArrowRightLeft size={16} /> Chuyển · Ghép
-          </button>
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "table-ops", tab: "split" })}
-            className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
-            data-testid="nut-tach"
-          >
-            <Split size={16} /> Tách
-          </button>
+        {/* Đơn từ app là một đơn riêng: không chuyển, ghép, tách (2.7.1) */}
+        <div className={cn("mt-3 grid gap-2", !order.appOrderCode && "grid-cols-3")}>
+          {order.appOrderCode ? null : (
+            <>
+              <button
+                type="button"
+                onClick={() => setDialog({ kind: "table-ops", tab: "move" })}
+                className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
+                data-testid="nut-chuyen-ghep"
+              >
+                <ArrowRightLeft size={16} /> Chuyển · Ghép
+              </button>
+              <button
+                type="button"
+                onClick={() => setDialog({ kind: "table-ops", tab: "split" })}
+                className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
+                data-testid="nut-tach"
+              >
+                <Split size={16} /> Tách
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setDialog({ kind: "discount" })}

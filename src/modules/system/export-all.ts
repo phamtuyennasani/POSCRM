@@ -401,7 +401,11 @@ export async function writeExport(
           return "";
         },
       },
-      { header: "Đang dùng", width: 10, get: (m) => yesNo(m.active) },
+      {
+        header: "Đang dùng",
+        width: 14,
+        get: (m) => (m.kind === "APP" ? "Đơn từ app" : yesNo(m.active)),
+      },
     ]);
     rows.forEach((r) => ws.add(r));
     done("Hình thức thanh toán", ws.close());
@@ -601,6 +605,8 @@ export async function writeExport(
       { header: "Thanh toán", width: 13, get: (o) => PAYMENT_STATUS[o.paymentStatus] },
       { header: "Loại đơn", width: 11, get: (o) => ORDER_TYPE_LABEL[o.type] ?? o.type },
       { header: "Bàn", width: 16, get: (o) => orderLabel(o) },
+      { header: "App", width: 14, get: (o) => o.channelName },
+      { header: "Mã đơn app", width: 16, get: (o) => o.appOrderCode },
       { header: "Số khách", width: 9, get: (o) => o.guestCount },
       { header: "Ngày mở bàn", width: 12, fmt: "date", get: (o) => dayDate(o.businessDay) },
       { header: "Mở lúc", width: 17, fmt: "datetime", get: (o) => time(o.openedAt) },
@@ -821,6 +827,106 @@ export async function writeExport(
       (rows) => rows.forEach((r) => ws.add(r)),
     );
     done("Phiếu thu chi", ws.close());
+  }
+  {
+    const ws = new SheetWriter<
+      Prisma.RefundGetPayload<{ include: { order: { select: { code: true } }; items: true } }>
+    >(wb, "Phiếu hoàn tiền", [
+      { header: "Mã phiếu", width: 11, get: (r) => r.code },
+      { header: "Mã đơn", width: 12, get: (r) => r.order.code },
+      { header: "Số tiền", width: 12, fmt: "money", get: (r) => r.amount },
+      { header: "Hình thức", width: 16, get: (r) => r.methodName },
+      {
+        header: "Món, khoản hoàn",
+        width: 40,
+        get: (r) =>
+          r.items
+            .map((i) => (i.kind === "ITEM" ? `${Number(i.quantity)} ${i.name}` : i.name))
+            .join(", "),
+      },
+      { header: "Lý do", width: 26, get: (r) => r.reason },
+      { header: "Ngày bán hàng", width: 12, fmt: "date", get: (r) => dayDate(r.businessDay) },
+      { header: "Lập lúc", width: 17, fmt: "datetime", get: (r) => time(r.createdAt) },
+      { header: "Ca", width: 26, get: (r) => shiftName(r.shiftId) },
+      { header: "Người lập", width: 12, get: (r) => who(r.createdBy) },
+      { header: "Người duyệt", width: 12, get: (r) => who(r.approvedBy) },
+    ]);
+    await eachBatch(
+      (page) =>
+        prisma.refund.findMany({
+          where: { branchId, businessDay: dayWhere },
+          include: { order: { select: { code: true } }, items: true },
+          orderBy: { id: "asc" },
+          ...page,
+        }),
+      (rows) => rows.forEach((r) => ws.add(r)),
+    );
+    done("Phiếu hoàn tiền", ws.close());
+  }
+  {
+    // Phải nhận từ app (2.7.3): mỗi đơn app một dòng, phiếu hoàn qua app một dòng trừ
+    const ws = new SheetWriter<
+      Prisma.AppReceivableGetPayload<{
+        include: {
+          channel: { select: { name: true } };
+          order: { select: { code: true; appOrderCode: true } };
+          refund: { select: { code: true } };
+          receipt: { select: { code: true; receivedDay: true } };
+        };
+      }>
+    >(wb, "Phải nhận từ app", [
+      { header: "App", width: 16, get: (r) => r.channel.name },
+      { header: "Mã đơn app", width: 16, get: (r) => r.order.appOrderCode },
+      { header: "Mã đơn", width: 12, get: (r) => r.order.code },
+      { header: "Phiếu hoàn", width: 12, get: (r) => r.refund?.code },
+      { header: "Ngày bán hàng", width: 12, fmt: "date", get: (r) => dayDate(r.businessDay) },
+      { header: "App đối soát", width: 13, fmt: "money", get: (r) => r.amount },
+      { header: "Chiết khấu", width: 12, fmt: "money", get: (r) => r.commission },
+      { header: "Phí", width: 10, fmt: "money", get: (r) => r.fee },
+      { header: "Phải nhận", width: 12, fmt: "money", get: (r) => r.net },
+      { header: "Đã nhận ở", width: 12, get: (r) => r.receipt?.code },
+      { header: "Ngày nhận", width: 12, fmt: "date", get: (r) => dayDate(r.receipt?.receivedDay) },
+    ]);
+    await eachBatch(
+      (page) =>
+        prisma.appReceivable.findMany({
+          where: { branchId, businessDay: dayWhere },
+          include: {
+            channel: { select: { name: true } },
+            order: { select: { code: true, appOrderCode: true } },
+            refund: { select: { code: true } },
+            receipt: { select: { code: true, receivedDay: true } },
+          },
+          orderBy: { id: "asc" },
+          ...page,
+        }),
+      (rows) => rows.forEach((r) => ws.add(r)),
+    );
+    done("Phải nhận từ app", ws.close());
+  }
+  {
+    const rows = await prisma.appReceipt.findMany({
+      where: { branchId, receivedDay: dayWhere },
+      include: { channel: { select: { name: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+    const ws = new SheetWriter<(typeof rows)[number]>(wb, "Nhận tiền từ app", [
+      { header: "Mã", width: 11, get: (r) => r.code },
+      { header: "App", width: 16, get: (r) => r.channel.name },
+      { header: "Đơn từ ngày", width: 12, fmt: "date", get: (r) => dayDate(r.dayFrom) },
+      { header: "Đến ngày", width: 12, fmt: "date", get: (r) => dayDate(r.dayTo) },
+      { header: "Số dòng", width: 9, get: (r) => r.lineCount },
+      { header: "Phải nhận", width: 12, fmt: "money", get: (r) => r.expected },
+      { header: "App chuyển", width: 12, fmt: "money", get: (r) => r.received },
+      { header: "Ngày nhận", width: 12, fmt: "date", get: (r) => dayDate(r.receivedDay) },
+      { header: "Ghi chú", width: 28, get: (r) => r.note },
+      { header: "Người ghi", width: 12, get: (r) => who(r.createdBy) },
+      { header: "Hủy lúc", width: 17, fmt: "datetime", get: (r) => time(r.voidedAt) },
+      { header: "Người hủy", width: 12, get: (r) => who(r.voidedBy) },
+      { header: "Lý do hủy", width: 24, get: (r) => r.voidReason },
+    ]);
+    rows.forEach((r) => ws.add(r));
+    done("Nhận tiền từ app", ws.close());
   }
   {
     const ws = new SheetWriter<

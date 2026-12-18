@@ -38,7 +38,7 @@ export async function getOrder(branchId: string, orderId: string) {
       ? !t.releasedAt
       : t.releasedAt?.getTime() === closedAt,
   );
-  const settings = await pricingSettings(branchId);
+  const settings = await pricingSettings(branchId, order);
   const price = priceOrder(priceInput(order.items, order.discount, order.surcharges, settings));
   const mergedInto = order.mergedIntoId
     ? await prisma.order.findUnique({
@@ -131,6 +131,10 @@ export async function getOrder(branchId: string, orderId: string) {
     guestCount: order.guestCount,
     note: order.note,
     queueNumber: order.queueNumber,
+    // Đơn từ app giao đồ ăn (2.7.1)
+    channelId: order.channelId,
+    channelName: order.channelName,
+    appOrderCode: order.appOrderCode,
     staff: staff.find((s) => s.id === (order.staffId ?? order.createdBy))?.displayName ?? null,
     tables: tables.map((t) => ({
       id: t.table.id,
@@ -247,6 +251,8 @@ export async function getFloor(branchId: string) {
     paidTotal: o.paidTotal,
     provisional: o.provisionalCount > 0,
     queueNumber: o.queueNumber,
+    channelName: o.channelName,
+    appOrderCode: o.appOrderCode,
     tableIds: o.tables.map((t) => t.tableId),
     drafts: o.items.filter((i) => i.status === "DRAFT").length,
     pendingWeight: o.items.some((i) => i.pendingWeight),

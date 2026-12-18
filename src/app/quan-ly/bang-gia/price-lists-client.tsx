@@ -265,8 +265,8 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
                 ) : null}
                 {hasApp ? (
                   <Notice tone="blue">
-                    Bảng của kênh app tự áp khi quán nhập đơn từ app, phần này làm ở bước kế tiếp.
-                    Hiện tại thu ngân chọn bảng này cho một đơn thì cần quản lý duyệt.
+                    Bảng của kênh app tự áp khi thu ngân nhập đơn ở nút “Đơn từ app”. Đơn tại bàn,
+                    mang về muốn dùng bảng này thì cần quản lý duyệt.
                   </Notice>
                 ) : null}
               </div>

@@ -22,11 +22,12 @@ import { getOrder } from "@/modules/orders/queries";
 import { billDataFromView } from "@/modules/orders/bill";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { requireShift } from "@/modules/shifts/lock";
-import { bankConfigOf, terminalsOf } from "./methods";
+import { bankConfigOf, methodUsable, terminalsOf } from "./methods";
 import { buildVietQr, transferContent } from "./vietqr";
 import { CARD_TYPES, paymentLabel } from "./labels";
 import { buyerSchema, type Buyer } from "@/modules/einvoice/buyer";
 import { queueEInvoice } from "@/modules/einvoice/service";
+import { notifyAppChanged, recordOrderReceivable } from "@/modules/app-orders/receivables";
 
 export { paymentLabel };
 
@@ -98,7 +99,7 @@ async function assertPayable(tx: Tx, orderId: string) {
 async function completeInTx(
   tx: Tx,
   actor: AuditActor,
-  order: { id: string; code: string; total: number; branchId: string },
+  order: Awaited<ReturnType<typeof lockOrder>>,
   buyer: Buyer | null | undefined,
   shiftId: string,
 ) {
@@ -112,6 +113,8 @@ async function completeInTx(
     where: { orderId: order.id, releasedAt: null },
     data: { releasedAt: now },
   });
+  // Đơn app: ghi số phải nhận từ app sau chiết khấu và phí (2.7.3)
+  await recordOrderReceivable(tx, order);
   const einvoice = await tx.eInvoice.upsert({
     where: { orderId: order.id },
     create: {
@@ -150,6 +153,7 @@ export interface CollectResult {
   change: number;
   hasCash: boolean;
   ticketIds: string[];
+  appOrder: boolean; // đơn từ app: báo trang đối soát tải lại
 }
 
 /** Thu một khoản (1B.3.4): tiền mặt, chuyển khoản, thẻ, app; thu đủ thì tự hoàn tất đơn. */
@@ -174,7 +178,10 @@ export async function collectPayment(
       const method = await tx.paymentMethod.findFirst({
         where: { id: input.methodId, branchId: actor.branchId },
       });
-      if (!method || !method.active) throw badRequest("Hình thức thanh toán này đang ngừng dùng");
+      if (method?.kind === "APP" && !order.appOrderCode)
+        throw ruleViolation(`“${method.name}” chỉ dùng cho đơn từ app giao đồ ăn`);
+      if (!method || !methodUsable(method, order))
+        throw badRequest("Hình thức thanh toán này đang ngừng dùng");
 
       const remaining = order.total - order.paidTotal;
       if (remaining <= 0) throw ruleViolation("Đơn đã thu đủ tiền. Bấm Hoàn tất để đóng đơn.");
@@ -205,6 +212,7 @@ export async function collectPayment(
         reference = code.toUpperCase();
       }
       if (method.kind === "BANK") reference = reference ?? transferContent(order.code);
+      if (method.kind === "APP") reference = order.appOrderCode;
 
       // Thu tiền thì tự gửi bếp món chưa gửi, nên đơn mang về trả trước vào bếp sau khi thu (1B.3.14)
       let ticketIds: string[] = [];
@@ -273,12 +281,14 @@ export async function collectPayment(
         change,
         hasCash,
         ticketIds,
+        appOrder: !!order.appOrderCode,
       };
     },
   );
   await queueKitchenPrint(actor.branchId, result.ticketIds);
   const after = await afterPayment(actor, orderId, result, input, settings, result.hasCash);
   notify(actor.branchId, orderId, result.version, true);
+  if (result.completed && result.appOrder) notifyAppChanged(actor.branchId);
   return { ...result, ...after };
 }
 
@@ -343,6 +353,7 @@ export async function completeOrder(
         ticketIds,
         hasCash: cash > 0,
         paymentId: `complete-${orderId}`,
+        appOrder: !!order.appOrderCode,
       };
     },
   );
@@ -356,6 +367,7 @@ export async function completeOrder(
     result.hasCash,
   );
   notify(actor.branchId, orderId, result.version, true);
+  if (result.appOrder) notifyAppChanged(actor.branchId);
   return { version: result.version, completed: true, ...after };
 }
 
@@ -480,7 +492,8 @@ export async function printProvisional(
   await queueKitchenPrint(actor.branchId, result.ticketIds);
   const { view, data } = await billData(actor.branchId, orderId, actor.userName);
   const due = view.totals.total - view.totals.paidTotal;
-  const qr = await transferQr(actor.branchId, due, view.code);
+  // Khách đơn app trả tiền cho app nên tạm tính không in mã chuyển khoản
+  const qr = view.appOrderCode ? null : await transferQr(actor.branchId, due, view.code);
   const doc = billDoc(
     "PROVISIONAL",
     {

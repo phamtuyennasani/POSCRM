@@ -2,6 +2,7 @@ import type { Catalog, CatalogProduct } from "@/modules/menu/catalog";
 import type { OrderView } from "@/modules/orders/queries";
 import type { PosSetup } from "@/modules/orders/pos-setup";
 import type { OrderPriceInfo } from "@/modules/price-lists/order-pricing";
+import { awayOrderName, type OrderNameParts } from "@/modules/orders/label";
 
 // Kiểu dữ liệu màn thu ngân, lấy đúng từ API (chỉ dùng kiểu, không kéo mã máy chủ xuống trình duyệt).
 export type { Catalog, CatalogProduct, OrderPriceInfo, OrderView, PosSetup };
@@ -17,6 +18,8 @@ export interface FloorOrder {
   paidTotal: number;
   provisional: boolean;
   queueNumber: number | null;
+  channelName: string | null; // đơn từ app giao đồ ăn (2.7.1)
+  appOrderCode: string | null;
   tableIds: string[];
   drafts: number;
   pendingWeight: boolean;
@@ -43,13 +46,10 @@ export interface Me {
   grants: Record<string, string>;
 }
 
-/** Tên hiển thị của đơn: "Bàn 3", "Bàn 9 + 10", "Mang về #12". */
-export function orderLabel(
-  o: { type: string; tableIds: string[]; queueNumber: number | null; code: string },
-  floor: Floor,
-): string {
+/** Tên hiển thị của đơn: "Bàn 3", "Bàn 9 + 10", "Mang về #12", "GrabFood · GF-123". */
+export function orderLabel(o: OrderNameParts & { tableIds: string[] }, floor: Floor): string {
   if (o.tableIds.length) {
     return o.tableIds.map((id) => floor.tables.find((t) => t.id === id)?.name ?? "?").join(" + ");
   }
-  return o.queueNumber ? `Mang về #${o.queueNumber}` : `Mang về ${o.code}`;
+  return awayOrderName(o);
 }

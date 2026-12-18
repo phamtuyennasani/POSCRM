@@ -69,12 +69,14 @@ export function TopBar() {
               key={id}
               type="button"
               onClick={() => selectOrder(id)}
+              title={orderLabel(o, floor)}
               className={cn(
                 "flex h-9 max-w-[150px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold",
                 active ? "bg-white text-ink" : "bg-white/10 text-white hover:bg-white/15",
               )}
             >
-              <span className="truncate">{orderLabel(o, floor)}</span>
+              {/* Thẻ hẹp: đơn app chỉ ghi mã đơn để không bị cắt mất mã */}
+              <span className="truncate">{o.appOrderCode ?? orderLabel(o, floor)}</span>
               {o.drafts > 0 ? (
                 <span
                   className="h-2 w-2 shrink-0 rounded-full bg-warn-500"
@@ -291,7 +293,8 @@ function AllOrders({ onClose }: { onClose: () => void }) {
   );
   const groups: [string, FloorOrder[]][] = [
     ["Tại bàn", list.filter((o) => o.type === "DINE_IN")],
-    ["Mang về", list.filter((o) => o.type !== "DINE_IN")],
+    ["Mang về", list.filter((o) => o.type !== "DINE_IN" && !o.appOrderCode)],
+    ["Đơn từ app", list.filter((o) => o.appOrderCode)],
   ];
   return (
     <div
@@ -316,7 +319,7 @@ function AllOrders({ onClose }: { onClose: () => void }) {
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm bàn, khu vực, đơn mang về…"
+            placeholder="Tìm bàn, khu vực, đơn mang về, mã đơn app…"
             className="h-full flex-1 bg-transparent text-sm outline-none"
           />
         </label>

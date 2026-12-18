@@ -19,6 +19,7 @@ import {
   receiptPrinter,
 } from "@/modules/printing/receipt-printer";
 import { runIdempotent } from "@/modules/system/idempotency";
+import { awayOrderName, ORDER_NAME_SELECT } from "@/modules/orders/label";
 import { lockOpenShift, requireShift } from "./lock";
 import {
   CASH_KIND_LABEL,
@@ -166,8 +167,7 @@ export async function computeSummary(
   const open = await db.order.findMany({
     where: { branchId, status: "OPEN" },
     select: {
-      code: true,
-      queueNumber: true,
+      ...ORDER_NAME_SELECT,
       tables: { where: { releasedAt: null }, select: { table: { select: { name: true } } } },
     },
     orderBy: { openedAt: "asc" },
@@ -207,11 +207,7 @@ export async function computeSummary(
     openOrders: {
       count: open.length,
       labels: open.map((o) =>
-        o.tables.length
-          ? o.tables.map((t) => t.table.name).join(" + ")
-          : o.queueNumber
-            ? `Mang về #${o.queueNumber}`
-            : o.code,
+        o.tables.length ? o.tables.map((t) => t.table.name).join(" + ") : awayOrderName(o),
       ),
     },
   };

@@ -65,6 +65,7 @@ export async function listInvoices(
     and.push({
       OR: [
         { code: { contains: q } },
+        { appOrderCode: { contains: q } },
         { tables: { some: { table: { name: { contains: q } } } } },
         { customer: { OR: [{ name: { contains: q } }, { phone: { contains: q } }] } },
         { einvoice: { buyerCompany: { contains: q } } },
@@ -90,6 +91,8 @@ export async function listInvoices(
       status: true,
       type: true,
       queueNumber: true,
+      channelName: true,
+      appOrderCode: true,
       guestCount: true,
       itemsTotal: true,
       orderDiscount: true,

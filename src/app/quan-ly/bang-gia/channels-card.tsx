@@ -62,7 +62,7 @@ export function ChannelsCard({
     <Card className="pb-2">
       <CardHeader
         title="Kênh bán"
-        description="Chiết khấu và phí app thu trên mỗi đơn"
+        description="Chiết khấu và phí app thu trên mỗi đơn. Sửa thì chỉ áp dụng cho đơn nhập sau."
         actions={
           <Button
             size="sm"

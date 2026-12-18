@@ -90,7 +90,7 @@ export async function setOrderPriceList(
 }
 
 /** Tính lại giá các món đã gọi theo một bảng giá; trả về số dòng đổi giá. */
-async function repriceItems(tx: Tx, orderId: string, listId: string | null) {
+export async function repriceItems(tx: Tx, orderId: string, listId: string | null) {
   const items = await tx.orderItem.findMany({
     where: {
       orderId,

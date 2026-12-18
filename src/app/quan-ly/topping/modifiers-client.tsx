@@ -202,7 +202,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
               onChange={(v) => setDraft({ ...draft, allowQuantity: v })}
               text="Cho chọn một topping nhiều lần (ví dụ thêm 2 trứng)"
             />
-            <Field label="Các lựa chọn" hint="Giá 0 là không cộng tiền">
+            <Field label="Các lựa chọn" hint="Giá 0 là không cộng tiền" group>
               <div className="flex flex-col gap-2">
                 {draft.modifiers.map((m, i) => (
                   <div key={m.id ?? i} className="grid grid-cols-[1fr_150px_40px] gap-2">

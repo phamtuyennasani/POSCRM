@@ -7,6 +7,7 @@ import { formatDayKey, formatWeekdayDate } from "@/lib/format";
 import { getSettings } from "@/modules/settings/settings";
 import { computeSummary, getShift } from "@/modules/shifts/shifts";
 import { shiftName, type ShiftSummary } from "@/modules/shifts/shared";
+import { appOrderName, ORDER_NAME_SELECT, type OrderNameParts } from "@/modules/orders/label";
 import {
   ORDER_TYPE_LABEL,
   type CancelLine,
@@ -34,14 +35,11 @@ export async function userNames(ids: (string | null | undefined)[]) {
   return new Map(users.map((u) => [u.id, u.displayName]));
 }
 
-/** Nhãn đơn cho người đọc: "Bàn 3 + Bàn 4", "Mang về #12", hoặc mã đơn. */
-export function orderLabel(o: {
-  code: string;
-  type: string;
-  queueNumber: number | null;
-  tables: { table: { name: string } }[];
-}) {
+/** Nhãn đơn cho người đọc: "Bàn 3 + Bàn 4", "Mang về #12", "GrabFood · GF-123", hoặc mã đơn. */
+export function orderLabel(o: OrderNameParts & { tables: { table: { name: string } }[] }) {
   if (o.tables.length) return [...new Set(o.tables.map((t) => t.table.name))].join(" + ");
+  const app = appOrderName(o);
+  if (app) return app;
   if (o.type === "TAKEAWAY") return o.queueNumber ? `Mang về #${o.queueNumber}` : "Mang về";
   return ORDER_TYPE_LABEL[o.type] ?? o.code;
 }
@@ -74,6 +72,7 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
       taxAdded: true,
       rounding: true,
       guestCount: true,
+      channelName: true,
     },
   });
   const ids = orders.map((o) => o.id);
@@ -133,24 +132,24 @@ async function build(branchId: string, input: BuildInput): Promise<SalesReport> 
   }
   const types = new Map<string, { type: string; label: string; amount: number; count: number }>();
   for (const o of orders) {
-    const t = types.get(o.type) ?? {
-      type: o.type,
-      label: ORDER_TYPE_LABEL[o.type] ?? o.type,
+    // Đơn từ app tính riêng từng app (2.7)
+    const key = o.channelName ? `APP:${o.channelName}` : o.type;
+    const t = types.get(key) ?? {
+      type: key,
+      label: o.channelName ?? ORDER_TYPE_LABEL[o.type] ?? o.type,
       amount: 0,
       count: 0,
     };
     t.amount += o.total;
     t.count += 1;
-    types.set(o.type, t);
+    types.set(key, t);
     if (o.orderDiscount > 0) discountCount += 1;
   }
 
   // Hủy món: món đã gửi bếp bị hủy trong kỳ, kể cả hủy theo cả đơn (KE-HOACH 5.8)
   const window = { gte: input.start, lt: input.end };
   const labelSelect = {
-    code: true,
-    type: true,
-    queueNumber: true,
+    ...ORDER_NAME_SELECT,
     tables: { select: { table: { select: { name: true } } } },
   } as const;
   const cancelled = await prisma.orderItem.findMany({

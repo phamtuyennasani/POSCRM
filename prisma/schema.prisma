@@ -53,6 +53,8 @@ model Branch {
   defaultItems     DefaultOrderItem[]
   surcharges       Surcharge[]
   salesChannels    SalesChannel[]
+  appReceivables   AppReceivable[]
+  appReceipts      AppReceipt[]
   priceLists       PriceList[]
   paymentMethods   PaymentMethod[]
   payments         Payment[]
@@ -717,8 +719,13 @@ model Order {
   createdBy     String?       @map("created_by") @db.Char(26)
   customerId    String?       @map("customer_id") @db.Char(26)
 
-  // Kênh bán (2.6.1): để trống là theo loại đơn (tại quán, mang về); đơn giao qua app ghi kênh ở 2.7
+  // Kênh bán (2.6.1): để trống là theo loại đơn (tại quán, mang về); đơn giao qua app ghi kênh của app
   channelId     String?            @map("channel_id") @db.Char(26)
+  // Đơn giao qua app (2.7.1, 2.7.3): mã đơn trên app; tên app, % chiết khấu, phí mỗi đơn chụp lại lúc nhập
+  appOrderCode  String?            @map("app_order_code") @db.VarChar(50)
+  channelName   String?            @map("channel_name") @db.VarChar(100)
+  commissionBp  Int                @default(0) @map("commission_bp") // phần vạn (2500 = 25%)
+  feePerOrder   Int                @default(0) @map("fee_per_order")
   // Bảng giá thu ngân chọn cho đơn (2.6.4); AUTO thì tự chọn lại mỗi lần gọi món
   priceListMode OrderPriceListMode @default(AUTO) @map("price_list_mode")
   priceListId   String?            @map("price_list_id") @db.Char(26) // CHOSEN, FIXED mà để trống: giá niêm yết
@@ -756,10 +763,12 @@ model Order {
   payments       Payment[]
   einvoice       EInvoice?
   refunds        Refund[]
+  receivables    AppReceivable[]
   customer       Customer?        @relation(fields: [customerId], references: [id])
 
   @@unique([branchId, code])
   @@index([branchId, status])
+  @@index([channelId, appOrderCode])
   @@index([branchId, businessDay])
   @@index([shiftId])
   @@map("orders")
@@ -1029,10 +1038,68 @@ model SalesChannel {
   updatedAt    DateTime    @updatedAt @map("updated_at")
   deletedAt    DateTime?   @map("deleted_at")
 
-  branch Branch @relation(fields: [branchId], references: [id])
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  receivables AppReceivable[]
+  receipts    AppReceipt[]
 
   @@unique([branchId, systemKey])
   @@map("sales_channels")
+}
+
+// Khoản phải nhận từ app giao đồ ăn (2.7.3, KE-HOACH 5.4 "Quy tắc đơn từ app giao đồ ăn"): mỗi đơn app
+// thu đủ một dòng, mỗi phiếu hoàn qua app một dòng âm. Số tiền chốt lúc ghi, không tính lại.
+model AppReceivable {
+  id          String   @id @default(ulid()) @db.Char(26)
+  branchId    String   @map("branch_id") @db.Char(26)
+  channelId   String   @map("channel_id") @db.Char(26)
+  orderId     String   @map("order_id") @db.Char(26)
+  refundId    String?  @unique @map("refund_id") @db.Char(26) // dòng của phiếu hoàn
+  businessDay String   @map("business_day") @db.Char(10) // ngày thu đủ, hoặc ngày lập phiếu hoàn
+  amount      Int // tiền ghi "app đối soát"
+  commission  Int // chiết khấu của app
+  fee         Int // phí mỗi đơn
+  net         Int // phải nhận = amount − commission − fee
+  receiptId   String?  @map("receipt_id") @db.Char(26) // đã nhận ở lần nào; trống là chưa nhận
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  branch  Branch       @relation(fields: [branchId], references: [id])
+  channel SalesChannel @relation(fields: [channelId], references: [id])
+  order   Order        @relation(fields: [orderId], references: [id])
+  refund  Refund?      @relation(fields: [refundId], references: [id])
+  receipt AppReceipt?  @relation(fields: [receiptId], references: [id])
+
+  @@index([branchId, businessDay])
+  @@index([channelId, receiptId])
+  @@index([orderId])
+  @@map("app_receivables")
+}
+
+// Lần nhận tiền từ app (2.7.4): hủy thì các dòng trở về chưa nhận, phiếu vẫn giữ để tra cứu
+model AppReceipt {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  code        String    @db.VarChar(20) // DS-000001
+  channelId   String    @map("channel_id") @db.Char(26)
+  dayFrom     String    @map("day_from") @db.Char(10) // ngày bán hàng đầu, cuối của các đơn trong lần nhận
+  dayTo       String    @map("day_to") @db.Char(10)
+  receivedDay String    @map("received_day") @db.Char(10) // ngày tiền về tài khoản
+  lineCount   Int       @map("line_count")
+  expected    Int // tổng phải nhận
+  received    Int // số app chuyển
+  note        String?   @db.VarChar(255) // bắt buộc khi lệch
+  createdBy   String    @map("created_by") @db.Char(26)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  voidedAt    DateTime? @map("voided_at")
+  voidedBy    String?   @map("voided_by") @db.Char(26)
+  voidReason  String?   @map("void_reason") @db.VarChar(255)
+
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  channel     SalesChannel    @relation(fields: [channelId], references: [id])
+  receivables AppReceivable[]
+
+  @@unique([branchId, code])
+  @@index([branchId, receivedDay])
+  @@map("app_receipts")
 }
 
 // Bảng giá (2.6.2, KE-HOACH 5.3): điều kiện để trống là không giới hạn
@@ -1411,6 +1478,7 @@ model Refund {
   shift              Shift               @relation(fields: [shiftId], references: [id])
   einvoiceCorrection EInvoiceCorrection? @relation(fields: [einvoiceCorrectionId], references: [id])
   items              RefundItem[]
+  receivable         AppReceivable?
 
   @@unique([branchId, code])
   @@index([orderId])

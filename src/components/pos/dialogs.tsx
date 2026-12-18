@@ -16,6 +16,7 @@ import {
 import { TableOpsDialog, type TableOpsTab } from "./table-ops";
 import { CashVoucherDialog, CloseShiftDialog, OpenShiftDialog } from "./shift-dialogs";
 import { ItemDiscountDialog, OrderDiscountDialog } from "./discount-dialogs";
+import { AppOrderDialog } from "./app-order-dialog";
 import { PaymentScreen } from "./payment-screen";
 import { ListedPriceDialog, PriceListDialog } from "./price-dialogs";
 import type { CatalogProduct, OrderLine } from "./types";
@@ -41,6 +42,7 @@ export type PosDialog =
   | { kind: "printers" }
   | { kind: "discount" }
   | { kind: "price-list" }
+  | { kind: "app-order"; edit?: boolean }
   | { kind: "listed-price"; product?: CatalogProduct }
   | { kind: "item-discount"; line: OrderLine }
   | { kind: "payment"; orderId?: string }
@@ -94,6 +96,8 @@ export function PosDialogs() {
       return <OrderDiscountDialog onClose={close} />;
     case "price-list":
       return <PriceListDialog onClose={close} />;
+    case "app-order":
+      return <AppOrderDialog edit={d.edit} onClose={close} />;
     case "listed-price":
       return <ListedPriceDialog product={d.product} onClose={close} />;
     case "item-discount":

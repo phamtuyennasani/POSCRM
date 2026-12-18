@@ -18,6 +18,7 @@ import { apiFetch, ApiError, errorMessage, type Approval } from "@/lib/client/ap
 import { useServerEvents } from "@/lib/client/events";
 import { newKey } from "@/lib/client/key";
 import { P } from "@/modules/auth/permissions";
+import { awayOrderName } from "@/modules/orders/label";
 import { usePosPrefs, useRecentOrders } from "./prefs";
 import { TopBar } from "./top-bar";
 import { FloorView } from "./floor-view";
@@ -79,7 +80,13 @@ interface PosCtx {
   setDialog: (d: PosDialog | null) => void;
   selectOrder: (id: string | null, opts?: { toMenu?: boolean; then?: () => void }) => void;
   tapTable: (tableId: string) => void;
-  openOrder: (body: Record<string, unknown>, toMenu: boolean) => Promise<boolean>;
+  /** `onError` trả về true khi hộp thoại đã tự báo lỗi */
+  openOrder: (
+    body: Record<string, unknown>,
+    toMenu: boolean,
+    onError?: (e: unknown) => boolean,
+  ) => Promise<boolean>;
+  startAppOrder: () => void;
   startTakeaway: () => void;
   tapProduct: (p: CatalogProduct) => void;
   addItems: (items: NewItemInput[]) => Promise<boolean>;
@@ -406,7 +413,7 @@ export function PosApp(props: {
   );
 
   const openOrder = useCallback(
-    async (body: Record<string, unknown>, toMenu: boolean) => {
+    async (body: Record<string, unknown>, toMenu: boolean, onError?: (e: unknown) => boolean) => {
       try {
         const r = await apiFetch<{ id: string }>("/api/orders", {
           body,
@@ -416,7 +423,7 @@ export function PosApp(props: {
         doSelect(r.id, toMenu);
         return true;
       } catch (e) {
-        toast.error("Chưa mở được đơn", errorMessage(e));
+        if (!onError?.(e)) toast.error("Chưa mở được đơn", errorMessage(e));
         if (e instanceof ApiError && e.code === "CONFLICT") void reloadFloor();
         return false;
       }
@@ -430,6 +437,14 @@ export function PosApp(props: {
     if (cur && cur.counts.draft > 0) setDialog({ kind: "leave", next: go });
     else go();
   }, [openOrder]);
+
+  /** Nhập đơn từ app giao đồ ăn (2.7.1, F8): chọn app, nhập mã đơn rồi mới mở đơn. */
+  const startAppOrder = useCallback(() => {
+    const go = () => setDialog({ kind: "app-order" });
+    const cur = orderRef.current;
+    if (cur && cur.counts.draft > 0) setDialog({ kind: "leave", next: go });
+    else go();
+  }, []);
 
   /** Chạy một thao tác sửa đơn, lần lượt từng thao tác; xong thì tải lại đơn. */
   const mutate = useCallback(
@@ -600,6 +615,7 @@ export function PosApp(props: {
         F2: startTakeaway,
         F3: focusMenuSearch,
         F4: focusTableSearch,
+        F8: startAppOrder,
         F9: openPayment,
         F10: () => void sendKitchen(),
       };
@@ -639,6 +655,7 @@ export function PosApp(props: {
     removeItem,
     selectedLineId,
     sendKitchen,
+    startAppOrder,
     startTakeaway,
   ]);
 
@@ -674,6 +691,7 @@ export function PosApp(props: {
     tapTable,
     openOrder,
     startTakeaway,
+    startAppOrder,
     tapProduct,
     addItems,
     mutate,
@@ -745,6 +763,6 @@ export function useOrderTitle(): string {
   return useMemo(() => {
     if (!order) return "";
     if (order.tables.length) return order.tables.map((t) => t.name).join(" + ");
-    return order.queueNumber ? `Mang về #${order.queueNumber}` : `Mang về ${order.code}`;
+    return awayOrderName(order);
   }, [order]);
 }

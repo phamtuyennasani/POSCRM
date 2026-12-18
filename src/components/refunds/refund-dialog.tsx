@@ -322,10 +322,12 @@ export function RefundDialog({
             <p className="-mt-2 text-xs text-subtle">
               {method.kind === "CARD"
                 ? "Hoàn trên máy POS thẻ; phần mềm chỉ ghi nhận."
-                : "Quán tự chuyển trả cho khách; phần mềm chỉ ghi nhận."}
+                : method.kind === "APP"
+                  ? `App trả lại khách và trừ của quán: số phải nhận từ app giảm ở ngày lập phiếu. Qua app còn hoàn được ${formatMoney(basis.appRefundable ?? 0)}đ.`
+                  : "Quán tự chuyển trả cho khách; phần mềm chỉ ghi nhận."}
             </p>
           ) : null}
-          <Field label="Lý do" required>
+          <Field label="Lý do" required group>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap gap-2">
                 {QUICK_REASONS.map((r) => (

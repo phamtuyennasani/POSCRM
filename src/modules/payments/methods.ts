@@ -8,7 +8,8 @@ import { bankByBin, validateVietQrInput } from "./vietqr";
 
 // Hình thức thanh toán của quán (1B.3.1, 1B.3.4): tiền mặt, chuyển khoản VietQR, thẻ, app đối soát.
 // Mỗi loại một dòng, phần mềm tự tạo khi chưa có; trang Cài đặt chung → Thanh toán sửa tên, bật tắt,
-// tài khoản nhận chuyển khoản và danh sách máy POS.
+// tài khoản nhận chuyển khoản và danh sách máy POS. "App đối soát" luôn có sẵn nhưng chỉ dùng cho đơn từ
+// app giao đồ ăn (2.7.2, quyết định 80) nên không bật tắt.
 
 type Db = Tx | typeof prisma;
 
@@ -16,7 +17,7 @@ const DEFAULTS: { kind: PaymentMethodKind; name: string; active: boolean }[] = [
   { kind: "CASH", name: "Tiền mặt", active: true },
   { kind: "BANK", name: "Chuyển khoản", active: true },
   { kind: "CARD", name: "Thẻ", active: true },
-  { kind: "APP", name: "App đối soát", active: false },
+  { kind: "APP", name: "App đối soát", active: true },
 ];
 
 export const bankConfigSchema = z.object({
@@ -75,10 +76,19 @@ export async function ensurePaymentMethods(branchId: string, db: Db = prisma) {
   });
 }
 
+/** Hình thức dùng được cho một đơn: app đối soát theo loại đơn, các hình thức khác theo cài đặt. */
+export function methodUsable(
+  m: { kind: PaymentMethodKind; active: boolean },
+  order: { appOrderCode: string | null },
+) {
+  return m.kind === "APP" ? !!order.appOrderCode : m.active;
+}
+
 /** Danh sách cho màn thu ngân và trang cài đặt, kèm cấu hình đã kiểm tra. */
 export async function listPaymentMethods(branchId: string, onlyActive = false) {
   const rows = await ensurePaymentMethods(branchId);
   return rows
+    .map((r) => (r.kind === "APP" ? { ...r, active: true } : r))
     .filter((r) => !onlyActive || r.active)
     .map((r) => ({
       id: r.id,
@@ -100,6 +110,7 @@ export async function updatePaymentMethod(
   return prisma.$transaction(async (tx) => {
     const row = await tx.paymentMethod.findFirst({ where: { id, branchId: actor.branchId } });
     if (!row) throw notFound("Không tìm thấy hình thức thanh toán");
+    if (row.kind === "APP") input.active = true;
     let config: Record<string, unknown> | null = (row.config as Record<string, unknown>) ?? null;
     if (input.config !== undefined) {
       if (row.kind === "BANK") {
@@ -123,7 +134,7 @@ export async function updatePaymentMethod(
     }
     if (!input.active && row.active) {
       const others = await tx.paymentMethod.count({
-        where: { branchId: actor.branchId, active: true, id: { not: id } },
+        where: { branchId: actor.branchId, active: true, kind: { not: "APP" }, id: { not: id } },
       });
       if (others === 0) throw badRequest("Phải còn ít nhất một hình thức thanh toán đang dùng");
     }

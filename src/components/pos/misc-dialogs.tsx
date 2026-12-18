@@ -83,6 +83,7 @@ const KEYS: [string[], string][] = [
   [["F2"], "Bán mang về"],
   [["F3"], "Tìm món"],
   [["F4"], "Tìm bàn"],
+  [["F8"], "Đơn từ app giao đồ ăn"],
   [["F10"], "Gửi bếp"],
   [["F9"], "Thanh toán"],
   [["+", "−"], "Tăng giảm số lượng món đang chọn"],

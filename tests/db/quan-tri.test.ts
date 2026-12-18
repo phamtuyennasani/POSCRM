@@ -387,6 +387,9 @@ describe("T1B.24 xuất toàn bộ dữ liệu", () => {
       "Thanh toán",
       "Ca",
       "Phiếu thu chi",
+      "Phiếu hoàn tiền",
+      "Phải nhận từ app",
+      "Nhận tiền từ app",
       "Hóa đơn điện tử",
       "Nhật ký thao tác",
     ])

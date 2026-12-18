@@ -163,6 +163,7 @@ async function snapshot(
 /**
  * Áp lại các khoản tự áp dụng theo loại đơn và khu vực bàn hiện tại (mở đơn, đổi loại, đổi bàn, tách).
  * Khoản thu ngân đã tắt trên đơn thì giữ tắt; khoản không còn hợp thì gỡ. Trả về true nếu có đổi.
+ * Đơn từ app không tự áp khoản nào: tổng đơn phải khớp số tiền trên app (2.7.1).
  */
 export async function syncAutoSurcharges(tx: Tx, orderId: string): Promise<boolean> {
   const order = await tx.order.findUniqueOrThrow({
@@ -181,7 +182,9 @@ export async function syncAutoSurcharges(tx: Tx, orderId: string): Promise<boole
     const types = d.orderTypes as string[];
     const areas = d.areaIds as string[];
     const fits =
-      types.includes(order.type) && (areas.length === 0 || areas.some((a) => areaIds.has(a)));
+      !order.appOrderCode &&
+      types.includes(order.type) &&
+      (areas.length === 0 || areas.some((a) => areaIds.has(a)));
     const row = order.surcharges.find((r) => r.surchargeId === d.id);
     if (fits && !row) {
       await tx.orderSurcharge.create({

@@ -6,7 +6,7 @@ import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import type { ChannelView } from "./shared";
 
 // Kênh bán (2.6.1, quyết định 70): "Tại quán", "Mang về" phần mềm tự tạo; quán thêm kênh cho từng app
-// giao đồ ăn kèm % chiết khấu và phí mỗi đơn. Nhập đơn app và đối soát dùng các số này ở 2.7.
+// giao đồ ăn kèm % chiết khấu và phí mỗi đơn; đơn app chụp lại hai số này lúc nhập (2.7.3).
 
 type Db = Tx | typeof prisma;
 
@@ -121,6 +121,14 @@ export async function deleteChannel(actor: AuditActor, id: string) {
     if (using.length)
       throw ruleViolation(
         `Kênh đang dùng ở bảng giá ${using.map((l) => `"${l.name}"`).join(", ")}. Sửa bảng giá trước.`,
+      );
+    // Còn đơn đang bán hoặc còn tiền chưa nhận thì giữ kênh; ngừng dùng thì tắt "Đang dùng" (2.7)
+    const open = await tx.order.count({ where: { channelId: id, status: "OPEN" } });
+    if (open) throw ruleViolation(`Kênh còn ${open} đơn đang mở. Thu tiền hoặc hủy đơn trước.`);
+    const unpaid = await tx.appReceivable.count({ where: { channelId: id, receiptId: null } });
+    if (unpaid)
+      throw ruleViolation(
+        `Kênh còn ${unpaid} đơn chưa nhận tiền từ app. Đánh dấu đã nhận ở Đối soát app, hoặc chỉ tắt "Đang dùng".`,
       );
     await tx.salesChannel.update({ where: { id }, data: { deletedAt: new Date(), active: false } });
     await writeAudit(tx, actor, {

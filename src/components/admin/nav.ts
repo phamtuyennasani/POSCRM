@@ -7,6 +7,8 @@ export interface NavLeaf {
   permission: string;
   /** Các quyền khác cũng được vào trang này (ví dụ chỉ có quyền xuất dữ liệu). */
   alsoFor?: string[];
+  /** Cần quyền đầy đủ: "chỉ ca của mình" không vào được */
+  full?: boolean;
   ready: boolean;
   phase?: string;
 }
@@ -62,6 +64,13 @@ export const ADMIN_NAV: NavGroup[] = [
         label: "Phiếu hoàn tiền",
         href: "/quan-ly/phieu-hoan-tien",
         permission: P.REPORT,
+        ready: true,
+      },
+      {
+        label: "Đối soát app",
+        href: "/quan-ly/doi-soat-app",
+        permission: P.REPORT,
+        full: true,
         ready: true,
       },
     ],
