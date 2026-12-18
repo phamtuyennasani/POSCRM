@@ -42,6 +42,7 @@ const blank: PriceListScope = {
   weekdays: [],
   timeFrom: null,
   timeTo: null,
+  customerGroupIds: [],
   areaIds: [],
   channelIds: [],
   active: true,
@@ -54,6 +55,7 @@ const scopeOf = (l: PriceListScope): PriceListScope => ({
   weekdays: l.weekdays,
   timeFrom: l.timeFrom,
   timeTo: l.timeTo,
+  customerGroupIds: l.customerGroupIds ?? [],
   areaIds: l.areaIds,
   channelIds: l.channelIds,
   active: l.active,
@@ -254,6 +256,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
                 draft={draft}
                 set={(v) => setDraft({ ...draft, ...v })}
                 areas={areas}
+                groups={data.groups}
                 channels={channels}
               />
               <div className="mt-4 flex flex-col gap-2 px-5">
@@ -296,11 +299,13 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
 function ScopeForm({
   draft,
   set,
+  groups,
   areas,
   channels,
 }: {
   draft: PriceListScope;
   set: (v: Partial<PriceListScope>) => void;
+  groups: PriceListPage["groups"];
   areas: PriceListPage["areas"];
   channels: PriceListPage["channels"];
 }) {
@@ -364,6 +369,18 @@ function ScopeForm({
           items={channels
             .filter((c) => c.active || draft.channelIds.includes(c.id))
             .map((c) => ({ value: c.id, label: c.name }))}
+        />
+      </Field>
+      <Field
+        group
+        label="Nhóm khách"
+        hint="Để trống để áp dụng cho mọi khách. Giá mới áp dụng khi gọi thêm món."
+      >
+        <MultiChips
+          value={draft.customerGroupIds ?? []}
+          onChange={(v) => set({ customerGroupIds: v })}
+          items={groups.map((g) => ({ value: g.id, label: g.name }))}
+          empty="Chưa tạo nhóm khách"
         />
       </Field>
       <Field

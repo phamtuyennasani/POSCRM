@@ -1,0 +1,568 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { PageHeader } from "@/components/admin/page-header";
+import { Card, CardHeader, Stat, Empty } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Input, Select, Switch } from "@/components/ui/field";
+import { MultiChips } from "@/components/ui/chips";
+import { matchesSearch } from "@/lib/text";
+import { formatMoney as fmt } from "@/lib/format";
+import { businessDay } from "@/lib/business-day";
+import type { Profile, detail } from "@/modules/crm/profiles";
+import {
+  Grid,
+  Chip,
+  Tag,
+  Num,
+  Meter,
+  ExcelImport,
+  Find,
+  useSave,
+  root,
+  type Dashboard,
+} from "./common";
+
+type Groups = Dashboard["groups"];
+function Edit({ c, close, groups }: { c?: Profile; close: () => void; groups: Groups }) {
+  const [form, set] = useState({
+    name: c?.name ?? "",
+    phone: c?.phone ?? "",
+    note: c?.note ?? "",
+    gender: c?.gender ?? "",
+    birthday: c?.birthday ?? "",
+    email: c?.email ?? "",
+    address: c?.address ?? "",
+    company: c?.company ?? "",
+    taxCode: c?.taxCode ?? "",
+    groupIds: c?.manualGroups ?? [],
+    debtLimit: c?.debtLimit ?? 0,
+  });
+  const { save, busy } = useSave();
+  const labels = {
+    name: "Tên khách",
+    phone: "Số điện thoại",
+    birthday: "Ngày sinh",
+    gender: "Giới tính",
+    email: "Email",
+    address: "Địa chỉ",
+    company: "Công ty xuất hóa đơn",
+    taxCode: "Mã số thuế",
+    note: "Ghi chú cho thu ngân",
+  };
+  return (
+    <Dialog
+      open
+      onClose={close}
+      title={c ? "Sửa hồ sơ" : "Thêm khách"}
+      size="lg"
+      footer={
+        <Button
+          variant="primary"
+          loading={busy}
+          onClick={async () => {
+            if (await save({ action: "customer", id: c?.id, data: form })) close();
+          }}
+        >
+          Lưu khách
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-2 gap-4">
+        {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+          <Field key={k} label={labels[k]} required={k === "name" || k === "phone"}>
+            <Input
+              value={form[k]}
+              type={
+                k === "birthday" ? "date" : k === "email" ? "email" : k === "phone" ? "tel" : "text"
+              }
+              onChange={(e) => set({ ...form, [k]: e.target.value })}
+            />
+          </Field>
+        ))}
+        <Num
+          label="Hạn mức nợ (đ)"
+          value={form.debtLimit}
+          set={(v) => set({ ...form, debtLimit: v })}
+        />
+        <Field label="Nhóm tự tạo" group className="col-span-2">
+          <MultiChips
+            items={groups.filter((g) => !g.conditions).map((g) => ({ value: g.id, label: g.name }))}
+            value={form.groupIds}
+            onChange={(v) => set({ ...form, groupIds: v })}
+            empty="Chưa có nhóm tự tạo"
+          />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+const none = { birthday: 0, spend: 0, days: 0, points: 0, debt: false };
+function Conditions({ value, set }: { value: typeof none; set: (v: typeof none) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <Field label="Sinh nhật">
+        <Select
+          value={value.birthday}
+          onChange={(e) => set({ ...value, birthday: +e.target.value })}
+        >
+          <option value={0}>Mọi tháng</option>
+          {Array.from({ length: 12 }, (_, i) => (
+            <option key={i} value={i + 1}>
+              Tháng {i + 1}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Num label="Đã chi từ (đ)" value={value.spend} set={(v) => set({ ...value, spend: v })} />
+      <Num label="Số ngày chưa đến từ" value={value.days} set={(v) => set({ ...value, days: v })} />
+      <Num label="Điểm từ" value={value.points} set={(v) => set({ ...value, points: v })} />
+      <Switch text="Đang nợ" checked={value.debt} onChange={(v) => set({ ...value, debt: v })} />
+    </div>
+  );
+}
+function Group({ close }: { close: () => void }) {
+  const [name, set] = useState(""),
+    [auto, toggle] = useState(false),
+    [filter, change] = useState(none);
+  const { busy, save } = useSave();
+  return (
+    <Dialog
+      open
+      title="Tạo nhóm khách"
+      onClose={close}
+      size="lg"
+      footer={
+        <Button
+          variant="primary"
+          loading={busy}
+          onClick={async () => {
+            if (await save({ action: "group", data: { name, conditions: auto ? filter : null } }))
+              close();
+          }}
+        >
+          Tạo nhóm
+        </Button>
+      }
+    >
+      <div className="grid gap-4">
+        <Field label="Tên nhóm">
+          <Input value={name} onChange={(e) => set(e.target.value)} />
+        </Field>
+        <Switch text="Tự động theo điều kiện" checked={auto} onChange={toggle} />
+        {auto ? (
+          <Conditions value={filter} set={change} />
+        ) : (
+          <p className="text-sm text-muted">Chọn nhóm này khi thêm hoặc sửa hồ sơ khách.</p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+export function Customers({ data }: { data: Dashboard }) {
+  const { customers, stats, groups, day } = data;
+  const [mode, set] = useState(""),
+    [q, search] = useState(""),
+    [group, pick] = useState(""),
+    [f, filter] = useState(none),
+    [more, expand] = useState(false),
+    [limit, setLimit] = useState(25);
+  const month = +day.slice(5, 7);
+  const list = customers.filter(
+    (c) =>
+      (!q || matchesSearch(c.name + " " + c.phone, q)) &&
+      (!group || c.groupIds.includes(group)) &&
+      (!f.birthday || Number(c.birthday?.slice(5, 7)) === f.birthday) &&
+      (!f.days || (c.days ?? 0) >= f.days) &&
+      (!f.debt || c.debt > 0) &&
+      c.spend >= f.spend &&
+      (!f.points || c.points >= f.points),
+  );
+  const count = customers.length;
+  return (
+    <div className="grid min-w-0 gap-[18px]">
+      <PageHeader
+        crumbs={["Khách hàng", "Danh sách"]}
+        title="Khách hàng"
+        description={
+          fmt(count) + " khách · thu ngân thấy hạng, điểm, ghi chú khi gắn khách vào đơn"
+        }
+        actions={
+          <>
+            <ExcelImport />
+            <Button onClick={() => window.location.assign(root + "/excel")}>Xuất Excel</Button>
+            <Button variant="primary" onClick={() => set("new")}>
+              + Thêm khách
+            </Button>
+          </>
+        }
+      />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat label="Tổng khách" value={fmt(count)} />
+        <Stat label="Khách mới tháng này" value={stats.newCount} />
+        <Stat label="Tỷ lệ quay lại" value={stats.repeat + "%"} hint="30 ngày gần nhất" />
+        <Stat label="Sinh nhật 7 ngày tới" value={stats.birthday} />
+      </div>
+      <Card className="min-w-0 p-5">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Find q={q} set={search} hint="Tên, số điện thoại" />
+          <Chip
+            active={!group && !Object.values(f).some(Boolean)}
+            onClick={() => {
+              filter(none);
+              pick("");
+              search("");
+            }}
+          >
+            Tất cả
+          </Chip>
+          <Chip
+            active={f.birthday === month}
+            onClick={() => filter({ ...f, birthday: f.birthday === month ? 0 : month })}
+          >
+            Sinh nhật tháng này
+          </Chip>
+          <Chip
+            active={f.days === 60}
+            onClick={() => filter({ ...f, days: f.days === 60 ? 0 : 60 })}
+          >
+            Vắng 60 ngày
+          </Chip>
+          <Chip active={f.debt} onClick={() => filter({ ...f, debt: !f.debt })}>
+            Đang nợ
+          </Chip>
+          <Select
+            className="h-9 w-32"
+            aria-label="Nhóm khách"
+            value={group}
+            onChange={(e) => pick(e.target.value)}
+          >
+            <option value="">Mọi nhóm</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+          <Button size="sm" variant="ghost" onClick={() => expand(!more)}>
+            Lọc thêm
+          </Button>
+        </div>
+        {more && <Conditions value={f} set={filter} />}
+        <Grid
+          labels={[
+            "Khách",
+            "Điện thoại",
+            "Hạng",
+            "Điểm",
+            "Tổng chi",
+            "Lần cuối",
+            "Công nợ",
+            "Nhóm",
+          ]}
+        >
+          {list.slice(0, limit).map((c) => (
+            <tr key={c.id}>
+              <td>
+                <Link
+                  className="font-semibold hover:text-brand-700 hover:underline"
+                  href={"/quan-ly/khach-hang/" + c.id}
+                >
+                  {c.name}
+                </Link>
+              </td>
+              <td>{c.phone}</td>
+              <td>
+                <Tag dark={!!c.tier}>{c.tier?.name ?? "Thành viên"}</Tag>
+              </td>
+              <td>{fmt(c.points)}</td>
+              <td>{fmt(c.spend)}</td>
+              <td>{c.days === 0 ? "hôm nay" : (c.last ?? "—")}</td>
+              <td>{c.debt ? fmt(c.debt) : "—"}</td>
+              <td className="text-muted">
+                {groups
+                  .filter((g) => c.groupIds.includes(g.id))
+                  .map((g) => g.name)
+                  .join(", ")}
+              </td>
+            </tr>
+          ))}
+        </Grid>
+        {!list.length && (
+          <Empty title={count ? "Không có khách khớp bộ lọc" : "Chưa có khách hàng"}>
+            Thêm khách hoặc dùng tệp mẫu từ Xuất Excel để nhập danh sách.
+          </Empty>
+        )}
+        {list.length > limit && (
+          <Button onClick={() => setLimit(limit + 25)}>
+            Xem thêm · {limit}/{list.length}
+          </Button>
+        )}
+      </Card>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader
+            title="Nhóm khách"
+            actions={
+              <Button size="sm" onClick={() => set("group")}>
+                + Nhóm
+              </Button>
+            }
+          />
+          <div className="p-4">
+            <Grid labels={["Nhóm", "Loại", "Số khách"]}>
+              {groups.map((g) => (
+                <tr key={g.id}>
+                  <td>
+                    <button
+                      className="text-brand-700"
+                      onClick={() => {
+                        filter(none);
+                        pick(g.id);
+                      }}
+                    >
+                      {g.name}
+                    </button>
+                  </td>
+                  <td>{g.conditions ? "Tự động theo điều kiện" : "Tự tạo"}</td>
+                  <td>{customers.filter((c) => c.groupIds.includes(g.id)).length}</td>
+                </tr>
+              ))}
+            </Grid>
+            {!groups.length && (
+              <p className="p-3 text-sm text-muted">
+                Tạo nhóm thủ công hoặc theo mức chi, điểm và lần đến gần nhất.
+              </p>
+            )}
+          </div>
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-2 text-[17px] font-bold">Báo cáo khách</h2>
+          <Meter
+            name="Quay lại trong 30 ngày"
+            value={stats.repeat + "%"}
+            ratio={stats.repeat / 100}
+          />
+          <Meter
+            name="Chi tiêu trung bình"
+            value={fmt(stats.average) + "đ"}
+            ratio={stats.average / Math.max(1, ...customers.map((c) => c.spend))}
+          />
+          <Meter
+            name="Lâu chưa đến 60 ngày"
+            value={stats.absent + " khách"}
+            ratio={stats.absent / (count || 1)}
+          />
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
+            {[
+              ["Tổng chi sau hoàn", stats.sales],
+              ["Công nợ", stats.debt],
+              ["Điểm hiện có", stats.points],
+              ["Tiền cọc giữ lại", stats.kept],
+              ["Bán và nạp thẻ", stats.issued],
+              ["Đã dùng thẻ", stats.spent],
+            ].map(([label, v]) => (
+              <p key={label} className="text-muted">
+                {label}
+                <b className="block text-ink">{fmt(Number(v))}</b>
+              </p>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted">
+            Tiền bán và nạp thẻ là khoản nhận trước. Doanh thu bán hàng ghi nhận khi đơn hoàn tất.
+          </p>
+        </Card>
+      </div>
+      {mode === "new" && <Edit close={() => set("")} groups={groups} />}
+      {mode === "group" && <Group close={() => set("")} />}
+    </div>
+  );
+}
+
+export function CustomerDetail({
+  data,
+  groups,
+  value,
+}: {
+  data: Awaited<ReturnType<typeof detail>>;
+  groups: Groups;
+  value: number;
+}) {
+  const { customer: c, history, points, debts, cards, prepaid, favorites } = data;
+  const [mode, set] = useState(""),
+    [tab, pick] = useState(0),
+    [amount, change] = useState(0),
+    [reason, describe] = useState("");
+  const { busy, save } = useSave();
+  const ledger = tab === 1 ? points : tab === 2 ? debts : prepaid;
+  const close = () => {
+    set("");
+    change(0);
+    describe("");
+  };
+  return (
+    <div className="grid gap-[18px]">
+      <PageHeader
+        crumbs={["Khách hàng", "Danh sách", c.name]}
+        title={c.name}
+        description={
+          <>
+            <Link className="text-brand-700" href="/quan-ly/khach-hang">
+              Danh sách khách
+            </Link>{" "}
+            · {c.visits} lần đến · lần cuối {c.last ?? "chưa mua"}
+          </>
+        }
+        actions={
+          <>
+            {c.tier && (
+              <Tag dark>
+                {c.tier.name} · giảm {c.tier.discountBp / 100}%
+              </Tag>
+            )}
+            <Button onClick={() => set("edit")}>Sửa</Button>
+            <Button onClick={() => set("POINTS")}>Điều chỉnh điểm</Button>
+          </>
+        }
+      />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="rounded-[16px] bg-brand-950 px-5 py-4 text-[13px] text-white">
+          Tổng chi<b className="my-1 block text-2xl">{fmt(c.spend)}đ</b>
+          {c.visits} hóa đơn
+        </div>
+        <Stat
+          label="Điểm hiện có"
+          value={fmt(c.points)}
+          hint={"= " + fmt(c.points * value) + "đ khi dùng"}
+        />
+        <Stat
+          label="Công nợ"
+          value={fmt(c.debt) + "đ"}
+          hint={"Hạn mức " + fmt(c.debtLimit) + "đ"}
+        />
+        <Stat label="Thẻ trả trước" value={fmt(c.prepaid) + "đ"} />
+      </div>
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(280px,1fr)]">
+        <div className="min-w-0">
+          <div className="mb-4 flex gap-3 border-b border-line">
+            {["Lịch sử ăn uống", "Điểm", "Công nợ", "Thẻ trả trước"].map((name, i) => (
+              <button
+                key={i}
+                onClick={() => pick(i)}
+                className={
+                  "border-b-2 px-3 py-3 text-sm font-semibold " +
+                  (i === tab ? "border-brand-700 text-brand-800" : "border-transparent text-muted")
+                }
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <Card className="p-4">
+            {tab === 2 && (
+              <Button size="sm" onClick={() => set("DEBT")}>
+                Điều chỉnh nợ
+              </Button>
+            )}
+            {tab === 3 &&
+              cards.map((card) => (
+                <p className="py-2 font-semibold" key={card.id}>
+                  {card.code} · {fmt(card.balance)}đ
+                </p>
+              ))}
+            {tab === 0 ? (
+              <Grid labels={["Ngày", "Hóa đơn", "Bàn", "Món chính", "Tổng", "Điểm"]}>
+                {history.map((o) => (
+                  <tr key={o.id}>
+                    <td>{o.day}</td>
+                    <td>{o.code}</td>
+                    <td>{o.tables || "—"}</td>
+                    <td>{o.items}</td>
+                    <td>{fmt(o.total)}</td>
+                    <td>{fmt(o.points)}</td>
+                  </tr>
+                ))}
+              </Grid>
+            ) : (
+              <Grid labels={["Ngày", "Diễn giải", "Biến động"]}>
+                {ledger.map((l) => (
+                  <tr key={l.id}>
+                    <td>{businessDay(new Date(l.createdAt), "00:00")}</td>
+                    <td>{l.reason}</td>
+                    <td>{fmt(l.amount)}</td>
+                  </tr>
+                ))}
+              </Grid>
+            )}
+            {!(tab ? ledger : history).length && <Empty title="Chưa có giao dịch" />}
+          </Card>
+        </div>
+        <div className="grid content-start gap-4">
+          <Card className="grid gap-2 p-5 text-sm">
+            <h2 className="mb-1 text-[17px] font-bold">Thông tin</h2>
+            {[
+              ["Điện thoại", c.phone],
+              ["Sinh nhật", c.birthday],
+              ["Email", c.email],
+              ["Địa chỉ", c.address],
+              [
+                "Nhóm",
+                groups
+                  .filter((g) => c.groupIds.includes(g.id))
+                  .map((g) => g.name)
+                  .join(", "),
+              ],
+              ["Xuất hóa đơn", [c.company, c.taxCode].filter(Boolean).join(" · ")],
+              ["Ưu đãi", c.tier?.benefit],
+            ].map(([k, v]) => (
+              <p className="grid grid-cols-[100px_1fr] gap-2 break-words" key={k}>
+                <span className="text-muted">{k}</span>
+                {v || "—"}
+              </p>
+            ))}
+            <b className="mt-3">Ghi chú cho thu ngân</b>
+            <p className="rounded-xl border border-line p-3">{c.note || "Chưa có ghi chú"}</p>
+          </Card>
+          <Card className="p-5">
+            <h2 className="mb-2 font-bold">Món hay gọi</h2>
+            {favorites.map(([name, n]) => (
+              <Meter key={name} name={name} value={n + " lần"} ratio={n / favorites[0][1]} />
+            ))}
+            {!favorites.length && <p className="text-sm text-muted">Chưa có lịch sử gọi món</p>}
+          </Card>
+        </div>
+      </div>
+      {mode === "edit" && <Edit c={c} groups={groups} close={close} />}
+      {(mode === "POINTS" || mode === "DEBT") && (
+        <Dialog
+          open
+          onClose={close}
+          title={mode === "DEBT" ? "Điều chỉnh nợ" : "Điều chỉnh điểm"}
+          footer={
+            <Button
+              variant="primary"
+              disabled={!reason.trim() || !amount}
+              loading={busy}
+              onClick={async () => {
+                if (
+                  await save({ kind: mode, customerId: c.id, amount, reason }, root + "?op=adjust")
+                )
+                  close();
+              }}
+            >
+              Xác nhận điều chỉnh
+            </Button>
+          }
+        >
+          <div className="grid gap-3">
+            <Num label="Biến động (số âm để trừ)" min={-2000000000} value={amount} set={change} />
+            <Field label="Lý do" required>
+              <Input value={reason} onChange={(e) => describe(e.target.value)} />
+            </Field>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,98 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input, Field } from "@/components/ui/field";
+import { apiFetch, errorMessage } from "@/lib/client/api";
+import { toast } from "@/components/ui/toast";
+export type Hit = { id: string; name: string; phone: string };
+export function Lookup({
+  value,
+  set,
+  create,
+}: {
+  value: Hit | null;
+  set: (c: Hit | null) => void;
+  create?: boolean;
+}) {
+  const [q, search] = useState(""),
+    [name, rename] = useState(""),
+    [rows, update] = useState<Hit[]>([]),
+    [busy, wait] = useState(false);
+  useEffect(() => {
+    if (value || q.trim().length < 2) return;
+    const controller = new AbortController();
+    const t = setTimeout(
+      () =>
+        apiFetch<{ customers: Hit[] }>("/api/customers?q=" + encodeURIComponent(q), {
+          signal: controller.signal,
+        })
+          .then((r) => update(r.customers))
+          .catch((e) => {
+            if (!controller.signal.aborted) toast.error("Không tìm được", errorMessage(e));
+          }),
+      180,
+    );
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
+  }, [q, value]);
+  async function add() {
+    wait(true);
+    try {
+      const r = await apiFetch<{ customer: Hit }>("/api/customers", { body: { phone: q, name } });
+      set(r.customer);
+    } catch (e) {
+      toast.error("Chưa thêm được", errorMessage(e));
+    } finally {
+      wait(false);
+    }
+  }
+  if (value)
+    return (
+      <div className="flex items-center justify-between rounded-xl bg-brand-50 px-4 py-2 text-sm font-semibold">
+        {value.name} · {value.phone}
+        <Button variant="ghost" onClick={() => set(null)}>
+          Đổi khách
+        </Button>
+      </div>
+    );
+  return (
+    <div className="grid gap-2">
+      <Field label="Tìm khách" required>
+        <Input
+          placeholder="Tên, số điện thoại"
+          value={q}
+          onChange={(e) => {
+            search(e.target.value);
+            update([]);
+          }}
+        />
+      </Field>
+      <div className="max-h-40 overflow-y-auto">
+        {rows.map((c) => (
+          <button
+            type="button"
+            className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-sunk"
+            key={c.id}
+            onClick={() => set(c)}
+          >
+            {c.name} · {c.phone}
+          </button>
+        ))}
+      </div>
+      {create && q.replace(/\D/g, "").length >= 10 && !rows.length && (
+        <div className="flex gap-2">
+          <Input
+            placeholder="Tên khách mới"
+            value={name}
+            onChange={(e) => rename(e.target.value)}
+          />
+          <Button loading={busy} onClick={add}>
+            + Thêm khách
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
