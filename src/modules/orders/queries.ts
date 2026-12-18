@@ -64,6 +64,14 @@ export async function getOrder(branchId: string, orderId: string) {
   });
   const nameOf = (id: string | null | undefined) =>
     id ? (staff.find((s) => s.id === id)?.displayName ?? null) : null;
+  // Món tính theo bảng giá nào (2.6.4); bảng đã xóa vẫn hiện tên
+  const listIds = [...new Set(order.items.flatMap((i) => i.priceListId ?? []))];
+  const lists = listIds.length
+    ? await prisma.priceList.findMany({
+        where: { id: { in: listIds } },
+        select: { id: true, name: true },
+      })
+    : [];
   const item = (i: (typeof order.items)[number]) => ({
     id: i.id,
     productId: i.productId,
@@ -90,6 +98,8 @@ export async function getOrder(branchId: string, orderId: string) {
     discountApprovedBy: nameOf(i.discountApprovedBy),
     originalPrice: i.originalPrice,
     priceReason: i.priceReason,
+    priceList: lists.find((l) => l.id === i.priceListId) ?? null,
+    listedPrice: i.listedPrice,
     amount: price.lines.find((l) => l.id === i.id)?.amount ?? 0,
     taxRateBp: i.taxRateBp,
     note: i.note,

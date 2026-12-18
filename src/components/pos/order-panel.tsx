@@ -13,6 +13,7 @@ import {
   Send,
   Split,
   Star,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -75,6 +76,7 @@ export function OrderPanel() {
     catalog,
     patchItem,
     floor,
+    priceInfo,
   } = usePos();
   const [prefs] = usePosPrefs();
   const title = useOrderTitle();
@@ -135,11 +137,24 @@ export function OrderPanel() {
       <div className="border-b border-line-soft px-4 pt-4 pb-3 lg:px-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-[24px] leading-tight font-bold">{title}</h2>
-              <span className="rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 className="max-w-full truncate text-[24px] leading-tight font-bold">{title}</h2>
+              <span className="shrink-0 rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
                 {order.type === "DINE_IN" ? "Tại bàn" : "Mang về"}
               </span>
+              {/* Quán chưa khai báo bảng giá nào thì không hiện (2.6.4) */}
+              {priceInfo?.lists.length ? (
+                <button
+                  type="button"
+                  className="flex h-7 max-w-[120px] items-center xl:max-w-[150px] gap-1 rounded-[7px] border border-line-2 px-2 text-xs font-semibold text-brand-700 hover:bg-sunk"
+                  onClick={() => setDialog({ kind: "price-list" })}
+                  title="Đổi bảng giá cho đơn"
+                  data-testid="nut-bang-gia"
+                >
+                  <Tag size={13} className="shrink-0" />
+                  <span className="truncate">{priceInfo.current?.name ?? "Giá niêm yết"}</span>
+                </button>
+              ) : null}
             </div>
             <div className="mt-1 text-[13px] text-subtle">
               {[
@@ -180,6 +195,20 @@ export function OrderPanel() {
             Hủy đơn
           </button>
         </div>
+        {priceInfo?.needsChoice ? (
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "price-list" })}
+            className="mt-2.5 flex w-full items-center justify-between gap-3 rounded-[11px] bg-warn-100 px-3 py-2 text-left text-[13px] text-warn-900"
+            data-testid="nhac-chon-bang-gia"
+          >
+            <span>
+              {priceInfo.lists.filter((l) => !l.mismatch).length} bảng giá cùng khớp, đang tính giá
+              niêm yết
+            </span>
+            <b className="shrink-0 underline">Chọn bảng giá</b>
+          </button>
+        ) : null}
       </div>
 
       {conflict ? (
@@ -446,11 +475,22 @@ function Row({ label, value, tone }: { label: string; value: string; tone?: "dan
 }
 
 function Flags({ line }: { line: OrderLine }) {
-  const priced = !!line.discount || line.originalPrice != null;
+  const { priceInfo } = usePos();
+  // Món gọi theo bảng giá khác bảng đang áp (ví dụ gọi trong giờ vàng, nay hết giờ): ghi tên bảng
+  const otherList =
+    line.priceList && line.originalPrice == null && line.priceList.id !== priceInfo?.current?.id
+      ? line.priceList.name
+      : null;
+  const priced = !!line.discount || line.originalPrice != null || !!otherList;
   if (!line.priority && !line.takeaway && !line.note && !line.modifiers.length && !priced)
     return null;
   return (
     <div className="mt-0.5 flex flex-col gap-0.5 text-xs">
+      {otherList ? (
+        <span className="flex items-center gap-1 text-subtle">
+          <Tag size={11} /> Giá {otherList}
+        </span>
+      ) : null}
       {line.originalPrice != null ? (
         <span className="num font-semibold text-gold-900">
           Sửa giá từ {formatMoney(line.originalPrice)}

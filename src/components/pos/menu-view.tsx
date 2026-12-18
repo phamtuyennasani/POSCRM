@@ -39,7 +39,7 @@ function popularSet(products: CatalogProduct[]) {
 // Thực đơn ở thu ngân (1A.5.7, 1A.5.8): lọc nhóm, món hay bán lên đầu, món hết hiện mờ,
 // tìm không dấu theo tên hoặc mã, máy quét mã vạch gõ mã rồi Enter là thêm món.
 export function MenuView() {
-  const { catalog, tapProduct, addItems, order, menuSearchRef, setDialog } = usePos();
+  const { catalog, tapProduct, addItems, order, priceOf, menuSearchRef, setDialog } = usePos();
   const [prefs] = usePosPrefs();
   const [cat, setCat] = useState("all");
   const [q, setQ] = useState("");
@@ -198,7 +198,10 @@ export function MenuView() {
                   : popular.has(p.id)
                     ? { text: "Hay bán", cls: "bg-gold-50 text-gold-900" }
                     : null;
-          const price = p.variants.length ? Math.min(...p.variants.map((v) => v.price)) : p.price;
+          // Giá theo bảng giá của đơn đang mở (2.6.4); món nhiều cỡ lấy cỡ rẻ nhất
+          const { price, listed } = p.variants.length
+            ? p.variants.map((v) => priceOf(p, v.id)).reduce((a, b) => (b.price < a.price ? b : a))
+            : priceOf(p);
           return (
             <button
               key={p.id}
@@ -245,6 +248,11 @@ export function MenuView() {
                 <span className="num text-[17px] font-bold whitespace-nowrap text-brand-700">
                   {formatMoney(price)}
                   {p.byWeight ? <span className="text-sm font-semibold"> /{p.unit}</span> : null}
+                  {price !== listed ? (
+                    <s className="ml-1.5 text-xs font-medium text-subtle" title="Giá niêm yết">
+                      {formatMoney(listed)}
+                    </s>
+                  ) : null}
                 </span>
                 <span className="pb-0.5 text-[11px] whitespace-nowrap text-subtle">{p.code}</span>
               </span>

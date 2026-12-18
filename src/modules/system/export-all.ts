@@ -1,4 +1,7 @@
 import "server-only";
+import { listChannels } from "@/modules/price-lists/channels";
+import { listPriceLists, priceTable } from "@/modules/price-lists/price-lists";
+import { scopeText } from "@/modules/price-lists/shared";
 import ExcelJS from "exceljs";
 import type { Writable } from "node:stream";
 import { z } from "zod";
@@ -431,6 +434,44 @@ export async function writeExport(
     done("Thu khác", ws.close());
   }
   {
+    const rows = await listChannels(branchId);
+    const ws = new SheetWriter<(typeof rows)[number]>(wb, "Kênh bán", [
+      { header: "Tên", width: 24, get: (c) => c.name },
+      { header: "Chiết khấu", width: 12, get: (c) => `${c.commissionBp / 100}%` },
+      { header: "Phí mỗi đơn", width: 12, fmt: "money", get: (c) => c.feePerOrder },
+      { header: "Đang dùng", width: 10, get: (c) => yesNo(c.active) },
+    ]);
+    rows.forEach((r) => ws.add(r));
+    done("Kênh bán", ws.close());
+  }
+  {
+    // Mỗi dòng một giá riêng; bảng giá chưa có giá riêng nào vẫn có một dòng ghi phạm vi
+    const [page, lists] = await Promise.all([priceTable(branchId), listPriceLists(branchId)]);
+    const [areas, channels] = await Promise.all([
+      prisma.area.findMany({ where: { branchId } }),
+      listChannels(branchId),
+    ]);
+    const n = {
+      area: (x: string) => areas.find((a) => a.id === x)?.name ?? "",
+      channel: (x: string) => channels.find((c) => c.id === x)?.name ?? "",
+    };
+    type Row = { l: (typeof lists)[number]; r: (typeof page)[number] | null };
+    const ws = new SheetWriter<Row>(wb, "Bảng giá", [
+      { header: "Bảng giá", width: 22, get: (x) => x.l.name },
+      { header: "Phạm vi", width: 46, get: (x) => scopeText(x.l, n) },
+      { header: "Đang dùng", width: 10, get: (x) => yesNo(x.l.active) },
+      { header: "Mã món", width: 12, get: (x) => x.r?.code ?? "" },
+      { header: "Món", width: 30, get: (x) => x.r?.name ?? "" },
+      { header: "Giá niêm yết", width: 12, fmt: "money", get: (x) => x.r?.listed ?? null },
+      { header: "Giá riêng", width: 12, fmt: "money", get: (x) => x.r?.prices[x.l.id] ?? null },
+    ]);
+    for (const l of lists) {
+      const own = page.filter((r) => r.prices[l.id] !== undefined);
+      for (const r of own.length ? own : [null]) ws.add({ l, r });
+    }
+    done("Bảng giá", ws.close());
+  }
+  {
     const rows = await prisma.cancelReason.findMany({
       where: { branchId },
       orderBy: [{ kind: "asc" }, { sortOrder: "asc" }],
@@ -540,6 +581,11 @@ export async function writeExport(
 
   // ---------- Giao dịch ----------
   const ow = orderWhere(ctx);
+  const listNames = new Map(
+    (
+      await prisma.priceList.findMany({ where: { branchId }, select: { id: true, name: true } })
+    ).map((l) => [l.id, l.name]),
+  );
   {
     const ws = new SheetWriter<
       Prisma.OrderGetPayload<{
@@ -633,6 +679,12 @@ export async function writeExport(
       { header: "Người duyệt hủy", width: 14, get: (i) => who(i.cancelApprovedBy) },
       { header: "Lý do hủy", width: 20, get: (i) => i.cancelReason },
       { header: "Giá gốc trước khi sửa", width: 14, fmt: "money", get: (i) => i.originalPrice },
+      {
+        header: "Bảng giá",
+        width: 18,
+        get: (i) => (i.priceListId ? (listNames.get(i.priceListId) ?? "") : ""),
+      },
+      { header: "Giá niêm yết lúc gọi", width: 14, fmt: "money", get: (i) => i.listedPrice },
       { header: "Ghi chú", width: 20, get: (i) => i.note },
     ]);
     await eachBatch(

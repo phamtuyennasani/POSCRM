@@ -86,6 +86,12 @@ export const ADMIN_NAV: NavGroup[] = [
       },
       { label: "Combo", href: "/quan-ly/combo", permission: P.MENU, ready: true },
       {
+        label: "Kênh bán, bảng giá",
+        href: "/quan-ly/bang-gia",
+        permission: P.MENU,
+        ready: true,
+      },
+      {
         label: "Nhập từ Excel",
         href: "/quan-ly/nhap-thuc-don",
         permission: P.MENU,

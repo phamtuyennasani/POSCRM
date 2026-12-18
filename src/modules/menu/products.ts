@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { businessDay, businessDayRange } from "@/lib/business-day";
+import { formatMoney } from "@/lib/format";
 import { searchKey } from "@/lib/text";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { createSoldOutNotice, publishNotices } from "@/modules/notifications/notifications";
@@ -276,6 +277,37 @@ function summary(p: {
   };
 }
 
+type VariantPrice = { name: string; price: number };
+
+/** Giá của món để ghi nhật ký: món có cỡ thì liệt kê từng cỡ. */
+const priceText = (price: number, variants: VariantPrice[]) =>
+  variants.length ? variants.map((v) => `${v.name} ${formatMoney(v.price)}`).join(", ") : price;
+
+/** Sửa giá niêm yết là thao tác nhạy cảm (KE-HOACH nguyên tắc 7): một dòng nhật ký riêng, gồm giá từng cỡ. */
+async function auditPriceChange(
+  tx: Tx,
+  actor: AuditActor,
+  product: { id: string; name: string },
+  before: { price: number; variants: VariantPrice[] },
+  after: { price: number; variants: VariantPrice[] },
+  approvedBy: { id: string; name: string } | null = null,
+) {
+  const from = priceText(before.price, before.variants);
+  const to = priceText(after.price, after.variants);
+  if (from === to) return false;
+  await writeAudit(tx, actor, {
+    action: "product.price_change",
+    entityType: "product",
+    entityId: product.id,
+    entityLabel: `Món ${product.name}`,
+    before: { gia: from },
+    after: { gia: to },
+    approvedBy,
+    sensitive: true,
+  });
+  return true;
+}
+
 /** Thêm hoặc sửa món cùng cỡ, topping, ghi chú mẫu, nhãn, ảnh, combo trong một giao dịch. */
 export async function saveProduct(actor: AuditActor, productId: string | null, raw: ProductInput) {
   const input = productInputSchema.parse(raw);
@@ -294,7 +326,10 @@ export async function saveProduct(actor: AuditActor, productId: string | null, r
 
   return transaction(async (tx) => {
     const before = productId
-      ? await tx.product.findFirst({ where: { id: productId, branchId, deletedAt: null } })
+      ? await tx.product.findFirst({
+          where: { id: productId, branchId, deletedAt: null },
+          include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: "asc" } } },
+        })
       : null;
     if (productId && !before) throw notFound("Không tìm thấy món");
     const code = input.code || before?.code || (await newProductCode(tx, branchId));
@@ -438,19 +473,60 @@ export async function saveProduct(actor: AuditActor, productId: string | null, r
       before: before ? summary(before) : undefined,
       after: summary(p),
     });
-    // Sửa giá là thao tác nhạy cảm (KE-HOACH nguyên tắc 7): ghi thêm một dòng riêng.
-    if (before && before.price !== p.price) {
-      await writeAudit(tx, actor, {
-        action: "product.price_change",
-        entityType: "product",
-        entityId: p.id,
-        entityLabel: `Món ${p.name}`,
-        before: { gia: before.price },
-        after: { gia: p.price },
-        sensitive: true,
-      });
-    }
+    if (before)
+      await auditPriceChange(tx, actor, p, before, { price: p.price, variants: input.variants });
     return p;
+  });
+}
+
+export const listedPriceSchema = z
+  .object({
+    price: money.optional(), // món không có cỡ
+    variants: z
+      .array(z.object({ id, price: money }))
+      .max(20)
+      .default([]),
+  })
+  .refine((v) => v.price !== undefined || v.variants.length > 0, "Chưa nhập giá mới");
+
+/**
+ * Sửa giá niêm yết ngay từ thu ngân (2.6.5, quyết định 75). Quyền và PIN quản lý kiểm tra ở API.
+ * Món đã gọi giữ giá cũ; giá riêng của món trong các bảng giá không đổi.
+ */
+export async function setListedPrice(
+  actor: AuditActor,
+  productId: string,
+  raw: z.input<typeof listedPriceSchema>,
+  approvedBy: { id: string; name: string } | null,
+) {
+  const input = listedPriceSchema.parse(raw);
+  return transaction(async (tx) => {
+    const p = await tx.product.findFirst({
+      where: { id: productId, branchId: actor.branchId, deletedAt: null },
+      include: {
+        variants: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
+      },
+    });
+    if (!p) throw notFound("Không tìm thấy món");
+    if (p.variants.length && input.price !== undefined)
+      throw badRequest(`${p.name} bán theo cỡ, sửa giá từng cỡ`);
+    if (input.variants.some((v) => !p.variants.some((x) => x.id === v.id)))
+      throw badRequest(`Cỡ món của ${p.name} không còn. Tải lại thực đơn rồi sửa lại.`);
+    const after = {
+      price: input.price ?? p.price,
+      variants: p.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        price: input.variants.find((x) => x.id === v.id)?.price ?? v.price,
+      })),
+    };
+    if (after.price !== p.price)
+      await tx.product.update({ where: { id: p.id }, data: { price: after.price } });
+    for (const v of after.variants)
+      if (v.price !== p.variants.find((x) => x.id === v.id)!.price)
+        await tx.productVariant.update({ where: { id: v.id }, data: { price: v.price } });
+    const changed = await auditPriceChange(tx, actor, p, p, after, approvedBy);
+    return { changed };
   });
 }
 

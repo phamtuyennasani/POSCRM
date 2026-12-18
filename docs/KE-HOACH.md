@@ -198,6 +198,18 @@ Tính theo đúng thứ tự này, mỗi bước lưu thành một cột riêng 
 
 Công thức này nằm trong một hàm duy nhất, có kiểm thử tự động, được dùng chung cho màn hình, bản in và hóa đơn điện tử.
 
+Quy tắc kênh bán, bảng giá (chi tiết khi làm 2.6, theo màn "Kênh bán, bảng giá"):
+
+- **Kênh bán**: "Tại quán" và "Mang về" có sẵn, không xóa được; đơn tại bàn, đơn mang về tự thuộc hai kênh này. Quán thêm kênh cho từng app giao đồ ăn, ghi % chiết khấu và phí mỗi đơn của app. Nhập đơn của app và đối soát làm ở 2.7.
+- **Giá niêm yết** là giá trên thực đơn. Mỗi **bảng giá** ghi giá riêng cho từng món, từng cỡ món, cả combo; món không có giá riêng trong bảng thì bán theo giá niêm yết. Topping và tiền đổi món trong combo giữ giá chung, không theo bảng giá.
+- **Phạm vi của bảng giá**: ngày hiệu lực từ, đến; thứ trong tuần; khung giờ (được qua nửa đêm); khu vực bàn; kênh bán. Để trống điều kiện nào là không giới hạn điều kiện đó. Ngày và thứ tính theo ngày bán hàng; khung giờ 14:00–17:00 gồm món gọi lúc 16:59, không gồm món gọi lúc 17:00. Phạm vi theo nhóm khách làm ở GĐ3 khi có nhóm khách.
+- **Tự áp**: lúc gọi món, đúng một bảng giá khớp thì dùng bảng đó. Không bảng nào khớp thì dùng giá niêm yết. Từ hai bảng cùng khớp thì không tự áp: món tính giá niêm yết, đơn hiện nhắc để thu ngân chọn.
+- **Giá chốt lúc gọi món**: hết giờ vàng thì món đã gọi giữ giá giờ vàng, món gọi sau tính giá mới thành dòng riêng. Chuyển bàn, ghép, tách, đổi loại đơn không đổi giá món đã gọi; món gọi sau theo khu và kênh mới.
+- **Thu ngân đổi bảng giá cho đơn**: chọn giữa các bảng đang cùng khớp (hoặc giữ giá niêm yết) thì làm ngay, lựa chọn giữ tới khi bảng đó hết khớp. Chọn bảng không khớp, hoặc bỏ bảng đang tự áp, là đổi giá nên cần quyền "Sửa giá món tại thu ngân" hoặc PIN quản lý, và giữ cho cả đơn. Khi đổi chọn tính lại món đã gọi hay chỉ món gọi thêm; món đã sửa giá tay giữ nguyên giá tay. Mỗi lần đổi ghi nhật ký.
+- **Nhập giá theo công thức**: lấy giá niêm yết hoặc một bảng giá khác, tăng hoặc giảm theo % hay số tiền, làm tròn tới 100, 500, 1.000, 5.000đ; áp cho cả bảng hoặc các món đang lọc, rồi sửa tay từng món. Công thức chỉ để nhập nhanh: đổi giá niêm yết sau đó không tự đổi giá trong bảng.
+- **So sánh**: trang quản lý xếp giá niêm yết và các bảng giá cạnh nhau, báo trước hai bảng có lúc cùng khớp.
+- **Sửa giá niêm yết từ thu ngân**: cần quyền "Sửa thực đơn, giá, bàn", thu ngân phải có quản lý nhập PIN; ghi nhật ký giá cũ, giá mới, người duyệt. Áp dụng ngay cho món gọi sau ở mọi máy; món đã gọi và giá riêng trong các bảng giá giữ nguyên.
+
 ### 5.4 Thanh toán và ca làm việc
 
 - Hình thức: tiền mặt, chuyển khoản (hiện mã VietQR kèm số tiền), thẻ, app đối soát, điểm/voucher (GĐ3). Một đơn trả được bằng nhiều hình thức.
@@ -379,17 +391,17 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `products` | Món: loại (thường, combo), bán theo cân, đơn vị, giá gốc, thuế suất (theo cài đặt chung hoặc mức riêng), khu chế biến, còn bán hay hết |
 | `combo_items` | Các món thành phần của combo và số lượng |
 | `modifier_groups`, `modifiers`, `product_modifier_groups` | Nhóm lựa chọn và topping, gắn với món |
-| `sales_channels` | Kênh bán: tại quán, mang về, GrabFood, ShopeeFood; % chiết khấu của kênh |
-| `price_lists`, `price_list_items` | Bảng giá theo kênh hoặc khung giờ |
+| `sales_channels` | Kênh bán: tại quán, mang về (có sẵn), GrabFood, ShopeeFood...; % chiết khấu và phí mỗi đơn của app |
+| `price_lists`, `price_list_items` | Bảng giá: ngày hiệu lực, thứ, khung giờ, khu vực bàn, kênh; giá riêng của từng món, từng cỡ món |
 
 **Bán hàng**
 
 | Bảng | Nội dung chính |
 |---|---|
 | `areas`, `tables` | Khu vực, bàn, số chỗ, vị trí trên sơ đồ |
-| `orders` | Mã, loại, kênh, khách, hai trạng thái, số khách, các cột tiền (tiền hàng, giảm giá, phí dịch vụ, thuế, làm tròn, tổng, đã trả), ngày bán hàng, ca, mã đơn của app, đã ghép vào đơn nào, số phiên bản |
+| `orders` | Mã, loại, kênh, bảng giá thu ngân chọn, khách, hai trạng thái, số khách, các cột tiền (tiền hàng, giảm giá, phí dịch vụ, thuế, làm tròn, tổng, đã trả), ngày bán hàng, ca, mã đơn của app, đã ghép vào đơn nào, số phiên bản |
 | `order_tables` | Đơn nào đang ngồi bàn nào. Một đơn nhiều bàn, một bàn nhiều đơn |
-| `order_items` | Tên, giá và thuế suất đã chụp lại, số lượng, chờ cân, dòng cha (combo), tách từ dòng nào, ghi chú, trạng thái, nguồn gọi (thu ngân, phục vụ, mã QR), phiếu bếp, thông tin hủy |
+| `order_items` | Tên, giá và thuế suất đã chụp lại, bảng giá đã dùng và giá niêm yết lúc gọi, số lượng, chờ cân, dòng cha (combo), tách từ dòng nào, ghi chú, trạng thái, nguồn gọi (thu ngân, phục vụ, mã QR), phiếu bếp, thông tin hủy |
 | `order_item_modifiers` | Lựa chọn và topping của dòng món, đã chụp lại tên và giá |
 | `order_discounts` | Giảm giá: loại, giá trị, lý do, người duyệt |
 | `kitchen_tickets` | Phiếu bếp: đơn, khu chế biến, lần gửi, giờ gửi |
@@ -537,7 +549,8 @@ Danh sách chức năng:
 | Gọi món | Hủy món đã gửi bếp, bắt buộc lý do, cần quyền hoặc PIN quản lý | 1 |
 | Gọi món | Gửi bếp; nhắc bếp món làm lâu | 1 |
 | Gọi món | Món khách gọi qua mã QR nằm riêng ở đầu đơn, chưa tính tiền; thu ngân xác nhận thay phục vụ hoặc bỏ từng món | 5 |
-| Gọi món | Đổi bảng giá cho đơn (theo kênh, theo khung giờ) | 2 |
+| Gọi món | Đổi bảng giá cho đơn (theo kênh, theo khung giờ); nhắc khi nhiều bảng giá cùng khớp | 2 |
+| Gọi món | Sửa giá niêm yết ngay từ thu ngân (cần quyền quản lý) | 2 |
 | Thao tác bàn | Chuyển bàn | 1 |
 | Thao tác bàn | Ghép bàn, gộp đơn | 1 |
 | Thao tác bàn | Tách bàn (chuyển một số món sang bàn khác) | 1 |
@@ -1001,6 +1014,18 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 67 | Thông báo món xong tự cập nhật trạng thái và bàn hiện tại ("Nay ở Bàn 7"); bấm "Đã mang ra" ngay trên thông báo, được cả đơn mang về đã trả, không đổi phiên bản đơn | GĐ2: sửa 2.5.2 |
 | 68 | Báo hết món ở đâu cũng báo mọi máy thu ngân, kèm phần đang chờ; mở bán lại thủ công cũng báo, tự mở lại đầu ngày thì không | GĐ2: sửa 2.5.2 |
 | 69 | Thông báo mới hiện dòng nhắc dưới chuông và kêu một tiếng, tắt chuông được từng máy; hết món do chính máy này bấm thì không tính mới | GĐ2: sửa 2.5.2 |
+
+**18/12/2026: chi tiết kênh bán, bảng giá khi làm 2.6.** Thêm vào mục 5.3 "Quy tắc kênh bán, bảng giá". Chưa có danh sách kênh, bảng giá và % chiết khấu thật của quán (C2.3) nên làm với dữ liệu mẫu, quán tự nhập ở trang "Kênh bán, bảng giá".
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 70 | Kênh "Tại quán", "Mang về" có sẵn; quán thêm kênh app kèm % chiết khấu và phí mỗi đơn | GĐ2: sửa 2.6.1 |
+| 71 | Bảng giá ghi giá riêng từng món, từng cỡ; món không có giá riêng bán theo giá niêm yết; topping giữ giá chung; ngày và thứ tính theo ngày bán hàng, không tính phút cuối của khung giờ | GĐ2: sửa 2.6.2 |
+| 72 | Giá chốt lúc gọi món: hết giờ, chuyển bàn, ghép, tách không đổi giá món đã gọi | GĐ2: sửa 2.6.4 |
+| 73 | Từ hai bảng cùng khớp thì tính giá niêm yết và nhắc thu ngân chọn; chọn trong các bảng đang khớp không cần duyệt, chọn bảng khác cần quyền sửa giá hoặc PIN quản lý | GĐ2: sửa 2.6.4 |
+| 74 | Công thức chỉ để nhập nhanh, áp cho cả bảng hoặc món đang lọc; đổi giá niêm yết sau đó không tự đổi các bảng giá | GĐ2: sửa 2.6.3 |
+| 75 | Sửa giá niêm yết từ thu ngân cần quyền sửa thực đơn hoặc PIN quản lý; món đã gọi giữ giá cũ; nhật ký ghi cả giá từng cỡ món | GĐ2: sửa 2.6.5 |
+| 76 | Phạm vi bảng giá theo nhóm khách chuyển sang GĐ3, khi có nhóm khách | GĐ2: sửa 2.6.2; GĐ3: sửa 3.1.4 |
 
 ## 11. Ngoài phạm vi
 

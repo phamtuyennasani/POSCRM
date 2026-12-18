@@ -1,6 +1,7 @@
 // Thực đơn và sơ đồ bàn mẫu để thử màn thu ngân trên máy lập trình (chỉ chạy khi có --demo).
 // Thực đơn thật của quán nhập bằng Excel (mục C1.1); món mẫu có mã bắt đầu bằng "DEMO-".
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { applyFormula, type PriceFormula } from "../src/modules/price-lists/shared";
 
 type Cat = { name: string; parent?: string; station?: string };
 
@@ -343,5 +344,86 @@ export async function seedDemo(prisma: PrismaClient, branchId: string) {
       sortOrder: i,
     })),
   });
+  return true;
+}
+
+/**
+ * Kênh bán, bảng giá mẫu (2.6): số của app là số ví dụ, quán nhập số thật ở trang "Kênh bán, bảng giá"
+ * (C2.3). "Giờ vàng chiều" để sẵn nhưng tắt, muốn thử thì bật lên.
+ */
+export async function seedDemoPrices(prisma: PrismaClient, branchId: string) {
+  if (await prisma.priceList.findFirst({ where: { branchId } })) return false;
+  const channel = async (
+    data: { name: string; kind: "DINE_IN" | "TAKEAWAY" | "APP"; systemKey?: string } & Partial<{
+      commissionBp: number;
+      feePerOrder: number;
+    }>,
+    sortOrder: number,
+  ) =>
+    (
+      (await prisma.salesChannel.findFirst({
+        where: { branchId, deletedAt: null, name: data.name },
+      })) ?? (await prisma.salesChannel.create({ data: { ...data, branchId, sortOrder } }))
+    ).id;
+  const dineIn = await channel({ name: "Tại quán", kind: "DINE_IN", systemKey: "DINE_IN" }, 1);
+  await channel({ name: "Mang về", kind: "TAKEAWAY", systemKey: "TAKEAWAY" }, 2);
+  const grab = await channel({ name: "GrabFood", kind: "APP", commissionBp: 2500 }, 3);
+  const shopee = await channel(
+    { name: "ShopeeFood", kind: "APP", commissionBp: 2200, feePerOrder: 2000 },
+    4,
+  );
+  const areas = await prisma.area.findMany({ where: { branchId, deletedAt: null } });
+  const area = (name: string) => areas.filter((a) => a.name === name).map((a) => a.id);
+  const products = await prisma.product.findMany({
+    where: { branchId, deletedAt: null, code: { startsWith: "DEMO-" } },
+    include: { variants: { where: { deletedAt: null } } },
+  });
+  const pct = (op: "UP" | "DOWN", value: number): PriceFormula => ({
+    op,
+    type: "PERCENT",
+    value,
+    step: 1000,
+  });
+  const lists = [
+    { name: "GrabFood", channelIds: [grab], formula: pct("UP", 2500) },
+    { name: "ShopeeFood", channelIds: [shopee], formula: pct("UP", 2300) },
+    {
+      name: "Giờ vàng chiều",
+      channelIds: [dineIn],
+      areaIds: area("Tầng 1"),
+      weekdays: [1, 2, 3, 4, 5],
+      timeFrom: "14:00",
+      timeTo: "17:00",
+      active: false,
+      formula: pct("DOWN", 1000),
+    },
+    {
+      name: "Phòng VIP",
+      channelIds: [dineIn],
+      areaIds: area("Phòng VIP"),
+      formula: pct("UP", 1000),
+    },
+  ];
+  for (const [i, { formula, ...l }] of lists.entries()) {
+    if (l.areaIds && l.areaIds.length === 0) continue; // quán đã đổi tên khu mẫu
+    await prisma.priceList.create({
+      data: {
+        weekdays: [],
+        areaIds: [],
+        ...l,
+        branchId,
+        sortOrder: i + 1,
+        items: {
+          create: products.flatMap((p) =>
+            (p.variants.length ? p.variants : [p]).map((t) => ({
+              productId: p.id,
+              targetId: t.id,
+              price: applyFormula(t.price, formula),
+            })),
+          ),
+        },
+      },
+    });
+  }
   return true;
 }

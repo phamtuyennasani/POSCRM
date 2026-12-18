@@ -374,6 +374,8 @@ describe("T1B.24 xuất toàn bộ dữ liệu", () => {
       "Bàn",
       "Hình thức thanh toán",
       "Thu khác",
+      "Kênh bán",
+      "Bảng giá",
       "Lý do",
       "Khách hàng",
       "Người dùng",

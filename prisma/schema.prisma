@@ -52,6 +52,8 @@ model Branch {
   cancelReasons    CancelReason[]
   defaultItems     DefaultOrderItem[]
   surcharges       Surcharge[]
+  salesChannels    SalesChannel[]
+  priceLists       PriceList[]
   paymentMethods   PaymentMethod[]
   payments         Payment[]
   customers        Customer[]
@@ -388,6 +390,7 @@ model Product {
   inComboGroups ComboGroupItem[]
   images        ProductImage[]
   tags          ProductTag[]
+  listPrices    PriceListItem[]
 
   @@unique([branchId, code])
   @@index([branchId, categoryId, sortOrder])
@@ -655,6 +658,13 @@ model PrintTemplate {
 
 // ───────────────────────────── Đơn hàng (GĐ1, 1A.4) ─────────────────────────────
 
+// Bảng giá của đơn (2.6.4, KE-HOACH 5.3)
+enum OrderPriceListMode {
+  AUTO // tự áp khi đúng một bảng khớp
+  CHOSEN // thu ngân chọn giữa các bảng cùng khớp; giữ tới khi bảng đó hết khớp
+  FIXED // người có quyền sửa giá chọn; giữ cho cả đơn
+}
+
 enum OrderType {
   DINE_IN // tại bàn
   TAKEAWAY // mang về
@@ -706,6 +716,12 @@ model Order {
   staffId       String?       @map("staff_id") @db.Char(26) // nhân viên phụ trách
   createdBy     String?       @map("created_by") @db.Char(26)
   customerId    String?       @map("customer_id") @db.Char(26)
+
+  // Kênh bán (2.6.1): để trống là theo loại đơn (tại quán, mang về); đơn giao qua app ghi kênh ở 2.7
+  channelId     String?            @map("channel_id") @db.Char(26)
+  // Bảng giá thu ngân chọn cho đơn (2.6.4); AUTO thì tự chọn lại mỗi lần gọi món
+  priceListMode OrderPriceListMode @default(AUTO) @map("price_list_mode")
+  priceListId   String?            @map("price_list_id") @db.Char(26) // CHOSEN, FIXED mà để trống: giá niêm yết
 
   // Các bước tính tiền (KE-HOACH 5.3), mỗi bước một cột, do hàm tính tiền duy nhất ghi vào.
   itemsTotal     Int @default(0) @map("items_total") // tiền hàng (đã trừ giảm giá từng món)
@@ -787,6 +803,8 @@ model OrderItem {
   discountApprovedBy String?    @map("discount_approved_by") @db.Char(26)
   originalPrice      Int?       @map("original_price") // giá trước khi sửa giá (1B.2.2); null là chưa sửa
   priceReason        String?    @map("price_reason") @db.VarChar(255)
+  priceListId        String?    @map("price_list_id") @db.Char(26) // giá lấy từ bảng giá nào (2.6.4); null là giá niêm yết
+  listedPrice        Int?       @map("listed_price") // giá niêm yết lúc gọi, để tính lại khi đổi bảng giá
   amount             Int        @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
   taxRateCode        String     @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
   taxRateBp          Int?       @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
@@ -987,6 +1005,77 @@ model OrderDiscount {
   order Order @relation(fields: [orderId], references: [id])
 
   @@map("order_discounts")
+}
+
+// Kênh bán (2.6.1): "Tại quán", "Mang về" có sẵn; mỗi app giao đồ ăn một kênh
+enum ChannelKind {
+  DINE_IN
+  TAKEAWAY
+  APP
+}
+
+model SalesChannel {
+  id           String      @id @default(ulid()) @db.Char(26)
+  branchId     String      @map("branch_id") @db.Char(26)
+  kind         ChannelKind @default(APP)
+  name         String      @db.VarChar(100)
+  commissionBp Int         @default(0) @map("commission_bp") // chiết khấu của app, phần vạn (2500 = 25%)
+  feePerOrder  Int         @default(0) @map("fee_per_order") // phí mỗi đơn của app (đồng)
+  active       Boolean     @default(true)
+  sortOrder    Int         @default(0) @map("sort_order")
+  // "DINE_IN", "TAKEAWAY" cho kênh có sẵn (mỗi chi nhánh một dòng); kênh app để trống
+  systemKey    String?     @map("system_key") @db.VarChar(20)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  deletedAt    DateTime?   @map("deleted_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, systemKey])
+  @@map("sales_channels")
+}
+
+// Bảng giá (2.6.2, KE-HOACH 5.3): điều kiện để trống là không giới hạn
+model PriceList {
+  id         String    @id @default(ulid()) @db.Char(26)
+  branchId   String    @map("branch_id") @db.Char(26)
+  name       String    @db.VarChar(100)
+  dateFrom   String?   @map("date_from") @db.Char(10) // ngày bán hàng YYYY-MM-DD
+  dateTo     String?   @map("date_to") @db.Char(10)
+  weekdays   Json // 0 = Chủ nhật ... 6 = Thứ 7; [] là mọi ngày
+  timeFrom   String?   @map("time_from") @db.Char(5) // HH:mm; qua nửa đêm được
+  timeTo     String?   @map("time_to") @db.Char(5) // không tính phút này
+  areaIds    Json      @map("area_ids") // [] là mọi khu
+  channelIds Json      @map("channel_ids") // [] là mọi kênh
+  active     Boolean   @default(true)
+  sortOrder  Int       @default(0) @map("sort_order")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  branch Branch          @relation(fields: [branchId], references: [id])
+  items  PriceListItem[]
+
+  @@index([branchId])
+  @@map("price_lists")
+}
+
+// Giá riêng của một món (không có cỡ) hoặc một cỡ món; không có dòng thì theo giá niêm yết
+model PriceListItem {
+  id          String   @id @default(ulid()) @db.Char(26)
+  priceListId String   @map("price_list_id") @db.Char(26)
+  productId   String   @map("product_id") @db.Char(26)
+  // Mã cỡ món, hoặc chính mã món khi món không có cỡ: mỗi mã một dòng trong một bảng giá
+  targetId    String   @map("target_id") @db.Char(26)
+  price       Int
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  priceList PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@unique([priceListId, targetId])
+  @@index([productId])
+  @@map("price_list_items")
 }
 
 /// Các khoản thu khác quán khai báo (phí phục vụ, phụ thu lễ, phí đóng gói...)

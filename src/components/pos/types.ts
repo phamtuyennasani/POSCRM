@@ -1,9 +1,10 @@
 import type { Catalog, CatalogProduct } from "@/modules/menu/catalog";
 import type { OrderView } from "@/modules/orders/queries";
 import type { PosSetup } from "@/modules/orders/pos-setup";
+import type { OrderPriceInfo } from "@/modules/price-lists/order-pricing";
 
 // Kiểu dữ liệu màn thu ngân, lấy đúng từ API (chỉ dùng kiểu, không kéo mã máy chủ xuống trình duyệt).
-export type { Catalog, CatalogProduct, OrderView, PosSetup };
+export type { Catalog, CatalogProduct, OrderPriceInfo, OrderView, PosSetup };
 export type OrderLine = OrderView["items"][number];
 
 export interface FloorOrder {

@@ -30,6 +30,7 @@ import type {
   Floor,
   Me,
   OrderLine,
+  OrderPriceInfo,
   OrderView,
   PosSetup,
   ShiftState,
@@ -63,6 +64,10 @@ interface PosCtx {
   printers: PosSetup["printers"];
   order: OrderView | null;
   blockers: string[];
+  /** Bảng giá đang áp cho món gọi thêm vào đơn (2.6.4). */
+  priceInfo: OrderPriceInfo | null;
+  /** Giá bán của món, cỡ món theo bảng giá của đơn đang mở; listed là giá niêm yết. */
+  priceOf: (p: CatalogProduct, variantId?: string | null) => { price: number; listed: number };
   conflict: string | null;
   clearConflict: () => void;
   mode: Mode;
@@ -137,6 +142,7 @@ export function PosApp(props: {
   const shiftRef = useRef(props.shift);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [blockers, setBlockers] = useState<string[]>([]);
+  const [priceInfo, setPriceInfo] = useState<OrderPriceInfo | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("floor");
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
@@ -154,20 +160,26 @@ export function PosApp(props: {
 
   const can = useCallback((p: string) => !!props.me.grants[p], [props.me.grants]);
 
-  const applyOrder = useCallback((o: OrderView | null, b: string[] = []) => {
-    orderRef.current = o;
-    blockersRef.current = b;
-    setOrder(o);
-    setBlockers(b);
-  }, []);
+  const applyOrder = useCallback(
+    (o: OrderView | null, b: string[] = [], prices: OrderPriceInfo | null = null) => {
+      orderRef.current = o;
+      blockersRef.current = b;
+      setOrder(o);
+      setBlockers(b);
+      setPriceInfo(prices);
+    },
+    [],
+  );
 
   const loadOrder = useCallback(
     async (id: string, quiet = false) => {
       pendingId.current = id;
       try {
-        const r = await apiFetch<{ order: OrderView; paymentBlockers: string[] }>(
-          `/api/orders/${id}`,
-        );
+        const r = await apiFetch<{
+          order: OrderView;
+          paymentBlockers: string[];
+          priceInfo: OrderPriceInfo | null;
+        }>(`/api/orders/${id}`);
         if (orderRef.current && orderRef.current.id !== id) return; // đã chuyển sang đơn khác
         if (r.order.status !== "OPEN") {
           applyOrder(null);
@@ -182,7 +194,7 @@ export function PosApp(props: {
           }
           return;
         }
-        applyOrder(r.order, r.paymentBlockers);
+        applyOrder(r.order, r.paymentBlockers, r.priceInfo);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) applyOrder(null);
         else toast.error("Không tải được đơn", errorMessage(e));
@@ -196,6 +208,28 @@ export function PosApp(props: {
   const reloadOrder = useCallback(async () => {
     if (orderRef.current) await loadOrder(orderRef.current.id);
   }, [loadOrder]);
+
+  // Tới giờ bảng giá bắt đầu hoặc hết hiệu lực thì tải lại đơn để thực đơn hiện đúng giá (2.6.4)
+  const recheckInMs = priceInfo?.recheckInMs ?? null;
+  useEffect(() => {
+    if (recheckInMs === null) return;
+    const t = setTimeout(() => void reloadOrder(), recheckInMs);
+    return () => clearTimeout(t);
+  }, [priceInfo, recheckInMs, reloadOrder]);
+
+  const currentListId = priceInfo?.current?.id ?? null;
+  const listPrices = useMemo(
+    () => catalog.priceLists.find((l) => l.id === currentListId)?.prices ?? null,
+    [catalog.priceLists, currentListId],
+  );
+  const priceOf = useCallback(
+    (p: CatalogProduct, variantId?: string | null) => {
+      const v = variantId ? p.variants.find((x) => x.id === variantId) : null;
+      const listed = v ? v.price : p.price;
+      return { price: listPrices?.[v?.id ?? p.id] ?? listed, listed };
+    },
+    [listPrices],
+  );
 
   const reloadFloor = useCallback(async () => {
     try {
@@ -296,6 +330,8 @@ export function PosApp(props: {
         scheduleFloor();
       } else if (e.type === "menu.sold_out" || e.type === "menu.changed") {
         void reloadCatalog();
+        // Thực đơn, bảng giá vừa sửa: bảng giá áp cho đơn đang mở có thể đổi
+        if (e.type === "menu.changed" && inFlight.current === 0) void reloadOrder();
       } else if (e.type === "printer.status" && data.id) {
         setPrinters((list) =>
           list.map((p) =>
@@ -623,6 +659,8 @@ export function PosApp(props: {
     printers,
     order,
     blockers,
+    priceInfo,
+    priceOf,
     conflict,
     clearConflict: () => setConflict(null),
     mode,

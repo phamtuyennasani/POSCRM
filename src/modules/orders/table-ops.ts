@@ -134,6 +134,8 @@ async function newOrderRow(
     customerId: string | null;
     openedAt: Date;
     queueNumber: number | null;
+    // Đơn tách ra giữ kênh và bảng giá đã chọn của đơn gốc (2.6.4)
+    from: Pick<Locked, "channelId" | "priceListMode" | "priceListId">;
   },
 ) {
   const n = await nextSequence(actor.branchId, "DH", "", tx);
@@ -149,6 +151,9 @@ async function newOrderRow(
       customerId: data.customerId,
       openedAt: data.openedAt,
       queueNumber: data.queueNumber,
+      channelId: data.from.channelId,
+      priceListMode: data.from.priceListMode,
+      priceListId: data.from.priceListId,
       tables: { create: data.tableIds.map((tableId) => ({ tableId })) },
     },
   });
@@ -604,6 +609,7 @@ export async function splitOrder(
           customerId: source.customerId,
           openedAt: source.openedAt,
           queueNumber: null,
+          from: source,
         });
         target = { id: row.id, code: row.code, version: row.version, total: 0 };
         created = true;
@@ -640,6 +646,7 @@ export async function splitOrder(
         customerId: source.customerId,
         openedAt: source.openedAt,
         queueNumber: source.queueNumber,
+        from: source,
       });
       target = { id: row.id, code: row.code, version: row.version, total: 0 };
       created = true;
@@ -746,6 +753,8 @@ export async function splitOrder(
           discountApprovedBy: item.discountApprovedBy,
           originalPrice: item.originalPrice,
           priceReason: item.priceReason,
+          priceListId: item.priceListId,
+          listedPrice: item.listedPrice,
           taxRateCode: item.taxRateCode,
           taxRateBp: item.taxRateBp,
           stationId: item.stationId,

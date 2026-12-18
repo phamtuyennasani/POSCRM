@@ -22,7 +22,7 @@ Quán nhận diện và giữ chân khách quen: hồ sơ khách, tích điểm,
 - [ ] 3.1.1 Mở rộng `customers`: ngày sinh, giới tính, email, địa chỉ, ghi chú, thông tin xuất hóa đơn; migration `customer_tiers`, nhóm khách
 - [ ] 3.1.2 Danh sách khách: tìm, lọc theo sinh nhật, lần mua cuối, tổng mua, nợ, điểm, nhóm
 - [ ] 3.1.3 Trang chi tiết khách: lịch sử ăn uống, món hay gọi, điểm, công nợ
-- [ ] 3.1.4 Nhóm khách tự tạo và nhóm tự động theo điều kiện
+- [ ] 3.1.4 Nhóm khách tự tạo và nhóm tự động theo điều kiện; thêm nhóm khách vào phạm vi bảng giá (phần để lại từ 2.6.2, quyết định 76)
 - [ ] 3.1.5 Nhập, xuất Excel; phát hiện trùng số điện thoại
 - [ ] 3.1.6 Thu ngân thấy hạng, điểm, ghi chú của khách khi gắn vào đơn
 

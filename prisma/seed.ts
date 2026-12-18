@@ -13,7 +13,7 @@ import { hash } from "@node-rs/argon2";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { mariadbConfig } from "../src/lib/db-config";
 import { DEFAULT_ROLES, type RoleCode } from "../src/modules/auth/permissions";
-import { seedDemo } from "./seed-demo";
+import { seedDemo, seedDemoPrices } from "./seed-demo";
 
 function connect() {
   return new PrismaClient({ adapter: new PrismaMariaDb(mariadbConfig(process.env.DATABASE_URL!)) });
@@ -137,6 +137,7 @@ async function main() {
     if (process.argv.includes("--demo")) {
       const added = await seedDemo(prisma, branch.id);
       console.log(added ? "Đã thêm thực đơn và bàn mẫu." : "Thực đơn mẫu đã có, bỏ qua.");
+      if (await seedDemoPrices(prisma, branch.id)) console.log("Đã thêm kênh bán, bảng giá mẫu.");
     }
   } finally {
     await prisma.$disconnect();

@@ -95,7 +95,9 @@ describe("1A.1 thực đơn", () => {
     const log = await prisma.auditLog.findFirst({
       where: { entityId: p.id, action: "product.price_change" },
     });
-    expect(log?.before).toEqual({ gia: 55000 });
+    // Món bán theo cỡ: nhật ký ghi giá từng cỡ, là giá khách trả (KE-HOACH quyết định 75)
+    expect(log?.before).toEqual({ gia: "Nhỏ 45.000, Lớn 65.000" });
+    expect(log?.after).toEqual({ gia: "Lớn 65.000" });
     expect(log?.sensitive).toBe(true);
   });
 

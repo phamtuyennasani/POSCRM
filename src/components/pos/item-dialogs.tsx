@@ -69,7 +69,7 @@ export function OptionsDialog({
   edit?: OrderLine;
   onClose: () => void;
 }) {
-  const { catalog, addItems, patchItem, removeItem } = usePos();
+  const { catalog, addItems, patchItem, removeItem, priceOf } = usePos();
   const title = useOrderTitle();
   const groups = p.modifierGroupIds
     .map((id) => catalog.modifierGroups.find((g) => g.id === id))
@@ -102,9 +102,8 @@ export function OptionsDialog({
     ...(p.variants.length && !variantId ? ["cỡ món"] : []),
     ...groups.filter((g) => countIn(g) < g.minSelect).map((g) => g.name.toLowerCase()),
   ];
-  const variant = p.variants.find((v) => v.id === variantId);
   const unit =
-    (variant?.price ?? p.price) +
+    priceOf(p, variantId).price +
     groups.reduce(
       (s, g) => s + g.modifiers.reduce((x, m) => x + (mods[m.id] ? m.price * mods[m.id] : 0), 0),
       0,
@@ -246,7 +245,7 @@ export function OptionsDialog({
                 >
                   <span className="block font-semibold">{v.name}</span>
                   <span className="num block text-[17px] font-bold text-brand-700">
-                    {formatMoney(v.price)}
+                    {formatMoney(priceOf(p, v.id).price)}
                   </span>
                 </button>
               ))}
@@ -432,9 +431,10 @@ export function ComboDialog({
   product: CatalogProduct;
   onClose: () => void;
 }) {
-  const { catalog, addItems } = usePos();
+  const { catalog, addItems, priceOf } = usePos();
   const title = useOrderTitle();
   const combo = p.combo!;
+  const { price } = priceOf(p);
   const [picks, setPicks] = useState<Record<string, Record<string, number>>>({});
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -486,7 +486,7 @@ export function ComboDialog({
       open
       onClose={onClose}
       size="full"
-      title={`${p.name} · ${formatMoney(p.price)}`}
+      title={`${p.name} · ${formatMoney(price)}`}
       description={`Combo tự chọn · chọn đủ từng nhóm rồi thêm vào ${title}`}
     >
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -613,7 +613,7 @@ export function ComboDialog({
           <div className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
             <div className="flex justify-between">
               <span>Giá combo</span>
-              <span className="num">{formatMoney(p.price)}</span>
+              <span className="num">{formatMoney(price)}</span>
             </div>
             <div className="flex justify-between">
               <span>Phụ thu món nâng cấp</span>
@@ -622,7 +622,7 @@ export function ComboDialog({
             <div className="mt-1 flex items-end justify-between">
               <span className="font-bold">Tổng</span>
               <span className="num text-[24px] font-bold text-brand-700">
-                {formatMoney(p.price + extra)}đ
+                {formatMoney(price + extra)}đ
               </span>
             </div>
           </div>

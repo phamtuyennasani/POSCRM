@@ -1,6 +1,6 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
+Trạng thái: đang làm (2.1 xong trừ 2.1.1 chờ C2.1; 2.2, 2.3, 2.5, 2.6 xong). Điều kiện: Giai đoạn 1 đã nghiệm thu.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 5.2 ("Quy tắc màn hình bếp", "Quy tắc thông báo từ bếp trên thu ngân"), 5.4 ("Quy tắc hoàn tiền"), 5.5 (cả "Quy tắc phát hành"), 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm A6, A8, B, C, N.
 
 ## Kết quả cần đạt
@@ -71,11 +71,11 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 
 ### 2.6 Kênh bán và bảng giá
 
-- [ ] 2.6.1 Migration: `sales_channels`, `price_lists`, `price_list_items`
-- [ ] 2.6.2 Bảng giá: thời gian hiệu lực, khung giờ, phạm vi theo khu vực bàn, kênh, nhóm khách
-- [ ] 2.6.3 Nhập giá theo công thức; so sánh các bảng giá
-- [ ] 2.6.4 Tự áp bảng giá khi chỉ có một bảng khớp; đổi bảng giá cho đơn tại thu ngân
-- [ ] 2.6.5 Sửa giá niêm yết từ thu ngân (cần quyền quản lý, ghi nhật ký)
+- [x] 2.6.1 Migration: `sales_channels`, `price_lists`, `price_list_items`; kênh "Tại quán", "Mang về" có sẵn, quán thêm kênh app kèm % chiết khấu và phí mỗi đơn (quyết định 70) (18/12/2026)
+- [x] 2.6.2 Bảng giá: thời gian hiệu lực, thứ, khung giờ, phạm vi theo khu vực bàn, kênh; giá riêng từng món, từng cỡ (KE-HOACH 5.3 "Quy tắc kênh bán, bảng giá", quyết định 71). Phạm vi theo nhóm khách chuyển sang 3.1.4 (quyết định 76) (18/12/2026)
+- [x] 2.6.3 Nhập giá theo công thức (tăng, giảm theo % hoặc số tiền, làm tròn), sửa tay từng món; so sánh các bảng giá, báo trước hai bảng có lúc cùng khớp (quyết định 74) (18/12/2026)
+- [x] 2.6.4 Tự áp bảng giá khi chỉ có một bảng khớp, giá chốt lúc gọi món; đổi bảng giá cho đơn tại thu ngân, chọn bảng không khớp cần quyền sửa giá hoặc PIN quản lý (quyết định 72, 73) (18/12/2026)
+- [x] 2.6.5 Sửa giá niêm yết từ thu ngân (cần quyền sửa thực đơn hoặc PIN quản lý, ghi nhật ký; quyết định 75) (18/12/2026)
 
 ### 2.7 Đơn từ app giao đồ ăn (nhập tay)
 
@@ -123,7 +123,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.6 Hoàn tiền kéo theo đúng một yêu cầu điều chỉnh hóa đơn điện tử (15/12/2026)
 - [x] T2.7 Bếp hoàn thành một suất: thu ngân thấy đúng trạng thái (15/12/2026)
 - [x] T2.8 Bếp báo hết món: món bị khóa ở mọi nơi; mở lại thì gọi được (15/12/2026)
-- [ ] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp
+- [x] T2.9 Bảng giá: đúng bảng theo khung giờ, khu vực, kênh; hai bảng cùng khớp thì không tự áp (18/12/2026)
 - [ ] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu
 - [ ] T2.11 Giao đi: tiền thu hộ và phí giao đối soát đúng
 - [ ] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có 3 trường hợp, báo cáo bắt đủ cả 3
@@ -134,6 +134,7 @@ Các mục 2.4.1 đến 2.4.9 chuyển sang [GD7-ung-dung-phuc-vu-flutter.md](GD
 - [x] T2.17 Hoàn nhiều lần tới hết: tổng các phiếu bằng đúng số khách đã trả; không hoàn quá số còn lại; báo cáo ngày lập phiếu có "Hoàn tiền" và "Doanh thu thuần" (15/12/2026)
 - [x] T2.18 Bếp đổi trạng thái món của đơn mang về đã trả trước được; không đổi phiên bản đơn ở thu ngân; món theo cân chưa cân không báo xong; báo hủy và ẩn món đúng màn (15/12/2026)
 - [x] T2.19 Thông báo từ bếp: bếp báo xong tạo đúng một thông báo cho mỗi đơn, đơn tại bàn đã trả thì không; trạng thái thông báo đổi theo mang ra, sửa nhầm, hủy món; mang ra từ thông báo được cả đơn mang về đã trả, không đổi phiên bản đơn; báo hết và mở bán lại có thông báo kèm phần đang chờ (18/12/2026)
+- [x] T2.20 Giá chốt lúc gọi món: hết khung giờ, chuyển bàn, tách, ghép không đổi giá món đã gọi; chọn bảng giá không khớp phải có PIN quản lý; sửa giá niêm yết từ thu ngân cần quyền, ghi nhật ký, món đã gọi giữ giá cũ (18/12/2026)
 
 ### Thủ công trên thiết bị thật
 

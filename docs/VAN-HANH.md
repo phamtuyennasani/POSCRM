@@ -183,3 +183,20 @@ Nút chuông ở thanh trên cùng màn thu ngân báo khi bếp làm xong món,
 - Món xong: báo phục vụ mang ra, rồi bấm **Đã mang ra** ngay trên thông báo. Bấm **Mở đơn** để xem cả đơn. Nhãn "Nay ở Bàn 7" nghĩa là khách đã chuyển bàn sau khi bếp báo, mang ra bàn mới.
 - Món hết: thông báo ghi còn mấy phần đang chờ bếp làm ở bàn nào. Bếp không đủ nguyên liệu thì đổi món cho khách.
 - Không nghe chuông: chạm vào màn thu ngân một lần sau khi mở trang (trình duyệt chặn âm thanh tự phát), kiểm tra loa của máy và mục **Kêu chuông khi bếp báo món xong, hết món** ở menu tên người dùng → **Tùy chọn hiển thị** (cài riêng từng máy).
+
+## 13. Kênh bán, bảng giá
+
+Khai báo ở **Quản lý → Thực đơn → Kênh bán, bảng giá** (cần quyền sửa thực đơn).
+
+- **Kênh bán**: "Tại quán" và "Mang về" có sẵn. Thêm một kênh cho mỗi app giao đồ ăn, ghi % chiết khấu và phí mỗi đơn theo hợp đồng.
+- **Thêm bảng giá**: đặt tên, chọn ngày hiệu lực, thứ, khung giờ, kênh, khu vực bàn. Để trống điều kiện nào là không giới hạn điều kiện đó. Khung giờ 14:00–17:00 gồm món gọi lúc 16:59, không gồm món gọi lúc 17:00.
+- **Nhập giá nhanh**: chọn giá gốc, tăng hay giảm, mức, làm tròn rồi bấm **Điền … giá**. Công thức chỉ điền cho các món đang hiện, nên lọc theo nhóm món trước nếu mỗi nhóm giảm khác nhau. Sửa tay từng ô được; ô để trống bán theo giá niêm yết. Bấm **Lưu** mới áp dụng.
+- **Cảnh báo "Có lúc cùng khớp"**: hai bảng có thể cùng áp cho một đơn. Khi đó thu ngân phải chọn, món tính giá niêm yết tới lúc chọn. Muốn tự áp thì sửa khung giờ, khu hoặc kênh để hai bảng không trùng nhau.
+
+Trên màn thu ngân:
+
+- Cạnh tên bàn có nút ghi bảng giá đang áp. Thực đơn hiện giá theo bảng, giá niêm yết gạch ngang. Tới giờ bắt đầu hoặc hết giờ, màn hình tự đổi giá.
+- Món đã gọi giữ giá lúc gọi, kể cả khi hết giờ, chuyển bàn, ghép hay tách. Dòng món ghi "Giá Giờ vàng chiều" là món gọi theo bảng giá khác bảng đang áp.
+- Bấm nút bảng giá để đổi cho đơn, chọn **Tính lại cả món đã gọi** hoặc **Chỉ món gọi thêm**. Chọn bảng không khớp với đơn thì cần PIN quản lý.
+- **Sửa giá niêm yết**: menu tên người dùng → **Sửa giá niêm yết**, tìm món, nhập giá mới, quản lý nhập PIN. Giá mới dùng cho món gọi sau ở mọi máy. Giá riêng trong các bảng giá không đổi theo, cần thì sửa ở trang Kênh bán, bảng giá.
+- Xem lại ai đổi giá, ai duyệt: **Quản lý → Hệ thống → Nhật ký thao tác**.

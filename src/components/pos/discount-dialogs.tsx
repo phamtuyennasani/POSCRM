@@ -467,7 +467,8 @@ function Line({ label, value, tone }: { label: string; value: string; tone?: "da
 // ───────────────────────────── Giảm giá món, sửa giá ─────────────────────────────
 
 export function ItemDiscountDialog({ line, onClose }: { line: OrderLine; onClose: () => void }) {
-  const { setup, me, mutate } = usePos();
+  const { setup, me, mutate, catalog, setDialog } = usePos();
+  const product = catalog.products.find((p) => p.id === line.productId);
   const title = useOrderTitle();
   const withApproval = useApproval();
   const canPrice = !!me.grants[P.PRICE_EDIT];
@@ -694,8 +695,18 @@ export function ItemDiscountDialog({ line, onClose }: { line: OrderLine; onClose
               {me.grants[P.PRICE_EDIT] === "APPROVAL"
                 ? "Thu ngân sửa giá cần quản lý nhập PIN để duyệt. "
                 : ""}
-              Giá gốc được giữ để đối chiếu; thao tác ghi vào nhật ký.
+              Giá gốc được giữ để đối chiếu; thao tác ghi vào nhật ký. Giá mới chỉ dùng cho dòng món
+              này.
             </p>
+            {product ? (
+              <button
+                type="button"
+                className="self-start text-sm font-semibold text-brand-700 hover:underline"
+                onClick={() => setDialog({ kind: "listed-price", product })}
+              >
+                Sửa giá niêm yết của món trên thực đơn…
+              </button>
+            ) : null}
           </>
         )}
       </div>

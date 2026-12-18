@@ -14,6 +14,7 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
+  Tag,
   X,
 } from "lucide-react";
 import { LogoMark } from "@/components/ui/logo";
@@ -222,6 +223,14 @@ function UserMenu({
               </Link>
             </>
           ) : null}
+          <button
+            type="button"
+            className={item}
+            onClick={() => (setOpen(false), setDialog({ kind: "listed-price" }))}
+            data-testid="sua-gia-niem-yet"
+          >
+            <Tag size={16} /> Sửa giá niêm yết
+          </button>
           <button
             type="button"
             className={item}

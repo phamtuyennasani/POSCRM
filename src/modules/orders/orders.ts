@@ -17,6 +17,7 @@ import { priceInput } from "./price-input";
 import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
+import { priceLookup } from "@/modules/price-lists/order-pricing";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
 // Mọi lệnh sửa đơn mang số phiên bản (1A.4.11); lệnh tạo đơn và thêm món có mã chống trùng (1A.4.12).
@@ -353,6 +354,9 @@ async function insertItems(
   const nameWithVariant = (name: string, v?: { name: string } | null) =>
     v ? `${name} (${v.name})` : name;
 
+  // Bảng giá áp cho đơn lúc này (2.6.4): khung giờ, khu vực bàn, kênh, hoặc bảng thu ngân đã chọn
+  const priceOf = await priceLookup(tx, orderId, products, now);
+
   const settings = await getSettings(branchId);
   const last = await tx.orderItem.aggregate({
     where: { orderId },
@@ -412,12 +416,13 @@ async function insertItems(
       return sum + r.price * (r.group.allowQuantity ? m.quantity : 1);
     }, 0);
 
-    const unitPrice = variant ? variant.price : p.price;
+    const price = priceOf(p, variant);
     const note = d.note?.trim() || null;
     const priority = d.priority ?? false;
     const takeaway = d.takeaway ?? false;
 
-    // Cùng món, cùng lựa chọn, cùng ghi chú, đang nháp thì cộng số lượng (1A.4.4)
+    // Cùng món, cùng lựa chọn, cùng ghi chú, đang nháp thì cộng số lượng (1A.4.4). Khác giá (vừa hết
+    // giờ vàng, dòng cũ đã sửa giá tay) thì thành dòng riêng để không gọi thêm theo giá cũ (2.6.4)
     if (p.kind === "NORMAL" && !p.byWeight) {
       const sameKey = JSON.stringify(mods.map((m) => [m.modifierId, m.quantity]).sort());
       const candidates = await tx.orderItem.findMany({
@@ -431,6 +436,8 @@ async function insertItems(
           priority,
           takeaway,
           discount: 0,
+          unitPrice: price.unitPrice,
+          originalPrice: null,
         },
         include: { modifiers: true },
       });
@@ -455,7 +462,7 @@ async function insertItems(
         variantId: variant?.id ?? null,
         name: nameWithVariant(p.name, variant),
         unit: p.unit,
-        unitPrice,
+        ...price,
         quantity: milliToDecimalString(d.quantity),
         byWeight: p.byWeight,
         pendingWeight: p.byWeight,
