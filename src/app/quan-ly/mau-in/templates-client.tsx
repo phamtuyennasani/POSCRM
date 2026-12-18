@@ -282,7 +282,7 @@ export function TemplatesClient({
                 />
               }
             />
-            <div className="mx-5 mt-4 flex max-h-[70vh] justify-center overflow-y-auto rounded-[12px] border border-line bg-sunk p-4">
+            <div className="mx-5 mt-4 flex max-h-[70vh] items-start justify-center overflow-y-auto rounded-[12px] border border-line bg-sunk p-4">
               {previewError ? (
                 <span className="text-sm text-danger-700">{previewError}</span>
               ) : preview ? (
@@ -291,8 +291,8 @@ export function TemplatesClient({
                   src={preview.image}
                   alt={`Xem trước mẫu ${TEMPLATE_INFO[kind].name.toLowerCase()}`}
                   data-testid="template-preview"
-                  className={loadingPreview ? "opacity-60" : ""}
-                  style={{ width: paper === "80" ? 288 : 192, imageRendering: "pixelated" }}
+                  className={`h-auto max-w-full border-x-8 border-y-3 border-white bg-white shadow-sm ${loadingPreview ? "opacity-60" : ""}`}
+                  style={{ width: paper === "80" ? 340 : 232 }}
                 />
               ) : (
                 <span className="text-sm text-subtle">Đang dựng phiếu mẫu…</span>

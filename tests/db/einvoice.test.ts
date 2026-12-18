@@ -67,4 +67,18 @@ describe("T0.12 hóa đơn điện tử qua hàng đợi", () => {
     expect(j.status).toBe("FAILED");
     expect(j.lastError).toContain("Mã số thuế");
   });
+
+  it("chặn phát hành khi tổng khoản thu khác số đã chốt", async () => {
+    setEInvoiceProvider(new MockEInvoiceProvider("success"));
+    const inv = await paidOrderWithEInvoice(branchId, `T012-C-${Date.now()}`);
+    await prisma.payment.updateMany({
+      where: { orderId: inv.orderId },
+      data: { amount: { decrement: 1 } },
+    });
+    const job = await queueEInvoice(branchId, inv.id, "Hóa đơn T0.12 lệch tiền");
+    await processOnce(50);
+    const j = await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(j.status).toBe("FAILED");
+    expect(j.lastError).toContain("Tiền đã thu không khớp");
+  });
 });

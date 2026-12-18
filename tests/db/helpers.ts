@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { seedBase } from "../../prisma/seed";
 import { login } from "@/modules/auth/login";
 import { SESSION_COOKIE } from "@/modules/auth/session";
+import { ensurePaymentMethods } from "@/modules/payments/methods";
 
 let seeded: Awaited<ReturnType<typeof seedBase>> | null = null;
 
@@ -64,6 +65,7 @@ export async function paidOrderWithEInvoice(
   opts: { completedAt?: Date; buyerTaxCode?: string; buyerCompany?: string } = {},
 ) {
   const at = opts.completedAt ?? new Date();
+  const cash = (await ensurePaymentMethods(branchId)).find((m) => m.kind === "CASH")!;
   const order = await prisma.order.create({
     data: {
       branchId,
@@ -75,8 +77,21 @@ export async function paidOrderWithEInvoice(
       openedAt: at,
       completedAt: at,
       itemsTotal: 360_000,
+      taxTotal: 26_667, // Giá đã gồm thuế 8%.
       total: 360_000,
       paidTotal: 360_000,
+    },
+  });
+  await prisma.payment.create({
+    data: {
+      branchId,
+      orderId: order.id,
+      methodId: cash.id,
+      kind: cash.kind,
+      methodName: cash.name,
+      amount: order.total,
+      businessDay: order.businessDay,
+      createdAt: at,
     },
   });
   await prisma.orderItem.create({

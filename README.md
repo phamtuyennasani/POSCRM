@@ -18,6 +18,7 @@ Phần mềm bán hàng cho nhà hàng: thu ngân, bếp, quản lý, chạy tr�
 
 1. Tạo người dùng MySQL riêng cho PosCRM và ba cơ sở dữ liệu `poscrm_dev`, `poscrm_test`, `poscrm_shadow` (không dùng tài khoản root).
 2. Sao chép `.env.example` thành `.env`, điền chuỗi kết nối và `APP_SECRET` (tạo bằng `openssl rand -hex 32`).
+   Kiểm tra MySQL đang chạy đúng cổng trong các chuỗi kết nối. Nếu máy chủ chưa có `mysql` và `mysqldump` trong `PATH`, đặt `MYSQL_BIN_DIR` trong `.env` trỏ tới thư mục chứa cả hai chương trình.
 3. Cài thư viện, tạo bảng, nạp dữ liệu mẫu:
 
 ```bash
@@ -42,6 +43,12 @@ Mở `http://localhost:3000`. Máy khác trong cùng wifi mở `http://<địa c
 
 Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu file [prisma/seed.ts](prisma/seed.ts). Đổi hết PIN và mật khẩu trước khi dùng thật.
 
+## Kiểm thử trên dữ liệu riêng
+
+- `pnpm test` xóa dữ liệu trong `poscrm_test`. Bài khôi phục tạo lại `poscrm_shadow` trên cùng máy chủ. Chỉ dùng hai cơ sở dữ liệu dành riêng cho kiểm thử.
+- Trước khi chạy `pnpm test:e2e`, trỏ `DATABASE_URL` tới cơ sở dữ liệu thử đã chạy `pnpm db:deploy`, rồi chạy `pnpm db:seed -- --demo` để có thực đơn và bàn mẫu. Không cần tạo giao dịch trước.
+- Playwright dùng máy chủ tại `E2E_BASE_URL` (mặc định `http://localhost:3000`) và ghi giao dịch vào đó. Chỉ chạy với dữ liệu mẫu, máy in thử và nhà cung cấp hóa đơn điện tử tắt hoặc giả lập.
+
 ## Lệnh thường dùng
 
 | Lệnh | Việc |
@@ -50,8 +57,9 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 | `pnpm build` rồi `pnpm start` | Chạy bản chính thức tại quán (cổng 3000, mở cho cả mạng wifi) |
 | `pnpm lint` | Kiểm tra quy tắc code |
 | `pnpm typecheck` | Kiểm tra kiểu |
-| `pnpm test` | Kiểm thử tự động (dùng `poscrm_test`, bị xóa sạch mỗi lần chạy) |
-| `pnpm test:e2e` | Kiểm thử luồng trên trình duyệt (cần `pnpm dev` đang chạy, dùng dữ liệu mẫu) |
+| `pnpm test` | Kiểm thử tự động với cơ sở dữ liệu riêng |
+| `pnpm test:e2e` | Kiểm thử trên Chrome với dữ liệu mẫu, tự chạy `pnpm dev` nếu cần |
+| `pnpm db:generate` | Tạo lại Prisma Client sau khi cập nhật schema |
 | `pnpm db:migrate` | Tạo migration mới khi đổi `prisma/schema.prisma` |
 | `pnpm db:deploy` | Áp migration lên cơ sở dữ liệu |
 | `pnpm backup` | Sao lưu cơ sở dữ liệu ra file nén trong `BACKUP_DIR` |

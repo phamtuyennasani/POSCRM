@@ -14,6 +14,7 @@ import {
   TEMPLATE_SECTIONS,
 } from "@/modules/printing/templates";
 import { renderDoc } from "@/modules/printing/render";
+import { fitPaper } from "@/modules/printing/paper-layout";
 
 // 1A.3.4, 1A.3.6: mẫu in bật tắt từng dòng, bảng thuế GTGT theo từng thuế suất.
 
@@ -29,7 +30,7 @@ const deduction = { method: "DEDUCTION" as const, pricesIncludeTax: true };
 function lines(doc: PrintDoc): string[] {
   return doc.blocks.flatMap((b: PrintBlock) => {
     if (b.type === "text") return [b.text];
-    if (b.type === "row") return [`${b.left} | ${b.right}`];
+    if (b.type === "row") return [`${b.left} | ${b.right}`, ...(b.caption ? [b.caption] : [])];
     if (b.type === "cols") return [b.cols.map((c) => c.text).join(" | ")];
     if (b.type === "qr") return [`[QR] ${b.caption ?? ""}`];
     if (b.type === "image") return ["[ẢNH]"];
@@ -118,18 +119,56 @@ describe("1A.3.4 hóa đơn, tạm tính bật tắt từng dòng", () => {
     ).not.toContain("[ẢNH]");
   });
 
-  it("bật đơn giá thì mỗi món có thêm dòng số lượng x đơn giá", () => {
+  it("khổ 80 có cột đơn giá, khổ 58 đưa phép tính xuống dưới tên món", () => {
     const data = sampleBillData(deduction, "RECEIPT");
-    const plain = lines(billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store));
-    expect(plain).toContain("Món | SL | Thành tiền");
-    expect(plain.join("\n")).not.toContain("x 180.000");
-    const withPrice = lines(
-      billDoc("RECEIPT", data, { ...TEMPLATE_DEFAULTS.RECEIPT, showUnitPrice: true }, store),
+    const doc = billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store);
+    const measure = (s: string) => s.length * 10;
+    const onPaper = (width: number) =>
+      lines({ ...doc, blocks: fitPaper(doc.blocks, width, measure) });
+    const narrow = onPaper(384);
+    expect(narrow).toContain("Món · SL × Đơn giá | Thành tiền");
+    expect(narrow).toContain("Lẩu thái hải sản [B]");
+    expect(narrow).toContain("   2 × 180.000 | 360.000");
+    expect(narrow).toContain("   1,35 kg × 320.000 | 432.000");
+    const wide = onPaper(576);
+    expect(wide).toContain("Món | SL | Đơn giá | Thành tiền");
+    expect(wide).toContain("Cá chẽm hấp xì dầu [B] | 1,35 kg | 320.000 | 432.000");
+    const plain = lines(
+      billDoc("RECEIPT", data, { ...TEMPLATE_DEFAULTS.RECEIPT, showUnitPrice: false }, store),
     );
-    expect(withPrice).toContain("Món · SL x Đơn giá | Thành tiền");
-    expect(withPrice).toContain("Lẩu thái hải sản");
-    expect(withPrice).toContain("   2 x 180.000 | 360.000 B");
-    expect(withPrice).toContain("   1,35 x 320.000 | 432.000 B");
+    expect(plain).toContain("Món | SL | Thành tiền");
+    expect(plain.join("\n")).not.toContain("180.000");
+  });
+
+  it("số lớn làm cả bảng đổi bố cục cùng lúc, không tách số tiền trong cột hẹp", () => {
+    const data = sampleBillData(deduction, "RECEIPT");
+    data.lines[0] = {
+      ...data.lines[0],
+      quantity: 120.125,
+      unitPrice: 12_000_000,
+      amount: 1_441_500_000,
+      unit: "kg",
+    };
+    const doc = billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store);
+    const blocks = fitPaper(doc.blocks, 576, (s) => s.length * 12);
+    expect(lines({ ...doc, blocks })).toContain("   120,125 kg × 12.000.000 | 1.441.500.000");
+    expect(blocks.some((b) => b.type === "cols" && b.table === "items")).toBe(false);
+    expect(doc.blocks.some((b) => b.type === "cols" && b.table === "items")).toBe(true);
+  });
+
+  it("tạm tính thu một phần nhấn số còn phải trả, thu đủ thì không in QR chuyển khoản", () => {
+    const data = sampleBillData(deduction, "PROVISIONAL");
+    const print = (paidTotal: number) =>
+      billDoc("PROVISIONAL", { ...data, paidTotal }, TEMPLATE_DEFAULTS.PROVISIONAL, store);
+    const doc = print(data.total - 150000);
+    expect(doc.blocks).toContainEqual(
+      expect.objectContaining({ left: "TỔNG TẠM TÍNH", caption: "Đã bao gồm thuế GTGT" }),
+    );
+    expect(lines(doc).filter((line) => line === "Đã bao gồm thuế GTGT")).toHaveLength(1);
+    expect(doc.blocks).toContainEqual(
+      expect.objectContaining({ total: true, left: "CÒN PHẢI TRẢ", right: "150.000đ" }),
+    );
+    expect(print(data.total).blocks.some((b) => b.type === "qr")).toBe(false);
   });
 
   it("tạm tính in mã QR chuyển khoản, không in hình thức thanh toán", () => {
@@ -156,11 +195,37 @@ describe("1A.3.4 hóa đơn, tạm tính bật tắt từng dòng", () => {
 });
 
 describe("1A.3.6 bảng thuế GTGT theo từng thuế suất", () => {
+  it.each(["RECEIPT", "PROVISIONAL"] as const)(
+    "%s in chú thích thuế trong cùng khung với tổng tiền, cả khi ẩn bảng chi tiết",
+    (kind) => {
+      const data = sampleBillData(deduction, kind);
+      const doc = billDoc(kind, data, { ...TEMPLATE_DEFAULTS[kind], showTaxTable: false }, store);
+      expect(doc.blocks).toContainEqual(
+        expect.objectContaining({
+          type: "row",
+          total: true,
+          right: "1.182.000đ",
+          caption: "Đã bao gồm thuế GTGT",
+        }),
+      );
+      expect(lines(doc)).not.toContain("Chi tiết thuế GTGT");
+    },
+  );
+
+  it("không ghi đã gồm thuế khi không phát sinh tiền thuế", () => {
+    const data = sampleBillData(deduction, "RECEIPT");
+    data.taxBuckets = [{ rateBp: 0, base: data.itemsTotal, gross: data.itemsTotal, tax: 0 }];
+    expect(lines(billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store))).not.toContain(
+      "Đã bao gồm thuế GTGT",
+    );
+  });
+
   it("giá đã gồm thuế: bảng có từng mức, tổng tiền thuế bằng tiền thuế của đơn", () => {
     const data = sampleBillData(deduction, "RECEIPT");
     const doc = billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store);
     const text = lines(doc);
-    expect(text).toContain("Thuế GTGT (đã gồm trong giá)");
+    expect(text).toContain("Chi tiết thuế GTGT");
+    expect(text[text.indexOf("TỔNG THANH TOÁN | 1.182.000đ") + 1]).toBe("Đã bao gồm thuế GTGT");
     const rows = text.filter((l) => /^[AB] (10|8)%/.test(l));
     expect(rows).toHaveLength(2); // bia 10%, còn lại 8%
     const taxSum = rows.reduce((s, r) => s + moneyOf(r.split(" | ")[2]), 0);
@@ -179,9 +244,9 @@ describe("1A.3.6 bảng thuế GTGT theo từng thuế suất", () => {
     expect(taxSymbol(800)).toBe("B");
     expect(taxSymbol(null)).toBe("K");
     const beer = text.find((l) => l.startsWith("Bia Tiger lon"))!;
-    expect(beer).toMatch(/ A$/);
+    expect(beer).toContain("Bia Tiger lon [A] |");
     const hotpot = text.find((l) => l.startsWith("Lẩu thái hải sản"))!;
-    expect(hotpot).toMatch(/ B$/);
+    expect(hotpot).toContain("Lẩu thái hải sản [B] |");
   });
 
   it("giá cộng thêm thuế: có dòng thuế GTGT cộng vào tổng", () => {
@@ -189,8 +254,8 @@ describe("1A.3.6 bảng thuế GTGT theo từng thuế suất", () => {
     const text = lines(billDoc("RECEIPT", data, TEMPLATE_DEFAULTS.RECEIPT, store));
     expect(data.taxAdded).toBeGreaterThan(0);
     expect(text).toContain(`Thuế GTGT | ${data.taxAdded.toLocaleString("vi-VN")}`);
-    expect(text).toContain("Thuế GTGT");
-    expect(text).not.toContain("Thuế GTGT (đã gồm trong giá)");
+    expect(text).toContain("Chi tiết thuế GTGT");
+    expect(text).toContain("Đã bao gồm thuế GTGT");
   });
 
   it("tắt được bảng thuế và ký hiệu; phương pháp trực tiếp thì không in dù đang bật", () => {
@@ -203,13 +268,14 @@ describe("1A.3.6 bảng thuế GTGT theo từng thuế suất", () => {
         store,
       ),
     );
-    expect(off.join("\n")).not.toContain("Thuế GTGT");
-    expect(off.find((l) => l.startsWith("Bia Tiger lon"))).not.toMatch(/ A$/);
+    expect(off).not.toContain("Chi tiết thuế GTGT");
+    expect(off.join("\n")).not.toContain("Thuế suất");
+    expect(off.find((l) => l.startsWith("Bia Tiger lon"))).not.toContain("[A]");
 
     const direct = sampleBillData({ method: "DIRECT", pricesIncludeTax: true }, "RECEIPT");
     const d = lines(billDoc("RECEIPT", direct, TEMPLATE_DEFAULTS.RECEIPT, store));
-    expect(d.join("\n")).not.toContain("Thuế GTGT");
-    expect(d.find((l) => l.startsWith("Bia Tiger lon"))).not.toMatch(/ A$/);
+    expect(d.join("\n")).not.toMatch(/thuế GTGT/i);
+    expect(d.find((l) => l.startsWith("Bia Tiger lon"))).not.toContain("[A]");
   });
 });
 
@@ -281,6 +347,27 @@ describe("1A.3.4 phiếu bếp, phiếu hủy, phiếu bàn giao ca", () => {
       expect(r58.width).toBe(384);
       expect(r80.bits.some((b) => b !== 0)).toBe(true);
     }
+  });
+
+  it("không chạm mép giấy với cỡ chữ lớn, mã dài và tiền tỷ trên khổ 58 mm", async () => {
+    const data = sampleBillData(deduction, "RECEIPT");
+    const doc = billDoc(
+      "RECEIPT",
+      {
+        ...data,
+        total: 1_234_567_890,
+        cashier: "Nguyễn Thị Thu Trang",
+        customer: { company: "Công ty " + "ABC".repeat(27) },
+        lookup: { url: null, code: "HD".repeat(40) },
+      },
+      { ...TEMPLATE_DEFAULTS.RECEIPT, fontScale: "large" },
+      store,
+    );
+    const r = await renderDoc(doc, 58);
+    const bytes = r.width / 8;
+    expect(r.bits.some((v, i) => (i % bytes === 0 || i % bytes === bytes - 1) && v !== 0)).toBe(
+      false,
+    );
   });
 });
 

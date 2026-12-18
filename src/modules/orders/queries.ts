@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { notFound } from "@/lib/errors";
 import { priceOrder } from "./pricing";
 import { pricingSettings } from "./orders";
-import { priceInput } from "./price-input";
+import { legacyPricing, priceInput, type PricingSnapshot } from "./price-input";
 import { paymentLabel } from "@/modules/payments/labels";
 import { toMilli } from "@/lib/quantity";
 import { readyOf } from "@/modules/kitchen/progress";
@@ -38,8 +38,19 @@ export async function getOrder(branchId: string, orderId: string) {
       ? !t.releasedAt
       : t.releasedAt?.getTime() === closedAt,
   );
-  const settings = await pricingSettings(branchId, order);
-  const price = priceOrder(priceInput(order.items, order.discount, order.surcharges, settings));
+  // Đơn mở vẫn thu theo số đang lưu cho tới khi sửa món, phí hoặc giảm giá.
+  // Đơn hủy, đã ghép không còn các dòng tính tiền như lần chốt gần nhất.
+  let snapshot: PricingSnapshot;
+  if (order.status === "COMPLETED" || (order.status === "OPEN" && order.items.length > 0)) {
+    snapshot = (order.pricingSnapshot as unknown as PricingSnapshot | null) ?? legacyPricing(order);
+  } else {
+    const settings = await pricingSettings(branchId, order);
+    snapshot = {
+      tax: { method: settings.taxMethod, pricesIncludeTax: settings.pricesIncludeTax },
+      price: priceOrder(priceInput(order.items, order.discount, order.surcharges, settings)),
+    };
+  }
+  const { price, tax } = snapshot;
   const mergedInto = order.mergedIntoId
     ? await prisma.order.findUnique({
         where: { id: order.mergedIntoId },
@@ -197,6 +208,7 @@ export async function getOrder(branchId: string, orderId: string) {
       : null,
     completedAt: order.completedAt?.toISOString() ?? null,
     totals: {
+      tax,
       itemsTotal: price.itemsTotal,
       orderDiscount: price.orderDiscount,
       discountShares: price.discountShares,
@@ -206,7 +218,7 @@ export async function getOrder(branchId: string, orderId: string) {
       taxTotal: price.taxTotal,
       taxAdded: price.taxAdded,
       rounding: price.rounding,
-      total: price.total,
+      total: order.status === "COMPLETED" ? order.total : price.total,
       paidTotal: order.paidTotal,
     },
     counts: {

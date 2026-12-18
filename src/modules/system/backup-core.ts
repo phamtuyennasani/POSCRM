@@ -1,12 +1,36 @@
 // Sao lưu và khôi phục cơ sở dữ liệu (0.11.1, 1B.7). Dùng chung cho lệnh dòng lệnh và việc nền.
 // Không phụ thuộc Next.js để chạy được bằng `pnpm backup`, `pnpm restore`.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { createGunzip, createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
+
+type MysqlTool = "mysql" | "mysqldump";
+
+function mysqlTool(name: MysqlTool) {
+  const dir = process.env.MYSQL_BIN_DIR?.trim();
+  return dir ? path.resolve(dir, process.platform === "win32" ? `${name}.exe` : name) : name;
+}
+
+/** Theo dõi cả tiến trình và luồng dữ liệu ngay từ đầu, kể cả khi không tìm thấy file chạy. */
+async function finishMysql(child: ChildProcess, tool: MysqlTool, stream?: Promise<void>) {
+  const exited = new Promise<number>((resolve, reject) => {
+    child.once("error", (e) => {
+      child.stdin?.destroy();
+      child.stdout?.destroy();
+      reject(new Error(`Không chạy được ${tool}. Kiểm tra MYSQL_BIN_DIR hoặc PATH. ${e.message}`));
+    });
+    child.once("close", (code) => resolve(code ?? 1));
+  });
+  const [exit, io] = await Promise.allSettled([exited, stream]);
+  if (exit.status === "rejected") throw exit.reason;
+  if (io.status === "rejected" && exit.value === 0) throw io.reason;
+  return exit.value;
+}
 
 export function dbParts(url: string) {
   const u = new URL(url);
@@ -53,7 +77,7 @@ export async function backupDatabase(
   );
   const started = Date.now();
   const child = spawn(
-    "mysqldump",
+    mysqlTool("mysqldump"),
     [
       `--host=${db.host}`,
       `--port=${db.port}`,
@@ -66,24 +90,26 @@ export async function backupDatabase(
       "--set-gtid-purged=OFF",
       db.database,
     ],
-    { env: { ...process.env, MYSQL_PWD: db.password }, stdio: ["ignore", "pipe", "pipe"] },
+    {
+      env: { ...process.env, MYSQL_PWD: db.password },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    },
   );
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d.toString()));
-  const exited = new Promise<number>((resolve, reject) => {
-    child.on("error", (e) => reject(new Error(`Không chạy được mysqldump: ${e.message}`)));
-    child.on("close", (code) => resolve(code ?? 1));
-  });
-  await pipeline(child.stdout, createGzip(), createWriteStream(file));
-  const code = await exited;
-  if (code !== 0) {
-    await unlink(file).catch(() => {});
-    throw new Error(`Sao lưu lỗi (mã ${code}): ${stderr.trim().slice(0, 500)}`);
-  }
+  const temp = `${file}.${randomUUID()}.tmp.gz`;
   try {
-    await verifyBackup(file);
+    const code = await finishMysql(
+      child,
+      "mysqldump",
+      pipeline(child.stdout, createGzip(), createWriteStream(temp, { flags: "wx" })),
+    );
+    if (code !== 0) throw new Error(`Sao lưu lỗi (mã ${code}): ${stderr.trim().slice(0, 500)}`);
+    await verifyBackup(temp);
+    await rename(temp, file);
   } catch (e) {
-    await unlink(file).catch(() => {});
+    await unlink(temp).catch(() => {});
     throw e;
   }
   const s = await stat(file);
@@ -180,7 +206,7 @@ function mysqlArgs(db: ReturnType<typeof dbParts>) {
 export async function mysqlQuery(url: string, sql: string, useDatabase = true): Promise<string[]> {
   const db = dbParts(url);
   const child = spawn(
-    "mysql",
+    mysqlTool("mysql"),
     [
       ...mysqlArgs(db),
       "--batch",
@@ -189,18 +215,19 @@ export async function mysqlQuery(url: string, sql: string, useDatabase = true): 
       sql,
       ...(useDatabase ? [db.database] : []),
     ],
-    { env: { ...process.env, MYSQL_PWD: db.password }, stdio: ["ignore", "pipe", "pipe"] },
+    {
+      env: { ...process.env, MYSQL_PWD: db.password },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    },
   );
   let out = "";
   let err = "";
   child.stdout.on("data", (d) => (out += d.toString()));
   child.stderr.on("data", (d) => (err += d.toString()));
-  const code = await new Promise<number>((resolve, reject) => {
-    child.on("error", (e) => reject(new Error(`Không chạy được mysql: ${e.message}`)));
-    child.on("close", (c) => resolve(c ?? 1));
-  });
+  const code = await finishMysql(child, "mysql");
   if (code !== 0) throw new Error(err.trim().slice(0, 500) || `mysql lỗi (mã ${code})`);
-  return out.split("\n").filter((l) => l.length > 0);
+  return out.split(/\r?\n/).filter((l) => l.length > 0);
 }
 
 function quoteIdent(name: string) {
@@ -279,22 +306,22 @@ export async function restoreFromBackup(input: RestoreInput) {
 /** Nạp một file sao lưu vào cơ sở dữ liệu đích (ghi đè dữ liệu đang có). */
 export async function restoreDatabase(url: string, file: string): Promise<void> {
   const db = dbParts(url);
-  const child = spawn("mysql", [...mysqlArgs(db), db.database], {
+  const child = spawn(mysqlTool("mysql"), [...mysqlArgs(db), db.database], {
     env: { ...process.env, MYSQL_PWD: db.password },
     stdio: ["pipe", "inherit", "pipe"],
+    windowsHide: true,
   });
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d.toString()));
-  const exited = new Promise<number>((resolve, reject) => {
-    child.on("error", (e) => reject(new Error(`Không chạy được mysql: ${e.message}`)));
-    child.on("close", (code) => resolve(code ?? 1));
-  });
-  await pipeline(
-    createReadStream(file),
-    file.endsWith(".gz") ? createGunzip() : new PassThrough(),
-    child.stdin,
+  const code = await finishMysql(
+    child,
+    "mysql",
+    pipeline(
+      createReadStream(file),
+      file.endsWith(".gz") ? createGunzip() : new PassThrough(),
+      child.stdin,
+    ),
   );
-  const code = await exited;
   if (code !== 0) throw new Error(`Khôi phục lỗi (mã ${code}): ${stderr.trim().slice(0, 500)}`);
 }
 

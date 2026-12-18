@@ -9,6 +9,9 @@ import { getSettings, updateSettings } from "@/modules/settings/settings";
 import { addItems, openOrder, setWeight } from "@/modules/orders/orders";
 import { setItemDiscount, setOrderDiscount } from "@/modules/orders/discounts";
 import { collectPayment, receiptDoc, type Buyer } from "@/modules/payments/payments";
+import { getOrder } from "@/modules/orders/queries";
+import { refundBasis } from "@/modules/refunds/refunds";
+import { Prisma } from "@/generated/prisma/client";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 import { processOnce, retryJob } from "@/modules/queue/queue";
 import { MockEInvoiceProvider } from "@/modules/einvoice/mock-provider";
@@ -189,6 +192,42 @@ afterAll(async () => {
 });
 
 describe("T2.1 dữ liệu gửi đi khớp từng dòng và tổng tiền của đơn", () => {
+  it("giữ tiền in lại, căn cứ hoàn và hóa đơn chờ gửi khi đổi thuế và làm tròn", async () => {
+    mock.mode = "success";
+    const sale = await sell({ discounts: true });
+    const before = await getOrder(branchId, sale.orderId);
+    const basis = await refundBasis(branchId, sale.orderId);
+    const bill = await receiptDoc(branchId, sale.orderId, true);
+    try {
+      await updateSettings(actor, { "tax.pricesIncludeTax": false, "rounding.step": 0 });
+      expect((await getOrder(branchId, sale.orderId)).totals).toEqual(before.totals);
+      expect((await refundBasis(branchId, sale.orderId)).lines).toEqual(basis.lines);
+      expect(await receiptDoc(branchId, sale.orderId, true)).toEqual(bill);
+      await updateSettings(actor, { "tax.method": "DIRECT" });
+      await run();
+      const inv = await prisma.eInvoice.findUniqueOrThrow({ where: { id: sale.einvoiceId } });
+      expect(inv.status).toBe("ISSUED");
+      expect(inv.payload).toMatchObject({
+        total: sale.total,
+        totalTax: before.totals.taxTotal,
+        invoiceType: "VAT",
+        pricesIncludeTax: true,
+      });
+      // Đơn đã bán trước lần nâng cấp chưa có bản chụp, vẫn giữ đúng tiền và cách tính cũ.
+      await prisma.order.update({
+        where: { id: sale.orderId },
+        data: { pricingSnapshot: Prisma.DbNull },
+      });
+      expect((await getOrder(branchId, sale.orderId)).totals).toEqual(before.totals);
+    } finally {
+      await updateSettings(actor, {
+        "tax.method": "DEDUCTION",
+        "tax.pricesIncludeTax": true,
+        "rounding.step": 1000,
+      });
+    }
+  });
+
   it("thu đủ thì tự phát hành; dữ liệu gửi đi khớp đơn; hóa đơn in mã tra cứu", async () => {
     mock.mode = "success";
     const sale = await sell({ discounts: true });

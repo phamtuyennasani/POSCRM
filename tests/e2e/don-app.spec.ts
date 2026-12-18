@@ -1,22 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { SEED, addProduct, loginWithPassword, openPos } from "./helpers";
+import { SEED, addProduct, call, ensureShift, loginWithPassword, openPos } from "./helpers";
 
 // Đơn từ app giao đồ ăn (2.7, T2.10, T2.21): thu ngân nhập đơn, thu bằng "app đối soát", chủ quán
 // thấy số phải nhận sau chiết khấu, đánh dấu đã nhận rồi hủy. Mỗi lần chạy để lại một đơn đã thu;
 // app thử chuyển sang ngừng dùng ở cuối bài, lần sau bật lại.
 
 const APP = "App thử luồng";
-
-/** Gọi API bằng phiên của trang (chuẩn bị dữ liệu, không phải bước đang kiểm). */
-async function call<T>(page: Page, method: string, url: string, data?: unknown): Promise<T> {
-  const r = await page.request.fetch(url, {
-    method,
-    data,
-    headers: { origin: new URL(page.url()).origin, "idempotency-key": `e2e-${Date.now()}-${url}` },
-  });
-  expect(r.ok(), `${method} ${url}: ${await r.text()}`).toBe(true);
-  return (await r.json()) as T;
-}
 
 interface Channel {
   id: string;
@@ -64,8 +53,7 @@ test("T2.10, T2.21 nhập đơn app, thu bằng app đối soát, đánh dấu �
     call(admin, "PUT", `/api/admin/channels/${app.id}`, { ...terms, active });
   await setActive(true);
   await settleLeftovers(admin, app.id);
-  const { shift } = await call<{ shift: unknown }>(admin, "GET", "/api/shifts/current");
-  if (!shift) await call(admin, "POST", "/api/shifts", { openingCash: 1_000_000 });
+  await ensureShift(admin);
 
   // Thu ngân nhập đơn: gõ mã kiểu nào cũng ra một mã
   const code = `LT-${Date.now().toString(36).toUpperCase()}`;

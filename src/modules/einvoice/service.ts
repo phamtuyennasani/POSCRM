@@ -97,7 +97,11 @@ export async function buildEInvoiceInput(
   const view = await getOrder(inv.branchId, inv.orderId);
   if (view.status !== "COMPLETED" || !view.completedAt)
     throw new EInvoiceDataError(`Đơn ${view.code} chưa thu đủ tiền`);
-  const s = await getSettings(inv.branchId);
+  if (
+    view.totals.total !== view.totals.paidTotal ||
+    view.payments.reduce((sum, p) => sum + p.amount, 0) !== view.totals.total
+  )
+    throw new EInvoiceDataError(`Tiền đã thu không khớp tổng đã chốt của đơn ${view.code}`);
   const counted = view.items.filter(
     (i) => i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM",
   );
@@ -106,7 +110,7 @@ export async function buildEInvoiceInput(
     invoiceId: override?.invoiceId ?? inv.id,
     orderCode: view.code,
     issuedAt: new Date(view.completedAt),
-    tax: { method: s["tax.method"], pricesIncludeTax: s["tax.pricesIncludeTax"] },
+    tax: view.totals.tax,
     seller: await seller(inv.branchId),
     buyer: override && "buyer" in override ? (override.buyer ?? null) : buyerOf(inv),
     items: counted.flatMap((i) => [
@@ -310,17 +314,17 @@ async function adjustmentInput(
   c: EInvoiceCorrection,
   orderCode: string,
 ): Promise<EInvoiceInput> {
-  const s = await getSettings(inv.branchId);
+  const { tax } = (await getOrder(inv.branchId, inv.orderId)).totals;
   const lines = (c.lines as unknown as EInvoiceLine[] | null) ?? [];
   const totalBeforeTax = lines.reduce((a, l) => a + l.amountBeforeTax, 0);
   const totalTax = lines.reduce((a, l) => a + l.vatAmount, 0);
-  const deduction = s["tax.method"] === "DEDUCTION";
+  const deduction = tax.method === "DEDUCTION";
   return {
     invoiceId: c.id,
     orderCode,
     issuedAt: new Date().toISOString(),
     invoiceType: deduction ? "VAT" : "SALES",
-    pricesIncludeTax: s["tax.pricesIncludeTax"],
+    pricesIncludeTax: tax.pricesIncludeTax,
     seller: await seller(inv.branchId),
     buyer: (c.buyer as EInvoiceBuyer | null) ?? buyerOf(inv),
     lines,

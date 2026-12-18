@@ -1,5 +1,4 @@
 import type { BillData } from "@/modules/printing/docs";
-import type { TaxMethod } from "./pricing";
 import type { OrderView } from "./queries";
 import { adjustmentText } from "./adjustment-text";
 import { appOrderName } from "./label";
@@ -9,7 +8,6 @@ import { appOrderName } from "./label";
 
 export function billDataFromView(
   o: OrderView,
-  tax: { method: TaxMethod; pricesIncludeTax: boolean },
   opts: { cashier?: string | null; at?: string } = {},
 ): BillData {
   const counted = o.items.filter((i) => i.status !== "CANCELLED" && i.status !== "PENDING_CONFIRM");
@@ -44,7 +42,8 @@ export function billDataFromView(
     taxAdded: o.totals.taxAdded,
     rounding: o.totals.rounding,
     total: o.totals.total,
+    paidTotal: o.totals.paidTotal,
     taxBuckets: o.totals.taxBuckets,
-    tax,
+    tax: o.totals.tax,
   };
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type SKRSContext2D } from "@napi-rs/canvas";
 import QRCode from "qrcode";
 import { paperDots, type PaperWidth, type PrintDoc, type PrintBlock, type Align } from "./document";
+import { fitPaper, GUTTER, MARGIN as PAD } from "./paper-layout";
 
 // Dựng phiếu in thành ảnh đen trắng đúng chiều rộng khổ giấy (0.9.2, 0.9.3).
 
@@ -28,37 +29,61 @@ function ensureFonts() {
   fontsLoaded = true;
 }
 
-const PAD = 4;
-
 function font(size: number, bold?: boolean) {
   return `${size}px ${bold ? FONT_BOLD : FONT}`;
 }
 
-function wrap(ctx: SKRSContext2D, text: string, maxWidth: number): string[] {
+function wrap(ctx: SKRSContext2D, text: string, maxWidth: number, balance = false): string[] {
   const lines: string[] = [];
-  for (const para of text.split("\n")) {
-    const words = para.split(/(\s+)/);
-    let line = "";
-    for (const w of words) {
-      const candidate = line + w;
-      if (ctx.measureText(candidate).width <= maxWidth || line === "") {
-        // Từ quá dài so với dòng: cắt theo ký tự
-        if (line === "" && ctx.measureText(candidate).width > maxWidth) {
-          let chunk = "";
-          for (const ch of w) {
-            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
-              lines.push(chunk);
-              chunk = ch;
-            } else chunk += ch;
-          }
-          line = chunk;
-        } else line = candidate;
-      } else {
-        lines.push(line.trimEnd());
-        line = w.trimStart();
+  const width = (t: string) => ctx.measureText(t).width;
+  for (const para of text.normalize("NFC").split(/\r?\n/)) {
+    if (width(para) <= maxWidth) {
+      lines.push(para);
+      continue;
+    }
+    // Ngắt giữa hai nhóm thông tin, tránh tách số điện thoại khỏi nhãn.
+    if (balance && para.includes(" · ")) {
+      for (const part of para.split(" · ")) lines.push(...wrap(ctx, part, maxWidth, true));
+      continue;
+    }
+    const words = para.trim().split(/\s+/);
+    if (balance && width(para) < 2 * maxWidth && words.length > 1) {
+      // Cân hai dòng địa chỉ, tiêu đề hoặc lời chào, tránh một từ lẻ ở cuối.
+      let best: string[] | undefined;
+      let delta = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const parts = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
+        const [a, b] = parts.map(width);
+        if (a > maxWidth) break;
+        if (b <= maxWidth && Math.abs(a - b) < delta) {
+          best = parts;
+          delta = Math.abs(a - b);
+        }
+      }
+      if (best) {
+        lines.push(...best);
+        continue;
       }
     }
-    lines.push(line.trimEnd());
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (width(next) <= maxWidth) {
+        line = next;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      // Mã tra cứu dài có thể đứng sau một nhãn, không nhất thiết ở đầu dòng.
+      for (const ch of word) {
+        if (line && width(line + ch) > maxWidth) {
+          lines.push(line);
+          line = "";
+        }
+        line += ch;
+      }
+    }
+    lines.push(line);
   }
   return lines;
 }
@@ -80,23 +105,37 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
     case "text": {
       const size = block.size ?? 24;
       ctx.font = font(size, block.bold);
-      const lines = wrap(ctx, block.text, inner);
+      const inset = block.indent ?? (block.invert && block.align !== "center" ? 8 : 0);
+      const lines = wrap(
+        ctx,
+        block.text,
+        inner - inset - (block.invert ? 8 : 0),
+        block.align === "center" || !!block.bold,
+      );
       const lh = Math.round(size * 1.3);
+      const pad = block.ruled ? 7 : block.invert ? 4 : 0;
       return {
-        height: lines.length * lh + (block.invert ? 8 : 0),
+        height: lines.length * lh + pad * 2,
         draw: (c, y) => {
           c.font = font(size, block.bold);
           if (block.invert) {
             c.fillStyle = "#000";
-            c.fillRect(0, y, width, lines.length * lh + 8);
+            const w =
+              block.align === "center"
+                ? inner
+                : Math.ceil(Math.max(...lines.map((line) => c.measureText(line).width))) + 16;
+            c.fillRect(PAD, y, w, lines.length * lh + 2 * pad);
             c.fillStyle = "#fff";
           }
           lines.forEach((l, i) => {
-            c.fillText(
-              l,
-              xFor(block.align, width, c.measureText(l).width),
-              y + (block.invert ? 4 : 0) + i * lh + size,
-            );
+            const x = Math.round(xFor(block.align, width, c.measureText(l).width));
+            if (block.ruled && lines.length === 1 && x - PAD > 24) {
+              const mid = y + pad + Math.round(lh / 2);
+              const len = x - PAD - 12;
+              c.fillRect(PAD, mid, len, 2);
+              c.fillRect(width - PAD - len, mid, len, 2);
+            }
+            c.fillText(l, x + inset, y + pad + i * lh + size);
           });
           c.fillStyle = "#000";
         },
@@ -106,15 +145,66 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
       const size = block.size ?? 24;
       ctx.font = font(size, block.bold);
       const rightW = ctx.measureText(block.right).width;
-      const leftMax = Math.max(40, inner - rightW - 12);
-      const lines = wrap(ctx, block.left, leftMax);
-      const lh = Math.round(size * 1.3);
+      const leftMax = inner - rightW - GUTTER;
+      let labelSize = block.total ? Math.round(size * 0.74) : size;
+      ctx.font = font(labelSize, block.bold);
+      if (block.total && ctx.measureText(block.left).width > leftMax) {
+        labelSize = Math.max(
+          17,
+          Math.floor((labelSize * leftMax) / ctx.measureText(block.left).width),
+        );
+        ctx.font = font(labelSize, block.bold);
+      }
+      const stacked =
+        !!block.left &&
+        !!block.right &&
+        (leftMax < inner * 0.35 ||
+          (leftMax < inner * 0.55 && ctx.measureText(block.left).width > leftMax * 1.5) ||
+          (block.total && ctx.measureText(block.left).width > leftMax) ||
+          block.left.split(/\s+/).some((w) => ctx.measureText(w).width > leftMax));
+      const leftLines = block.left
+        ? wrap(ctx, block.left, stacked || !block.right ? inner : leftMax, true)
+        : [];
+      ctx.font = font(size, block.bold);
+      const rightLines = block.right ? wrap(ctx, block.right, inner) : [];
+      const lh = Math.round(size * 1.28);
+      const leftH = stacked ? Math.round(labelSize * 1.28) : lh;
+      const offset = stacked ? leftLines.length * leftH : 0;
+      const pad = block.total ? 10 : 0;
+      const rowHeight = Math.max(leftLines.length * leftH, offset + rightLines.length * lh);
+      const caption = block.caption
+        ? await layout(
+            ctx,
+            {
+              type: "text",
+              text: block.caption,
+              align: "right",
+              size: Math.max(17, Math.round(size * 0.63)),
+              bold: true,
+            },
+            width,
+          )
+        : null;
+      const height = rowHeight + (caption?.height ?? 0) + pad * 2;
       return {
-        height: lines.length * lh,
+        height,
         draw: (c, y) => {
+          if (block.total) {
+            c.fillRect(PAD, y + 2, inner, 3);
+            c.fillRect(PAD, y + height - 4, inner, 2);
+          }
+          c.font = font(labelSize, block.bold);
+          const baseline = stacked ? labelSize : Math.round(size - (size - labelSize) * 0.38);
+          leftLines.forEach((l, i) => c.fillText(l, PAD, y + pad + i * leftH + baseline));
           c.font = font(size, block.bold);
-          lines.forEach((l, i) => c.fillText(l, PAD, y + i * lh + size));
-          c.fillText(block.right, width - PAD - rightW, y + size);
+          rightLines.forEach((l, i) =>
+            c.fillText(
+              l,
+              Math.round(width - PAD - c.measureText(l).width),
+              y + pad + offset + i * lh + size,
+            ),
+          );
+          return caption?.draw(c, y + pad + rowHeight);
         },
       };
     }
@@ -122,12 +212,13 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
       const size = block.size ?? 22;
       ctx.font = font(size, block.bold);
       const total = block.cols.reduce((s, c) => s + c.width, 0);
+      const available = inner - (block.cols.length - 1) * GUTTER;
       let x = PAD;
       const cells = block.cols.map((col) => {
-        const w = (inner * col.width) / total;
-        const lines = wrap(ctx, col.text, w - 6);
+        const w = (available * col.width) / total;
+        const lines = wrap(ctx, col.text, w, !col.align || col.align === "left");
         const cell = { x, w, lines, align: col.align };
-        x += w;
+        x += w + GUTTER;
         return cell;
       });
       const lh = Math.round(size * 1.3);
@@ -141,11 +232,11 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
               const tw = c.measureText(l).width;
               const cx =
                 cell.align === "right"
-                  ? cell.x + cell.w - 6 - tw
+                  ? cell.x + cell.w - tw
                   : cell.align === "center"
                     ? cell.x + (cell.w - tw) / 2
                     : cell.x;
-              c.fillText(l, cx, y + i * lh + size);
+              c.fillText(l, Math.round(cx), y + i * lh + size);
             });
           }
         },
@@ -153,11 +244,11 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
     }
     case "divider":
       return {
-        height: 14,
+        height: 10,
         draw: (c, y) => {
           c.fillStyle = "#000";
-          if (block.style === "solid") c.fillRect(PAD, y + 6, inner, 2);
-          else for (let x = PAD; x < width - PAD; x += 12) c.fillRect(x, y + 6, 6, 2);
+          if (block.style === "solid") c.fillRect(PAD, y + 4, inner, 2);
+          else for (let x = PAD; x < width - PAD; x += 10) c.fillRect(x, y + 4, 5, 2);
         },
       };
     case "space":
@@ -166,14 +257,13 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
       const size = Math.min(block.size ?? 220, inner);
       const qr = QRCode.create(block.data, { errorCorrectionLevel: "M" });
       const n = qr.modules.size;
-      const cell = Math.floor(size / (n + 4));
-      const real = cell * (n + 4);
-      const captionSize = 20;
+      // Chừa viền trắng 4 ô mỗi phía, mỗi ô chiếm một số nguyên điểm in.
+      const cell = Math.max(1, Math.floor(size / (n + 8)));
+      const real = cell * (n + 8);
+      const captionSize = width === 384 ? 17 : 19;
       // Chú thích dưới mã: xuống dòng theo "\n" và theo khổ giấy để không bị cắt mép
       ctx.font = font(captionSize);
-      const captionLines = block.caption
-        ? block.caption.split("\n").flatMap((part) => wrap(ctx, part, inner))
-        : [];
+      const captionLines = block.caption ? wrap(ctx, block.caption, inner, true) : [];
       const lh = Math.round(captionSize * 1.3);
       return {
         height: real + (captionLines.length ? captionLines.length * lh + 6 : 0),
@@ -185,7 +275,7 @@ async function layout(ctx: SKRSContext2D, block: PrintBlock, width: number): Pro
           for (let r = 0; r < n; r++)
             for (let col = 0; col < n; col++)
               if (qr.modules.get(r, col))
-                c.fillRect(x0 + (col + 2) * cell, y + (r + 2) * cell, cell, cell);
+                c.fillRect(x0 + (col + 4) * cell, y + (r + 4) * cell, cell, cell);
           c.font = font(captionSize);
           captionLines.forEach((l, i) => {
             const tw = c.measureText(l).width;
@@ -216,7 +306,11 @@ export async function renderDoc(doc: PrintDoc, paper: PaperWidth = 80): Promise<
   const width = paperDots(paper);
   const measure = createCanvas(width, 10).getContext("2d");
   const ops: Op[] = [];
-  for (const b of doc.blocks) ops.push(await layout(measure, b, width));
+  const blocks = fitPaper(doc.blocks, width, (text, size, bold) => {
+    measure.font = font(size, bold);
+    return measure.measureText(text).width;
+  });
+  for (const b of blocks) ops.push(await layout(measure, b, width));
   const height = Math.max(40, ops.reduce((s, o) => s + o.height + 4, 0) + 24);
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");

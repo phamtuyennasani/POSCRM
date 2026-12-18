@@ -295,7 +295,7 @@ export async function openShift(actor: AuditActor, raw: unknown, idempotencyKey?
   const day = businessDay(now, s["day.cutoff"], s["day.timezone"]);
   let id: string;
   try {
-    ({ id } = await runIdempotent(idempotencyKey, actor.branchId, "shift.open", async (tx) => {
+    ({ id } = await runIdempotent(idempotencyKey, actor, "shift.open", input, async (tx) => {
       const open = await lockOpenShift(tx, actor.branchId, "update");
       if (open) throw await alreadyOpen(tx, open.id);
       const dayIndex =
@@ -364,7 +364,7 @@ export async function createCashTransaction(
 ) {
   const input = cashTransactionSchema.parse(raw);
   const s = await getSettings(actor.branchId);
-  const result = await runIdempotent(idempotencyKey, actor.branchId, "cash.voucher", async (tx) => {
+  const result = await runIdempotent(idempotencyKey, actor, "cash.voucher", input, async (tx) => {
     const shift = await requireShift(tx, actor.branchId, "lập phiếu thu chi");
     const prefix = input.kind === "IN" ? "PT" : "PC";
     const code = formatDocCode(prefix, await nextSequence(actor.branchId, prefix, "", tx));
@@ -493,7 +493,8 @@ export async function closeShift(
   if (counted !== input.countedCash)
     throw badRequest("Tổng tiền đếm theo mệnh giá không khớp số tiền đếm được");
   const backupAfterClose = (await getSettings(actor.branchId))["backup.afterShiftClose"];
-  const result = await runIdempotent(idempotencyKey, actor.branchId, "shift.close", async (tx) => {
+  const req = { shiftId, input };
+  const result = await runIdempotent(idempotencyKey, actor, "shift.close", req, async (tx) => {
     const open = await lockOpenShift(tx, actor.branchId, "update");
     const row = await tx.shift.findFirst({ where: { id: shiftId, branchId: actor.branchId } });
     if (!row) throw notFound("Không tìm thấy ca");

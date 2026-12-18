@@ -2,7 +2,9 @@ import { test, expect, type Page } from "@playwright/test";
 import {
   SEED,
   addProduct,
+  call,
   cancelCurrentOrder,
+  ensureShift,
   expectNoAccess,
   freeTable,
   loginWithPassword,
@@ -28,7 +30,8 @@ const countOf = async (page: Page, kind: string) => {
 
 const openAnomalies = async (page: Page) => {
   await page.goto("/quan-ly/bao-cao/bat-thuong");
-  await expect(page.getByTestId("bang-su-viec")).toBeVisible();
+  // Chưa có sự việc thì chỉ có ô đếm và thông báo trống.
+  await expect(page.getByTestId("dau-hieu-CANCEL_AFTER_BILL")).toBeVisible();
 };
 
 test("T2.22 in tạm tính hai lần, hủy món sau tạm tính, mở két: chủ quán thấy ở Dấu hiệu bất thường", async ({
@@ -47,15 +50,7 @@ test("T2.22 in tạm tính hai lần, hủy món sau tạm tính, mở két: ch�
   };
 
   // Mở két cần ca đang mở
-  const current = await admin.request.get("/api/shifts/current");
-  if (!((await current.json()) as { shift: unknown }).shift)
-    await admin.request.post("/api/shifts", {
-      data: { openingCash: 1_000_000 },
-      headers: {
-        origin: new URL(admin.url()).origin,
-        "idempotency-key": `e2e-ca-${Date.now()}`,
-      },
-    });
+  await ensureShift(admin);
 
   await openPos(pos, SEED.cashier);
   await freeTable(pos, TABLE);
@@ -122,6 +117,43 @@ test("T2.12 ba trang báo cáo: đổi kỳ, đổi cách xem, mở hóa đơn, 
   const [from, to] = [day(20), day(0)];
   await loginWithPassword(page, SEED.owner.name, SEED.owner.password);
 
+  // Một hóa đơn có cả doanh thu và món hủy, kể cả khi chạy riêng trên dữ liệu mẫu mới.
+  await ensureShift(page);
+  const { products } = await call<{ products: { code: string; id: string }[] }>(
+    page,
+    "GET",
+    "/api/menu/catalog",
+  );
+  const product = products.find((p) => p.code === "DEMO-M03");
+  expect(product, "Cần thực đơn mẫu từ pnpm db:seed -- --demo").toBeDefined();
+  const { payment } = await call<{ payment: { methods: { kind: string; id: string }[] } }>(
+    page,
+    "GET",
+    "/api/pos/setup",
+  );
+  const { id, code } = await call<{ id: string; code: string }>(page, "POST", "/api/orders", {
+    type: "TAKEAWAY",
+  });
+  const url = `/api/orders/${id}`;
+  const { itemIds } = await call<{ itemIds: string[] }>(page, "POST", `${url}/items`, {
+    items: [{ productId: product!.id, quantity: 2 }],
+  });
+  await call(page, "POST", `${url}/send`, {});
+  await call(page, "POST", `${url}/items/${itemIds[0]}/cancel`, {
+    quantity: 1,
+    reason: "Kiểm thử báo cáo",
+  });
+  await call(page, "POST", "/api/kitchen/items", { action: "ready", itemIds });
+  await call(page, "POST", "/api/kitchen/items", { action: "serve", itemIds });
+  const { order } = await call<{ order: { totals: { total: number } } }>(page, "GET", url);
+  const result = await call<{ completed: boolean }>(page, "POST", `${url}/payments`, {
+    methodId: payment.methods.find((m) => m.kind === "CASH")!.id,
+    amount: order.totals.total,
+    print: false,
+    openDrawer: false,
+  });
+  expect(result.completed).toBe(true);
+
   await page.goto(`/quan-ly/bao-cao/ban-hang?tu=${from}&den=${to}`);
   const revenue = page.getByTestId("doanh-thu-ky");
   await expect(revenue).toBeVisible();
@@ -144,8 +176,7 @@ test("T2.12 ba trang báo cáo: đổi kỳ, đổi cách xem, mở hóa đơn, 
 
   await page.goto(`/quan-ly/bao-cao/huy-giam-hoan?tu=${from}&den=${to}`);
   await expect(page.getByTestId("bang-huy-mon")).toBeVisible();
-  const link = page.getByTestId("bang-huy-mon").getByRole("link").first();
-  const code = await link.innerText();
+  const link = page.getByTestId("bang-huy-mon").getByRole("link", { name: code, exact: true });
   await link.click();
   await expect(page).toHaveURL(/\/quan-ly\/hoa-don\?don=/);
   await expect(page.getByRole("heading", { name: code })).toBeVisible();

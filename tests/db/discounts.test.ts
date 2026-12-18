@@ -490,7 +490,7 @@ describe("T1B.19 thuế suất chung đổi theo ngày", () => {
       );
       expect(await rates(before.id)).toEqual([800, 1000]);
       const view = await getOrder(actor.branchId, before.id);
-      const bill = billDataFromView(view, { method: "DEDUCTION", pricesIncludeTax: true });
+      const bill = billDataFromView(view);
       expect(bill.taxBuckets.map((b) => b.rateBp)).toEqual([1000, 800]);
       expect(bill.lines.map((l) => l.taxRateBp)).toEqual([800, 1000]);
     } finally {
@@ -525,7 +525,8 @@ describe("T1B.20 bảng thuế trên màn hình và bản in khớp hàm tính t
         expect(screenTax).toBe(r.taxTotal);
         expect(r.taxAdded).toBe(pricesIncludeTax ? 0 : r.taxTotal);
 
-        const bill = billDataFromView(view, { method: "DEDUCTION", pricesIncludeTax });
+        const bill = billDataFromView(view);
+        expect(bill.tax).toEqual({ method: "DEDUCTION", pricesIncludeTax });
         const doc = billDoc("PROVISIONAL", bill, TEMPLATE_DEFAULTS.PROVISIONAL, { name: "Thử" });
         const rows = doc.blocks.flatMap((b) =>
           b.type === "cols" && /^[A-Z] \d+%/.test(b.cols[0].text) ? [b.cols] : [],
@@ -584,7 +585,8 @@ describe("T1B.7 thuế theo phương pháp tính", () => {
       // Phòng VIP tự áp phí phục vụ; trực tiếp thì tổng chỉ gồm tiền hàng, giảm giá, thu khác
       const fees = direct.surcharges.filter((x) => x.active).reduce((t, x) => t + x.amount, 0);
       expect(direct.totals.total).toBe(direct.totals.itemsTotal - 10000 + fees);
-      const bill = billDataFromView(direct, { method: "DIRECT", pricesIncludeTax: true });
+      const bill = billDataFromView(direct);
+      expect(bill.tax.method).toBe("DIRECT");
       const doc = billDoc("PROVISIONAL", bill, TEMPLATE_DEFAULTS.PROVISIONAL, { name: "Thử" });
       const text = JSON.stringify(doc.blocks);
       expect(text).not.toMatch(/Tiền thuế|thuế GTGT/i);

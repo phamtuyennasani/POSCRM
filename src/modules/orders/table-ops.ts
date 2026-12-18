@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { Tx } from "@/lib/db";
+import { transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { badRequest, conflict, ruleViolation } from "@/lib/errors";
 import { mulRatio } from "@/lib/money";
@@ -195,7 +195,7 @@ export async function moveTable(
 ) {
   const input = moveTableSchema.parse(raw);
   const notice = await noticeOn(actor.branchId, input.notifyKitchen);
-  const result = await runIdempotent(null, actor.branchId, "order.move_table", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     assertNotApp(order, "xếp bàn");
     if (order.type !== "DINE_IN")
@@ -260,7 +260,7 @@ export async function detachTable(
   version: number | null,
   tableId: string,
 ) {
-  const result = await runIdempotent(null, actor.branchId, "order.detach_table", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const seats = await seatsOf(tx, orderId);
     const seat = seats.find((s) => s.tableId === tableId);
@@ -309,7 +309,7 @@ export async function changeOrderType(
 ) {
   const input = changeTypeSchema.parse(raw);
   const notice = await noticeOn(actor.branchId, input.notifyKitchen);
-  const result = await runIdempotent(null, actor.branchId, "order.change_type", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     assertNotApp(order, "đổi loại");
     if (order.type === input.type) throw badRequest("Đơn đã là loại này");
@@ -381,7 +381,8 @@ export async function mergeOrders(
 ) {
   const input = mergeSchema.parse(raw);
   const notice = await noticeOn(actor.branchId, input.notifyKitchen);
-  const result = await runIdempotent(idempotencyKey, actor.branchId, "order.merge", async (tx) => {
+  const req = { targetId, version, input };
+  const result = await runIdempotent(idempotencyKey, actor, "order.merge", req, async (tx) => {
     const ids = [targetId, ...input.sourceOrderIds];
     if (new Set(ids).size !== ids.length)
       throw badRequest("Đơn nguồn bị trùng hoặc trùng với đơn đích");
@@ -566,7 +567,8 @@ export async function splitOrder(
   const input = splitSchema.parse(raw);
   const toTable = input.target.kind === "table";
   const notice = toTable && (await noticeOn(actor.branchId, input.notifyKitchen));
-  const result = await runIdempotent(idempotencyKey, actor.branchId, "order.split", async (tx) => {
+  const req = { orderId, version, input };
+  const result = await runIdempotent(idempotencyKey, actor, "order.split", req, async (tx) => {
     const source = await lockOrder(tx, actor.branchId, orderId, version);
     assertNotApp(source, "tách");
     assertUnpaid(source, "tách");

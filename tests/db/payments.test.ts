@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
+import { Prisma } from "@/generated/prisma/client";
 import { findSession } from "@/modules/auth/session";
 import { actorOf } from "@/server/auth";
 import { saveProduct } from "@/modules/menu/products";
@@ -271,6 +272,59 @@ describe("T1B.9 thu tiền nhiều hình thức", () => {
 });
 
 describe("T1B.10 chống bấm hai lần", () => {
+  it("đơn mở trước khi nâng cấp vẫn hiển thị, thu và chốt theo giá đã cộng thuế", async () => {
+    try {
+      await updateSettings(actor, { "tax.pricesIncludeTax": false });
+      const o = await dineIn([{ productId: ids.beef }]);
+      const { totals } = await getOrder(actor.branchId, o.id);
+      expect(totals.taxAdded).toBeGreaterThan(0);
+      await prisma.order.update({ where: { id: o.id }, data: { pricingSnapshot: Prisma.DbNull } });
+      await updateSettings(actor, { "tax.pricesIncludeTax": true });
+      expect((await getOrder(actor.branchId, o.id)).totals).toEqual(totals);
+      const result = await pay(o.id, "CASH", totals.total, { print: false, openDrawer: false });
+      expect(result.completed).toBe(true);
+      expect((await getOrder(actor.branchId, o.id)).totals).toEqual({
+        ...totals,
+        paidTotal: totals.total,
+      });
+    } finally {
+      await updateSettings(actor, { "tax.pricesIncludeTax": true });
+    }
+  });
+
+  it("không xác nhận nhầm đơn, số tiền, người thu hoặc thao tác khi dùng lại mã", async () => {
+    const a = await dineIn([{ productId: ids.beef }]);
+    const b = await dineIn([{ productId: ids.beef }]);
+    const key = `pay-check-${a.id}`;
+    const send = (id: string, amount = 165000) =>
+      paymentsRoute.POST(
+        request(`/api/orders/${id}/payments`, {
+          token: cashierToken,
+          headers: { "idempotency-key": key },
+          body: { amount, methodId: method.CASH, print: false, openDrawer: false },
+        }),
+        params({ id }),
+      );
+    // Hai máy đến cùng lúc phải kiểm tra cả nhánh tranh chấp khóa duy nhất.
+    const replies = await Promise.all([send(a.id), send(b.id)]);
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
+    const [paid, unpaid] = replies[0].ok ? [a.id, b.id] : [b.id, a.id];
+    expect((await send(unpaid)).status).toBe(409);
+    expect((await send(paid, 100000)).status).toBe(409);
+    expect((await send(paid)).status).toBe(200);
+    await expect(
+      pay(paid, "CASH", 165000, { print: false, openDrawer: false }, key),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(completeOrder(actor, unpaid, null, {}, key)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    // Mã lưu trước khi nâng cấp thiếu nội dung để đối chiếu, không được trả lại kết quả cũ.
+    await prisma.idempotencyKey.update({ where: { key }, data: { requestHash: null } });
+    expect((await send(paid)).status).toBe(409);
+    expect(await row(unpaid)).toMatchObject({ status: "OPEN", paidTotal: 0 });
+    expect(await prisma.payment.count({ where: { orderId: { in: [a.id, b.id] } } })).toBe(1);
+  });
+
   it("cùng mã chống trùng chỉ tạo một khoản thu; khác mã mà cùng phiên bản thì bị báo xung đột", async () => {
     const o = await dineIn([{ productId: ids.rice, quantity: 2 }]);
     const v = (await row(o.id)).version;
@@ -410,6 +464,13 @@ describe("1B.3.2 in tạm tính", () => {
     expect(floor.orders.find((x) => x.id === o.id)?.provisional).toBe(true);
 
     const job = await printJob(`print:provisional:${o.id}:1`);
+    expect(texts(job!.doc)).toEqual(
+      expect.arrayContaining([
+        "TỔNG TẠM TÍNH | 180.000",
+        "Đã thanh toán | 30.000",
+        "CÒN PHẢI TRẢ | 150.000đ",
+      ]),
+    );
     const qr = job!.doc.blocks.find((b) => b.type === "qr") as { data: string } | undefined;
     expect(qr).toBeTruthy();
     const decoded = parseVietQr(qr!.data);

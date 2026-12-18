@@ -216,8 +216,9 @@ export async function createRefund(
 
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "refund.create",
+    { input, approvedBy: approvedBy?.id },
     async (tx) => {
       // Khóa hóa đơn: hai máy cùng hoàn một hóa đơn thì máy sau tính trên phần còn lại
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${input.orderId} FOR UPDATE`;
@@ -252,7 +253,7 @@ export async function createRefund(
           kind === "ADJUST"
             ? refundAdjustmentLines(
                 calc.items.map((i) => ({ ...i, quantity: i.quantity / 1000 })),
-                { method: s["tax.method"], pricesIncludeTax: s["tax.pricesIncludeTax"] },
+                view.totals.tax,
               )
             : null;
         const c = await tx.eInvoiceCorrection.create({

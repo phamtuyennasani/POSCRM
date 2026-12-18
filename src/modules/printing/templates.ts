@@ -106,7 +106,7 @@ const billDefaults: Omit<BillOptions, "title" | "showPayments" | "showPaymentQr"
     showGuestCount: true,
     showCashier: true,
     showTime: true,
-    showUnitPrice: false,
+    showUnitPrice: true,
     showModifiers: true,
     showComboItems: true,
     showNotes: false,
@@ -221,7 +221,12 @@ const billSections = (kind: "RECEIPT" | "PROVISIONAL"): TemplateSection[] => [
   {
     title: "Danh sách món",
     fields: [
-      { key: "showUnitPrice", label: "Cột đơn giá", type: "switch" },
+      {
+        key: "showUnitPrice",
+        label: "Đơn giá",
+        type: "switch",
+        hint: "Khổ 80 mm có cột riêng. Khổ 58 mm in số lượng × đơn giá dưới tên món.",
+      },
       { key: "showModifiers", label: "Topping, cỡ món", type: "switch" },
       { key: "showComboItems", label: "Món trong combo", type: "switch" },
       { key: "showNotes", label: "Ghi chú món", type: "switch" },

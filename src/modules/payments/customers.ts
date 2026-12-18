@@ -1,11 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
+import { prisma, transaction } from "@/lib/db";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { lockOrder, notify } from "@/modules/orders/orders";
 import { matchesSearch } from "@/lib/text";
-import { runIdempotent } from "@/modules/system/idempotency";
 
 // Gắn khách hàng vào đơn (1B.3.8): tìm theo số điện thoại, thêm khách mới ngay tại chỗ.
 // GĐ1 chỉ cần tên và số điện thoại; điểm, hạng, lịch sử ăn uống làm ở GĐ3.
@@ -97,7 +96,7 @@ export async function setOrderCustomer(
   version: number | null,
   customerId: string | null,
 ) {
-  const result = await runIdempotent(null, actor.branchId, "order.customer", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const customer = customerId
       ? await tx.customer.findFirst({

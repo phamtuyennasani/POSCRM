@@ -1,4 +1,21 @@
 import { expect, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+/** Chuẩn bị dữ liệu thử bằng chính phiên của trang đã đăng nhập. */
+export async function call<T>(page: Page, method: string, url: string, data?: unknown): Promise<T> {
+  const r = await page.request.fetch(url, {
+    method,
+    data,
+    headers: { origin: new URL(page.url()).origin, "idempotency-key": randomUUID() },
+  });
+  expect(r.ok(), `${method} ${url}: ${await r.text()}`).toBe(true);
+  return (await r.json()) as T;
+}
+
+export async function ensureShift(page: Page) {
+  const { shift } = await call<{ shift: unknown }>(page, "GET", "/api/shifts/current");
+  if (!shift) await call(page, "POST", "/api/shifts", { openingCash: 1_000_000 });
+}
 
 // Tài khoản mẫu lấy từ prisma/seed.ts (chỉ dùng trên máy lập trình).
 export const SEED = {

@@ -13,7 +13,7 @@ import { getSettings } from "@/modules/settings/settings";
 import { publish } from "@/modules/realtime/bus";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { priceOrder, resolveTaxRate, type PricingSettings } from "./pricing";
-import { priceInput } from "./price-input";
+import { priceInput, type PricingSnapshot } from "./price-input";
 import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
@@ -139,9 +139,17 @@ export async function recalcOrder(tx: Tx, orderId: string) {
     where: { id: orderId },
     include: { discount: true, surcharges: { orderBy: { createdAt: "asc" } } },
   });
-  const items = await tx.orderItem.findMany({ where: { orderId } });
+  const items = await tx.orderItem.findMany({
+    where: { orderId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
   const settings = await pricingSettings(order.branchId, order);
   const result = priceOrder(priceInput(items, order.discount, order.surcharges, settings));
+  // Ghi cùng giao dịch với tổng tiền. Thu tiền luôn dùng đúng lần tính cuối của đơn.
+  const snapshot: PricingSnapshot = {
+    tax: { method: settings.taxMethod, pricesIncludeTax: settings.pricesIncludeTax },
+    price: result,
+  };
   // Đã thu một phần thì không cho tổng xuống dưới số đã thu (KE-HOACH 5.4); hoàn tiền làm ở GĐ2
   if (result.total < order.paidTotal)
     throw ruleViolation(
@@ -174,6 +182,7 @@ export async function recalcOrder(tx: Tx, orderId: string) {
       taxAdded: result.taxAdded,
       rounding: result.rounding,
       total: result.total,
+      pricingSnapshot: snapshot as unknown as Prisma.InputJsonValue,
     },
   });
   return result;
@@ -202,7 +211,7 @@ export async function openOrder(
   } else if (channelId || appOrderCode) throw badRequest("Chỉ đơn từ app mới ghi mã đơn của app");
   const settings = await getSettings(branchId);
   const day = businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]);
-  const result = await runIdempotent(idempotencyKey, branchId, "order.open", async (tx) => {
+  const result = await runIdempotent(idempotencyKey, actor, "order.open", input, async (tx) => {
     const tables = await tx.diningTable.findMany({
       where: { id: { in: input.tableIds }, branchId, deletedAt: null, active: true },
     });
@@ -605,8 +614,9 @@ export async function addItems(
   const items = z.array(newItemSchema).min(1).max(100).parse(raw);
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "order.add_items",
+    { orderId, version, items },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       const ids = await insertItems(tx, actor, orderId, order.businessDay, items);
@@ -641,8 +651,9 @@ export async function addCustomItem(
   const input = customItemSchema.parse(raw);
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "order.custom_item",
+    { orderId, input, approvedBy: approvedBy?.id },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, null);
       if (input.stationId) {
@@ -705,7 +716,7 @@ export async function updateItem(
   raw: z.input<typeof updateItemSchema>,
 ) {
   const input = updateItemSchema.parse(raw);
-  const result = await runIdempotent(null, actor.branchId, "order.update_item", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
     if (!item || item.parentId) throw notFound("Không tìm thấy dòng món");
@@ -762,7 +773,7 @@ export async function removeDraftItem(
   version: number | null,
   itemId: string,
 ) {
-  const result = await runIdempotent(null, actor.branchId, "order.remove_item", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId, parentId: null } });
     if (!item) throw notFound("Không tìm thấy dòng món");
@@ -787,7 +798,7 @@ export async function setWeight(
 ) {
   const weight = toMilli(weightRaw);
   if (weight <= 0 || weight > 999_000) throw badRequest("Số cân không hợp lệ");
-  const result = await runIdempotent(null, actor.branchId, "order.weigh", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
     if (!item || !item.byWeight) throw badRequest("Món này không bán theo cân");
@@ -820,7 +831,8 @@ export async function sendToKitchen(
   version: number | null,
   idempotencyKey?: string | null,
 ) {
-  const result = await runIdempotent(idempotencyKey, actor.branchId, "order.send", async (tx) => {
+  const req = { orderId, version };
+  const result = await runIdempotent(idempotencyKey, actor, "order.send", req, async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const r = await sendDraftsInTx(tx, actor, order);
     return { ...r, version: order.version };
@@ -888,7 +900,7 @@ export async function cancelItem(
   approvedBy: { id: string; name: string } | null,
 ) {
   const input = cancelItemSchema.parse(raw);
-  const result = await runIdempotent(null, actor.branchId, "order.cancel_item", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({
       where: { id: itemId, orderId, parentId: null },
@@ -1012,7 +1024,7 @@ export async function cancelOrder(
   approvedBy: { id: string; name: string } | null,
 ) {
   if (!reason.trim()) throw badRequest("Phải nhập lý do hủy đơn");
-  const result = await runIdempotent(null, actor.branchId, "order.cancel", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     if (order.paidTotal > 0)
       throw ruleViolation("Đơn đã thu tiền, không hủy được. Dùng chức năng hoàn tiền.");
@@ -1081,7 +1093,7 @@ export async function serveItem(
   itemId: string,
   qtyRaw?: number | string,
 ) {
-  const result = await runIdempotent(null, actor.branchId, "order.serve", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
     if (!item) throw notFound("Không tìm thấy dòng món");
@@ -1127,7 +1139,7 @@ export async function returnItem(
 ) {
   const qty = toMilli(qtyRaw);
   if (qty <= 0) throw badRequest("Số lượng trả lại không hợp lệ");
-  const result = await runIdempotent(null, actor.branchId, "order.return", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId, parentId: null } });
     if (!item || item.status === "CANCELLED") throw notFound("Không tìm thấy dòng món");

@@ -739,6 +739,8 @@ model Order {
   rounding       Int @default(0) // số tiền làm tròn (+/-)
   total          Int @default(0) // tổng phải trả
   paidTotal      Int @default(0) @map("paid_total")
+  // Cùng lần tính với total. Đơn đã đóng giữ nguyên chi tiết dù quán đổi thuế, làm tròn.
+  pricingSnapshot Json? @map("pricing_snapshot")
 
   provisionalCount   Int       @default(0) @map("provisional_count") // số lần in tạm tính
   provisionalAt      DateTime? @map("provisional_at") // lần in gần nhất
@@ -985,11 +987,12 @@ model ItemReturn {
 
 // Mã chống trùng (KE-HOACH nguyên tắc 8): cùng một lệnh gửi lại chỉ chạy một lần, trả lại kết quả cũ.
 model IdempotencyKey {
-  key       String   @id @db.VarChar(100)
-  branchId  String   @map("branch_id") @db.Char(26)
-  scope     String   @db.VarChar(50)
-  response  Json
-  createdAt DateTime @default(now()) @map("created_at")
+  key         String   @id @db.VarChar(100)
+  branchId    String   @map("branch_id") @db.Char(26)
+  scope       String   @db.VarChar(50)
+  requestHash String?  @map("request_hash") @db.Char(64)
+  response    Json
+  createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
   @@map("idempotency_keys")

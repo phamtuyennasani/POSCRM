@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,6 +14,7 @@ import {
   dataSummary,
   dbParts,
   mysqlQuery,
+  restoreDatabase,
   restoreFromBackup,
   tableCount,
   verifyBackup,
@@ -105,6 +106,21 @@ afterAll(async () => {
 });
 
 describe("T1B.25 sao lưu tự động", () => {
+  it("thiếu công cụ MySQL thì báo cấu hình, không thoát tiến trình hay để lại file dở", async () => {
+    const dest = path.join(root, "thieu-cong-cu");
+    const sql = path.join(root, "rong.sql");
+    await writeFile(sql, "");
+    vi.stubEnv("MYSQL_BIN_DIR", path.join(root, "khong-co-mysql"));
+    try {
+      await expect(backupDatabase(TEST_URL, dest)).rejects.toThrow(/mysqldump.*MYSQL_BIN_DIR/);
+      expect(await readdir(dest)).toEqual([]);
+      await expect(mysqlQuery(TEST_URL, "SELECT 1")).rejects.toThrow(/mysql.*MYSQL_BIN_DIR/);
+      await expect(restoreDatabase(TEST_URL, sql)).rejects.toThrow(/mysql.*MYSQL_BIN_DIR/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("chưa có bản nào thì cảnh báo", async () => {
     const s = await backupStatus(branchId);
     expect(s.lastOkAt).toBeNull();

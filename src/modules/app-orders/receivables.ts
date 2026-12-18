@@ -343,8 +343,9 @@ export async function receivePayout(
   const ids = [...new Set(input.lineIds)];
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "app_receipt.create",
+    input,
     async (tx) => {
       const channel = await tx.salesChannel.findFirst({
         where: { id: input.channelId, branchId: actor.branchId, kind: "APP" },

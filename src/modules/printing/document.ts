@@ -4,11 +4,31 @@
 export type Align = "left" | "center" | "right";
 
 export type PrintBlock =
-  | { type: "text"; text: string; align?: Align; size?: number; bold?: boolean; invert?: boolean }
-  | { type: "row"; left: string; right: string; size?: number; bold?: boolean; leftWidth?: number }
+  | {
+      type: "text";
+      text: string;
+      align?: Align;
+      size?: number;
+      bold?: boolean;
+      invert?: boolean;
+      ruled?: boolean;
+      indent?: number;
+    }
+  | {
+      type: "row";
+      left: string;
+      right: string;
+      size?: number;
+      bold?: boolean;
+      leftWidth?: number;
+      total?: boolean;
+      caption?: string; // chú thích ngay dưới số tiền, cùng khung với dòng tổng
+    }
   | {
       type: "cols";
       cols: { text: string; width: number; align?: Align }[];
+      table?: "items" | "tax" | "kitchen";
+      header?: boolean;
       size?: number;
       bold?: boolean;
     }

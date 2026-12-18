@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { prisma, type Tx } from "@/lib/db";
+import { prisma, transaction, type Tx } from "@/lib/db";
 import { badRequest, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
 import { formatMoney } from "@/lib/format";
@@ -168,8 +168,9 @@ export async function collectPayment(
   const settings = await getSettings(actor.branchId);
   const result = await runIdempotent<CollectResult>(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "payment.collect",
+    { orderId, version, input },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       // Chưa mở ca thì không thu tiền; mọi khoản thu gắn với ca đang mở (KE-HOACH 5.4)
@@ -330,8 +331,9 @@ export async function completeOrder(
   const settings = await getSettings(actor.branchId);
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "order.complete",
+    { orderId, version, input },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       const shift = await requireShift(tx, actor.branchId);
@@ -384,7 +386,7 @@ export async function voidPayment(
   reason: string,
   approvedBy: { id: string; name: string } | null,
 ) {
-  const result = await runIdempotent(null, actor.branchId, "payment.void", async (tx) => {
+  const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     // Tiền trả lại khách lấy từ két của ca đang mở, nên khoản hủy tính vào ca này (KE-HOACH 5.4)
     const shift = await requireShift(tx, actor.branchId, "hủy khoản đã thu");
@@ -424,14 +426,9 @@ export async function voidPayment(
 // ───────────────────────────── In tạm tính, in hóa đơn ─────────────────────────────
 
 async function billData(branchId: string, orderId: string, cashier: string | null) {
-  const s = await getSettings(branchId);
   const view = await getOrder(branchId, orderId);
-  const data = billDataFromView(
-    view,
-    { method: s["tax.method"], pricesIncludeTax: s["tax.pricesIncludeTax"] },
-    { cashier },
-  );
-  return { s, view, data };
+  const data = billDataFromView(view, { cashier });
+  return { view, data };
 }
 
 /** Mã chuyển khoản của quán cho số tiền còn phải thu, nếu đã cài tài khoản nhận (1B.3.5). */
@@ -466,8 +463,9 @@ export async function printProvisional(
   const settings = await getSettings(actor.branchId);
   const result = await runIdempotent(
     idempotencyKey,
-    actor.branchId,
+    actor,
     "order.provisional",
+    { orderId, version },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       await assertPayable(tx, orderId);
