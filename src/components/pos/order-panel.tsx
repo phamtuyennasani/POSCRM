@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { CustomerDialog } from "./payment-dialogs";
 import {
   ArrowRightLeft,
   BadgePercent,
@@ -79,6 +80,7 @@ export function OrderPanel() {
     priceInfo,
   } = usePos();
   const [prefs] = usePosPrefs();
+  const [customerDialog, setCustomerDialog] = useState(false);
   const title = useOrderTitle();
   const now = useNow();
 
@@ -177,7 +179,28 @@ export function OrderPanel() {
           </div>
           <span className="shrink-0 text-xs text-subtle">{order.code}</span>
         </div>
+        {order.customer && (
+          <p className="mt-1 text-sm text-ink-2">
+            <strong>{order.customer.name}</strong> · {order.customer.tier ?? "Thành viên"} ·{" "}
+            {formatMoney(order.customer.points)} điểm
+            {order.customer.note && (
+              <span className="block truncate text-gold-900" title={order.customer.note}>
+                {order.customer.note}
+              </span>
+            )}
+          </p>
+        )}
+        {customerDialog && <CustomerDialog onClose={() => setCustomerDialog(false)} />}
         <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+          {can(P.ORDER) && !order.reservationId && !t.paidTotal && !order.appOrderCode && (
+            <button
+              type="button"
+              className="text-brand-700 hover:underline"
+              onClick={() => setCustomerDialog(true)}
+            >
+              {order.customer ? "Đổi khách" : "Chọn khách"}
+            </button>
+          )}
           <button
             type="button"
             className="text-brand-700 hover:underline"
@@ -370,11 +393,15 @@ export function OrderPanel() {
           <Row label="Tiền hàng" value={formatMoney(t.itemsTotal)} />
           {t.orderDiscount ? (
             <Row
-              label={`Giảm giá đơn${
-                order.discount?.type === "PERCENT"
-                  ? ` ${adjustmentText("PERCENT", order.discount.value)}`
-                  : ""
-              }${order.discount?.reason ? ` · ${order.discount.reason}` : ""}`}
+              label={
+                order.benefits?.total
+                  ? "Giảm giá và ưu đãi"
+                  : `Giảm giá đơn${
+                      order.discount?.type === "PERCENT"
+                        ? ` ${adjustmentText("PERCENT", order.discount.value)}`
+                        : ""
+                    }${order.discount?.reason ? ` · ${order.discount.reason}` : ""}`
+              }
               value={`−${formatMoney(t.orderDiscount)}`}
               tone="danger"
             />

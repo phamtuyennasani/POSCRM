@@ -431,6 +431,17 @@ export function PosApp(props: {
     [doSelect, reloadFloor],
   );
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("don");
+    if (!id || !floor.orders.some((o) => o.id === id)) return;
+    url.searchParams.delete("don");
+    const timer = window.setTimeout(() => {
+      window.history.replaceState(window.history.state, "", url.pathname + url.search);
+      doSelect(id, true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [doSelect, floor.orders]);
   const startTakeaway = useCallback(() => {
     const go = () => void openOrder({ type: "TAKEAWAY", tableIds: [], guestCount: 1 }, true);
     const cur = orderRef.current;

@@ -9,6 +9,9 @@ import { cn } from "@/lib/cn";
 import { Pills } from "@/components/ui/tabs";
 import { usePos, type Mode } from "./pos-app";
 import { orderLabel, type FloorOrder } from "./types";
+import Link from "next/link";
+import { Wallet } from "./crm-dialogs";
+import { P } from "@/modules/auth/permissions";
 import { NoShiftBanner } from "./shift-dialogs";
 
 export function ModeToggle() {
@@ -44,6 +47,7 @@ type StatusFilter = "all" | "free" | "busy" | "provisional";
 export function FloorView() {
   const {
     floor,
+    can,
     catalog,
     order,
     tapTable,
@@ -56,6 +60,10 @@ export function FloorView() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [q, setQ] = useState("");
   const now = useNow();
+  const [wallet, showWallet] = useState(false);
+  const bookings = floor.bookings ?? [];
+  const due = now ? bookings.filter((b) => Date.parse(b.startAt) <= +now + 1800000) : [];
+  const late = now ? due.filter((b) => Date.parse(b.startAt) < +now).length : 0;
 
   const orders = useMemo(() => new Map(floor.orders.map((o) => [o.id, o])), [floor.orders]);
   const stateOf = (orderIds: string[]): StatusFilter => {
@@ -93,6 +101,15 @@ export function FloorView() {
   return (
     <div className="flex flex-col gap-4">
       <NoShiftBanner />
+      {wallet && <Wallet close={() => showWallet(false)} />}
+      {can(P.PAYMENT) && due.length > 0 && (
+        <Link
+          className="rounded-xl border border-gold-100 bg-gold-50 p-3 text-sm font-semibold text-gold-900"
+          href="/quan-ly/dat-ban"
+        >
+          Đặt bàn · {due.length - late} lượt sắp đến · {late} phiếu quá giờ · Xem lịch
+        </Link>
+      )}
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
@@ -102,6 +119,23 @@ export function FloorView() {
           <ShoppingBag size={17} /> Bán mang về
           <kbd className="hidden rounded-[5px] bg-gold-100 px-1.5 text-[11px] xl:inline">F2</kbd>
         </button>
+        {can(P.PAYMENT) && (
+          <>
+            <Link
+              className="rounded-xl border border-line-2 bg-white px-4 py-3 text-sm font-semibold hover:bg-soft"
+              href="/quan-ly/dat-ban"
+            >
+              Đặt bàn
+            </Link>
+            <button
+              className="rounded-xl border border-line-2 bg-white px-4 py-3 text-sm font-semibold hover:bg-soft"
+              type="button"
+              onClick={() => showWallet(true)}
+            >
+              Thu nợ, thẻ trả trước
+            </button>
+          </>
+        )}
         {/* Quán chưa khai báo app nào thì không hiện (2.7.1) */}
         {catalog.apps.length ? (
           <button
@@ -233,6 +267,19 @@ export function FloorView() {
                   </span>
                 )}
               </div>
+              {bookings
+                .filter((b) => b.tableId === t.id)
+                .map((b) => (
+                  <span key={b.startAt} className="mt-1 text-xs font-bold text-gold-900">
+                    Đặt{" "}
+                    {new Date(b.startAt).toLocaleTimeString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    · {b.guests} khách
+                  </span>
+                ))}
               {mainName ? (
                 <span className="mt-auto text-[13px] font-semibold text-info-700">
                   Đã gộp vào {mainName} · cùng đơn {o.code}

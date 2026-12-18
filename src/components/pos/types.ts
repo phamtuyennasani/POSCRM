@@ -27,6 +27,7 @@ export interface FloorOrder {
 }
 
 export interface Floor {
+  bookings: { tableId: string | null; startAt: string; guests: number }[];
   areas: { id: string; name: string }[];
   tables: { id: string; name: string; areaId: string; seats: number; orderIds: string[] }[];
   orders: FloorOrder[];

@@ -33,6 +33,7 @@ import { buildVietQr, transferContent } from "@/modules/payments/vietqr";
 import { TaxBlock } from "./tax-block";
 import { OrderDiscountDialog } from "./discount-dialogs";
 import { CustomerDialog, SplitEvenDialog, VoidPaymentDialog } from "./payment-dialogs";
+import { Wallet, Deals, type Credit } from "./crm-dialogs";
 import { usePos } from "./pos-app";
 import type { OrderView } from "./types";
 
@@ -41,7 +42,14 @@ import type { OrderView } from "./types";
 // in hóa đơn, mở két, bàn trống (KE-HOACH 5.4).
 
 type Kind = "CASH" | "BANK" | "CARD" | "APP";
-type Sub = "customer" | "split" | "discount" | { void: OrderView["payments"][number] } | null;
+type Sub =
+  | "wallet"
+  | "deals"
+  | "customer"
+  | "split"
+  | "discount"
+  | { void: OrderView["payments"][number] }
+  | null;
 
 interface PayResult {
   completed: boolean;
@@ -144,17 +152,21 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const total = o?.totals.total ?? 0;
   const paid = o?.totals.paidTotal ?? 0;
   const remaining = Math.max(0, total - paid);
+  const pendingDeposit = Math.min(o?.deposit ?? 0, remaining);
+  const due = remaining - pendingDeposit;
 
   // Chia đều (1B.3.7): đọc lại từ các khoản đã thu để mở lại màn vẫn đúng người đã trả
   const splitPaid = o?.payments.filter((p) => p.splitCount) ?? [];
   const count = splitPaid[0]?.splitCount ?? splitCount;
   const splitBase =
-    total - (o?.payments.filter((p) => !p.splitCount).reduce((s, p) => s + p.amount, 0) ?? 0);
+    total -
+    pendingDeposit -
+    (o?.payments.filter((p) => !p.splitCount).reduce((s, p) => s + p.amount, 0) ?? 0);
   const shares = count ? splitShares(Math.max(0, splitBase), count) : [];
   const paidIdx = new Set(splitPaid.map((p) => p.splitIndex));
   const firstUnpaid = shares.findIndex((_, i) => !paidIdx.has(i + 1)) + 1 || null;
   const pick = count ? (splitPick && !paidIdx.has(splitPick) ? splitPick : firstUnpaid) : null;
-  const target = pick ? Math.min(shares[pick - 1] ?? 0, remaining) : remaining;
+  const target = pick ? Math.min(shares[pick - 1] ?? 0, due) : due;
 
   const defaultEntry =
     kind === "CASH" && setup.payment.defaultAmount === "empty" && !pick ? 0 : target;
@@ -164,8 +176,9 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const change = kind === "CASH" ? Math.max(0, shown - target) : 0;
 
   const bank = kind === "BANK" ? (method?.bank ?? null) : null;
-  const qrData =
-    bank && amount > 0 && amount <= remaining && o
+  const qrData = o?.deposit
+    ? null
+    : bank && amount > 0 && amount <= remaining && o
       ? buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content: o.code })
       : null;
   const qrImg = useQrImage(qrData);
@@ -185,6 +198,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   // Lý do chưa bấm được nút thu
   let blocked: string | null = null;
   if (!method) blocked = "Chưa có hình thức thanh toán nào đang dùng";
+  else if (o?.deposit && remaining > 0) blocked = "Trừ tiền cọc trước khi nhận thêm tiền";
   else if (remaining <= 0) blocked = "Đã thu đủ";
   else if (amount <= 0) blocked = kind === "CASH" ? "Nhập tiền khách đưa" : "Nhập số tiền";
   else if (amount > remaining)
@@ -262,6 +276,27 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     setDone({ order: view, change: r.change, printError: r.printError });
   }
 
+  async function crmPay(crm: Credit, amount: number) {
+    if (busy || !o) return false;
+    if (invoiceOn && !buyerOk) {
+      toast.error("Thông tin hóa đơn công ty chưa đủ");
+      return false;
+    }
+    setBusy(true);
+    const r = await mutate(async (cur) => {
+      const res = await apiFetch<PayResult>("/api/orders/" + cur.id + "/payments", {
+        body: { version: cur.version, amount, crm, buyer: buyerBody(), print, openDrawer: false },
+        idempotencyKey: newKey("credit"),
+      });
+      if (res.completed) await finishWith(res, cur);
+      return res;
+    });
+    setBusy(false);
+    if (!r) return false;
+    resetEntry();
+    toast.success("Đã ghi nhận " + formatMoney(amount) + "đ");
+    return true;
+  }
   async function collect() {
     if (blocked || busy || !method || !o) return;
     setBusy(true);
@@ -470,7 +505,11 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             <Line label="Tiền hàng" value={formatMoney(t.itemsTotal)} />
             {t.orderDiscount ? (
               <Line
-                label={`Giảm giá đơn${o.discount?.type === "PERCENT" ? ` ${adjustmentText("PERCENT", o.discount.value)}` : ""}`}
+                label={
+                  o.benefits?.total
+                    ? "Giảm giá và ưu đãi"
+                    : `Giảm giá đơn${o.discount?.type === "PERCENT" ? ` ${adjustmentText("PERCENT", o.discount.value)}` : ""}`
+                }
                 value={`−${formatMoney(t.orderDiscount)}`}
                 danger
               />
@@ -534,25 +573,89 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             )}
           </div>
 
+          <div className="grid gap-2">
+            {o.deposit > 0 && remaining > 0 && (
+              <Button
+                variant="gold"
+                loading={busy}
+                onClick={() => crmPay({ kind: "DEPOSIT" }, Math.min(o.deposit, remaining))}
+              >
+                Trừ tiền cọc · {formatMoney(Math.min(o.deposit, remaining))}đ
+              </Button>
+            )}
+            {o.deposit > remaining && (
+              <p className="text-sm font-bold text-danger-700">
+                Hoàn cọc thừa cho khách {formatMoney(o.deposit - remaining)}đ
+              </p>
+            )}
+            <Button disabled={!!paid} onClick={() => setSub("deals")}>
+              Khuyến mại, mã giảm giá
+            </Button>
+            {o.benefits?.total ? (
+              <div className="text-sm text-brand-700">
+                {[
+                  o.benefits.tier ? o.benefits.tierName : "",
+                  ...o.benefits.applied.map((m) => m.name),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}{" "}
+                · đã giảm {formatMoney(o.benefits.total)}đ
+              </div>
+            ) : null}
+            {o.customer && !isApp && (
+              <Button
+                variant="soft"
+                disabled={!!o.deposit || remaining <= 0}
+                onClick={() => setSub("wallet")}
+              >
+                Điểm, thẻ trả trước, ghi nợ
+              </Button>
+            )}
+          </div>
           <div className="flex items-center gap-3 rounded-[14px] border border-line px-3.5 py-3">
             <UserRound size={18} className={o.customer ? "text-brand-700" : "text-subtle"} />
             <div className="min-w-0 flex-1 text-sm">
               {o.customer ? (
                 <>
                   <div className="font-semibold">{o.customer.name}</div>
-                  <div className="num text-xs text-subtle">{o.customer.phone}</div>
+                  <div className="num text-xs text-subtle">
+                    {o.customer.phone} · {o.customer.tier ?? "Thành viên"} ·{" "}
+                    {formatMoney(o.customer.points)} điểm
+                  </div>
+                  {o.customer.note && (
+                    <div className="mt-1 text-xs text-gold-900">{o.customer.note}</div>
+                  )}
                 </>
               ) : (
                 <span className="text-subtle">Chưa gắn khách hàng</span>
               )}
             </div>
-            <Button size="sm" variant="soft" onClick={() => setSub("customer")}>
+            <Button
+              size="sm"
+              variant="soft"
+              disabled={!!o.reservationId || !!o.totals.paidTotal}
+              onClick={() => setSub("customer")}
+            >
               {o.customer ? "Đổi" : "Gắn khách"}
             </Button>
           </div>
 
           <div className="flex flex-col gap-3 rounded-[14px] border border-line px-3.5 py-3">
-            <Switch checked={invoiceOn} onChange={setInvoiceOn} text="Xuất hóa đơn công ty" />
+            <Switch
+              checked={invoiceOn}
+              onChange={(v) => {
+                setInvoiceOn(v);
+                if (v && o.customer?.taxCode)
+                  setBuyer({
+                    company: o.customer.company,
+                    taxCode: o.customer.taxCode,
+                    address: o.customer.address,
+                    email: o.customer.email,
+                    buyerName: o.customer.name,
+                  });
+              }}
+              text="Xuất hóa đơn công ty"
+            />
             {invoiceOn ? (
               <div className="grid grid-cols-2 gap-2.5" data-testid="hoa-don-cong-ty">
                 <Field
@@ -935,6 +1038,9 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
           <dl className="flex flex-col gap-1 border-t border-line-soft pt-3 text-sm">
             <Line label="Khách cần trả" value={formatMoney(total)} />
             <Line label="Đã thu" value={formatMoney(paid)} />
+            {pendingDeposit > 0 && (
+              <Line label="Tiền cọc chờ trừ" value={formatMoney(pendingDeposit)} />
+            )}
           </dl>
           <div
             className={cn(
@@ -943,7 +1049,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             )}
           >
             <span className="text-[15px] font-semibold">
-              {remaining > 0 ? "Còn phải thu" : "Đã thu đủ"}
+              {pendingDeposit ? "Còn lại sau cọc" : remaining > 0 ? "Còn phải thu" : "Đã thu đủ"}
             </span>
             <span
               className={cn(
@@ -952,7 +1058,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
               )}
               data-testid="con-phai-thu"
             >
-              {formatMoney(remaining)}đ
+              {formatMoney(due)}đ
             </span>
           </div>
           <div className="mt-1 flex flex-col gap-2.5">
@@ -983,6 +1089,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         </section>
       </div>
 
+      {sub === "wallet" && <Wallet order={o} onPay={crmPay} close={() => setSub(null)} />}
+      {sub === "deals" && <Deals order={o} close={() => setSub(null)} />}
       {sub === "customer" ? <CustomerDialog onClose={() => setSub(null)} /> : null}
       {sub === "discount" ? <OrderDiscountDialog onClose={() => setSub(null)} /> : null}
       {sub === "split" ? (

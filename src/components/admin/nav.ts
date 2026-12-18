@@ -130,7 +130,23 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "Mẫu in", href: "/quan-ly/mau-in", permission: P.MENU, ready: true },
     ],
   },
-  { key: "customers", label: "Khách hàng", icon: "users", phase: "GĐ3" },
+  {
+    key: "customers",
+    label: "Khách hàng",
+    icon: "users",
+    children: [
+      { label: "Khách hàng", href: "/quan-ly/khach-hang", permission: P.CUSTOMER, ready: true },
+      { label: "Tích điểm, hạng", href: "/quan-ly/tich-diem", permission: P.CUSTOMER, ready: true },
+      { label: "Khuyến mại", href: "/quan-ly/khuyen-mai", permission: P.CUSTOMER, ready: true },
+      {
+        label: "Đặt bàn",
+        href: "/quan-ly/dat-ban",
+        permission: P.CUSTOMER,
+        alsoFor: [P.PAYMENT],
+        ready: true,
+      },
+    ],
+  },
   { key: "stock", label: "Kho", icon: "box", phase: "GĐ4" },
   { key: "finance", label: "Tài chính", icon: "wallet", phase: "GĐ4" },
   {

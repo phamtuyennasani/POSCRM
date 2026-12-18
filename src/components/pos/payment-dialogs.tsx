@@ -24,6 +24,8 @@ interface CustomerHit {
   phone: string;
   note: string | null;
   visits: number;
+  tier?: string | null;
+  points?: number;
 }
 
 const phoneText = (p: string) =>
@@ -192,6 +194,8 @@ export function CustomerDialog({ onClose }: { onClose: () => void }) {
                     <div className="num text-[13px] text-subtle">
                       {phoneText(c.phone)}
                       {c.visits ? ` · đã đến ${c.visits} lần` : " · khách mới"}
+                      {c.tier && " · " + c.tier}
+                      {c.points != null && " · " + c.points + " điểm"}{" "}
                       {c.note ? ` · ${c.note}` : ""}
                     </div>
                   </div>
