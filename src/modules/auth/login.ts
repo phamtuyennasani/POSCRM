@@ -14,6 +14,7 @@ export interface LoginInput {
   username?: string;
   secret: string; // PIN hoặc mật khẩu
   branchId?: string;
+  branchCode?: string;
   deviceName?: string | null;
   userAgent?: string | null;
   ip?: string | null;
@@ -148,9 +149,13 @@ export async function checkCredentials(
 }
 
 export async function login(input: LoginInput) {
-  const branch = input.branchId
-    ? await prisma.branch.findUniqueOrThrow({ where: { id: input.branchId } })
-    : await defaultBranch();
+  const branch = input.branchCode
+    ? await prisma.branch.findUnique({ where: { code: input.branchCode } })
+    : input.branchId
+      ? await prisma.branch.findUnique({ where: { id: input.branchId } })
+      : await defaultBranch();
+  if (!branch || branch.deletedAt || !branch.active)
+    throw new LoginError("UNAUTHORIZED", "Không tìm thấy nơi làm việc hoặc tài khoản");
   const { user, settings } = await checkCredentials(
     { userId: input.userId, username: input.username, secret: input.secret, branchId: branch.id },
     { deviceName: input.deviceName, ip: input.ip, purpose: "login" },

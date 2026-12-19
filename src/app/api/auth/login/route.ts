@@ -9,6 +9,7 @@ import { homePathFor } from "@/modules/auth/home";
 const schema = z.object({
   userId: z.string().length(26).optional(),
   branchId: z.string().length(26).optional(),
+  branchCode: z.string().trim().toUpperCase().min(1).max(10).optional(),
   username: z.string().min(1).max(50).optional(),
   secret: z.string().min(1).max(128),
   deviceName: z.string().max(100).optional(),
@@ -21,6 +22,7 @@ export const POST = publicApi(async ({ req }) => {
   const previous = await findSession(meta.token);
   const result = await login({
     branchId: body.branchId,
+    branchCode: body.branchCode,
     userId: body.userId,
     username: body.username,
     secret: body.secret,

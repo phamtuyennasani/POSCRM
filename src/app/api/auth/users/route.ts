@@ -24,6 +24,7 @@ export const GET = publicApi(async () => {
   });
   return {
     branch: { id: branch.id, name: branch.name },
+    multiple: (await prisma.branch.count({ where: { active: true, deletedAt: null } })) > 1,
     status: {
       liveConnections: listenerCount(),
       lastBackup: lastBackup

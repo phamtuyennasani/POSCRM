@@ -1,3 +1,5 @@
+import { login } from "@/modules/auth/login";
+import { findSession } from "@/modules/auth/session";
 import { beforeAll, it, expect } from "vitest";
 import { prisma } from "@/lib/db";
 import { newId } from "@/lib/id";
@@ -35,6 +37,13 @@ beforeAll(async () => {
 it("T6H.6 Chặn chi nhánh chưa phân, giữ địa chỉ xuất hóa đơn và bản sao thực đơn", async () => {
   expect((await memberships(u)).map((o) => o.id)).toContain(c);
   expect(await memberships(newId())).toEqual([]);
+  const cashier = await userId("mai");
+  expect((await memberships(cashier)).some((row) => row.id === c)).toBe(false);
+  const role = await prisma.role.findFirstOrThrow({ where: { branchId: c, code: "WAITER" } });
+  await action(b, { op: "assign", userId: cashier, roleId: role.id, dest: c });
+  const access = await login({ branchCode: "T6H", username: "mai", secret: "1111" });
+  expect(await findSession(access.token)).toMatchObject({ branchId: c, roleCode: "WAITER" });
+  expect((await memberships(cashier)).find((m) => m.id === b)?.role).not.toBe(role.name);
   expect((await getSettings(c))["store.address"]).toBe("22 Phố Thử");
   await expect(
     manageBranch({ ...a(b), userId: newId() }, { op: "copy", dest: c }, newId()),

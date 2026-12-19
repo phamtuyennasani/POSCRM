@@ -111,11 +111,15 @@ export async function branchDesk(u: Viewer, requested?: string) {
   const day = requested ? z.iso.date().parse(requested) : await currentDay(branchId);
   const [users, roles, stock, transfers, totals, local, waiting] = await Promise.all([
     prisma.userBranchRole.findMany({
-      where: { branchId, user: { active: true, deletedAt: null } },
+      where: { branchId, userId: { not: userId }, user: { active: true, deletedAt: null } },
       select: { userId: true, user: { select: { displayName: true } } },
     }),
     prisma.role.findMany({
-      where: { branchId: { in: ids }, deletedAt: null, NOT: { code: "OWNER" } },
+      where: {
+        branchId: { in: ids },
+        deletedAt: null,
+        OR: [{ code: null }, { code: { not: "OWNER" } }],
+      },
       select: { id: true, name: true, branchId: true },
     }),
     prisma.ingredient.findMany({

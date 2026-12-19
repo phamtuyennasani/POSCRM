@@ -26,6 +26,7 @@ interface LoginUser {
 
 interface UsersResponse {
   branch: { id: string; name: string };
+  multiple?: boolean;
   status: {
     liveConnections: number;
     lastBackup: { at: string; ok: boolean } | null;
@@ -42,6 +43,8 @@ export function LoginScreen() {
   const [data, setData] = useState<UsersResponse | null>(null);
   const [selected, setSelected] = useState<string>("");
   const [secret, setSecret] = useState("");
+  const [other, selectBranch] = useState(false),
+    [branchError, showError] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const now = useNow();
@@ -181,6 +184,68 @@ export function LoginScreen() {
           {now ? greeting(now) : "Xin chào"}
         </h1>
         <p className="mt-1 text-base text-subtle">Chọn tên của bạn rồi nhập mã PIN.</p>
+        {data?.multiple && (
+          <button
+            type="button"
+            className="mt-2 self-start font-semibold text-brand-800"
+            onClick={() => {
+              showError("");
+              selectBranch(true);
+            }}
+          >
+            Đăng nhập chi nhánh khác
+          </button>
+        )}
+        {other && (
+          <Dialog open onClose={() => selectBranch(false)} title="Đăng nhập chi nhánh khác">
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (busy) return;
+                setBusy(true);
+                try {
+                  const f = Object.fromEntries(new FormData(e.currentTarget));
+                  const r = await apiFetch<{ home: string }>("/api/auth/login", {
+                    body: { ...f, deviceName: device || undefined },
+                  });
+                  location.assign(r.home);
+                } catch (err) {
+                  showError(errorMessage(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <Input
+                name="branchCode"
+                placeholder="Mã chi nhánh"
+                aria-label="Mã chi nhánh"
+                maxLength={10}
+                required
+              />
+              <Input
+                name="username"
+                placeholder="Tên đăng nhập"
+                aria-label="Tên đăng nhập"
+                autoComplete="username"
+                required
+              />
+              <Input
+                name="secret"
+                type="password"
+                placeholder="Mật khẩu hoặc PIN"
+                aria-label="Mật khẩu hoặc PIN"
+                autoComplete="current-password"
+                required
+              />
+              {branchError && <p role="alert">{branchError}</p>}
+              <Button type="submit" variant="primary" loading={busy}>
+                Đăng nhập
+              </Button>
+            </form>
+          </Dialog>
+        )}
 
         <div className="mt-6 grid grid-cols-2 gap-2.5 short:mt-4 sm:grid-cols-3 xl:grid-cols-4">
           {(data?.users ?? []).map((u) => (
