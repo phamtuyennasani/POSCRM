@@ -1,6 +1,6 @@
 # Giai đoạn 2: Hóa đơn điện tử và vận hành đầy đủ
 
-**Đang làm 2.11.** Đã xong 2.2, 2.3, 2.5, 2.6, 2.7, 2.10 và 2.11.1. Tiếp theo là buổi tập với dữ liệu thử (2.11.2). Phần 2.1 còn chờ kết nối thật (2.1.1). Mục 2.4 chuyển sang GĐ7, 2.8 và 2.9 đã bỏ.
+**Đang làm 2.11.** Đã xong 2.2, 2.3, 2.5, 2.6, 2.7, 2.10, 2.11.1 và 2.11.4. Tiếp theo là buổi tập với dữ liệu thử (2.11.2). Phần 2.1 còn chờ kết nối thật (2.1.1). Mục 2.4 chuyển sang GĐ7, 2.8 và 2.9 đã bỏ.
 
 Điều kiện của giai đoạn này là nghiệm thu Giai đoạn 1. Các mục nghiệm thu Giai đoạn 1 vẫn đang mở.
 
@@ -118,7 +118,7 @@ Quy tắc ở KE-HOACH mục 5.8 "Báo cáo vận hành" (quyết định 87 đ�
 - [x] 2.11.1 Tài liệu hướng dẫn một trang cho thu ngân, phục vụ, bếp · [PDF in A4](../../output/pdf/huong-dan-ca.pdf) · [Bản HTML](../HUONG-DAN-CA.html) (19/12/2026)
 - [ ] 2.11.2 Buổi tập cho nhân viên với dữ liệu thử
 - [ ] 2.11.3 Xóa dữ liệu thử, đặt lại bộ đếm mã chứng từ
-- [ ] 2.11.4 Kế hoạch dự phòng nếu phần mềm lỗi trong giờ bán
+- [x] 2.11.4 [Kế hoạch dự phòng nếu phần mềm lỗi trong giờ bán](../VAN-HANH.md#18-dự-phòng-khi-gặp-sự-cố-trong-giờ-bán) · mẫu ghi tạm và đối chiếu khi hoạt động lại (19/12/2026)
 
 ## Kiểm thử
 
@@ -136,7 +136,7 @@ Quy tắc ở KE-HOACH mục 5.8 "Báo cáo vận hành" (quyết định 87 đ�
 - [x] T2.10 Đơn app: tiền không vào két; báo cáo kênh ra đúng số phải nhận sau chiết khấu (18/12/2026)
 - T2.11 (bỏ) Giao đi: tiền thu hộ và phí giao đối soát đúng
 - [x] T2.12 Báo cáo bất thường: dựng dữ liệu mẫu có đủ các loại dấu hiệu, báo cáo bắt đủ; đơn bình thường không bị liệt kê (18/12/2026)
-- [ ] T2.13 Luồng: thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành
+- [x] T2.13 Luồng thu ngân gọi món, bếp hoàn thành, thu ngân thanh toán, hóa đơn điện tử phát hành một lần qua nhà cung cấp mô phỏng trong tests/db/hoa-don-dien-tu.test.ts (19/12/2026)
 - T2.14 (chuyển sang GĐ7) Yêu cầu thanh toán: bàn đổi trạng thái "Gọi thanh toán", màn thanh toán mở đúng hình thức khách chọn, phục vụ nhận lại xác nhận; thu xong thì bàn trống và yêu cầu đóng
 - T2.15 (chuyển sang GĐ7) Điện thoại phục vụ mất kết nối rồi có lại: món nháp không mất, gửi bếp đúng một lần
 - [x] T2.16 Thay thế, điều chỉnh, hủy hóa đơn đã phát hành: cần quyền và lý do, gửi nhà cung cấp đúng một lần, hóa đơn gốc đổi trạng thái (15/12/2026)

@@ -279,3 +279,54 @@ Mở két khi không thu tiền, ví dụ đổi tiền lẻ: trên màn thu ng�
 3. Bấm **Nhận bàn**. Đơn mở với khách và các món ở trạng thái nháp. Nếu món hết hoặc cần chọn cỡ, sau khi nhận bàn báo lỗi, chọn **Nhận bàn và chọn lại món tại quầy**. Đọc danh sách trong ghi chú, nhập lại món và kiểm tra với khách trước khi gửi bếp.
 4. Kiểm tra ưu đãi trước khi bấm **Trừ tiền cọc**. Tạm tính và mã QR đã trừ cọc đang giữ. Ví dụ đơn 25.000đ được giảm 2.500đ và đã cọc 10.000đ thì chỉ thu thêm **12.500đ**. Nếu cọc lớn hơn tiền đơn, hoàn phần dư. Chuyển khoản hoàn tiền do nhân viên thực hiện ngoài ứng dụng.
 5. Nếu nhận nhầm, hủy đơn chưa thu tiền để trả phiếu về lịch cùng tiền cọc. Khi hủy phiếu, nhập lý do và phần giữ lại. Phần còn lại trả khách. Kiểm tra phiếu thu chi tiền mặt trong ca và phần cọc giữ lại ở báo cáo khách hàng.
+
+## 17. Kho và tài chính
+
+### Trước khi bật trừ kho
+
+1. Sao lưu, kiểm tra bản sao rồi cập nhật bằng `pnpm db:deploy`, `pnpm db:generate` và `pnpm build`. Khởi động lại ứng dụng sau khi dựng. Migration `20261219073000_kho_tai_chinh` thêm sổ kho và quỹ, giữ các chứng từ cũ. Không chạy lệnh tạo dữ liệu mẫu tại quán.
+2. Vào **Quản lý → Kho → Nguyên liệu**. Khai báo mã, nhóm, loại, đơn vị cơ sở, giá vốn ban đầu và tồn tối thiểu, tối đa. Ví dụ, nếu dùng chai và mua thùng, nhập đơn vị cơ sở là chai rồi thêm quy đổi 1 thùng bằng 24 chai. Giữ độ chính xác đến 0,001 đơn vị. Dùng g hoặc ml nếu định lượng quá nhỏ.
+3. Chọn giá bình quân để tính chi phí xuất theo giá trị tồn chia cho số lượng trước khi xuất. Giá cố định dùng đơn giá đã khai báo. Loại, đơn vị cơ sở và cách tính vốn của mã đã tạo được giữ nguyên để đọc được lịch sử. Khi chưa có tồn dương, chương trình dùng giá ban đầu. Kiểm tra giá này trước khi cho phép bán âm.
+4. Trong **Định lượng, giá vốn**, chọn món, cỡ hoặc topping. Nhập lượng nguyên liệu cho **một** đơn vị bán. Cỡ có công thức riêng sẽ dùng công thức đó, các cỡ còn lại dùng công thức món. Combo đã trừ theo món con, chỉ khai báo nguyên liệu riêng của dòng combo nếu có dùng thêm. Với bán thành phẩm, khai báo lượng nguyên liệu thô để làm ra một đơn vị thành phẩm và khai báo lượng thành phẩm trong món.
+5. Có thể tải tệp mẫu từ **Nhập Excel**. Mỗi tệp tối đa 300 dòng và 5 MB. Dùng ID ở trang danh mục của tệp, giữ nguyên hàng tiêu đề. Khi nhập định lượng, ghi đủ thành phần của từng món cần thay thế. Mã không hợp lệ sẽ làm cả lần nhập bị từ chối. Nhập hàng bằng Excel tạo phiếu tạm.
+6. Đếm hàng, vào **Kiểm kho**, nhập số thực tế. Để trống những dòng chưa kiểm. Nhập 0 khi đã xác nhận không còn hàng. Soát chênh lệch, chọn **Cân bằng kho**. Nếu có phát sinh trong lúc kiểm, tải lại và đếm lại trước khi cân bằng.
+7. Đối chiếu tồn, chạy thử trên dữ liệu riêng rồi người có quyền hệ thống bật **Bật trừ kho và cảnh báo**. Chỉ đơn thu đủ tiền sau lúc bật mới được xếp hàng trừ kho. **Cho bán khi hết tồn** cho phép bán thiếu và báo cho thu ngân. Khi tắt tùy chọn này, phần mềm kiểm tra lại lúc thu đủ, kể cả lượng của đơn đã thanh toán còn chờ xuất kho.
+
+### Ghi nhận phát sinh
+
+- **Nhập hàng**. Tạo nhà cung cấp và công nợ đầu kỳ trước. Chọn số lượng theo đơn vị mua, nhập giá mỗi đơn vị, giảm giá chung và phí nhập. Chi phí được chia theo giá trị hàng, phần tiền trả ngay ghi vào quỹ đã chọn. Phiếu tạm có thể mở lại, kiểm tra và hoàn thành một lần. Phiếu nhập có thể tạo từ danh sách gợi ý. Hãy kiểm tra lại giá và nhà cung cấp khi dùng gợi ý.
+- **Trả hàng nhập**. Mở phiếu đã hoàn thành, chọn **Trả hàng** tại từng dòng, nhập số lượng bằng đơn vị cơ sở. Công nợ giảm theo giá sau chiết khấu, chưa tính phí vận chuyển. Nếu số dư âm, nhà cung cấp còn nợ lại quán. Vào **Nhà cung cấp → Trả nợ** để lập phiếu chi khi thanh toán công nợ.
+- **Thẻ kho, chứng từ**. Chọn nguyên liệu và kỳ để xem nguồn biến động. Tab xuất hủy và dùng nội bộ cần lý do. Phiếu sản xuất trừ nguyên liệu thô, cộng bán thành phẩm. Gợi ý nhập dùng mức tiêu thụ từ bán hàng trừ phần hoàn trong 7 ngày gần nhất, so với định mức tồn, rồi bù tới mức tối đa nếu đã khai báo.
+- **Kiểm đồ trước thanh toán**. Với hàng còn sử dụng được, đánh dấu nhập lại để loại phần khách trả ra khỏi lượng bán. Nếu bỏ dấu, phần đó ghi hao hụt. Hủy món đang chế biến hoặc đã làm xong cũng ghi hao hụt. **Hoàn tiền sau thanh toán** chỉ cộng kho khi chọn ô tương ứng. Tách phiếu nếu chỉ một số món hoàn có thể nhập lại. Số lượng và giá vốn lấy từ lần bán gốc.
+- **Tài chính → Sổ quỹ**. Người có quyền quản lý kho và xem báo cáo toàn chi nhánh tạo quỹ tiền mặt, ngân hàng hoặc ví. Nhập số dư tại thời điểm mở sổ. Chọn một quỹ mặc định mỗi loại. Chỉ giao dịch mới sau cấu hình được ghi tự động. Chuyển khoản, thẻ và tiền app nhận khi đối soát vào ngân hàng. Tiền cọc vào sổ khi nhận, lúc trừ cọc trên đơn không thu lại. Phiếu chi lương được tính vào chi phí. Chấm công, tính lương và trả lương từ bảng lương thuộc GĐ5.
+- **Lãi lỗ**. Xem tháng, quý, năm đến hôm nay hoặc chọn khoảng ngày. Doanh thu lấy tổng tiền đơn đã thu đủ trừ hoàn tiền. Báo cáo chia tổng đơn theo tỷ trọng thành tiền từng món. Lãi theo kênh trừ phí và chiết khấu app. Tiền nhập hàng vào tồn kho, giá vốn được tính khi bán. Chuyển quỹ và trả nợ không làm tăng chi phí. Các khoản ngoài bán hàng chỉ tính khi được đánh dấu. Lợi nhuận là số quản trị tạm tính khi còn đơn chờ, thiếu công thức hoặc chưa phản ánh đủ chi phí.
+- **Ghi lùi ngày và khóa sổ**. Chỉ người có quyền hệ thống được ghi lùi ngày nhập, kiểm, hủy và xuất nội bộ. Sổ tính theo ngày chứng từ, không định giá lại các lần xuất đã chốt sau đó. Không đổi ngày hóa đơn bán. Hoàn tất phiếu tạm, kiểm tra hàng đợi, quỹ và đối chiếu chứng từ trước khi khóa. Khóa đến hết ngày đã chọn, tối đa đến hôm qua. Giao diện không có thao tác mở khóa.
+
+## 18. Dự phòng khi gặp sự cố trong giờ bán
+
+**Trưởng ca** ghi giờ bắt đầu, người phụ trách và bàn đang dở. Chỉ định một thu ngân giữ sổ tạm và một người chuyển phiếu cho bếp. Đặt sẵn giấy, bút, bảng giá và số liên hệ quản lý cạnh két. Thống nhất từng máy hoặc từng bàn đang dùng phần mềm hay ghi giấy, tránh hai người nhập cùng một đơn.
+
+| Tình huống | Việc làm ngay | Kiểm tra trước khi tiếp tục |
+|---|---|---|
+| Một máy treo hoặc mất wifi | Chuyển sang máy còn hoạt động. Tìm đúng bàn và mã đơn. | Xem lần gọi món và khoản thu cuối đã lưu chưa. Đừng bấm lại nếu chưa rõ kết quả. |
+| Mất internet, mạng nội bộ vẫn chạy | Tiếp tục bán trên mạng nội bộ. Ghi riêng các khoản chuyển khoản đang chờ xác minh. | Khi có mạng, kiểm tra tiền thực nhận và danh sách hóa đơn điện tử còn chờ. |
+| Máy in hoặc màn bếp ngừng hoạt động | Bếp đọc lại mã đơn và món đã nhận. Với món chưa nhận, chuyển phiếu giấy có giờ và số thứ tự. | So với hàng đợi trước khi in lại. Đánh dấu các món đã làm để bếp không làm thêm khi phiếu in muộn. |
+| Chưa rõ thanh toán thành công | Giữ lại mã đơn, giờ, số tiền, hình thức và mã giao dịch. Kiểm tra lịch sử khoản thu và số còn phải trả. | Đối chiếu tiền thực nhận. Khoản chưa rõ giao trưởng ca xác minh trước khi thu tiếp hoặc hoàn tiền. |
+| Nhiều máy cùng mất kết nối hoặc mất điện | Thử địa chỉ kiểm tra ở [mục 4](#4-kiểm-tra-sức-khỏe) từ máy chủ. Nếu không thao tác được, chuyển sang sổ tạm. | Người phụ trách kiểm tra nguồn điện, mạng, MySQL và dịch vụ POS. Tránh xóa dữ liệu, đặt lại bộ đếm hay phục hồi đè lên dữ liệu đang bán. |
+
+### Mẫu ghi tạm
+
+Mỗi đơn một số liên tiếp theo ca, ví dụ **T-001**. Dùng cùng số cho phiếu bếp và phiếu thu. Ghi mã đơn POS nếu đã có. Ghi từng lần gọi thêm, hủy, trả món và từng khoản khách đưa. Để trống thông tin giao dịch chưa xác nhận, đánh dấu **chờ đối chiếu**.
+
+| Số tạm, mã POS, giờ, bàn | Món, cỡ, topping, số lượng | Bếp đã nhận hoặc đã làm | Thành tiền, giảm, còn phải thu | Tiền mặt, chuyển khoản, cọc, tiền thừa | Người thu và trạng thái |
+|---|---|---|---|---|---|
+| | | | | | |
+| | | | | | |
+
+### Khi hệ thống hoạt động lại
+
+1. Trưởng ca ghi giờ chuyển lại phần mềm và số phiếu giấy cuối. Kiểm tra một bàn đã biết, lịch sử thanh toán và hàng đợi. Nếu dữ liệu bị thiếu, ngừng nhập bù và liên hệ người phụ trách sao lưu theo [mục 5](#5-sao-lưu) và [mục 6](#6-khôi-phục).
+2. Tìm theo mã POS, bàn, giờ, món và số tiền. Với đơn đã có, chỉ bổ sung phần còn thiếu. Với đơn chưa có, nhập một lần, ghi số phiếu tạm vào ghi chú và ghi mã POS ngược lại lên giấy. Báo bếp nhận diện phiếu nhập bù trước khi gửi. Nếu qua giờ cắt ngày, chuyển trưởng ca đối chiếu riêng, không tự đổi ngày bán.
+3. Đối chiếu khoản thu từng hình thức, cọc, tiền thừa và tiền thực có trong két. Chỉ ghi khoản đã nhận còn thiếu trong phần mềm. Không thu lại của khách. Kiểm tra các phiếu hoàn và đơn chờ đối soát.
+4. Theo dõi hàng đợi in, trừ kho và hóa đơn điện tử. Khi một hóa đơn chưa rõ trạng thái, kiểm tra mã tham chiếu đã có trước khi thử lại. Không lập đơn mới để gửi lại hóa đơn. Kiểm tra thẻ kho trước khi ghi phiếu điều chỉnh.
+5. Đánh dấu từng số tạm đã đối chiếu, ghi các chênh lệch còn lại, người xử lý và thời điểm bàn giao. Trưởng ca ký xác nhận, giữ phiếu cùng báo cáo ca và sao lưu sau đối chiếu.

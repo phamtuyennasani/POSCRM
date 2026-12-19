@@ -21,17 +21,23 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
+**19/12/2026 · [Giai đoạn 4](GD4-kho-tai-chinh.md)** đã xong 37/37 mục lập trình và 15/15 mục kiểm thử tự động. Đã bổ sung tám màn hình quản lý nguyên liệu, định lượng, nhập hàng, nhà cung cấp, kiểm kho, thẻ kho, sổ quỹ và lãi lỗ. Xem [hướng dẫn thiết lập và ghi sổ](../VAN-HANH.md#17-kho-và-tài-chính).
+
+- **Kiểm thử trên dữ liệu riêng** đã đạt 417/417 bài Vitest và 22/22 bài Playwright trên Chrome. TypeScript, ESLint và bản dựng đều đạt. T2.19 đã chạy lại hai lần liên tiếp để kiểm tra bếp mở bán lại đúng món.
+- **Thanh toán gửi lại cùng mã** chỉ tạo một phiếu thu 190.000đ và một dòng xuất 300 g cho hai suất. Giá vốn 6.000đ khớp với báo cáo Excel. Tệp xuất có đủ năm trang tính.
+- **Chờ tại quán** gồm C4.1–C4.5, M4.1–M4.4 và N4.1–N4.4. Trừ kho mặc định tắt. Chưa nhập tồn, công nợ hay số dư thật. Quỹ tự ghi các giao dịch mới sau khi cấu hình. Bảng lương và chấm công thuộc [Giai đoạn 5](GD5-nhan-vien-ket-noi.md), chờ nghiệm thu Giai đoạn 2.
+
 **19/12/2026 · [Giai đoạn 3](GD3-khach-hang.md)** đã xong 37/37 mục lập trình và 13/13 mục kiểm thử tự động. Đã tích hợp hồ sơ khách, nhóm và bảng giá, hạng và điểm, khuyến mại, thẻ trả trước, công nợ, đặt bàn có cọc và báo cáo vào quản lý và thu ngân. [Hướng dẫn vận hành](../VAN-HANH.md#16-khách-hàng-ưu-đãi-và-đặt-bàn).
 
 - **Đã kiểm tra trên dữ liệu thử** gồm 393 bài Vitest và 20 bài Playwright trên Chrome. Đã kiểm tra tệp Excel trùng số, kéo thả xếp bàn và phiếu đặt trên A4, A5.
 - **Chờ tại quán** gồm C3.1–C3.5, M3.1–M3.4 và N3.1–N3.4. Tích điểm và ghi nợ mặc định tắt. Chưa chạy khuyến mại thật. Việc triển khai phần mềm GĐ3 theo yêu cầu không thay đổi trạng thái nghiệm thu GĐ2.
 
-**Giai đoạn 2 đã xong 2.11.1.** Hướng dẫn ca bán hàng cho thu ngân, phục vụ và bếp có [bản in A4 một trang](../../output/pdf/huong-dan-ca.pdf) và [bản HTML](../HUONG-DAN-CA.html). Tiếp theo là [2.11.2, tập cho nhân viên với dữ liệu thử](GD2-hoa-don-dien-tu-van-hanh.md#211-đưa-vào-dùng-chính-thức).
+**Giai đoạn 2 đã xong 2.11.1, [2.11.4](../VAN-HANH.md#18-dự-phòng-khi-gặp-sự-cố-trong-giờ-bán) và T2.13.** Hướng dẫn ca bán hàng cho thu ngân, phục vụ và bếp có [bản in A4 một trang](../../output/pdf/huong-dan-ca.pdf) và [bản HTML](../HUONG-DAN-CA.html). Tiếp theo là [2.11.2, tập cho nhân viên với dữ liệu thử](GD2-hoa-don-dien-tu-van-hanh.md#211-đưa-vào-dùng-chính-thức).
 
 - **Hóa đơn và thanh toán** (1B.3.16, T1B.27, T1B.28). Số tiền đã chốt được dùng khi in lại, hoàn tiền và gửi hóa đơn điện tử. Gửi lại cùng lệnh chỉ ghi một khoản thu. Hệ thống từ chối dùng lại mã cho giao dịch khác.
 - **Mẫu in POS** (1A.3.7, T1A.17). Đã kiểm tra năm mẫu khổ 58 và 80 mm trên phần mềm. Hóa đơn và tạm tính ghi “Đã bao gồm thuế GTGT” ngay dưới tổng khi có thuế. Bản tạm tính nêu rõ số tiền còn phải trả.
 - **Sao lưu và kiểm thử** (1B.7, T1B.26, T2.12, T2.22). Đã sửa khôi phục bản sao lưu trên Windows và chuẩn bị dữ liệu cho bài kiểm thử báo cáo để chạy được cả khi chưa có giao dịch.
-- **Còn mở**. Mục 2.1.1 chờ tài khoản và mẫu hóa đơn thật (C2.1). T2.13 còn phải kiểm tra trọn luồng gọi món, bếp báo xong, thu tiền và phát hành. Các mục thử trên thiết bị và nghiệm thu tại quán vẫn để mở.
+- **Còn mở**. Mục 2.1.1 chờ tài khoản và mẫu hóa đơn thật (C2.1). T2.13 đã kiểm tra trọn luồng gọi món, bếp báo xong, thu tiền và phát hành qua bộ mô phỏng. Các mục thử trên thiết bị và nghiệm thu tại quán vẫn để mở.
 
 Số trong bảng là số mục đã xong trên tổng số mục của kế hoạch.
 
@@ -39,13 +45,13 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 |---|:-:|:-:|:-:|:-:|:-:|
 | 0. Nền tảng | 55/59 | 14/14 | 0/7 | 0/4 | 0/2 |
 | 1. Bán hàng | 122/122 | 45/45 | 0/16 | 0/9 | 0/6 |
-| 2. Hóa đơn điện tử, vận hành | 38/42 | 18/19 | 0/6 | 0/6 | 0/4 |
+| 2. Hóa đơn điện tử, vận hành | 39/42 | 19/19 | 0/6 | 0/6 | 0/4 |
 | 3. Khách hàng | 37/37 | 13/13 | 0/4 | 0/4 | 0/5 |
-| 4. Kho, tài chính | 0/37 | 0/15 | 0/4 | 0/4 | 0/5 |
+| 4. Kho, tài chính | 37/37 | 15/15 | 0/4 | 0/4 | 0/5 |
 | 5. Nhân viên, kết nối | 0/38 | 0/14 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **252/406** | **90/152** | **0/54** | **0/42** | **0/29** |
+| **Tổng** | **290/406** | **106/152** | **0/54** | **0/42** | **0/29** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 

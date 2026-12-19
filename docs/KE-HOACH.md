@@ -242,7 +242,8 @@ Quy tắc hoàn tiền (chi tiết khi làm 2.2, theo màn "Phiếu hoàn tiền
 - **Hóa đơn điện tử**: mỗi phiếu hoàn kéo theo đúng một yêu cầu gửi nhà cung cấp. Phiếu đầu tiên đã hoàn toàn bộ hóa đơn thì hủy hóa đơn điện tử; các trường hợp khác lập hóa đơn điều chỉnh giảm gồm các món, khoản thu khác được hoàn (số âm). Hóa đơn gốc chưa phát hành (chờ gửi, lỗi) thì chờ phát hành xong rồi mới gửi điều chỉnh, hủy; hóa đơn đã thay thế thì điều chỉnh trên hóa đơn thay thế; hóa đơn đã hủy thì không gửi gì.
 - **In phiếu hoàn**: tên quán, "PHIẾU HOÀN TIỀN", mã phiếu, giờ, ca, người lập, người duyệt, hóa đơn gốc, các món hoàn (số lượng, tiền), tổng tiền hoàn, hình thức, lý do, chỗ ký của người lập và khách nhận tiền. In lại được, có chữ "IN LẠI".
 - **Danh sách phiếu hoàn** ở Quản lý → Bán hàng → Phiếu hoàn tiền: lọc theo kỳ, tìm theo mã phiếu, mã hóa đơn; tổng tiền hoàn, tỷ lệ trên doanh thu, số phiếu chờ xử lý hóa đơn điện tử; xuất Excel. Cần quyền xem báo cáo; người chỉ xem "của mình" chỉ thấy phiếu mình lập.
-- Đơn có khuyến mại (GĐ3) và cộng món trả lại vào kho (GĐ4) làm ở giai đoạn sau.
+- **Điểm khách hàng khi hoàn**. Đơn đã tích điểm được tính lại theo phần tiền còn lại và quy tắc tích điểm của lúc bán. Chênh lệch ghi vào lịch sử điểm của khách.
+- **Nhập lại kho khi hoàn**. Nếu món còn dùng được, chọn nhập lại trên phiếu hoàn. Kho cộng theo lượng và giá vốn đã xuất của món trên đơn gốc. Lập phiếu riêng cho phần không nhập lại. Đơn chưa từng ghi xuất kho không tạo tồn mới khi hoàn.
 
 Quy tắc đơn từ app giao đồ ăn (chi tiết khi làm 2.7, theo màn "Đối soát app, giao hàng"; % chiết khấu, phí thật của từng app chờ mục C2.3):
 
@@ -255,7 +256,7 @@ Quy tắc đơn từ app giao đồ ăn (chi tiết khi làm 2.7, theo màn "Đ�
 - **Hoàn tiền đơn app**: phiếu hoàn mặc định bằng "app đối soát", nghĩa là app trả lại khách và trừ của quán. Số phải nhận giảm ở ngày lập phiếu hoàn, chiết khấu tính lại trên phần còn lại; hoàn hết thì phí mỗi đơn cũng không tính. Đơn đã nhận tiền rồi mới hoàn thì phần giảm nằm ở lần nhận sau.
 - **Đối soát** ở Quản lý → Bán hàng → Đối soát app: chọn kỳ theo ngày bán hàng; mỗi app một dòng gồm số đơn, doanh thu theo giá kênh, hoàn tiền, chiết khấu, phí, phải nhận, đã nhận, còn lại; bấm vào app để xem từng đơn. Kỳ trước còn tiền chưa nhận thì có nhắc. Xuất Excel.
 - **Đánh dấu đã nhận**: chọn app và kỳ, mọi đơn chưa nhận được chọn sẵn, bỏ chọn đơn app chưa trả; nhập số tiền app chuyển và ngày nhận. Số app chuyển khác số phải nhận thì ghi lý do (app trừ quảng cáo, thuế, khuyến mại). Mỗi lần nhận có mã riêng (DS-000001). Đánh dấu nhầm thì hủy lần nhận, ghi lý do, các đơn trở về chưa nhận. Có ghi nhật ký.
-- Xem và đánh dấu cần quyền xem báo cáo của cả quán (quản lý, chủ quán). Lần nhận tiền app chưa ghi vào sổ quỹ; sổ quỹ làm ở GĐ4.
+- Xem và đánh dấu cần quyền xem báo cáo của cả quán (quản lý, chủ quán). Khi đã cấu hình quỹ ngân hàng mặc định, lần nhận tiền app ghi vào quỹ theo số thực nhận và ngày nhận. Hủy lần nhận thì ghi bút toán ngược ở quỹ ban đầu.
 
 ### 5.5 Hóa đơn điện tử
 
@@ -367,7 +368,7 @@ Chi tiết khi tách:
   - *Nhân viên*: doanh thu tính cho nhân viên phụ trách đơn. Cột "tiền đã thu" tính cho người bấm thu tiền.
   - *Món*: số lượng, tiền giảm, thành tiền (sau giảm giá từng món, trước giảm giá cả đơn), tỷ trọng, gộp được theo nhóm món. Riêng cách xem này tổng là tiền hàng, không phải doanh thu.
   - *Phòng bàn*: đơn ngồi nhiều bàn tính cả cho bàn chính (bàn đầu tiên lúc thu tiền), không chia. Có thời gian ngồi trung bình. Đơn mang về, đơn app để dòng riêng.
-  - *Kênh bán*: tại quán, mang về, từng app. **Còn lại = doanh thu − tiền hoàn trong kỳ − chiết khấu app − phí app.** Chiết khấu và phí lấy đúng số ở trang Đối soát app. Giá vốn trừ thêm ở GĐ4.
+  - *Kênh bán*: tại quán, mang về, từng app. **Còn lại = doanh thu − tiền hoàn trong kỳ − chiết khấu app − phí app.** Chiết khấu và phí lấy đúng số ở trang Đối soát app. Xem lãi sau khi trừ thêm giá vốn ở **Tài chính → Lãi lỗ → Lãi theo kênh**.
 - **Hủy món, giảm giá, hoàn tiền**: mỗi loại xem tổng, theo lý do, theo người làm, từng lần kèm người duyệt.
   - Hủy món: như quy tắc hủy món ở trên. Kèm danh sách đơn hủy cả đơn.
   - Giảm giá: lấy ở các hóa đơn thu đủ tiền trong kỳ, gồm giảm giá món và giảm giá cả đơn, nên khớp với báo cáo cuối ngày. Sửa giá món liệt kê riêng, không cộng vào tiền giảm giá.
@@ -500,7 +501,11 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `suppliers`, `purchase_orders`, `purchase_order_items` | Nhà cung cấp, phiếu nhập |
 | `stock_movements` | Sổ kho: nhập, bán, hủy, kiểm kê; số lượng, giá vốn |
 | `stock_counts`, `stock_count_items` | Phiếu kiểm kho |
-| `cash_transactions` | Sổ quỹ: thu, chi ngoài bán hàng |
+| `stock_policies`, `stock_events` | Cài đặt và lượng nguyên liệu chờ xuất theo từng đơn |
+| `purchase_costs`, `purchase_returns` | Chi phí mua và trả hàng theo dòng gốc |
+| `internal_issues`, `production_orders`, `production_order_items` | Xuất hủy, xuất nội bộ, sản xuất bán thành phẩm |
+| `cash_transactions`, `cash_accounts`, `cash_entries`, `cash_transfers` | Phiếu trong ca, quỹ tiền, bút toán và chuyển quỹ |
+| `period_locks` | Ngày khóa sổ kho và quỹ theo chi nhánh |
 
 ## 7. Danh sách màn hình
 
@@ -1106,6 +1111,18 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 96 | Triển khai phần mềm GĐ3 song song với các mục chờ thử và nghiệm thu GĐ2. Chưa bật tích điểm và ghi nợ tại quán. Cấu hình gợi ý có thể thay đổi, hạng tính theo chi sau hoàn trong 12 tháng. Chờ chủ quán chốt C3.1–C3.5. | GĐ3 · 3.1, 3.2, 3.4 |
 | 97 | Giữ ngân sách và mã khi bắt đầu thu. Tính lại khi tách, ghép. Ghi nhận bán thẻ, nạp thẻ, thu nợ bằng phiếu thu riêng để phân biệt với tiền bán hàng. | GĐ3 · 3.3, 3.4, 3.6 |
 | 98 | Nhận bàn tại quầy, đưa món đặt trước vào đơn nháp. Trừ cọc trong tạm tính và mã chuyển khoản, xác nhận trừ cọc trước khi thu thêm. Hủy đơn nhận nhầm khi chưa thu sẽ đưa phiếu về lịch. | GĐ3 · 3.5 |
+
+**19/12/2026. Kho, quỹ và báo cáo quản trị**
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 99 | Triển khai GĐ4 ở môi trường phát triển trong lúc chờ nghiệm thu GĐ2. Mặc định tắt trừ kho. Không nhập sẵn số tồn, tài khoản hay số dư của quán. | GĐ4 · C4.1–C4.5 |
+| 100 | Số lượng lưu theo phần nghìn đơn vị cơ sở. Giá vốn tính theo từng nguyên liệu, bình quân gia quyền hoặc cố định. Công thức của cỡ thay công thức món. Topping cộng riêng, combo tính từng món con. | GĐ4 · 4.1 |
+| 101 | Thu đủ tiền thì lưu lượng cần dùng và tạo việc xuất kho trong cùng giao dịch. Khóa theo chi nhánh khi ghi sổ. Hoàn theo lượng và giá trị của lần bán, ghi bút toán mới. | GĐ4 · 4.2 |
+| 102 | Phân bổ phí theo giá trị nhập, trừ nợ trả hàng theo tiền hàng sau giảm giá. Phiếu tạm chưa ghi sổ. Chứng từ ghi lùi ngày cần quyền hệ thống và không thay đổi giá trị của các lần xuất đã chốt. | GĐ4 · 4.3, 4.4 |
+| 103 | Ghi sổ quỹ theo giao dịch thực thu, thực chi kể từ lúc cấu hình quỹ mặc định. Hủy trả về quỹ gốc. Lương có hàm lập phiếu một lần theo mã chi lương, bảng lương thuộc GĐ5. | GĐ4 · 4.5, GĐ5 · 5.2.5 |
+| 104 | Báo cáo quản trị dùng tổng hóa đơn sau hoàn, phân bổ theo tỷ trọng tiền món. Phân loại hiệu quả theo lượng bán và tỷ suất lãi trong kỳ. Các khoản thu chi ngoài bán hàng cần được đánh dấu để tính vào lãi lỗ. | GĐ4 · 4.6 |
+| 105 | Thử trọn luồng thu ngân, bếp và hóa đơn điện tử với bộ mô phỏng. Thêm hướng dẫn ghi phiếu tạm và đối chiếu sự cố trong giờ bán. Vẫn chờ kết nối thật, tập với nhân viên và nghiệm thu tại quán. | GĐ2 · 2.11.4, T2.13 |
 
 ## 11. Ngoài phạm vi
 
