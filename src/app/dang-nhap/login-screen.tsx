@@ -146,6 +146,9 @@ export function LoginScreen() {
         </div>
         <div className="mt-8 flex items-center justify-between gap-4 text-[13px] text-white/70 lg:mt-auto">
           <span>Mất internet vẫn bán bình thường qua wifi của quán.</span>
+          <a className="font-semibold text-white underline" href="/cham-ca">
+            Chấm công
+          </a>
           <button
             onClick={() => {
               setDeviceDraft(device);
