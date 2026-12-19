@@ -26,6 +26,7 @@ export function isLocal(req: Request) {
     zone(req.headers.get("host") || new URL(req.url).host) === "lan" &&
     !req.headers.has("cf-connecting-ip") &&
     !req.headers.has("forwarded") &&
+    !req.headers.has("x-pos-edge") &&
     !req.headers.has("x-pos-external")
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRemoteReport } from "@/components/reports/remote";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,6 +16,7 @@ import { DASHBOARD_RANGES, DASHBOARD_RANGE_LABEL, type Dashboard } from "@/modul
 // thu tiền, đổi bàn (tối đa 15 giây một lần) và mỗi phút.
 
 export function SalesDashboard({ d }: { d: Dashboard }) {
+  const remote = useRemoteReport();
   const router = useRouter();
   const last = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,9 +220,11 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
           title={`Món bán chạy · ${d.label.toLowerCase()}`}
           className="flex-[3_1_380px]"
           aside={
-            <Link href="/quan-ly/mon" className="text-[13px] font-semibold text-brand-700">
-              Xem thực đơn
-            </Link>
+            !remote && (
+              <Link href="/quan-ly/mon" className="text-[13px] font-semibold text-brand-700">
+                Xem thực đơn
+              </Link>
+            )
           }
         >
           <ItemsTable items={r.items} limit={8} />

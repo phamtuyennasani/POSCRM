@@ -1,5 +1,6 @@
 "use client";
 
+import { useRemoteReport } from "@/components/reports/remote";
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
@@ -40,6 +41,7 @@ export function AnomalyClient({
   initial: Period | null;
   canSettings: boolean;
 }) {
+  const remote = useRemoteReport();
   const { period, preset, change, data, error, loading, exportHref } =
     usePeriodReport<AnomalyReport>("/api/reports/anomalies", today, initial);
   const [kind, setKind] = useState<AnomalyKind | null>(null);
@@ -83,7 +85,7 @@ export function AnomalyClient({
                 <>
                   In tạm tính từ {data.limits.prints} lần, đơn mở quá{" "}
                   {formatSpan(data.limits.openMinutes)} thì liệt kê.{" "}
-                  {canSettings ? (
+                  {canSettings && !remote ? (
                     <Link
                       href="/quan-ly/cai-dat?tab=bao-cao"
                       className="font-semibold text-brand-700"
@@ -110,7 +112,7 @@ export function AnomalyClient({
                 testId="bang-su-viec"
                 rows={events}
                 rowKey={(e, n) => `${n}-${e.kind}-${e.at}`}
-                columns={EVENT_COLUMNS}
+                columns={remote ? EVENT_COLUMNS.slice(0, -1) : EVENT_COLUMNS}
                 minWidth={700}
                 empty={
                   kind ? "Không có sự việc loại này trong kỳ." : "Không có dấu hiệu nào trong kỳ."

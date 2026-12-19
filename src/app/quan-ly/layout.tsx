@@ -1,3 +1,8 @@
+import { RemoteReports } from "@/components/reports/remote";
+import { headers } from "next/headers";
+import { zone } from "@/modules/access/zone";
+import { prisma } from "@/lib/db";
+import { writeAudit } from "@/modules/audit/audit";
 import { redirect } from "next/navigation";
 import { pageUser } from "@/server/auth";
 import { AdminSidebar } from "@/components/admin/sidebar";
@@ -11,6 +16,29 @@ import { SystemAlerts } from "@/components/admin/system-alerts";
 export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">) {
   const user = await pageUser();
   if (!ADMIN_PERMISSIONS.some((p) => user.grants[p])) redirect("/khong-co-quyen");
+  if (zone((await headers()).get("host") ?? "") === "remote") {
+    if (user.grants[P.REPORT] !== "ALL" || user.loginMethod !== "PASSWORD") redirect("/tu-xa");
+    await writeAudit(
+      prisma,
+      { userId: user.userId, userName: user.displayName, branchId: user.branchId },
+      { action: "remote.view", entityType: "session", entityId: user.sessionId },
+    );
+    return (
+      <main className="mx-auto max-w-[1450px] space-y-6 p-6">
+        <nav className="print:hidden flex flex-wrap items-center gap-5 rounded-xl bg-brand-950 p-4 text-sm font-semibold text-white">
+          <a href="/quan-ly">Tổng quan</a>
+          <a href="/quan-ly/bao-cao">Cuối ngày</a>
+          <a href="/quan-ly/bao-cao/ban-hang">Bán hàng</a>
+          <a href="/quan-ly/bao-cao/huy-giam-hoan">Hủy, giảm, hoàn</a>
+          <a href="/quan-ly/bao-cao/bat-thuong">Bất thường</a>
+          <form className="ml-auto" method="POST" action="/api/auth/logout">
+            <button>Đăng xuất</button>
+          </form>
+        </nav>
+        <RemoteReports>{children}</RemoteReports>
+      </main>
+    );
+  }
   const idleMinutes = await getSetting(user.branchId, "auth.idleLockMinutes");
   return (
     <ApprovalProvider>

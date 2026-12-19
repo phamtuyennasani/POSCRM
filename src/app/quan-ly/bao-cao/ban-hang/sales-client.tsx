@@ -1,5 +1,6 @@
 "use client";
 
+import { useRemoteReport } from "@/components/reports/remote";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
@@ -552,6 +553,7 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
 
 function ChannelsTab({ r }: { r: SalesAnalysis }) {
   const t = r.total;
+  const remote = useRemoteReport();
   const hasApp = r.channels.some((c) => c.app);
   const columns: Column<ChannelSalesRow>[] = [
     {
@@ -621,7 +623,7 @@ function ChannelsTab({ r }: { r: SalesAnalysis }) {
         <Notice tone="blue">
           Số này chưa trừ giá vốn món, lương và chi phí khác; lãi thật có ở giai đoạn 4, khi có kho
           và định lượng.
-          {hasApp ? (
+          {hasApp && !remote ? (
             <>
               {" "}
               Từng đơn app và tiền đã nhận xem ở{" "}

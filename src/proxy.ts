@@ -1,19 +1,82 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { allowedPath, zone, limit } from "@/modules/access/zone";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
-// Chưa có cookie phiên thì chuyển về màn đăng nhập. Việc kiểm tra phiên thật sự
-// (hết hạn, bị khóa, quyền) làm ở từng trang và từng API phía máy chủ.
 export function proxy(req: NextRequest) {
-  if (!req.cookies.get("poscrm_sid")?.value) {
+  const path = req.nextUrl.pathname,
+    host = req.headers.get("host") ?? "";
+  const area = zone(host);
+  const deny = () => new NextResponse(null, { status: 404 });
+  if (!allowedPath(area, path, req.method)) return deny();
+  if (
+    area === "lan" &&
+    (req.headers.has("cf-connecting-ip") ||
+      req.headers.has("x-pos-external") ||
+      req.headers.has("x-pos-edge"))
+  )
+    return deny();
+  if (area !== "lan") {
+    const secret = process.env.POS_EDGE_SECRET;
+    if (
+      !secret ||
+      secret.length < 32 ||
+      req.headers.get("x-pos-edge") !== secret ||
+      req.headers.get("x-forwarded-proto") !== "https"
+    )
+      return deny();
+  }
+  const publicPage =
+    [
+      "/dang-nhap",
+      "/cham-ca",
+      "/khach",
+      "/tu-xa",
+      "/favicon.ico",
+      "/manifest.webmanifest",
+      "/icon",
+      "/apple-icon",
+    ].includes(path) ||
+    path.startsWith("/_next/") ||
+    path.startsWith("/icon.");
+  if (area === "remote" && !publicPage && path !== "/api/remote/login") {
+    const sid = req.cookies.get("poscrm_sid")?.value,
+      proof = req.cookies.get("poscrm_remote")?.value ?? "";
+    const valid =
+      sid &&
+      process.env.APP_SECRET &&
+      /^[0-9a-f]{64}$/.test(proof) &&
+      timingSafeEqual(
+        Buffer.from(proof, "hex"),
+        createHmac("sha256", process.env.APP_SECRET)
+          .update("remote:" + sid)
+          .digest(),
+      );
+    if (!valid)
+      return path.startsWith("/api/")
+        ? new NextResponse(null, { status: 401 })
+        : NextResponse.redirect(new URL("https://" + host + "/tu-xa"));
+    if (req.headers.has("authorization")) return deny();
+  }
+  if (
+    (path === "/api/auth/login" || path === "/api/remote/login") &&
+    !limit(
+      "auth:" + area + ":" + (req.headers.get("x-forwarded-for")?.split(",").at(-1) ?? "local"),
+      area === "lan" ? 120 : 10,
+    )
+  )
+    return NextResponse.json({ error: { message: "Thử lại sau một phút" } }, { status: 429 });
+  if (!publicPage && !path.startsWith("/api/") && !req.cookies.get("poscrm_sid")?.value) {
     const url = req.nextUrl.clone();
     url.pathname = "/dang-nhap";
     url.search = "";
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  const res = NextResponse.next();
+  if (area !== "lan" || path.startsWith("/api/guest") || path === "/khach") {
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("Cache-Control", "private, no-store");
+  }
+  return res;
 }
-
-export const config = {
-  matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|dang-nhap|manifest.webmanifest|icon|apple-icon).*)",
-  ],
-};
+export const config = { matcher: ["/:path*"] };

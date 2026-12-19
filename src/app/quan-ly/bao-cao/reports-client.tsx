@@ -1,5 +1,6 @@
 "use client";
 
+import { useRemoteReport } from "@/components/reports/remote";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, FileText, Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
@@ -37,6 +38,7 @@ export function ReportsClient({
   today: string;
   initial: { tab: Tab; day: string | null; shiftId: string | null };
 }) {
+  const remote = useRemoteReport();
   const [tab, setTab] = useState<Tab>(canDay ? initial.tab : "shift");
   const [day, setDay] = useState(initial.day ?? today);
   const [shiftId, setShiftId] = useState<string | null>(initial.shiftId);
@@ -48,7 +50,9 @@ export function ReportsClient({
   useEffect(() => {
     if (tab !== "shift") return;
     let alive = true;
-    apiFetch<{ shifts: ShiftRow[] }>(`/api/shifts?from=${addDays(today, -13)}`)
+    apiFetch<{ shifts: ShiftRow[] }>(
+      remote ? "/api/reports/shifts" : `/api/shifts?from=${addDays(today, -13)}`,
+    )
       .then((r) => {
         if (!alive) return;
         setShifts(r.shifts);
@@ -58,7 +62,7 @@ export function ReportsClient({
     return () => {
       alive = false;
     };
-  }, [tab, today]);
+  }, [tab, today, remote]);
 
   const url =
     tab === "day"
@@ -114,9 +118,11 @@ export function ReportsClient({
           actions={
             url ? (
               <>
-                <Button variant="outline" loading={printing} onClick={() => void printRoll()}>
-                  <Printer size={16} /> In khổ giấy cuộn
-                </Button>
+                {!remote && (
+                  <Button variant="outline" loading={printing} onClick={() => void printRoll()}>
+                    <Printer size={16} /> In khổ giấy cuộn
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => window.print()} disabled={!shown}>
                   <FileText size={16} /> In A4
                 </Button>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+
+export const ServerEventsEnabled = createContext(true);
 
 // Nhận sự kiện tức thời từ máy chủ (0.7.2). Một kết nối SSE dùng chung cho cả tab,
 // tự nối lại khi rớt mạng (thử lại sau 1, 2, 4... tối đa 15 giây).
@@ -70,12 +72,14 @@ function release() {
 
 /** Đăng ký nhận sự kiện. `types` rỗng là nhận mọi loại. */
 export function useServerEvents(types: string[], handler: (e: ServerEvent) => void) {
+  const enabled = useContext(ServerEventsEnabled);
   const ref = useRef(handler);
   useEffect(() => {
     ref.current = handler;
   });
   const key = types.join(",");
   useEffect(() => {
+    if (!enabled) return;
     const wanted = key ? key.split(",") : [];
     const l: Listener = (e) => {
       if (wanted.length === 0 || wanted.includes(e.type) || e.type === "connection.restored")
@@ -88,7 +92,7 @@ export function useServerEvents(types: string[], handler: (e: ServerEvent) => vo
       listeners.delete(l);
       release();
     };
-  }, [key]);
+  }, [key, enabled]);
 }
 
 export function useConnectionStatus(): Status {

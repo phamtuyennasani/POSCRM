@@ -1,5 +1,6 @@
 "use client";
 
+import { useRemoteReport } from "@/components/reports/remote";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
@@ -160,6 +161,7 @@ function Discounts({ r }: { r: LossReport }) {
 }
 
 function Refunds({ r }: { r: LossReport }) {
+  const remote = useRemoteReport();
   return (
     <>
       <Groups
@@ -172,13 +174,17 @@ function Refunds({ r }: { r: LossReport }) {
       <Lines
         title="Từng phiếu hoàn tiền"
         description={
-          <>
-            Phiếu lập trong kỳ. In lại, xem món đã hoàn ở trang{" "}
-            <Link href="/quan-ly/phieu-hoan-tien" className="font-semibold text-brand-700">
-              Phiếu hoàn tiền
-            </Link>
-            .
-          </>
+          remote ? (
+            "Phiếu lập trong kỳ."
+          ) : (
+            <>
+              Phiếu lập trong kỳ. In lại, xem món đã hoàn ở trang{" "}
+              <Link href="/quan-ly/phieu-hoan-tien" className="font-semibold text-brand-700">
+                Phiếu hoàn tiền
+              </Link>
+              .
+            </>
+          )
         }
         count={r.refunds.count}
         lines={r.refunds.lines}
@@ -244,6 +250,7 @@ function Lines({
   by: string;
   testId?: string;
 }) {
+  const remote = useRemoteReport();
   const columns: Column<LossLine>[] = [
     {
       header: "Lúc",
@@ -261,12 +268,16 @@ function Lines({
           <span className="font-semibold">{l.label}</span>
           <div className="text-xs">
             {l.closed ? (
-              <Link
-                href={`/quan-ly/hoa-don?don=${l.orderId}`}
-                className="font-semibold text-brand-700"
-              >
-                {l.order}
-              </Link>
+              remote ? (
+                <span>{l.order}</span>
+              ) : (
+                <Link
+                  href={`/quan-ly/hoa-don?don=${l.orderId}`}
+                  className="font-semibold text-brand-700"
+                >
+                  {l.order}
+                </Link>
+              )
             ) : (
               <span className="text-subtle">{l.order} · chưa đóng</span>
             )}

@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { zone } from "@/modules/access/zone";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pageUser } from "@/server/auth";
@@ -24,6 +26,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/quan-l
     ? (ky as DashboardRange)
     : "today";
   const sales = all ? await dashboard(me.branchId, range) : null;
+  if (zone((await headers()).get("host") ?? "") === "remote")
+    return sales ? <SalesDashboard d={sales} /> : null;
   const [users, failedJobs, pendingJobs, lastBackup, lastLogins] = await Promise.all([
     prisma.userBranchRole.count({
       where: { branchId: me.branchId, user: { active: true, deletedAt: null } },
