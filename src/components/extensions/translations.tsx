@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
-import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal, useCommand } from "@/components/inventory/common";
