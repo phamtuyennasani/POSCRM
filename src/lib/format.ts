@@ -7,12 +7,13 @@ const vnd = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 
 /** 1031000 → "1.031.000" */
 export function formatMoney(amount: number): string {
-  return vnd.format(amount);
+  // Đổi dấu khoản khấu trừ bằng 0 có thể tạo ra -0 trong JavaScript.
+  return amount === 0 ? "0" : vnd.format(amount);
 }
 
 /** 1031000 → "1.031.000đ" */
 export function formatVnd(amount: number): string {
-  return `${vnd.format(amount)}đ`;
+  return `${formatMoney(amount)}đ`;
 }
 
 /** Số tiền có dấu: +19.700, −100 */

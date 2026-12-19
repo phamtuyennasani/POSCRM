@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatMoney, formatVnd } from "@/lib/format";
 import {
   add,
   allocate,
@@ -14,6 +15,12 @@ import { lineAmount, milliToDecimalString, toMilli, QuantityError } from "@/lib/
 
 // T0.1 Tiền: cộng, trừ, nhân số lượng lẻ, làm tròn; không bao giờ ra số lẻ đồng
 describe("T0.1 thư viện tiền", () => {
+  it("phiếu lương không ghi âm 0đ và vẫn hiển thị khoản trừ thực tế", () => {
+    expect(formatMoney(-0)).toBe("0");
+    expect(formatVnd(-0)).toBe("0đ");
+    expect(formatVnd(-15000)).toBe("-15.000đ");
+  });
+
   it("cộng trừ số nguyên", () => {
     expect(add(360_000, 125_000)).toBe(485_000);
     expect(sub(485_000, 100)).toBe(484_900);
