@@ -2104,3 +2104,222 @@ model PeriodLock {
   @@unique([branchId, businessDay])
   @@map("period_locks")
 }
+
+// Giai đoạn 5. Giờ chấm công lưu theo phút tính từ 0 giờ của ngày bắt đầu ca.
+model Employee {
+  id          String        @id @default(ulid()) @db.Char(26)
+  branchId    String        @map("branch_id") @db.Char(26)
+  userId      String?       @map("user_id") @db.Char(26)
+  name        String        @db.VarChar(120)
+  title       String        @db.VarChar(100)
+  joined      String        @db.Char(10)
+  leftOn      String?       @map("left_on") @db.Char(10)
+  shifts      Schedule[]
+  commissions Commission[]
+  items       PayrollItem[]
+
+  @@unique([branchId, userId])
+  @@index([branchId, joined])
+  @@map("employees")
+}
+
+model WorkShift {
+  id        String     @id @default(ulid()) @db.Char(26)
+  branchId  String     @map("branch_id") @db.Char(26)
+  name      String     @db.VarChar(80)
+  start     Int
+  end       Int
+  window    Int        @default(60)
+  breakMin  Int        @default(0) @map("break_min")
+  schedules Schedule[]
+
+  @@unique([branchId, name])
+  @@map("work_shifts")
+}
+
+model Schedule {
+  id         String     @id @default(ulid()) @db.Char(26)
+  branchId   String     @map("branch_id") @db.Char(26)
+  employeeId String     @map("employee_id") @db.Char(26)
+  shiftId    String     @map("shift_id") @db.Char(26)
+  day        String     @db.Char(10)
+  staff      Employee   @relation(fields: [employeeId], references: [id])
+  shift      WorkShift  @relation(fields: [shiftId], references: [id])
+  sheet      Timesheet?
+
+  @@unique([employeeId, day, shiftId])
+  @@index([branchId, day])
+  @@map("schedules")
+}
+
+model Timesheet {
+  scheduleId String   @id @map("schedule_id") @db.Char(26)
+  schedule   Schedule @relation(fields: [scheduleId], references: [id])
+  status     String   @db.VarChar(12)
+  arrived    Int?
+  departed   Int?
+  violation  String   @default("") @db.VarChar(120)
+  fine       Int      @default(0)
+  source     String   @db.VarChar(12)
+  recordedBy String   @map("recorded_by") @db.Char(26)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("timesheets")
+}
+
+model Commission {
+  id         String   @id @default(ulid()) @db.Char(26)
+  employeeId String   @map("employee_id") @db.Char(26)
+  staff      Employee @relation(fields: [employeeId], references: [id])
+  effective  String   @db.Char(10)
+  basis      String   @db.VarChar(10)
+  rate       Int
+  overtimeBp Int      @map("overtime_bp")
+  extra      Int
+  deduction  Int
+  bonusBp    Int      @map("bonus_bp")
+  targets    Json
+
+  @@unique([employeeId, effective])
+  @@map("commissions")
+}
+
+model Payroll {
+  id        String        @id @default(ulid()) @db.Char(26)
+  branchId  String        @map("branch_id") @db.Char(26)
+  start     String        @db.Char(10)
+  end       String        @db.Char(10)
+  status    String        @db.VarChar(12)
+  createdBy String        @map("created_by") @db.Char(26)
+  lockedAt  DateTime?     @map("locked_at")
+  items     PayrollItem[]
+
+  @@unique([branchId, start, end])
+  @@map("payrolls")
+}
+
+model PayrollItem {
+  id         String    @id @default(ulid()) @db.Char(26)
+  payrollId  String    @map("payroll_id") @db.Char(26)
+  employeeId String    @map("employee_id") @db.Char(26)
+  payroll    Payroll   @relation(fields: [payrollId], references: [id])
+  staff      Employee  @relation(fields: [employeeId], references: [id])
+  summary    Json
+  net        Int
+  advance    Int       @default(0)
+  voucherId  String?   @map("voucher_id") @db.Char(26)
+  paidAt     DateTime? @map("paid_at")
+
+  @@unique([payrollId, employeeId])
+  @@map("payroll_items")
+}
+
+model WageAdvance {
+  id         String @id @default(ulid()) @db.Char(26)
+  branchId   String @map("branch_id") @db.Char(26)
+  employeeId String @map("employee_id") @db.Char(26)
+  day        String @db.Char(10)
+  amount     Int
+  voucherId  String @unique @map("voucher_id") @db.Char(26)
+
+  @@index([branchId, day])
+  @@map("wage_advances")
+}
+
+model GuestPolicy {
+  branchId   String  @id @map("branch_id") @db.Char(26)
+  enabled    Boolean @default(false)
+  autoSend   Boolean @default(false) @map("auto_send")
+  autoPay    Boolean @default(false) @map("auto_pay")
+  voice      Boolean @default(false)
+  booking    Boolean @default(false)
+  invoice    Boolean @default(false)
+  radius     Int     @default(0)
+  lat        Float?
+  lng        Float?
+  revision   Int     @default(1)
+  hidden     Json
+  operatorId String  @map("operator_id") @db.Char(26)
+
+  @@map("guest_policies")
+}
+
+model QrOrderRequest {
+  id         String   @id @default(ulid()) @db.Char(26)
+  branchId   String   @map("branch_id") @db.Char(26)
+  tableId    String   @map("table_id") @db.Char(26)
+  tableName  String   @map("table_name") @db.VarChar(160)
+  orderId    String?  @map("order_id") @db.Char(26)
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  kind       String   @db.VarChar(12)
+  status     String   @db.VarChar(16)
+  lines      Json
+  prepaid    Boolean  @default(false)
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  resolvedBy String?  @map("resolved_by") @db.Char(26)
+
+  @@index([branchId, status, expiresAt])
+  @@index([orderId])
+  @@map("qr_order_requests")
+}
+
+model GuestForm {
+  id        String    @id @default(ulid()) @db.Char(26)
+  branchId  String    @map("branch_id") @db.Char(26)
+  kind      String    @db.VarChar(12)
+  orderId   String?   @map("order_id") @db.Char(26)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  payload   Json?
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  usedAt    DateTime? @map("used_at")
+  status    String    @db.VarChar(16)
+
+  @@index([branchId, status])
+  @@map("guest_forms")
+}
+
+model BankCredit {
+  id        String   @id @default(ulid()) @db.Char(26)
+  branchId  String   @map("branch_id") @db.Char(26)
+  reference String   @db.VarChar(100)
+  memo      String   @db.VarChar(160)
+  amount    Int
+  orderId   String?  @map("order_id") @db.Char(26)
+  paymentId String?  @unique @map("payment_id") @db.Char(26)
+  status    String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([branchId, reference])
+  @@index([branchId, status])
+  @@map("bank_credits")
+}
+
+model MessageTemplate {
+  id          String  @id @default(ulid()) @db.Char(26)
+  branchId    String  @map("branch_id") @db.Char(26)
+  channel     String  @db.VarChar(10)
+  event       String  @db.VarChar(32)
+  body        String  @db.VarChar(1500)
+  destination String? @db.VarChar(200)
+  enabled     Boolean @default(false)
+
+  @@unique([branchId, channel, event])
+  @@map("message_templates")
+}
+
+model MessageLog {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  dedupeKey   String    @unique @map("dedupe_key") @db.Char(64)
+  channel     String    @db.VarChar(10)
+  event       String    @db.VarChar(32)
+  destination String    @db.VarChar(200)
+  body        String    @db.VarChar(2000)
+  sentAt      DateTime? @map("sent_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([branchId, createdAt])
+  @@map("message_logs")
+}
