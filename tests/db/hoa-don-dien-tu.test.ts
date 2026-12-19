@@ -6,7 +6,8 @@ import { P } from "@/modules/auth/permissions";
 import { saveProduct } from "@/modules/menu/products";
 import { createCategory } from "@/modules/menu/categories";
 import { getSettings, updateSettings } from "@/modules/settings/settings";
-import { addItems, openOrder, setWeight } from "@/modules/orders/orders";
+import { kitchenAction } from "@/modules/kitchen/actions";
+import { addItems, openOrder, setWeight, sendToKitchen } from "@/modules/orders/orders";
 import { setItemDiscount, setOrderDiscount } from "@/modules/orders/discounts";
 import { collectPayment, receiptDoc, type Buyer } from "@/modules/payments/payments";
 import { getOrder } from "@/modules/orders/queries";
@@ -40,7 +41,7 @@ import {
   userId,
 } from "./helpers";
 
-// 2.1 Hóa đơn điện tử (KE-HOACH 5.5 "Quy tắc phát hành"): T2.1–T2.4, T2.16.
+// 2.1 Hóa đơn điện tử (KE-HOACH 5.5 "Quy tắc phát hành"): T2.1–T2.4, T2.13, T2.16.
 
 let actor: ReturnType<typeof actorOf>;
 let branchId = "";
@@ -189,6 +190,46 @@ afterAll(async () => {
   await prisma.rolePermission.deleteMany({
     where: { permission: P.REFUND, role: { branchId, code: "CASHIER" } },
   });
+});
+
+it("T2.13 thu ngân gọi món, bếp báo xong, thu đủ và phát hành thử đúng một hóa đơn", async () => {
+  mock.mode = "success";
+  const staff = async (name: string, pin: string) => {
+    await resetUser(name);
+    const token = await loginAs(name, pin);
+    return actorOf((await findSession(token))!, {
+      deviceName: null,
+      ip: null,
+      userAgent: null,
+      token,
+    });
+  };
+  const cashier = await staff("mai", "1111"),
+    cook = await staff("long", "4444");
+  const order = await openOrder(cashier, { type: "TAKEAWAY" });
+  const { itemIds } = await addItems(cashier, order.id, null, [{ productId: ids.lau }]);
+  await sendToKitchen(cashier, order.id, null);
+  await kitchenAction(cook, { action: "ready", itemIds });
+  const before = await getOrder(branchId, order.id);
+  expect(before.items[0].status).toBe("READY");
+  expect(await prisma.eInvoice.count({ where: { orderId: order.id } })).toBe(0);
+  await collectPayment(cashier, order.id, null, {
+    methodId: cash,
+    amount: before.totals.total,
+    print: false,
+    openDrawer: false,
+  });
+  await run();
+  const invoice = await prisma.eInvoice.findUniqueOrThrow({ where: { orderId: order.id } });
+  expect(invoice.status).toBe("ISSUED");
+  expect(mock.created.get(invoice.id)).toBe(1);
+  expect(
+    await prisma.payment.count({
+      where: { orderId: order.id, amount: before.totals.total, voidedAt: null },
+    }),
+  ).toBe(1);
+  await run();
+  expect(mock.created.get(invoice.id)).toBe(1);
 });
 
 describe("T2.1 dữ liệu gửi đi khớp từng dòng và tổng tiền của đơn", () => {

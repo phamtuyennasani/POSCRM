@@ -14,6 +14,7 @@ export default async function setup() {
   const prismaCli = path.join(process.cwd(), "node_modules", "prisma", "build", "index.js");
   execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
     env: { ...process.env, DATABASE_URL: url },
+    windowsHide: true,
     stdio: "pipe",
   });
   const conn = await mariadb.createConnection(mariadbConfig(url));
