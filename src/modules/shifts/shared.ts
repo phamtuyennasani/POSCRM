@@ -70,6 +70,7 @@ export const cashTransactionSchema = z
     kind: z.enum(["IN", "OUT"]),
     category: z.string().trim().min(1, "Chọn loại phiếu").max(80),
     amount: z.number().int().min(1000, "Số tiền tối thiểu 1.000đ").max(1_000_000_000),
+    includeInProfit: z.boolean().optional(),
     person: z.string().trim().max(100).nullish(),
     note: z.string().trim().max(255).nullish(),
     print: z.boolean().optional(),

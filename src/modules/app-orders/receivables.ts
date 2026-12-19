@@ -1,3 +1,4 @@
+import { automatic, header, reverseEntry } from "@/modules/inventory/ledger";
 import "server-only";
 import type { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
@@ -405,6 +406,15 @@ export async function receivePayout(
           dayTo: sum._max.businessDay!,
         },
       });
+      await automatic(
+        tx,
+        header(actor, input.receivedDay),
+        "BANK",
+        input.received,
+        "APP",
+        receipt.id,
+        "Đối soát app " + code,
+      );
       await writeAudit(tx, actor, {
         action: "app_receipt.create",
         entityType: "app_receipt",
@@ -437,6 +447,7 @@ export async function voidReceipt(actor: AuditActor, id: string, reason: string)
     });
     if (!row) throw notFound("Không tìm thấy lần nhận tiền");
     if (row.voidedAt) throw ruleViolation(`${row.code} đã hủy trước đó`);
+    await reverseEntry(tx, actor, "APP", id);
     await tx.appReceivable.updateMany({ where: { receiptId: id }, data: { receiptId: null } });
     await tx.appReceipt.update({
       where: { id },

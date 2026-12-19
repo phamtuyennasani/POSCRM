@@ -1,3 +1,4 @@
+import { automatic, header, reverseEntry } from "@/modules/inventory/ledger";
 import "server-only";
 import type { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
@@ -375,6 +376,7 @@ export async function createCashTransaction(
         code,
         kind: input.kind,
         category: input.category,
+        includeInProfit: input.includeInProfit,
         amount: input.amount,
         person: input.person || null,
         note: input.note || null,
@@ -382,6 +384,19 @@ export async function createCashTransaction(
         createdBy: actor.userId!,
       },
     });
+    const accountId = await automatic(
+      tx,
+      header(actor, row.businessDay),
+      "CASH",
+      row.kind === "IN" ? row.amount : -row.amount,
+      "SHIFT",
+      row.id,
+      row.category,
+      row.includeInProfit,
+    );
+    if (row.includeInProfit && !accountId)
+      throw ruleViolation("Cần đặt quỹ tiền mặt mặc định trước khi tính phiếu vào lãi lỗ.");
+    if (accountId) await tx.cashTransaction.update({ where: { id: row.id }, data: { accountId } });
     await writeAudit(tx, actor, {
       action: input.kind === "IN" ? "cash.in" : "cash.out",
       entityType: "cash_transaction",
@@ -461,6 +476,7 @@ export async function voidCashTransaction(
       throw ruleViolation("Phiếu gắn với giao dịch khách hàng, không thể hủy riêng.");
     const open = await lockOpenShift(tx, actor.branchId);
     if (open?.id !== t.shiftId) throw ruleViolation("Phiếu thuộc ca đã kết, không hủy được nữa");
+    await reverseEntry(tx, actor, "SHIFT", id);
     await tx.cashTransaction.update({
       where: { id },
       data: {

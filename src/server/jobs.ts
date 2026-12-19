@@ -3,3 +3,4 @@ import "server-only";
 import "@/modules/printing/print-service";
 import "@/modules/einvoice/service";
 import "@/modules/system/backup-job";
+import "@/modules/inventory/worker";

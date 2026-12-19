@@ -374,3 +374,25 @@ it("T3.12 cọc nhiều hơn tiền đơn thì hoàn đúng chênh lệch và l�
   expect(returns[0].voucherId).toBeTruthy();
   expect((await view(orderId!)).deposit).toBe(0);
 });
+it("Cọc chuyển khoản vào ngân hàng, hoàn một phần không ghi nhận thu trùng", async () => {
+  const f = await prisma.cashAccount.create({
+    data: { branchId, name: "Ngân hàng cọc bàn", kind: "BANK", autoKind: "BANK" },
+  });
+  try {
+    const b = await booking({
+      action: "book",
+      customerId,
+      tableId,
+      startAt: new Date(Date.now() + 86400000).toISOString(),
+      duration: 30,
+      guests: 2,
+      deposit: 70000,
+      method: "BANK",
+    });
+    await booking({ action: "cancel", id: b.id, keep: 20000, reason: "Khách hủy" });
+    const entries = await prisma.cashEntry.findMany({ where: { branchId, accountId: f.id } });
+    expect(entries.map((e) => e.amount).sort((a, b) => a - b)).toEqual([-50000, 70000]);
+  } finally {
+    await prisma.cashAccount.update({ where: { id: f.id }, data: { autoKind: null } });
+  }
+});

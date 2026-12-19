@@ -1,3 +1,4 @@
+import { checkOrderStock, wasteForOrder } from "@/modules/inventory/sales";
 import "server-only";
 import { policy } from "@/modules/crm/profiles";
 import { crmPrice } from "@/modules/crm/promotions";
@@ -343,6 +344,7 @@ export async function openInTx(
       booking.items.map((i) => ({ productId: i.productId, quantity: i.quantity * 1000 })),
     );
   if (auto.length || surcharged || booking) await recalcOrder(tx, order.id);
+  if (auto.length || booking?.items.length) await checkOrderStock(tx, branchId, order.id);
   await writeAudit(tx, actor, {
     action: "order.open",
     entityType: "order",
@@ -678,7 +680,8 @@ export async function addItems(
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       const ids = await insertItems(tx, actor, orderId, order.businessDay, items);
       await recalcOrder(tx, orderId);
-      return { itemIds: ids, version: order.version };
+      const warning = await checkOrderStock(tx, actor.branchId, orderId);
+      return { itemIds: ids, version: order.version, ...(warning ? { warning } : {}) };
     },
   );
   notify(actor.branchId, orderId, result.version);
@@ -815,6 +818,7 @@ export async function updateItem(
         if (input.takeaway !== undefined) childData.takeaway = input.takeaway;
         await tx.orderItem.update({ where: { id: c.id }, data: childData });
       }
+      if (input.quantity !== undefined) await checkOrderStock(tx, actor.branchId, orderId);
     }
     await recalcOrder(tx, orderId);
     return { version: order.version };
@@ -864,6 +868,7 @@ export async function setWeight(
       where: { id: itemId },
       data: { quantity: milliToDecimalString(weight), pendingWeight: false },
     });
+    await checkOrderStock(tx, actor.branchId, orderId);
     await writeAudit(tx, actor, {
       action: "order.weigh",
       entityType: "order",
@@ -971,6 +976,7 @@ export async function cancelItem(
     if (qty > total) throw badRequest("Số lượng hủy lớn hơn số đang có");
     if ((item.byWeight || item.children.length) && qty !== total)
       throw ruleViolation("Món theo cân và combo chỉ hủy được cả dòng");
+    await wasteForOrder(tx, actor, order, "CANCEL", input.reason, [{ id: item.id, qty }]);
     let cancelledId = item.id;
     const cancelData = {
       status: "CANCELLED" as const,
@@ -1101,6 +1107,7 @@ export async function cancelOrder(
         reason,
       });
     }
+    await wasteForOrder(tx, actor, order, "CANCEL", reason);
     const sent = await tx.orderItem.findMany({
       where: { orderId, status: { in: ["SENT", "PREPARING", "READY"] } },
     });
@@ -1209,6 +1216,7 @@ export async function returnItem(
   itemId: string,
   qtyRaw: number | string,
   reason?: string | null,
+  restock = true,
 ) {
   const qty = toMilli(qtyRaw);
   if (qty <= 0) throw badRequest("Số lượng trả lại không hợp lệ");
@@ -1223,8 +1231,9 @@ export async function returnItem(
       where: { id: itemId },
       data: { returnedQty: milliToDecimalString(toMilli(item.returnedQty) + qty) },
     });
-    await tx.itemReturn.create({
+    const returned = await tx.itemReturn.create({
       data: {
+        restock,
         orderId,
         itemId,
         quantity: milliToDecimalString(qty),
@@ -1232,6 +1241,16 @@ export async function returnItem(
         createdBy: actor.userId,
       },
     });
+    if (!restock)
+      await wasteForOrder(
+        tx,
+        actor,
+        order,
+        "CHECK",
+        reason || "Kiểm đồ, không nhập lại",
+        [{ id: itemId, qty }],
+        returned.id,
+      );
     await writeAudit(tx, actor, {
       action: "order.item_return",
       entityType: "order",

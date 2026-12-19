@@ -1,3 +1,4 @@
+import { automatic, currentDay, header } from "@/modules/inventory/ledger";
 import "server-only";
 import { z } from "zod";
 import { prisma, type Tx } from "@/lib/db";
@@ -147,7 +148,7 @@ export async function book(
               reservationId,
             )
           : null;
-      await tx.reservationDeposit.create({
+      const deposit = await tx.reservationDeposit.create({
         data: {
           branchId,
           reservationId,
@@ -159,6 +160,16 @@ export async function book(
           voucherId: v?.id,
         },
       });
+      if (method === "BANK" && kind !== "KEEP")
+        await automatic(
+          tx,
+          header(actor, await currentDay(branchId)),
+          method,
+          amount,
+          "DEPOSIT",
+          deposit.id,
+          amount > 0 ? "Cọc đặt bàn" : "Hoàn cọc",
+        );
     };
     if (cmd.action === "deposit" || (cmd.action === "book" && cmd.deposit)) {
       if (existing?.deposits.some((d) => d.method !== cmd.method))
@@ -243,7 +254,7 @@ export async function settleReservation(tx: Tx, actor: AuditActor, o: Order, shi
       method === "CASH"
         ? await voucher(tx, actor, shiftId, "Hoàn cọc thừa", -extra, b.customer.name)
         : null;
-    await tx.reservationDeposit.create({
+    const deposit = await tx.reservationDeposit.create({
       data: {
         branchId: o.branchId,
         reservationId: b.id,
@@ -255,6 +266,16 @@ export async function settleReservation(tx: Tx, actor: AuditActor, o: Order, shi
         voucherId: v?.id,
       },
     });
+    if (method === "BANK")
+      await automatic(
+        tx,
+        header(actor, await currentDay(o.branchId)),
+        method,
+        -extra,
+        "DEPOSIT",
+        deposit.id,
+        "Hoàn cọc thừa",
+      );
   }
   await tx.reservation.update({ where: { id: b.id }, data: { status: "DONE" } });
 }

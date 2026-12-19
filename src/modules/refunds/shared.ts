@@ -12,6 +12,7 @@ export const refundSchema = z.object({
   methodId: z.string().length(26, "Chọn hình thức hoàn"),
   reason: z.string().trim().min(1, "Nhập lý do hoàn tiền").max(200),
   print: z.boolean().optional(),
+  restock: z.boolean().default(false),
 });
 export type RefundInput = z.input<typeof refundSchema>;
 

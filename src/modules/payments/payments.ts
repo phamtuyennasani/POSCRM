@@ -1,3 +1,5 @@
+import { queueSale } from "@/modules/inventory/sales";
+import { automatic, header, reverseEntry } from "@/modules/inventory/ledger";
 import "server-only";
 import {
   applyTender,
@@ -127,6 +129,7 @@ async function completeInTx(
   await settleReservation(tx, actor, order, shiftId);
   await earn(tx, actor, order);
   await recordOrderReceivable(tx, order);
+  await queueSale(tx, actor, order);
   const einvoice = await tx.eInvoice.upsert({
     where: { orderId: order.id },
     create: {
@@ -283,6 +286,15 @@ export async function collectPayment(
           createdBy: actor.userId,
         },
       });
+      await automatic(
+        tx,
+        header(actor, payment.businessDay),
+        payment.kind,
+        payment.amount,
+        "SALE",
+        payment.id,
+        "Bán hàng " + order.code,
+      );
       if (input.crm) await applyTender(tx, actor, order, payment, input.crm);
       const paidTotal = order.paidTotal + input.amount;
       await tx.order.update({
@@ -429,6 +441,7 @@ export async function voidPayment(
     const p = await tx.payment.findFirst({ where: { id: paymentId, orderId, voidedAt: null } });
     if (!p) throw notFound("Không tìm thấy khoản thu");
     await reverseTender(tx, actor, p, reason);
+    await reverseEntry(tx, actor, "SALE", p.id);
     if (p.amount === order.paidTotal) await tx.promotionUsage.deleteMany({ where: { orderId } });
     await tx.payment.update({
       where: { id: p.id },

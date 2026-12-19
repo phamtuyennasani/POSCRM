@@ -6,6 +6,7 @@ import { versionField } from "@/server/orders-api";
 
 const body = z.object({
   ...versionField,
+  restock: z.boolean().optional(),
   quantity: z.union([z.number(), z.string()]),
   reason: z.string().trim().max(255).nullable().optional(),
 });
@@ -22,6 +23,7 @@ export const POST = api<{ id: string; itemId: string }>(
       params.itemId,
       input.quantity,
       input.reason,
+      input.restock,
     );
   },
 );

@@ -1,3 +1,5 @@
+import { refundStock } from "@/modules/inventory/sales";
+import { automatic, header } from "@/modules/inventory/ledger";
 import "server-only";
 import { reverseEarn } from "@/modules/crm/accounts";
 import { prisma, type Tx } from "@/lib/db";
@@ -284,6 +286,7 @@ export async function createRefund(
           methodName: method.name,
           amount: calc.amount,
           full: calc.full,
+          restock: input.restock,
           reason: input.reason,
           einvoiceCorrectionId: correctionId,
           createdBy: actor.userId!,
@@ -302,6 +305,17 @@ export async function createRefund(
           },
         },
       });
+      const h = header(actor, day);
+      await automatic(tx, h, method.kind, -calc.amount, "REFUND", refund.id, "Hoàn tiền " + code);
+      if (input.restock)
+        await refundStock(
+          tx,
+          h,
+          input.orderId,
+          refund.id,
+          code,
+          calc.items.filter((i) => i.kind === "ITEM"),
+        );
       await reverseEarn(tx, actor, input.orderId);
       if (method.kind === "APP")
         await recordRefundReceivable(tx, {

@@ -1,3 +1,4 @@
+import { automatic, header } from "@/modules/inventory/ledger";
 import "server-only";
 import { METHOD_KIND_LABEL } from "@/modules/reports/shared";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export async function voucher(
   const { branchId } = actor;
   const s = await getSettings(branchId);
   const code = formatDocCode(prefix, await nextSequence(branchId, prefix, "", tx));
-  return tx.cashTransaction.create({
+  const row = await tx.cashTransaction.create({
     data: {
       branchId,
       shiftId,
@@ -61,6 +62,17 @@ export async function voucher(
       createdBy: actor.userId!,
     },
   });
+  const accountId = await automatic(
+    tx,
+    header(actor, row.businessDay),
+    "CASH",
+    amount,
+    "SHIFT",
+    row.id,
+    row.category,
+  );
+  if (accountId) await tx.cashTransaction.update({ where: { id: row.id }, data: { accountId } });
+  return row;
 }
 export async function accountInfo(branchId: string, customerId: string) {
   const c = await member(prisma, branchId, customerId);
