@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   SEED,
   addProduct,
+  call,
   cancelCurrentOrder,
   freeTable,
   loginWithPin,
@@ -22,6 +23,20 @@ test("T2.19 chuông thu ngân báo món xong, đánh dấu mang ra ngay trên th
   const kitchen = await b.newPage();
 
   await loginWithPin(kitchen, SEED.kitchen.name, SEED.kitchen.pin);
+  // Một lần chạy dở có thể đã báo hết món. Chuẩn bị lại trước khi thu ngân đăng nhập.
+  const dish = "Gà nướng mật ong";
+  const menu = await call<{ id: string; name: string; soldOut: boolean }[]>(
+    kitchen,
+    "GET",
+    "/api/kitchen/products",
+  );
+  const chicken = menu.find((item) => item.name === dish);
+  if (!chicken) throw new Error("Thiếu món mẫu " + dish);
+  if (chicken.soldOut) {
+    await call(kitchen, "POST", "/api/menu/products/" + chicken.id + "/sold-out", {
+      soldOut: false,
+    });
+  }
   await openPos(pos, SEED.cashier);
   await freeTable(pos, table);
   await openTable(pos, table);
@@ -59,16 +74,18 @@ test("T2.19 chuông thu ngân báo món xong, đánh dấu mang ra ngay trên th
   await kitchen.getByRole("button", { name: /^Báo hết món/ }).click();
   const drawer = kitchen.getByRole("dialog", { name: "Báo hết món" });
   await drawer.getByPlaceholder("Tìm món…").fill("ga nuong");
-  await drawer
-    .getByRole("button", { name: /^Báo hết/ })
-    .last()
-    .click();
+  const productRow = drawer
+    .locator("div:has(> button)")
+    .filter({ has: kitchen.getByText(dish, { exact: true }) });
+  const report = productRow.getByRole("button", { name: "Báo hết", exact: true });
+  await report.click();
   await drawer.getByRole("button", { name: "Báo hết món này" }).click();
   await expect(bell).toHaveAccessibleName("Thông báo, 1 mới", { timeout: 5_000 });
   await bell.click();
   const sold = panel.getByRole("listitem").filter({ hasText: "Long báo hết Gà nướng" }).first();
   await expect(sold).toContainText("Đang hết");
-  await drawer.getByRole("button", { name: "Mở lại" }).first().click();
+  await productRow.getByRole("button", { name: "Mở lại", exact: true }).click();
+  await expect(report).toBeVisible();
   await expect(sold).toContainText("Đã mở bán lại", { timeout: 5_000 });
   await expect(panel.getByText("Long mở bán lại Gà nướng mật ong").first()).toBeVisible();
   await pos.keyboard.press("Escape");
