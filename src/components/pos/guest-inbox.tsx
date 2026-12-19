@@ -1,4 +1,6 @@
 "use client";
+import { OnlineInbox } from "@/components/extensions/online";
+import { P } from "@/modules/auth/permissions";
 import { useEffect, useRef, useState } from "react";
 import { QrCode } from "lucide-react";
 import { useApi } from "@/lib/client/use-api";
@@ -13,7 +15,7 @@ import { usePos } from "./pos-app";
 import type { desk } from "@/modules/guest/desk";
 const url = "/api/guest-desk";
 export function GuestInbox() {
-  const { floor } = usePos();
+  const { floor, can } = usePos();
   const { data, reload, error } = useApi<Awaited<ReturnType<typeof desk>>>(url, [
     "tables.changed",
     "credit.changed",
@@ -72,6 +74,7 @@ export function GuestInbox() {
   }
   return (
     <>
+      {can(P.ORDER) && <OnlineInbox />}
       <button
         type="button"
         aria-label={"Yêu cầu QR và tiền về" + (count ? ", " + count + " mới" : "")}

@@ -131,6 +131,14 @@ export async function tableContext(db: Tx, p: GuestPolicy, id: string) {
 }
 export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
   const { table, orderId } = await tableContext(tx, p, tableId);
+  return menuForChannel(tx, p, table, orderId);
+}
+export async function menuForChannel(
+  tx: Tx,
+  p: Pick<GuestPolicy, "branchId" | "hidden" | "autoSend" | "radius">,
+  table?: { areaId: string; name: string; area: { name: string } },
+  orderId?: string | null,
+) {
   const branchId = p.branchId,
     now = new Date(),
     s = await getSettings(branchId);
@@ -172,12 +180,14 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
   const local = localParts(now, s["day.timezone"]);
   const lists = orderId ? [] : await activePriceLists(branchId, tx);
   const { current } = resolvePriceList(lists, {
-    areaIds: [table.areaId],
+    areaIds: table ? [table.areaId] : [],
     day: businessDay(now, s["day.cutoff"], s["day.timezone"]),
     minutes: local.hour * 60 + local.minute,
     channelId: lists.length
-      ? (channelOfOrder(await listChannels(branchId, tx), { type: "DINE_IN", channelId: null })
-          ?.id ?? null)
+      ? (channelOfOrder(await listChannels(branchId, tx), {
+          type: table ? "DINE_IN" : "TAKEAWAY",
+          channelId: null,
+        })?.id ?? null)
       : null,
   });
   const prices = await pricesIn(
@@ -225,8 +235,8 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
   });
   return {
     name: branch.name,
-    table: table.name,
-    area: table.area.name,
+    table: table?.name ?? "",
+    area: table?.area.name ?? "",
     items,
     auto: p.autoSend,
     location: !!p.radius,

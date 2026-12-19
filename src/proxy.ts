@@ -29,6 +29,7 @@ export function proxy(req: NextRequest) {
     [
       "/dang-nhap",
       "/cham-ca",
+      "/dat-mon",
       "/khach",
       "/tu-xa",
       "/favicon.ico",
@@ -72,7 +73,13 @@ export function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
   const res = NextResponse.next();
-  if (area !== "lan" || path.startsWith("/api/guest") || path === "/khach") {
+  if (
+    area !== "lan" ||
+    path.startsWith("/api/guest") ||
+    path === "/khach" ||
+    path === "/dat-mon" ||
+    path === "/api/storefront"
+  ) {
     res.headers.set("Referrer-Policy", "no-referrer");
     res.headers.set("X-Frame-Options", "DENY");
     res.headers.set("Cache-Control", "private, no-store");
