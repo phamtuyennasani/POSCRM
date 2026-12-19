@@ -1,4 +1,5 @@
 "use client";
+import { payPeriod, paidWork } from "./pay-labels";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty } from "@/components/ui/card";
@@ -54,7 +55,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
         crumbs={["Nhân viên", "Bảng lương"]}
         description={
           p
-            ? state[p.status] + " · " + p.start + " – " + p.end
+            ? state[p.status] + " · " + payPeriod(p)
             : "Thiết lập lương theo nhân viên và kỳ làm việc"
         }
         actions={
@@ -62,13 +63,13 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
             {p && (
               <Select
                 aria-label="Kỳ lương"
-                className="max-w-64"
+                className="w-auto max-w-full text-sm"
                 value={p.id}
                 onChange={(e) => select(e.target.value)}
               >
                 {d.periods.map((x) => (
                   <option key={x.id} value={x.id}>
-                    {x.start} – {x.end}
+                    {payPeriod(x)}
                   </option>
                 ))}
               </Select>
@@ -114,7 +115,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
             "Thưởng, hoa hồng",
             "Trừ, phạt",
             "Đã ứng",
-            "Còn nhận",
+            "Thực nhận",
             "",
           ]}
         >
@@ -132,7 +133,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
                 </button>
               </td>
               <td>{basisLabels[r.s.basis]}</td>
-              <td>{r.s.shifts} ca</td>
+              <td>{paidWork(r.s)}</td>
               {[
                 r.s.base,
                 r.s.overtimePay,
@@ -329,7 +330,9 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
       {row && modal === "slip" && (
         <Dialog open title={"Phiếu lương · " + row.s.name} onClose={() => set("")}>
           <p>
-            {p.start} – {p.end} · {state[p.status]}
+            {payPeriod(p)} · {state[p.status]}
+            <br />
+            {basisLabels[row.s.basis]} · {paidWork(row.s)} · Làm thêm {row.s.overtime} phút
           </p>
           <dl className="mt-4 space-y-2">
             {Object.entries({
@@ -390,8 +393,8 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
             </>
           ) : modal === "lock" ? (
             <p>
-              Chốt kỳ {p.start} – {p.end} gồm {rows.length} nhân viên? Sau khi chốt, bảng công và
-              tiền lương của kỳ này không thể sửa.
+              Chốt kỳ {payPeriod(p)} gồm {rows.length} nhân viên? Sau khi chốt, bảng công và tiền
+              lương của kỳ này không thể sửa.
             </p>
           ) : (
             <>

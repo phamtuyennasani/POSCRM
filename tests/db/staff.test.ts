@@ -133,3 +133,42 @@ it("T5.5 không đọc lương qua API khi chỉ có quyền thu ngân", async (
   expect(res.status).toBe(403);
   expect(await res.text()).not.toContain("net");
 });
+
+it("T5.1 chỉ người được xếp ca mới chấm được trong khung giờ cho phép", async () => {
+  const day = addDays(today, 3),
+    uid = await userId("mai");
+  const employeeId = await run({
+    op: "employee",
+    name: "Mai",
+    title: "Thu ngân",
+    userId: uid,
+    joined: today,
+  });
+  const shiftId = await run({
+    op: "shift",
+    name: "Ca quầy",
+    start: "08:00",
+    end: "16:00",
+    window: 15,
+  });
+  const id = await run({ op: "assign", day, employeeId, shiftId });
+  const clock = (action: "IN" | "OUT", time: string, userId = uid) =>
+    updateStaff(
+      { ...actor(), userId },
+      { op: "clock", id, source: "PIN", action },
+      newId(),
+      {},
+      new Date(day + "T" + time + ":00+07:00"),
+    );
+  await expect(clock("IN", "07:44")).rejects.toThrow("khung giờ");
+  await expect(clock("IN", "08:00", admin)).rejects.toThrow("quyền");
+  await clock("IN", "08:05");
+  await expect(clock("IN", "08:06")).rejects.toThrow("đã chấm");
+  await clock("OUT", "16:05");
+  expect(await prisma.timesheet.findUnique({ where: { scheduleId: id } })).toMatchObject({
+    arrived: 485,
+    departed: 965,
+    source: "PIN",
+    recordedBy: uid,
+  });
+});
