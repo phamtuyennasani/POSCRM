@@ -494,11 +494,12 @@ export function PosApp(props: {
   const addItems = useCallback(
     async (items: NewItemInput[]) => {
       const r = await mutate((o) =>
-        apiFetch<{ itemIds: string[] }>(`/api/orders/${o.id}/items`, {
+        apiFetch<{ itemIds: string[]; warning?: string }>(`/api/orders/${o.id}/items`, {
           body: { items },
           idempotencyKey: newKey("add"),
         }),
       );
+      if (r?.warning) toast.info("Cảnh báo kho", r.warning);
       if (r?.itemIds.length) setSelectedLineId(r.itemIds[r.itemIds.length - 1]);
       return !!r;
     },

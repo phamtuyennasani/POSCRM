@@ -286,6 +286,7 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
   const { mutate } = usePos();
   const max = line.quantity - line.returnedQty;
   const [qty, setQty] = useState(1);
+  const [restock, setRestock] = useState(true);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -293,7 +294,7 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
     const r = await mutate(
       (o) =>
         apiFetch(`/api/orders/${o.id}/items/${line.id}/return`, {
-          body: { version: o.version, quantity: qty, reason: reason.trim() || null },
+          body: { version: o.version, quantity: qty, reason: reason.trim() || null, restock },
         }),
       { ok: `Đã trừ ${qtyText(qty)} ${line.unit} ${line.name}` },
     );
@@ -344,6 +345,10 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
           placeholder="Ghi chú, ví dụ: khách không mở"
           maxLength={255}
         />
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
+          Nhập lại kho nếu hàng còn dùng được
+        </label>
       </div>
     </Dialog>
   );

@@ -347,6 +347,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
   const withApproval = useApproval();
   const [kind, setKind] = useState<CashKind>("OUT");
   const [category, setCategory] = useState<string>(CASH_CATEGORIES.OUT[0]);
+  const [includeInProfit, setInclude] = useState(false);
   const [amount, setAmount] = useState<number | null>(null);
   const [person, setPerson] = useState("");
   const [note, setNote] = useState("");
@@ -364,6 +365,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
   const switchKind = (k: CashKind) => {
     setKind(k);
     setCategory(CASH_CATEGORIES[k][0]);
+    setInclude(false);
   };
   const needNote = category === OTHER_CATEGORY && !note.trim();
   const blocked =
@@ -379,6 +381,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
           body: {
             kind,
             category,
+            includeInProfit,
             amount,
             person: person.trim() || null,
             note: note.trim() || null,
@@ -395,6 +398,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
       setAmount(null);
       setPerson("");
       setNote("");
+      setInclude(false);
       setKey(newKey("cash"));
       await reloadShift();
     } catch (e) {
@@ -531,6 +535,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Checkbox checked={print} onChange={setPrint} label="In phiếu" />
+            <Checkbox checked={includeInProfit} onChange={setInclude} label="Tính vào lãi lỗ" />
             <span className="ml-auto" />
             <Button variant="ghost" size="lg" onClick={onClose}>
               Đóng

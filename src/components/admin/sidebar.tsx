@@ -138,6 +138,7 @@ export function AdminSidebar({
                 {g.children.map((c) => {
                   const allowed =
                     c.ready &&
+                    (!c.finance || grants[P.REPORT] === "ALL") &&
                     (!c.full || grants[c.permission] === "ALL") &&
                     (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));
                   const active = c.href === activeHref;

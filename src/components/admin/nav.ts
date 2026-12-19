@@ -9,6 +9,7 @@ export interface NavLeaf {
   alsoFor?: string[];
   /** Cần quyền đầy đủ: "chỉ ca của mình" không vào được */
   full?: boolean;
+  finance?: boolean;
   ready: boolean;
   phase?: string;
   /** API trả về {count}: số việc của hôm nay, hiện cạnh tên mục */
@@ -147,8 +148,55 @@ export const ADMIN_NAV: NavGroup[] = [
       },
     ],
   },
-  { key: "stock", label: "Kho", icon: "box", phase: "GĐ4" },
-  { key: "finance", label: "Tài chính", icon: "wallet", phase: "GĐ4" },
+  {
+    key: "stock",
+    label: "Kho",
+    icon: "box",
+    children: [
+      { label: "Nguyên liệu", href: "/quan-ly/nguyen-lieu", permission: P.INVENTORY, ready: true },
+      {
+        label: "Định lượng, giá vốn",
+        href: "/quan-ly/dinh-luong",
+        permission: P.INVENTORY,
+        ready: true,
+      },
+      { label: "Nhập hàng", href: "/quan-ly/nhap-hang", permission: P.INVENTORY, ready: true },
+      {
+        label: "Nhà cung cấp",
+        href: "/quan-ly/nha-cung-cap",
+        permission: P.INVENTORY,
+        ready: true,
+      },
+      { label: "Kiểm kho", href: "/quan-ly/kiem-kho", permission: P.INVENTORY, ready: true },
+      {
+        label: "Thẻ kho, chứng từ",
+        href: "/quan-ly/the-kho",
+        permission: P.INVENTORY,
+        ready: true,
+      },
+    ],
+  },
+  {
+    key: "finance",
+    label: "Tài chính",
+    icon: "wallet",
+    children: [
+      {
+        label: "Sổ quỹ",
+        href: "/quan-ly/so-quy",
+        permission: P.INVENTORY,
+        ready: true,
+        finance: true,
+      },
+      {
+        label: "Lãi lỗ",
+        href: "/quan-ly/lai-lo",
+        permission: P.INVENTORY,
+        ready: true,
+        finance: true,
+      },
+    ],
+  },
   {
     key: "staff",
     label: "Nhân viên",

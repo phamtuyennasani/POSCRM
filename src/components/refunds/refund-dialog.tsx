@@ -40,6 +40,7 @@ export function RefundDialog({
   const [methodId, setMethodId] = useState("");
   const [reason, setReason] = useState("");
   const [print, setPrint] = useState(true);
+  const [restock, setRestock] = useState(false);
   const [busy, setBusy] = useState(false);
   const [key] = useState(newKey);
 
@@ -108,6 +109,7 @@ export function RefundDialog({
               methodId,
               reason: reason.trim(),
               print,
+              restock,
             },
             approval,
             idempotencyKey: key,
@@ -355,6 +357,11 @@ export function RefundDialog({
               />
             </div>
           </Field>
+          <Checkbox
+            checked={restock}
+            onChange={setRestock}
+            label="Cộng lại kho cho các món hoàn còn dùng được"
+          />
           <Checkbox
             checked={print}
             onChange={setPrint}
