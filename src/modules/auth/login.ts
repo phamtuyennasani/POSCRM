@@ -52,6 +52,12 @@ export async function checkCredentials(
   if (!user || !user.active || user.deletedAt) {
     throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
   }
+  if (
+    await prisma.employee.findFirst({
+      where: { branchId: input.branchId, userId: user.id, leftOn: { not: null } },
+    })
+  )
+    throw new LoginError("UNAUTHORIZED", "Tài khoản nhân viên đã nghỉ việc");
   const settings = await getSettings(input.branchId);
   const now = new Date();
   if (user.lockedUntil && user.lockedUntil > now) {
