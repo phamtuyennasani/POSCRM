@@ -1,3 +1,4 @@
+import { reportOnSchedule } from "@/modules/extensions/assistant";
 import { dailyMessages } from "@/modules/messages/service";
 import "server-only";
 import { prisma } from "@/lib/db";
@@ -33,6 +34,9 @@ async function everyMinute() {
       where: { branchId: b.id, status: "PENDING", expiresAt: { lte: new Date() } },
       data: { status: "EXPIRED" },
     });
+    await reportOnSchedule(b.id, day).catch(() =>
+      console.error("[lịch chạy] không tạo được báo cáo nội bộ"),
+    );
     await dailyMessages(b.id, day).catch(() =>
       console.error("[lịch chạy] không thể xếp tin báo cáo"),
     );

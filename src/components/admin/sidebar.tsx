@@ -46,7 +46,7 @@ export function AdminSidebar({
   grants,
   canPos,
 }: {
-  user: { name: string; roleName: string };
+  user: { name: string; roleName: string; roleCode?: string | null };
   grants: Record<string, string>;
   canPos: boolean;
 }) {
@@ -138,6 +138,7 @@ export function AdminSidebar({
                 {g.children.map((c) => {
                   const allowed =
                     c.ready &&
+                    (!c.owner || user.roleCode === "OWNER") &&
                     (!c.finance || grants[P.REPORT] === "ALL") &&
                     (!c.full || grants[c.permission] === "ALL") &&
                     (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));

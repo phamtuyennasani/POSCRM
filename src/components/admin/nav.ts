@@ -10,6 +10,7 @@ export interface NavLeaf {
   /** Cần quyền đầy đủ: "chỉ ca của mình" không vào được */
   full?: boolean;
   finance?: boolean;
+  owner?: boolean;
   ready: boolean;
   phase?: string;
   /** API trả về {count}: số việc của hôm nay, hiện cạnh tên mục */
@@ -236,6 +237,13 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Báo cáo",
     icon: "chart",
     children: [
+      {
+        label: "Trợ lý số liệu",
+        href: "/quan-ly/tro-ly",
+        permission: P.REPORT,
+        owner: true,
+        ready: true,
+      },
       {
         label: "Cuối ngày, theo ca",
         href: "/quan-ly/bao-cao",

@@ -45,7 +45,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
       <IdleLock minutes={idleMinutes} />
       <div className="flex min-h-screen flex-col lg:flex-row">
         <AdminSidebar
-          user={{ name: user.displayName, roleName: user.roleName }}
+          user={{ name: user.displayName, roleName: user.roleName, roleCode: user.roleCode }}
           grants={user.grants}
           canPos={!!(user.grants[P.ORDER] || user.grants[P.PAYMENT])}
         />
