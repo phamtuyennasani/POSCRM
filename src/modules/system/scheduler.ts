@@ -1,3 +1,4 @@
+import { dailyMessages } from "@/modules/messages/service";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { businessDay } from "@/lib/business-day";
@@ -24,6 +25,17 @@ async function everyMinute() {
       dedupeKey: `backup:nightly:${b.id}:${day}`,
       maxAttempts: 5,
     });
+    await prisma.qrOrderRequest.updateMany({
+      where: { branchId: b.id, status: "PENDING", expiresAt: { lte: new Date() } },
+      data: { status: "EXPIRED" },
+    });
+    await prisma.guestForm.updateMany({
+      where: { branchId: b.id, status: "PENDING", expiresAt: { lte: new Date() } },
+      data: { status: "EXPIRED" },
+    });
+    await dailyMessages(b.id, day).catch(() =>
+      console.error("[lịch chạy] không thể xếp tin báo cáo"),
+    );
   }
 }
 

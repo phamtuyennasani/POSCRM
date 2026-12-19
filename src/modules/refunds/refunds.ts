@@ -1,3 +1,5 @@
+import { eventMessage } from "@/modules/messages/service";
+import { formatVnd as messageMoney } from "@/lib/format";
 import { refundStock } from "@/modules/inventory/sales";
 import { automatic, header } from "@/modules/inventory/ledger";
 import "server-only";
@@ -324,6 +326,10 @@ export async function createRefund(
           amount: calc.amount,
           businessDay: day,
         });
+      await eventMessage(tx, actor.branchId, "REFUND", refund.id, {
+        mã: code,
+        tiền: messageMoney(calc.amount),
+      });
       await writeAudit(tx, actor, {
         action: "refund.create",
         entityType: "order",
