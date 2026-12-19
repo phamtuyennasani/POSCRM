@@ -1,3 +1,4 @@
+import { eventMessage } from "@/modules/messages/service";
 import { checkOrderStock, wasteForOrder } from "@/modules/inventory/sales";
 import "server-only";
 import { policy } from "@/modules/crm/profiles";
@@ -375,13 +376,13 @@ interface ItemDraft {
 }
 
 /** Đưa món vào đơn ở trạng thái nháp, chụp lại tên, giá, thuế suất, khu chế biến (1A.4.3 đến 1A.4.6). */
-async function insertItems(
+export async function insertItems(
   tx: Tx,
   actor: AuditActor,
   orderId: string,
   day: string,
   drafts: ItemDraft[],
-  opts: { skipSoldOut?: boolean } = {},
+  opts: { skipSoldOut?: boolean; qr?: boolean } = {},
 ): Promise<string[]> {
   const branchId = actor.branchId;
   const now = new Date();
@@ -515,7 +516,7 @@ async function insertItems(
 
     // Cùng món, cùng lựa chọn, cùng ghi chú, đang nháp thì cộng số lượng (1A.4.4). Khác giá (vừa hết
     // giờ vàng, dòng cũ đã sửa giá tay) thì thành dòng riêng để không gọi thêm theo giá cũ (2.6.4)
-    if (p.kind === "NORMAL" && !p.byWeight) {
+    if (!opts.qr && p.kind === "NORMAL" && !p.byWeight) {
       const sameKey = JSON.stringify(mods.map((m) => [m.modifierId, m.quantity]).sort());
       const candidates = await tx.orderItem.findMany({
         where: {
@@ -549,6 +550,7 @@ async function insertItems(
 
     const parent = await tx.orderItem.create({
       data: {
+        source: opts.qr ? "QR" : undefined,
         orderId,
         productId: p.id,
         variantId: variant?.id ?? null,
@@ -637,6 +639,7 @@ async function insertItems(
             // Mã tăng dần trong cùng mili giây: món con giữ đúng thứ tự khai báo trong combo
             id: newId(),
             orderId,
+            source: opts.qr ? "QR" : undefined,
             productId: c.product.id,
             variantId: c.variantId,
             parentId: parent.id,
@@ -909,9 +912,14 @@ export async function sendDraftsInTx(
   tx: Tx,
   actor: AuditActor,
   order: { id: string; code: string },
+  only?: string[],
 ) {
   const drafts = await tx.orderItem.findMany({
-    where: { orderId: order.id, status: "DRAFT" },
+    where: {
+      orderId: order.id,
+      status: "DRAFT",
+      ...(only ? { OR: [{ id: { in: only } }, { parentId: { in: only } }] } : {}),
+    },
     orderBy: { sortOrder: "asc" },
   });
   if (drafts.length === 0) return { sent: 0, ticketIds: [] as string[] };
@@ -1145,6 +1153,7 @@ export async function cancelOrder(
       where: { orderId, releasedAt: null },
       data: { releasedAt: now },
     });
+    await eventMessage(tx, actor.branchId, "VOID", order.id, { mã: order.code });
     await writeAudit(tx, actor, {
       action: "order.cancel",
       entityType: "order",

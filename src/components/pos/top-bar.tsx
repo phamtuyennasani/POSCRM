@@ -9,6 +9,7 @@ import {
   ReceiptText,
   Lock,
   LogOut,
+  QrCode,
   Plus,
   Printer,
   Search,
@@ -29,6 +30,7 @@ import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
 import { P } from "@/modules/auth/permissions";
 import { usePos } from "./pos-app";
 import { ShiftChip } from "./shift-dialogs";
+import { GuestInbox } from "./guest-inbox";
 import { NoticeBell } from "./notices";
 import { orderLabel, type FloorOrder } from "./types";
 
@@ -76,7 +78,10 @@ export function TopBar() {
               )}
             >
               {/* Thẻ hẹp: đơn app chỉ ghi mã đơn để không bị cắt mất mã */}
-              <span className="truncate">{o.appOrderCode ?? orderLabel(o, floor)}</span>
+              <span className="truncate">
+                {o.appOrderCode ?? orderLabel(o, floor)}
+                {o.qrPending ? " · QR " + o.qrPending : ""}
+              </span>
               {o.drafts > 0 ? (
                 <span
                   className="h-2 w-2 shrink-0 rounded-full bg-warn-500"
@@ -158,6 +163,7 @@ export function TopBar() {
               ? "Đang kết nối…"
               : "Mất kết nối máy chủ"}
         </span>
+        <GuestInbox />
         <NoticeBell />
         <UserMenu
           name={me.name}
@@ -210,6 +216,12 @@ function UserMenu({
       </button>
       {open ? (
         <div className="absolute top-12 right-0 w-[240px] rounded-[14px] border border-line bg-white p-1.5 text-ink shadow-pop">
+          <Link href="/phieu-luong" className={item}>
+            <ReceiptText size={16} /> Phiếu lương của tôi
+          </Link>
+          <Link href="/cham-ca" className={item}>
+            <QrCode size={16} /> Chấm công tại quầy
+          </Link>
           {canAdmin ? (
             <Link href="/quan-ly" className={item}>
               <Settings2 size={16} /> Trang quản lý
@@ -347,6 +359,7 @@ function AllOrders({ onClose }: { onClose: () => void }) {
                   <span>
                     <span className="flex items-center gap-1.5 font-semibold">
                       {orderLabel(o, floor)}
+                      {o.qrPending ? " · QR " + o.qrPending : ""}
                       {o.provisional ? (
                         <span className="rounded-[6px] bg-gold-50 px-1.5 text-[11px] text-gold-900">
                           Đã in tạm tính

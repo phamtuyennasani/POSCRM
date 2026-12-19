@@ -22,6 +22,7 @@ export interface FloorOrder {
   appOrderCode: string | null;
   tableIds: string[];
   drafts: number;
+  qrPending?: number;
   pendingWeight: boolean;
   version: number;
 }
@@ -29,7 +30,14 @@ export interface FloorOrder {
 export interface Floor {
   bookings: { tableId: string | null; startAt: string; guests: number }[];
   areas: { id: string; name: string }[];
-  tables: { id: string; name: string; areaId: string; seats: number; orderIds: string[] }[];
+  tables: {
+    id: string;
+    name: string;
+    areaId: string;
+    seats: number;
+    qrPending?: number;
+    orderIds: string[];
+  }[];
   orders: FloorOrder[];
 }
 

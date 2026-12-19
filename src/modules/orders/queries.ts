@@ -258,7 +258,7 @@ export type OrderView = Awaited<ReturnType<typeof getOrder>>;
 
 /** Sơ đồ bàn cho thu ngân (1A.5.3, 1A.5.4): bàn, đơn đang mở trên bàn, đơn mang về. */
 export async function getFloor(branchId: string) {
-  const [areas, tables, orders, bookings] = await Promise.all([
+  const [areas, tables, orders, bookings, waiting] = await Promise.all([
     prisma.area.findMany({
       where: { branchId, active: true, deletedAt: null },
       orderBy: { sortOrder: "asc" },
@@ -284,7 +284,15 @@ export async function getFloor(branchId: string) {
       select: { startAt: true, tableId: true, guests: true },
       orderBy: { startAt: "asc" },
     }),
+    prisma.qrOrderRequest.findMany({
+      where: { branchId, status: "PENDING", kind: "ORDER", expiresAt: { gt: new Date() } },
+      select: { tableId: true, orderId: true, lines: true },
+    }),
   ]);
+  const pending = (tableIds: string[], id?: string) =>
+    waiting
+      .filter((r) => tableIds.includes(r.tableId) && (!id || !r.orderId || r.orderId === id))
+      .reduce((n, r) => n + (Array.isArray(r.lines) ? r.lines.length : 0), 0);
   const summary = (o: (typeof orders)[number]) => ({
     id: o.id,
     code: o.code,
@@ -298,6 +306,10 @@ export async function getFloor(branchId: string) {
     channelName: o.channelName,
     appOrderCode: o.appOrderCode,
     tableIds: o.tables.map((t) => t.tableId),
+    qrPending: pending(
+      o.tables.map((t) => t.tableId),
+      o.id,
+    ),
     drafts: o.items.filter((i) => i.status === "DRAFT").length,
     pendingWeight: o.items.some((i) => i.pendingWeight),
     version: o.version,
@@ -319,6 +331,7 @@ export async function getFloor(branchId: string) {
         name: t.name,
         areaId: t.areaId,
         seats: t.seats,
+        qrPending: pending([t.id]),
         orderIds: orders.filter((o) => o.tables.some((x) => x.tableId === t.id)).map((o) => o.id),
       })),
     orders: orders.map(summary),

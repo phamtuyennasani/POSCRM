@@ -248,7 +248,14 @@ export function FloorView() {
               )}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="text-xl font-bold">{t.name}</span>
+                <span className="text-xl font-bold">
+                  {t.name}
+                  {!!t.qrPending && (
+                    <span className="ml-1 rounded-md bg-amber-100 px-1.5 py-1 text-xs text-amber-900">
+                      QR {t.qrPending}
+                    </span>
+                  )}
+                </span>
                 {st === "free" ? (
                   <span className="rounded-[7px] bg-sunk-2 px-2 py-0.5 text-xs font-semibold text-muted">
                     Trống

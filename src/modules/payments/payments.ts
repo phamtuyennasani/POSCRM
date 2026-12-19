@@ -1,3 +1,6 @@
+import { eventMessage } from "@/modules/messages/service";
+import { formatVnd } from "@/lib/format";
+import { invoiceLink, buyerForOrder } from "@/modules/guest/forms";
 import { queueSale } from "@/modules/inventory/sales";
 import { automatic, header, reverseEntry } from "@/modules/inventory/ledger";
 import "server-only";
@@ -128,8 +131,17 @@ async function completeInTx(
   // Đơn app: ghi số phải nhận từ app sau chiết khấu và phí (2.7.3)
   await settleReservation(tx, actor, order, shiftId);
   await earn(tx, actor, order);
+  await eventMessage(
+    tx,
+    actor.branchId,
+    "SALE",
+    order.id,
+    { mã: order.code, tiền: formatVnd(order.total) },
+    order.customerId,
+  );
   await recordOrderReceivable(tx, order);
   await queueSale(tx, actor, order);
+  buyer = buyer ?? (await buyerForOrder(tx, actor.branchId, order.id));
   const einvoice = await tx.eInvoice.upsert({
     where: { orderId: order.id },
     create: {
@@ -178,6 +190,7 @@ export async function collectPayment(
   version: number | null,
   raw: CollectInput,
   idempotencyKey?: string | null,
+  credit?: { id: string; automatic: boolean },
 ) {
   const input = collectSchema.parse(raw);
   const settings = await getSettings(actor.branchId);
@@ -185,7 +198,7 @@ export async function collectPayment(
     idempotencyKey,
     actor,
     "payment.collect",
-    { orderId, version, input },
+    { orderId, version, input, ...(credit ? { credit } : {}) },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
       // Chưa mở ca thì không thu tiền; mọi khoản thu gắn với ca đang mở (KE-HOACH 5.4)
@@ -205,6 +218,25 @@ export async function collectPayment(
         throw badRequest("Hình thức thanh toán này đang ngừng dùng");
 
       const remaining = order.total - order.paidTotal;
+      if (credit) {
+        if (method.kind !== "BANK" || remaining !== input.amount || order.appOrderCode)
+          throw ruleViolation("Báo có không khớp số tiền còn phải thu");
+        if (
+          credit.automatic &&
+          ((await tx.orderItem.count({
+            where: { orderId, status: { in: ["DRAFT", "PENDING_CONFIRM"] } },
+          })) ||
+            (await tx.qrOrderRequest.count({
+              where: {
+                branchId: actor.branchId,
+                orderId,
+                status: "PENDING",
+                expiresAt: { gt: new Date() },
+              },
+            })))
+        )
+          throw ruleViolation("Còn món chưa xác nhận, cần kiểm tra tại quầy");
+      }
       if (remaining <= 0) throw ruleViolation("Đơn đã thu đủ tiền. Bấm Hoàn tất để đóng đơn.");
       const reservation = await tx.reservation.findUnique({
         where: { orderId },
@@ -286,6 +318,21 @@ export async function collectPayment(
           createdBy: actor.userId,
         },
       });
+      if (credit) {
+        const link = await tx.bankCredit.updateMany({
+          where: {
+            branchId: actor.branchId,
+            id: credit.id,
+            amount: input.amount,
+            paymentId: null,
+            ...(credit.automatic
+              ? { orderId, status: "MATCHED" }
+              : { status: { in: ["MATCHED", "UNMATCHED"] } }),
+          },
+          data: { paymentId: payment.id, status: "PAID", orderId },
+        });
+        if (link.count !== 1) throw ruleViolation("Báo có đã xử lý hoặc không còn khớp");
+      }
       await automatic(
         tx,
         header(actor, payment.businessDay),
@@ -556,6 +603,7 @@ export async function printProvisional(
       ...data,
       deposit,
       printCount: result.count,
+      invoiceLink: await invoiceLink(actor.branchId, orderId),
       paymentQr: qr
         ? {
             data: qr.data,

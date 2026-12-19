@@ -107,6 +107,7 @@ export interface BillData {
   payments?: { label: string; amount: number }[];
   received?: number | null; // tiền khách đưa
   change?: number | null; // tiền thừa
+  invoiceLink?: string | null;
   paymentQr?: { data: string; caption: string } | null;
   /** Hóa đơn điện tử đã phát hành (2.1.5): mã tra cứu, đường dẫn tra cứu (có thì in QR) */
   lookup?: { url: string | null; code: string } | null;
@@ -331,6 +332,13 @@ export function billDoc(
   }
 
   // Mã QR
+  if (kind === "PROVISIONAL" && data.invoiceLink)
+    b.push({
+      type: "qr",
+      data: data.invoiceLink,
+      size: 208,
+      caption: "Quét để nhập thông tin xuất hóa đơn · 15 phút",
+    });
   if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr && data.total > paid + deposit) {
     b.push({ type: "qr", data: data.paymentQr.data, size: 264, caption: data.paymentQr.caption });
   }

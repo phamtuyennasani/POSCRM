@@ -1,3 +1,4 @@
+import { bookingMessage } from "@/modules/messages/service";
 import { automatic, currentDay, header } from "@/modules/inventory/ledger";
 import "server-only";
 import { z } from "zod";
@@ -44,7 +45,7 @@ export const bookingSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("arrive"), id, chooseAgain: z.boolean().default(false) }),
 ]);
-async function checkSlot(
+export async function checkSlot(
   tx: Tx,
   branchId: string,
   cmd: z.infer<typeof bookingSchema> & { action: "book" | "move" },
@@ -220,6 +221,13 @@ export async function book(
       orderId = o.id;
       await tx.reservation.update({ where: { id: cmd.id }, data: { orderId, status: "ARRIVED" } });
     }
+    if (cmd.action === "book" || cmd.action === "cancel" || cmd.action === "arrive")
+      await bookingMessage(
+        tx,
+        branchId,
+        reservationId,
+        cmd.action === "book" ? "BOOK" : cmd.action === "arrive" ? "ARRIVE" : "CANCEL_BOOK",
+      );
     await writeAudit(tx, actor, {
       action: "reservation." + cmd.action,
       entityType: "reservation",
