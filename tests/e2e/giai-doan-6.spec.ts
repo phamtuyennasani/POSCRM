@@ -54,6 +54,12 @@ test("GĐ6 · xem các màn quản lý, hỏi số liệu và giới hạn trang
   ]) {
     await page.goto("/quan-ly/" + path);
     await expect(page.getByRole("heading", { name: title, exact: true }).first()).toBeVisible();
+    if (path === "tem-can") {
+      const label = page.locator("#label-print");
+      await expect(label).toContainText("1350 g");
+      await expect(label).toContainText("135.000");
+      await expect(label.getByRole("img")).toHaveAttribute("aria-label", /^211234501350[0-9]$/);
+    }
   }
   await page.getByRole("button", { name: "Doanh thu", exact: true }).click();
   await page.getByRole("button", { name: "Xem câu trả lời" }).click();

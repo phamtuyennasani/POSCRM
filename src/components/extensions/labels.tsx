@@ -15,14 +15,14 @@ export function Labels({ formats, stock, paper, sample }: Data) {
   const form = formats.find((f) => f.layout.prefix === prefix);
   const layout = form?.layout ?? sample;
   const products = stock.filter((p) => p.byWeight || valid(p.barcode ?? ""));
-  const [id, pick] = useState(products[0]?.id);
+  const [id, pick] = useState("");
   const [grams, count] = useState(1350);
   const p = products.find((i) => i.id === id);
   const code = p
     ? p.byWeight
       ? encodeLabel(layout, p.barcode || p.code, grams)
       : (p.barcode ?? "")
-    : encodeLabel(layout, "1", grams);
+    : encodeLabel(layout, "12345".slice(-layout.digits), grams);
   const fields = {
     product: "Vị trí mã món",
     digits: "Độ dài mã món",
@@ -134,7 +134,7 @@ export function Labels({ formats, stock, paper, sample }: Data) {
               value={id ?? ""}
               onChange={(e) => pick(e.target.value)}
             >
-              {!products.length && <option value="">Tem mẫu</option>}
+              <option value="">Tem mẫu</option>
               {products.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.name}
