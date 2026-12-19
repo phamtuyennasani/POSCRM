@@ -1,3 +1,4 @@
+import { splitShares } from "@/modules/payments/split";
 import { foreignInput, convertCash } from "@/modules/extensions/exchange";
 import { requireStopped } from "@/modules/extensions/session";
 import { eventMessage } from "@/modules/messages/service";
@@ -278,6 +279,22 @@ export async function collectPayment(
           (!input.split && input.amount !== Math.min(remaining, fx.received)))
       )
         throw badRequest("Kiểm tra số tiền quy đổi và phương thức thu");
+      if (fx && input.split) {
+        const { index, count } = input.split;
+        const parts = await tx.payment.findMany({
+          where: { orderId, voidedAt: null },
+          select: { amount: true, splitIndex: true, splitCount: true },
+        });
+        const base =
+          order.total - parts.filter((p) => !p.splitCount).reduce((s, p) => s + p.amount, 0);
+        const expected = splitShares(base, count)[index - 1];
+        if (
+          !expected ||
+          parts.some((p) => p.splitIndex === index || (p.splitCount && p.splitCount !== count)) ||
+          input.amount !== Math.min(expected, remaining)
+        )
+          throw badRequest("Kiểm tra lại phần thanh toán đã chia");
+      }
       if (method.kind === "CASH") {
         received = fx?.received ?? input.received ?? input.amount;
         if (received < input.amount) throw badRequest("Tiền khách đưa ít hơn số tiền thu");

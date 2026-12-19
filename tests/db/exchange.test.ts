@@ -33,7 +33,7 @@ it("T6D.1–3 Thu USD và tiền Việt, giữ tỷ giá, đối soát riêng v�
         price: 1200000,
       },
     });
-    const { id } = await openOrder(a, { type: "TAKEAWAY" });
+    const { id, code: orderCode } = await openOrder(a, { type: "TAKEAWAY" });
     await addItems(a, id, null, [{ productId: product.id, quantity: 1 }]);
     const input = {
       methodId,
@@ -45,6 +45,9 @@ it("T6D.1–3 Thu USD và tiền Việt, giữ tỷ giá, đối soát riêng v�
     await expect(collectPayment(a, id, null, { ...input, amount: 740000 })).rejects.toThrow(
       /quy đổi/,
     );
+    await expect(
+      collectPayment(a, id, null, { ...input, amount: 1, split: { index: 1, count: 2 } }),
+    ).rejects.toThrow(/đã chia/);
     const key = newId();
     await collectPayment(a, id, null, input, key);
     await collectPayment(a, id, null, input, key);
@@ -60,7 +63,9 @@ it("T6D.1–3 Thu USD và tiền Việt, giữ tỷ giá, đối soát riêng v�
     await save("26500");
     expect((await todayRates(branchId)).find((r) => r.code === code)?.rateId).not.toBe(rateId);
     expect(
-      (await exchangeDesk(branchId)).payments.find((p) => p.order === id || p.original === 3000),
+      (await exchangeDesk(branchId)).payments.find(
+        (p) => p.order === orderCode && p.original === 3000,
+      ),
     ).toMatchObject({ original: 3000, rate: 25000, amount: 750000 });
     const v = (await getShift(branchId, shiftId)).summary;
     expect(v.expectedCash).toBe(was + 450000);
