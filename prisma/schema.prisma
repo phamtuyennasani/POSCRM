@@ -977,6 +977,7 @@ model DefaultOrderItem {
 
 // Kiểm đồ: món khách trả lại trước khi thanh toán (1A.4.19)
 model ItemReturn {
+  restock   Boolean  @default(false)
   id        String   @id @default(ulid()) @db.Char(26)
   orderId   String   @map("order_id") @db.Char(26)
   itemId    String   @map("item_id") @db.Char(26)
@@ -1332,22 +1333,24 @@ enum CashTransactionKind {
 
 /// Phiếu thu, phiếu chi nhanh trong ca (1B.4.3). Không xóa: hủy thì ghi người hủy, lý do.
 model CashTransaction {
-  id             String              @id @default(ulid()) @db.Char(26)
-  branchId       String              @map("branch_id") @db.Char(26)
-  shiftId        String              @map("shift_id") @db.Char(26)
-  code           String              @db.VarChar(20) // PT-000001, PC-000001
-  kind           CashTransactionKind
-  category       String              @db.VarChar(80) // loại: mua đá, trả tiền hàng...
-  amount         Int
-  person         String?             @db.VarChar(100) // người nộp hoặc người nhận tiền
-  note           String?             @db.VarChar(255)
-  businessDay    String              @map("business_day") @db.Char(10)
-  createdBy      String              @map("created_by") @db.Char(26)
-  createdAt      DateTime            @default(now()) @map("created_at")
-  voidedAt       DateTime?           @map("voided_at")
-  voidedBy       String?             @map("voided_by") @db.Char(26)
-  voidApprovedBy String?             @map("void_approved_by") @db.Char(26)
-  voidReason     String?             @map("void_reason") @db.VarChar(255)
+  accountId       String?             @map("account_id") @db.Char(26)
+  includeInProfit Boolean             @default(false) @map("include_in_profit")
+  id              String              @id @default(ulid()) @db.Char(26)
+  branchId        String              @map("branch_id") @db.Char(26)
+  shiftId         String              @map("shift_id") @db.Char(26)
+  code            String              @db.VarChar(20) // PT-000001, PC-000001
+  kind            CashTransactionKind
+  category        String              @db.VarChar(80) // loại: mua đá, trả tiền hàng...
+  amount          Int
+  person          String?             @db.VarChar(100) // người nộp hoặc người nhận tiền
+  note            String?             @db.VarChar(255)
+  businessDay     String              @map("business_day") @db.Char(10)
+  createdBy       String              @map("created_by") @db.Char(26)
+  createdAt       DateTime            @default(now()) @map("created_at")
+  voidedAt        DateTime?           @map("voided_at")
+  voidedBy        String?             @map("voided_by") @db.Char(26)
+  voidApprovedBy  String?             @map("void_approved_by") @db.Char(26)
+  voidReason      String?             @map("void_reason") @db.VarChar(255)
 
   branch Branch @relation(fields: [branchId], references: [id])
   shift  Shift  @relation(fields: [shiftId], references: [id])
@@ -1483,6 +1486,7 @@ model EInvoiceCorrection {
 // Phiếu hoàn tiền (2.2, KE-HOACH 5.4 "Quy tắc hoàn tiền"): hoàn theo một hóa đơn đã thu đủ, không
 // sửa hóa đơn gốc; tiền hoàn tính vào ca và ngày bán hàng lúc lập phiếu; phiếu không hủy được.
 model Refund {
+  restock              Boolean           @default(false)
   id                   String            @id @default(ulid()) @db.Char(26)
   branchId             String            @map("branch_id") @db.Char(26)
   code                 String            @db.VarChar(20) // PH-000001
@@ -1791,4 +1795,312 @@ model ReservationDeposit {
 
   @@index([branchId, createdAt])
   @@map("reservation_deposits")
+}
+
+// GĐ4. Số lượng lưu theo phần nghìn đơn vị cơ sở, giá trị sổ theo đồng.
+
+model StockPolicy {
+  id            String  @id @default(ulid()) @db.Char(26)
+  branchId      String  @map("branch_id") @db.Char(26)
+  enabled       Boolean @default(false)
+  allowNegative Boolean @map("allow_negative")
+
+  @@unique([branchId])
+  @@map("stock_policies")
+}
+
+model Ingredient {
+  id          String           @id @default(ulid()) @db.Char(26)
+  branchId    String           @map("branch_id") @db.Char(26)
+  code        String           @db.VarChar(32)
+  name        String           @db.VarChar(100)
+  groupName   String           @map("group_name") @db.VarChar(100)
+  kind        String           @db.VarChar(32)
+  unit        String           @db.VarChar(32)
+  minMilli    Decimal          @map("min_milli") @db.Decimal(16, 0)
+  maxMilli    Decimal          @map("max_milli") @db.Decimal(16, 0)
+  costMode    String           @map("cost_mode") @db.VarChar(32)
+  unitCost    Int              @map("unit_cost")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  conversions UnitConversion[]
+  recipes     Recipe[]
+  movements   StockMovement[]
+
+  @@unique([branchId, code])
+  @@map("ingredients")
+}
+
+model UnitConversion {
+  id           String     @id @default(ulid()) @db.Char(26)
+  ingredientId String     @map("ingredient_id") @db.Char(26)
+  unit         String     @db.VarChar(32)
+  factorMilli  Decimal    @map("factor_milli") @db.Decimal(16, 0)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@unique([ingredientId, unit])
+  @@map("unit_conversions")
+}
+
+model Recipe {
+  id           String     @id @default(ulid()) @db.Char(26)
+  branchId     String     @map("branch_id") @db.Char(26)
+  target       String     @db.VarChar(32)
+  targetId     String     @map("target_id") @db.Char(26)
+  ingredientId String     @map("ingredient_id") @db.Char(26)
+  qtyMilli     Decimal    @map("qty_milli") @db.Decimal(16, 0)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@unique([branchId, target, targetId, ingredientId])
+  @@map("recipes")
+}
+
+model StockMovement {
+  id           String     @id @default(ulid()) @db.Char(26)
+  branchId     String     @map("branch_id") @db.Char(26)
+  ingredientId String     @map("ingredient_id") @db.Char(26)
+  kind         String     @db.VarChar(32)
+  sourceId     String     @map("source_id") @db.Char(26)
+  sourceCode   String     @map("source_code") @db.VarChar(80)
+  itemId       String?    @map("item_id") @db.Char(26)
+  qtyMilli     Decimal    @map("qty_milli") @db.Decimal(16, 0)
+  value        Decimal    @db.Decimal(16, 0)
+  note         String?    @db.VarChar(255)
+  businessDay  String     @map("business_day") @db.Char(10)
+  createdBy    String     @map("created_by") @db.Char(26)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([ingredientId, businessDay])
+  @@index([branchId, sourceId])
+  @@index([branchId, businessDay])
+  @@map("stock_movements")
+}
+
+model StockEvent {
+  id          String    @id @default(ulid()) @db.Char(26)
+  branchId    String    @map("branch_id") @db.Char(26)
+  orderId     String    @map("order_id") @db.Char(26)
+  orderCode   String    @map("order_code") @db.VarChar(80)
+  payload     Json
+  postedAt    DateTime? @map("posted_at")
+  businessDay String    @map("business_day") @db.Char(10)
+  createdBy   String    @map("created_by") @db.Char(26)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@unique([orderId])
+  @@index([branchId, postedAt, createdAt])
+  @@map("stock_events")
+}
+
+model Supplier {
+  id          String          @id @default(ulid()) @db.Char(26)
+  branchId    String          @map("branch_id") @db.Char(26)
+  code        String          @db.VarChar(32)
+  name        String          @db.VarChar(100)
+  phone       String          @db.VarChar(32)
+  address     String          @db.VarChar(255)
+  openingDebt Int             @map("opening_debt")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  orders      PurchaseOrder[]
+
+  @@unique([branchId, code])
+  @@map("suppliers")
+}
+
+model PurchaseOrder {
+  id          String              @id @default(ulid()) @db.Char(26)
+  branchId    String              @map("branch_id") @db.Char(26)
+  code        String              @db.VarChar(32)
+  supplierId  String              @map("supplier_id") @db.Char(26)
+  draft       Boolean             @default(false)
+  discount    Int
+  total       Int
+  paid        Int
+  accountId   String?             @map("account_id") @db.Char(26)
+  businessDay String              @map("business_day") @db.Char(10)
+  createdBy   String              @map("created_by") @db.Char(26)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  supplier    Supplier            @relation(fields: [supplierId], references: [id])
+  items       PurchaseOrderItem[]
+  costs       PurchaseCost[]
+  returns     PurchaseReturn[]
+
+  @@unique([branchId, code])
+  @@index([branchId, businessDay])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id           String        @id @default(ulid()) @db.Char(26)
+  purchaseId   String        @map("purchase_id") @db.Char(26)
+  ingredientId String        @map("ingredient_id") @db.Char(26)
+  unit         String        @db.VarChar(32)
+  quantity     Decimal       @db.Decimal(16, 0)
+  qtyMilli     Decimal       @map("qty_milli") @db.Decimal(16, 0)
+  price        Int
+  net          Int
+  value        Int
+  purchase     PurchaseOrder @relation(fields: [purchaseId], references: [id])
+
+  @@unique([purchaseId, ingredientId])
+  @@map("purchase_order_items")
+}
+
+model PurchaseCost {
+  id         String        @id @default(ulid()) @db.Char(26)
+  purchaseId String        @map("purchase_id") @db.Char(26)
+  label      String        @db.VarChar(100)
+  amount     Int
+  purchase   PurchaseOrder @relation(fields: [purchaseId], references: [id])
+
+  @@index([purchaseId])
+  @@map("purchase_costs")
+}
+
+model PurchaseReturn {
+  id          String        @id @default(ulid()) @db.Char(26)
+  branchId    String        @map("branch_id") @db.Char(26)
+  purchaseId  String        @map("purchase_id") @db.Char(26)
+  itemId      String        @map("item_id") @db.Char(26)
+  qtyMilli    Decimal       @map("qty_milli") @db.Decimal(16, 0)
+  amount      Int
+  value       Int
+  businessDay String        @map("business_day") @db.Char(10)
+  createdBy   String        @map("created_by") @db.Char(26)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  purchase    PurchaseOrder @relation(fields: [purchaseId], references: [id])
+
+  @@index([branchId, businessDay])
+  @@map("purchase_returns")
+}
+
+model StockCount {
+  id          String           @id @default(ulid()) @db.Char(26)
+  branchId    String           @map("branch_id") @db.Char(26)
+  code        String           @db.VarChar(32)
+  draft       Boolean          @default(false)
+  businessDay String           @map("business_day") @db.Char(10)
+  createdBy   String           @map("created_by") @db.Char(26)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  items       StockCountItem[]
+
+  @@unique([branchId, code])
+  @@index([branchId, businessDay])
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id            String     @id @default(ulid()) @db.Char(26)
+  countId       String     @map("count_id") @db.Char(26)
+  ingredientId  String     @map("ingredient_id") @db.Char(26)
+  actual        Decimal    @db.Decimal(16, 0)
+  expected      Decimal    @db.Decimal(16, 0)
+  varianceValue Decimal    @map("variance_value") @db.Decimal(16, 0)
+  count         StockCount @relation(fields: [countId], references: [id])
+
+  @@unique([countId, ingredientId])
+  @@map("stock_count_items")
+}
+
+model InternalIssue {
+  id           String   @id @default(ulid()) @db.Char(26)
+  branchId     String   @map("branch_id") @db.Char(26)
+  ingredientId String   @map("ingredient_id") @db.Char(26)
+  kind         String   @db.VarChar(32)
+  reason       String   @db.VarChar(255)
+  qtyMilli     Decimal  @map("qty_milli") @db.Decimal(16, 0)
+  businessDay  String   @map("business_day") @db.Char(10)
+  createdBy    String   @map("created_by") @db.Char(26)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([branchId, businessDay])
+  @@map("internal_issues")
+}
+
+model ProductionOrder {
+  id           String                @id @default(ulid()) @db.Char(26)
+  branchId     String                @map("branch_id") @db.Char(26)
+  ingredientId String                @map("ingredient_id") @db.Char(26)
+  qtyMilli     Decimal               @map("qty_milli") @db.Decimal(16, 0)
+  value        Decimal               @db.Decimal(16, 0)
+  businessDay  String                @map("business_day") @db.Char(10)
+  createdBy    String                @map("created_by") @db.Char(26)
+  createdAt    DateTime              @default(now()) @map("created_at")
+  items        ProductionOrderItem[]
+
+  @@index([branchId, businessDay])
+  @@map("production_orders")
+}
+
+model ProductionOrderItem {
+  id           String          @id @default(ulid()) @db.Char(26)
+  productionId String          @map("production_id") @db.Char(26)
+  ingredientId String          @map("ingredient_id") @db.Char(26)
+  qtyMilli     Decimal         @map("qty_milli") @db.Decimal(16, 0)
+  value        Decimal         @db.Decimal(16, 0)
+  production   ProductionOrder @relation(fields: [productionId], references: [id])
+
+  @@unique([productionId, ingredientId])
+  @@map("production_order_items")
+}
+
+model CashAccount {
+  id        String      @id @default(ulid()) @db.Char(26)
+  branchId  String      @map("branch_id") @db.Char(26)
+  name      String      @db.VarChar(100)
+  kind      String      @db.VarChar(32)
+  autoKind  String?     @map("auto_kind") @db.VarChar(32)
+  createdAt DateTime    @default(now()) @map("created_at")
+  entries   CashEntry[]
+
+  @@unique([branchId, name])
+  @@unique([branchId, autoKind])
+  @@map("cash_accounts")
+}
+
+model CashEntry {
+  id              String      @id @default(ulid()) @db.Char(26)
+  branchId        String      @map("branch_id") @db.Char(26)
+  accountId       String      @map("account_id") @db.Char(26)
+  amount          Int
+  category        String      @db.VarChar(100)
+  source          String      @db.VarChar(32)
+  sourceId        String      @map("source_id") @db.Char(26)
+  supplierId      String?     @map("supplier_id") @db.Char(26)
+  includeInProfit Boolean     @default(false) @map("include_in_profit")
+  note            String?     @db.VarChar(255)
+  businessDay     String      @map("business_day") @db.Char(10)
+  createdBy       String      @map("created_by") @db.Char(26)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  account         CashAccount @relation(fields: [accountId], references: [id])
+
+  @@unique([branchId, source, sourceId, accountId])
+  @@index([branchId, businessDay])
+  @@index([supplierId])
+  @@map("cash_entries")
+}
+
+model CashTransfer {
+  id          String   @id @default(ulid()) @db.Char(26)
+  branchId    String   @map("branch_id") @db.Char(26)
+  fromId      String   @map("from_id") @db.Char(26)
+  toId        String   @map("to_id") @db.Char(26)
+  amount      Int
+  businessDay String   @map("business_day") @db.Char(10)
+  createdBy   String   @map("created_by") @db.Char(26)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([branchId, businessDay])
+  @@map("cash_transfers")
+}
+
+model PeriodLock {
+  id          String   @id @default(ulid()) @db.Char(26)
+  branchId    String   @map("branch_id") @db.Char(26)
+  businessDay String   @map("business_day") @db.Char(10)
+  createdBy   String   @map("created_by") @db.Char(26)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([branchId, businessDay])
+  @@map("period_locks")
 }
