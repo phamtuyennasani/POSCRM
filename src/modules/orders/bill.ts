@@ -22,6 +22,7 @@ export function billDataFromView(
     at: opts.at ?? new Date().toISOString(),
     lines: counted.map((i) => ({
       name: i.name,
+      subtitle: i.subtitle,
       quantity: i.quantity - i.returnedQty,
       unit: i.unit,
       unitPrice: i.unitPrice + i.modifierTotal,
@@ -30,17 +31,17 @@ export function billDataFromView(
       taxRateBp: i.taxRateBp,
       modifiers: i.modifiers.map((m) => ({ name: m.name, quantity: m.quantity })),
       timeLines: i.timer
-        ? quoteTime(i.timer.policy, i.timer.spans, second(new Date()))
-            .segments.filter((s) => s.billedSeconds)
-            .map((s) => ({
+        ? groupTime(quoteTime(i.timer.policy, i.timer.spans, second(new Date())).segments).map(
+            (s) => ({
               label:
                 (i.timer!.policy.free ? "Giờ vượt " : "Tiền giờ ") +
-                Math.ceil(s.billedSeconds / 60) +
-                " phút · " +
+                duration(s.billedSeconds) +
+                " · " +
                 s.hourly.toLocaleString("vi-VN") +
                 "/h",
               amount: s.amount,
-            }))
+            }),
+          )
         : undefined,
       children: i.buffet ? [] : i.children.map((c) => ({ name: c.name, quantity: c.quantity })),
       note: i.note,
@@ -62,4 +63,19 @@ export function billDataFromView(
     taxBuckets: o.totals.taxBuckets,
     tax: o.totals.tax,
   };
+}
+
+function groupTime(parts: { hourly: number; billedSeconds: number; amount: number }[]) {
+  const groups = new Map<number, (typeof parts)[number]>();
+  for (const p of parts) {
+    if (!p.billedSeconds) continue;
+    const r = groups.get(p.hourly) ?? { hourly: p.hourly, billedSeconds: 0, amount: 0 };
+    r.amount += p.amount;
+    r.billedSeconds += p.billedSeconds;
+    groups.set(p.hourly, r);
+  }
+  return [...groups.values()];
+}
+function duration(s: number) {
+  return Math.floor(s / 60) + " phút" + (s % 60 ? " " + (s % 60) + " giây" : "");
 }

@@ -80,6 +80,7 @@ export interface BillLine {
   discount?: number;
   taxRateBp: number | null;
   modifiers?: { name: string; quantity: number }[];
+  subtitle?: string;
   timeLines?: { label: string; amount: number }[];
   children?: { name: string; quantity: number }[]; // món trong combo
   note?: string | null;
@@ -213,6 +214,7 @@ export function billDoc(
         formatMoney(l.amount + (l.discount ?? 0)),
       ),
     );
+    if (l.subtitle) b.push({ type: "text", text: l.subtitle, indent: 15, size: 18 });
     for (const t of l.timeLines ?? [])
       b.push({ type: "row", left: t.label, right: formatMoney(t.amount), size: 18 });
     if (o.showModifiers)

@@ -1,3 +1,4 @@
+import { dictionary } from "@/modules/extensions/translations";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { searchKey } from "@/lib/text";
@@ -80,6 +81,9 @@ export interface Catalog {
 export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog> {
   const now = new Date();
   const since = new Date(now.getTime() - 14 * 24 * 3600_000);
+  const localized = lang === "vi" ? {} : await dictionary(branchId, undefined, lang);
+  const translated = (r: { id: string; name: string }) =>
+    displayText({ ...r, translations: localized[r.id] }, "name", lang);
   const [
     categories,
     products,
@@ -213,7 +217,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
         ...cats.flatMap((c) => c.noteLinks.map((l) => l.groupId)),
         ...allNoteGroups,
       ].filter((g, i, arr) => activeNoteGroups.has(g) && arr.indexOf(g) === i);
-      const name = displayText(p, "name", lang);
+      const name = translated(p);
       return {
         id: p.id,
         code: p.code,
@@ -232,7 +236,12 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
         barcode: p.barcode,
         searchKey: searchKey(`${name} ${p.code}`),
         hasImage: p._count.images > 0,
-        variants: p.variants.map((v) => ({ id: v.id, name: v.name, code: v.code, price: v.price })),
+        variants: p.variants.map((v) => ({
+          id: v.id,
+          name: translated(v),
+          code: v.code,
+          price: v.price,
+        })),
         modifierGroupIds: p.serviceConfig ? [] : modIds,
         noteGroupIds: noteIds,
         combo:
@@ -247,7 +256,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
                 })),
                 groups: p.comboGroups.map((g) => ({
                   id: g.id,
-                  name: g.name,
+                  name: translated(g),
                   minSelect: g.minSelect,
                   maxSelect: g.maxSelect,
                   items: g.items.map((i) => ({
@@ -269,23 +278,23 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
       .filter((c) => visible(c.id))
       .map((c) => ({
         id: c.id,
-        name: displayText(c, "name", lang),
+        name: translated(c),
         parentId: c.parentId,
         sortOrder: c.sortOrder,
       })),
     products: list,
     modifierGroups: modifierGroups.map((g) => ({
       id: g.id,
-      name: g.name,
+      name: translated(g),
       minSelect: g.minSelect,
       maxSelect: g.maxSelect,
       allowQuantity: g.allowQuantity,
-      modifiers: g.modifiers.map((m) => ({ id: m.id, name: m.name, price: m.price })),
+      modifiers: g.modifiers.map((m) => ({ id: m.id, name: translated(m), price: m.price })),
     })),
     noteGroups: noteGroups.map((g) => ({
       id: g.id,
-      name: g.name,
-      notes: g.notes.map((n) => n.text),
+      name: translated(g),
+      notes: g.notes.map((n) => translated({ id: n.id, name: n.text })),
     })),
     stations: stations.map((s) => ({ id: s.id, name: s.name })),
     priceLists,

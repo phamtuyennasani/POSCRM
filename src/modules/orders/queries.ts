@@ -1,3 +1,4 @@
+import { printedNames } from "@/modules/extensions/translations";
 import type { Timer, Span, Buffet } from "@/modules/extensions/time";
 import "server-only";
 import { member } from "@/modules/crm/profiles";
@@ -95,6 +96,7 @@ export async function getOrder(branchId: string, orderId: string) {
         select: { id: true, name: true },
       })
     : [];
+  const subtitle = await printedNames(branchId, order.items);
   const item = (i: (typeof order.items)[number]) => ({
     timer: i.timeSession
       ? {
@@ -114,6 +116,7 @@ export async function getOrder(branchId: string, orderId: string) {
     productId: i.productId,
     variantId: i.variantId,
     name: i.name,
+    subtitle: subtitle(i),
     unit: i.unit,
     unitPrice: i.unitPrice,
     quantity: Number(i.quantity),

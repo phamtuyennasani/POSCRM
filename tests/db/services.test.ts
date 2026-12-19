@@ -1,3 +1,5 @@
+import { saveTranslation, translationSchema } from "@/modules/extensions/translations";
+import { getCatalog } from "@/modules/menu/catalog";
 import { postSales } from "@/modules/inventory/sales";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { prisma } from "@/lib/db";
@@ -120,4 +122,23 @@ it("T6B.1–3 Bốn vé, ba lượt, một món ngoài, bếp và kho theo món 
     _sum: { qtyMilli: true },
   });
   expect(Number(sum._sum.qtyMilli)).toBe(-6000);
+});
+
+it("T6C.1–2 Tên Việt dự phòng và tên phụ không thay giá", async () => {
+  const { id } = await openOrder(actor(), { type: "TAKEAWAY" });
+  await addItems(actor(), id, null, [{ productId, quantity: 1 }]);
+  const view = async () => billDataFromView(await getOrder(branchId, id));
+  const before = await view();
+  try {
+    expect((await getCatalog(branchId, "ja")).products.find((p) => p.id === productId)?.name).toBe(
+      "Canh",
+    );
+    for (const d of [{ targetId: productId, name: "スープ" }, {}])
+      await saveTranslation(actor(), translationSchema.parse({ ...d, lang: "ja" }), newId());
+    const after = await view();
+    expect(after.lines[0]).toMatchObject({ name: "Canh", subtitle: "スープ" });
+    expect(after.total).toBe(before.total);
+  } finally {
+    await saveTranslation(actor(), translationSchema.parse({ lang: "vi" }), newId());
+  }
 });

@@ -3,9 +3,16 @@
 // `translations` dạng { "en": { "name": "...", "description": "..." } }. Thiếu bản dịch thì dùng tiếng Việt.
 
 export const DEFAULT_LANG = "vi";
-export const SUPPORTED_LANGS = ["vi", "en"] as const;
+export const SUPPORTED_LANGS = ["vi", "en", "zh", "ko", "ja"] as const;
 export type Lang = (typeof SUPPORTED_LANGS)[number];
 
+export const languages: Record<Lang, string> = {
+  vi: "Tiếng Việt",
+  en: "English",
+  zh: "中文",
+  ko: "한국어",
+  ja: "日本語",
+};
 type Translations = Partial<Record<string, Partial<Record<string, unknown>>>>;
 
 export function normalizeLang(input: string | null | undefined): Lang {

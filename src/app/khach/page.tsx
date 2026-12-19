@@ -1,4 +1,5 @@
 "use client";
+import { languages, displayText } from "@/lib/display-text";
 import { ClockReadout } from "@/components/extensions/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
@@ -87,7 +88,8 @@ function Transfer({ qr }: { qr: NonNullable<Status["qr"]> }) {
 export default function Guest() {
   const [code, setCode] = useState(""),
     [mode, setMode] = useState("load"),
-    [menu, setMenu] = useState<Menu>(),
+    [original, setMenu] = useState<Menu>(),
+    [lang, setLang] = useState("vi"),
     [q, search] = useState(""),
     [group, filter] = useState(""),
     [dish, pick] = useState<Dish>(),
@@ -103,6 +105,27 @@ export default function Guest() {
     [error, msg] = useState(""),
     [busy, wait] = useState(false);
   const retry = useRef({ body: "", token: "" });
+  const menu = useMemo(() => {
+    if (!original || lang === "vi") return original;
+    const t = <T extends { id: string; name: string }>(v: T) => ({
+      ...v,
+      name: displayText({ ...v, translations: original.dictionary[v.id] }, "name", lang),
+    });
+    return {
+      ...original,
+      items: original.items.map((v) => ({
+        ...t(v),
+        description: displayText(
+          { ...v, translations: original.dictionary[v.id] },
+          "description",
+          lang,
+        ),
+        category: t({ id: v.categoryId, name: v.category }).name,
+        variants: v.variants.map(t),
+        groups: v.groups.map((g) => ({ ...t(g), options: g.options.map(t) })),
+      })),
+    };
+  }, [original, lang]);
   const groups = useMemo(() => Array.from(new Set(menu?.items.map((i) => i.category))), [menu]);
   const total = cart.reduce((n, i) => n + i.price * i.quantity, 0);
   const selectedSize = dish?.variants.find((v) => v.id === variant);
@@ -398,6 +421,22 @@ export default function Guest() {
         )}
         {menu && mode === "menu" && (
           <>
+            <select
+              value={lang}
+              aria-label="Ngôn ngữ / Language"
+              className={card + " w-full"}
+              onChange={(e) => {
+                setLang(e.target.value);
+                filter("");
+                search("");
+              }}
+            >
+              {Object.entries(languages).map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
             <p className={card + " text-sm"}>
               {menu.auto
                 ? "Món sẽ gửi thẳng tới bếp."

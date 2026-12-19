@@ -20,7 +20,8 @@ describe("0.8.5 lớp chữ hiển thị cho khách", () => {
   });
 
   it("ngôn ngữ chưa hỗ trợ thì dùng tiếng Việt", () => {
-    expect(normalizeLang("ja")).toBe("vi");
+    expect(normalizeLang("fr")).toBe("vi");
+    expect(normalizeLang("ja-JP")).toBe("ja");
     expect(displayText(dish, "name", "ja")).toBe("Phở bò tái");
   });
 });

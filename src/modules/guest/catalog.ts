@@ -1,3 +1,4 @@
+import { dictionary } from "@/modules/extensions/translations";
 import { Prisma } from "@/generated/prisma/client";
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -203,6 +204,7 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
     return {
       id: v.id,
       name: v.name,
+      categoryId: v.categoryId,
       category: cat?.name ?? "",
       description: v.description,
       unit: v.unit,
@@ -213,6 +215,7 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
       groups: groups
         .filter((g) => ids.has(g.id))
         .map((g) => ({
+          id: g.id,
           name: g.name,
           min: g.minSelect,
           max: g.maxSelect,
@@ -232,5 +235,12 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
 }
 export async function publicMenu(code: string) {
   const { p, id } = await verify(prisma, code);
-  return menuData(prisma, p, id);
+  const m = await menuData(prisma, p, id);
+  const ids = m.items.flatMap((i) => [
+    i.id,
+    i.categoryId,
+    ...i.variants.map((v) => v.id),
+    ...i.groups.flatMap((g) => [g.id, ...g.options.map((o) => o.id)]),
+  ]);
+  return { ...m, dictionary: await dictionary(p.branchId, ids) };
 }
