@@ -153,9 +153,10 @@ export function ServiceControls({ line }: { line: OrderLine }) {
               busy={busy}
               submit={async (f) =>
                 send("round", {
-                  parts: Array.from(f.entries()).flatMap(([productId, q]) =>
-                    Number(q) > 0 ? [{ productId, quantity: Number(q) }] : [],
-                  ),
+                  parts: Array.from(f.entries()).flatMap(([key, q]) => {
+                    const [productId, variantId] = key.split("/");
+                    return Number(q) > 0 ? [{ productId, variantId, quantity: Number(q) }] : [];
+                  }),
                 })
               }
             >
@@ -171,8 +172,15 @@ export function ServiceControls({ line }: { line: OrderLine }) {
                         p.categoryId === g.categoryId &&
                         p.kind === "NORMAL" &&
                         !p.soldOut &&
-                        !p.byWeight &&
-                        !p.variants.length,
+                        !p.byWeight,
+                    )
+                    .flatMap((p) =>
+                      p.variants.length
+                        ? p.variants.map((v) => ({
+                            id: p.id + "/" + v.id,
+                            name: p.name + " · " + v.name,
+                          }))
+                        : [{ id: p.id, name: p.name }],
                     )
                     .map((p) => (
                       <label key={p.id} className="grid grid-cols-[1fr_90px] items-center gap-2">

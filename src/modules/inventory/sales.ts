@@ -51,7 +51,7 @@ async function requirements(
       if (item.id === root.id && root.buffetTicket) continue;
       if (
         preparedOnly &&
-        ![root, item].some(
+        !(root.buffetTicket ? [item] : [root, item]).some(
           (i) =>
             ["PREPARING", "READY", "SERVED"].includes(i.status) ||
             i.startedAt ||

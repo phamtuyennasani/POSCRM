@@ -86,7 +86,11 @@ export async function setService(
   publish({ branchId, type: "menu.changed" });
   return result;
 }
-const part = z.object({ productId: id, quantity: z.int().min(1).max(500) });
+const part = z.object({
+  productId: id,
+  variantId: id.optional(),
+  quantity: z.int().min(1).max(500),
+});
 export const serviceAction = z.object({
   orderId: id,
   version: z.int().optional(),

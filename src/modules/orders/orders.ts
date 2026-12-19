@@ -1144,6 +1144,10 @@ export async function cancelOrder(
     }
     await wasteForOrder(tx, actor, order, "CANCEL", reason);
     await stopCancelled(tx, orderId);
+    await tx.onlineOrder.updateMany({
+      where: { branchId: actor.branchId, orderId },
+      data: { status: "CANCELLED", reason: "Quán đã hủy đơn" },
+    });
     const sent = await tx.orderItem.findMany({
       where: { orderId, status: { in: ["SENT", "PREPARING", "READY"] } },
     });
