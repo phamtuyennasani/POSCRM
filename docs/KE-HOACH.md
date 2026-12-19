@@ -1127,6 +1127,9 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 107 | Tách địa chỉ thực đơn và báo cáo khỏi mạng nhân viên. Phiên báo cáo có hạn 2 giờ và yêu cầu mật khẩu mạnh. Đường truy cập Internet và thử từ 4G còn chờ duyệt. | GĐ5 · 5.3, C5.4 |
 | 108 | Yêu cầu QR nằm riêng đến lúc xác nhận để không cộng nhầm tiền hoặc gửi cả món nháp ở quầy. Lượt chờ có hạn 15 phút, tối đa 10 yêu cầu mỗi giờ mỗi bàn. Chuyển khoản tính cho cả bàn sau xác nhận và trừ tiền đã thu, tiền cọc chưa dùng. Mã nhập thông tin hóa đơn dùng một lần trong 15 phút. | GĐ5 · 5.4–5.5, quyết định 15 |
 | 109 | Thử báo có và cổng chuyển tiếp tin bằng dữ liệu mô phỏng. Mỗi giao dịch và mỗi lần gửi có mã chống trùng. Chưa kết nối ngân hàng, chưa gửi tin thật, giữ xác nhận tay trong khi chờ chọn nhà cung cấp. | GĐ5 · 5.6–5.7, C5.3, C5.5 |
+| 110 | Ngày 19/12/2026, quán chưa có cân và máy in tem. Kiểm thử tem mẫu EAN-13. Đợi model để đọc cân trực tiếp. | GĐ6 · 6E |
+| 111 | Chỉ triển khai cục bộ. Dùng gợi ý dịch tại máy, xác nhận đơn bằng mã do thu ngân đọc, trợ lý từ khóa và trung tâm dữ liệu dùng chung máy quán. Không bật dịch vụ ngoài. | GĐ6 · 6C, 6F–6H |
+| 112 | Mỗi phiên giữ chính sách lúc mở. Khấu trừ phút tặng một lần, làm tròn tổng thời gian còn phải trả một lần. Buffet giới hạn theo nhóm cho cả bàn mỗi lượt. Quy đổi ngoại tệ làm tròn nửa lên đến đồng. Các quy ước này chờ nghiệm thu. | GĐ6 · N6A.1, N6B.1, N6D.1 |
 
 ## 11. Ngoài phạm vi
 

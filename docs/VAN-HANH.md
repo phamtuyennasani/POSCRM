@@ -377,3 +377,65 @@ Hiện chưa mở đường hầm ra Internet. Chỉ triển khai sau khi chốt
 
 - Zalo hỗ trợ thông báo thanh toán, đặt bàn, nhận bàn và hủy đặt. SMS và email cho phép chọn người hoặc nhóm, tối đa 200 khách mỗi lần. Báo cáo chủ quán tổng hợp ngày kinh doanh trước. Các mẫu cảnh báo gồm hủy đơn, hoàn tiền, sắp hết hàng, sao lưu lỗi và lỗi hóa đơn điện tử.
 - Khi không kết nối được, bán tại quầy vẫn dùng dữ liệu nội bộ. Kiểm tra hàng đợi và lịch sử gửi trước khi thử lại. Tác vụ gửi có giới hạn 144 lần thử. Khi dịch vụ khách gián đoạn, nhận món tại bàn, đối chiếu lượt đã gửi rồi mới nhập lại tại quầy.
+
+## 20. Dịch vụ mở rộng tại quán
+
+Bản ngày 19/12/2026 chạy trong mạng nội bộ. Trang đặt món, lịch báo cáo và đồng bộ chi nhánh cần được chủ quán bật khi dùng. Chưa nối dịch vụ ngoài, chưa kết nối trực tiếp cân hay máy in tem.
+
+### 20.1 Tính giờ và buffet
+
+Trong **Quản lý → Thực đơn → Tính giờ và buffet**, chọn nhóm đang bán rồi tạo dịch vụ, vé hoặc chọn combo có sẵn. Với giá mở phiên bằng 0, chỉ tiền giờ phát sinh mới tính vào giá dòng. Với combo, giá bán combo là tiền mở phiên. Đơn giá gốc áp dụng từ đầu ngày, mỗi khung mới thay giá từ giờ bắt đầu đến khung kế tiếp. Phiên đã mở giữ cấu hình cũ.
+
+- Chạm món tính giờ để mở phiên. Bấm **Tạm dừng** lúc khách nghỉ và **Tiếp tục** khi khách dùng lại. Điện thoại khách có lượt QR đã được chấp nhận theo dõi đồng hồ của đơn đó.
+- Chỉ người có đầy đủ quyền sửa giá mới được **Chỉnh giờ**. Chọn đúng đoạn chạy, sửa giờ, nhập lý do rồi lưu. Hệ thống từ chối các đoạn chồng nhau và ghi lại giờ trước và sau khi sửa.
+- Đồng hồ hiển thị giá tạm tính của dịch vụ. Khi thu tiền, xác nhận dừng các phiên để tính lại toàn đơn cùng thuế, phí, ưu đãi và làm tròn. Dừng trước khi in tạm tính. Phiếu in gộp phần giờ cùng đơn giá để khách đối chiếu.
+- Trừ phút tặng trước, làm tròn tổng số giây còn tính phí một lần lên khối kế tiếp. Phần lẻ làm tròn áp dụng đơn giá của đoạn cuối. Khi khối là 15 phút, 61 phút tính 75 phút. Combo tặng 120 phút, dùng 160 phút và làm tròn khối 15 phút thì trả thêm 45 phút.
+- Với buffet, nhập số khách khi bán vé. Chọn **Gọi lượt** để thêm món thuộc nhóm trong vé rồi gửi bếp. Giới hạn tính cho cả bàn trong một lượt. Món ngoài vé thêm như món bình thường. Bàn có cảnh báo khi còn tối đa 10 phút. Hết thời hạn sẽ khóa lượt mới.
+- Bếp nhận món thành phần, hóa đơn ghi tiền vé và món ngoài vé. Bật quản lý kho và khai báo định lượng cho từng món. Xem 100 dòng vé đã thanh toán gần nhất ở cuối màn hình dịch vụ. Lãi gộp phụ thuộc vào định lượng và giá vốn đã ghi sổ. Nếu thiếu giá vốn, kiểm tra công thức và hàng đợi ghi sổ.
+
+### 20.2 Bản dịch và hóa đơn
+
+Vào **Bản dịch**, chọn Anh, Trung, Hàn hoặc Nhật. Chọn món, nhóm, cỡ, ghi chú hoặc topping cần dịch. Gợi ý lấy từ từ điển tại máy và các tên trùng đã dịch. Kiểm tra rồi lưu. Để trống sẽ dùng tiếng Việt. Khách có thể chọn ngôn ngữ trên menu QR. Mục **In song ngữ** thêm tên món đã dịch vào phiếu tạm tính và hóa đơn. Bếp tiếp tục dùng tiếng Việt.
+
+Cần in thử chữ Trung, Hàn và Nhật trên đúng máy in trước khi phục vụ khách. Kiểm tra tên trên cả hai khổ giấy và đối chiếu số tiền với cùng đơn khi chọn chỉ tiếng Việt.
+
+### 20.3 Ngoại tệ
+
+Trong **Ngoại tệ**, khai báo mã tiền ba chữ cái và số đồng Việt Nam cho một đơn vị ngoại tệ theo ngày kinh doanh. Bản ghi mới nhất trong ngày được dùng cho lần thu tiếp theo. Ngày chưa có tỷ giá thì POS không đề nghị thu loại tiền đó.
+
+1. Chọn **Tiền mặt**, chọn mã tiền và nhập số tiền gốc khách đưa. Có thể dùng dấu phẩy hoặc dấu chấm cho phần thập phân. Không thêm dấu tách hàng nghìn.
+2. Kiểm tra tiền quy đổi. Mỗi lần thu làm tròn nửa lên tới đồng Việt Nam. Tiền thừa luôn trả bằng đồng Việt Nam. Nếu tỷ giá thay đổi trong lúc nhập, mở lại đơn để xem giá mới.
+3. Khi kết ca, đếm tiền đồng theo mệnh giá, sau đó đếm riêng từng ngoại tệ. Nhập lý do khi lệch. Lịch sử thanh toán giữ mã tiền, số tiền gốc và tỷ giá lúc thu.
+4. Ví dụ thử với đơn 1.200.000đ và tỷ giá 25.000đ/USD. Thu 30 USD được 750.000đ. Khách đưa thêm 500.000đ và nhận lại 50.000đ. Két tăng 450.000đ tiền Việt và 30 USD.
+
+### 20.4 Tem cân và hàng đóng gói
+
+Vào **Tem cân và đóng gói**. Nhập tiền tố, vị trí và độ dài các trường, tính từ chữ số 1. Cấu hình mẫu dùng tiền tố `21`, vị trí 3–7 cho mã món, 8–12 cho gam và chữ số 13 để kiểm tra. Mã `12345` và trường `01350` cho khối lượng 1,350 kg. Tem mẫu ghép thành mã 2112345013503 và có giá 135.000đ với đơn giá 100.000đ/kg. Món phải bán theo kg và có mã số khớp duy nhất.
+
+Chọn khổ tem theo milimét, lưu cấu hình trước khi in. Mở đơn rồi quét vào ô tìm món và nhấn Enter. Máy tự điền cân nặng, không cần chốt cân lần nữa. Hàng đóng gói thông thường dùng mã EAN-13 sẵn có. Trước khi dùng thiết bị thật, kiểm tra tỷ lệ in, lề trắng, khả năng quét lại và giá của một tem cân chuẩn.
+
+### 20.5 Nhận đơn trong mạng quán
+
+Trong **Đặt món nội bộ**, nhập giới thiệu, giờ bắt đầu và kết thúc, bật trang rồi bấm **Mở trang đặt món**. Dùng đường dẫn `/dat-mon?cn=MÃ_CHI_NHÁNH` trên máy chủ nội bộ. Hai mốc giờ giống nhau nghĩa là nhận cả ngày. **Tạm ngưng nhận đơn mới** khi bếp quá tải. Không mở cổng Internet.
+
+1. Khách đặt món, chọn cỡ, topping, giờ nhận và đến lấy hoặc giao hàng. Phí giao hàng do hai bên thỏa thuận riêng. Món chờ cân và các dịch vụ chỉ bán trực tiếp tại quầy.
+2. Thu ngân mở **Đơn online**, gọi số điện thoại trên yêu cầu và đọc mã sáu chữ số. Khách tự nhập trong 5 phút. Mã chỉ dùng một lần. Quán không tự động gửi SMS. Mỗi số điện thoại được tạo tối đa ba yêu cầu mỗi giờ.
+3. Sau xác minh, chọn **Xác nhận và gửi bếp** hoặc nhập lý do từ chối. Hệ thống mở đơn mang về có ghi chú cách nhận. Khách tra cứu bằng số điện thoại và mã tra cứu của chính đơn. Không chia sẻ mã tra cứu với người khác.
+4. Khách chọn trả trước sẽ thấy mã chuyển khoản sau khi quán xác nhận nếu đã có tài khoản nhận tiền. Thu ngân đối chiếu khoản về với số tiền và mã đơn trước khi ghi nhận đã thu. Ảnh chụp QR không xác nhận đã trả tiền.
+5. Cập nhật **Đã làm xong**, **Bắt đầu giao** nếu giao hàng, rồi **Đã giao xong** khi đã thanh toán.
+
+### 20.6 Trợ lý số liệu
+
+Chủ quán mở **Báo cáo → Trợ lý số liệu**. Chọn kỳ hoặc hỏi theo từ khóa, chẳng hạn “Doanh thu 7 ngày qua”, “Món bán chạy hôm qua”, “Hôm nay có bao nhiêu lượt khách?” hoặc “Giá trị tồn kho”. Thời gian trong câu hỏi được ưu tiên. Giá trị tồn kho tính đến cuối ngày đã chọn. Doanh thu và tiền hoàn là hai chỉ tiêu riêng.
+
+Trợ lý tra cứu theo danh sách chỉ tiêu có sẵn. Nhật ký lưu loại câu hỏi, kỳ, người dùng và chi phí, bỏ nội dung câu hỏi. Lịch hằng ngày tổng hợp ngày bán trước, lịch tuần tổng hợp tuần trước. Kết quả gần nhất hiện trong trang trợ lý. Chi phí tại máy bằng 0. Ngưỡng cảnh báo là 80% hạn mức tháng khi đặt hạn mức dương.
+
+### 20.7 Nhiều chi nhánh trên cùng máy chủ
+
+- Chủ quán vào **Hệ thống → Chi nhánh** để tạo địa điểm kèm địa chỉ, điện thoại và mã số thuế. Kiểm tra riêng thông tin bên bán và cấu hình hóa đơn điện tử của từng nơi. Trước khi phát hành thật, đối chiếu địa chỉ trên bản thử.
+- Phân quyền theo nơi nhận. Người làm nhiều cơ sở dùng **Đổi chi nhánh** và đăng nhập lại. Người chỉ được phân vào cơ sở phụ dùng **Đăng nhập chi nhánh khác**, nhập mã, tên đăng nhập và mật khẩu hoặc PIN.
+- **Phân phối thực đơn** cập nhật bản sao tại nơi nhận. Gặp mã món địa phương trùng, hệ thống dừng để kiểm tra. Xem số quy tắc bị bỏ qua nếu khu, kênh, nhóm khách hoặc mã ưu đãi chưa tương thích. Gắn máy in cho khu bếp và kiểm tra giá trước khi bán.
+- **Liên kết khách** chỉ thực hiện sau khi xác minh đúng người. Tên và số điện thoại được cập nhật chung. Hai quầy cùng đổi điểm hoặc dùng thẻ thì hệ thống xử lý lần lượt trên ví chung. Công nợ, lịch sử đơn hàng và nhóm khách tính riêng.
+- **Chuyển kho** trừ tồn tại nơi gửi. Nơi nhận mở phiếu, sửa số lượng từng dòng theo thực tế rồi xác nhận. Hệ thống cộng đúng số thực nhận và giữ chênh lệch trên phiếu. Hai bên cần bật kho, thống nhất mã hàng và đơn vị.
+- Bật **Đồng bộ nội bộ** ở từng chi nhánh. Chọn kỳ gửi bù tối đa 366 ngày. Sau đó máy chủ rà hai ngày bán gần nhất mỗi phút. Nếu tạm giữ gói, bỏ chọn khi muốn nhận tiếp. Mỗi lượt nhận xử lý tối đa 200 gói và bỏ trùng theo chi nhánh, loại dữ liệu và mã bản ghi. Xem số gói còn chờ trước khi đối chiếu doanh thu sau hoàn với tổng các quán.
+- Bản thử dùng một cơ sở dữ liệu chung và bảng nhận riêng. Chưa hỗ trợ hai máy chủ bán độc lập khi mất đường truyền giữa hai quán. Chưa kiểm tra triển khai qua Internet.

@@ -21,6 +21,8 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
+**19/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** đã triển khai 49/52 mục phần mềm và đạt 27/28 mục kiểm thử tự động. Tám nhóm đều có chức năng dùng trên máy quán. Còn dịch qua Internet, đọc cân trực tiếp, kết nối và thử hai máy chủ độc lập. Trang nhận đơn, lịch báo cáo và đồng bộ đều mặc định tắt. Xem [hướng dẫn vận hành](../VAN-HANH.md#20-dịch-vụ-mở-rộng-tại-quán).
+
 **19/12/2026 · [Giai đoạn 5](GD5-nhan-vien-ket-noi.md)** đã triển khai 36/38 mục phần mềm và đạt 14/14 mục kiểm thử tự động. Có lịch tuần, chấm công, bảng lương và phiếu cá nhân, gọi món QR, đặt bàn, nhập thông tin hóa đơn, xem báo cáo từ xa, đối chiếu tiền về và gửi tin qua cổng chuyển tiếp. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
 
 - **Kiểm thử trên dữ liệu riêng** đạt 436/436 bài Vitest và 24/24 kịch bản Chrome. TypeScript, ESLint và bản dựng đạt. Đã kiểm tra giao diện quản lý 1.440 px, báo cáo trên tablet 1.024 px qua HTTPS cục bộ, thực đơn và phiếu lương cá nhân 390 px.
@@ -54,9 +56,9 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 | 3. Khách hàng | 37/37 | 13/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 37/37 | 15/15 | 0/4 | 0/4 | 0/5 |
 | 5. Nhân viên, kết nối | 36/38 | 14/14 | 0/7 | 0/5 | 0/5 |
-| 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
+| 6. Mở rộng | 49/52 | 27/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **326/406** | **120/152** | **0/54** | **0/42** | **0/29** |
+| **Tổng** | **375/406** | **147/152** | **0/54** | **0/42** | **0/29** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 
