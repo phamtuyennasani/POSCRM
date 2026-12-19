@@ -74,12 +74,12 @@ export async function findSession(token: string | null | undefined): Promise<Ses
     },
   });
   if (!s || s.revokedAt || s.expiresAt <= new Date()) return null;
-  if (!s.user.active || s.user.deletedAt) return null;
+  if (!s.branch.active || s.branch.deletedAt || !s.user.active || s.user.deletedAt) return null;
   const ubr = await prisma.userBranchRole.findUnique({
     where: { userId_branchId: { userId: s.userId, branchId: s.branchId } },
     include: { role: { include: { permissions: true } } },
   });
-  if (!ubr || ubr.role.deletedAt) return null;
+  if (!ubr || ubr.role.deletedAt || ubr.role.branchId !== s.branchId) return null;
 
   // Hết giờ được đăng nhập (1B.6.1): kết thúc phiên ngay ở thao tác kế tiếp.
   if (

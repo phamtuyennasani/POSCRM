@@ -1,3 +1,4 @@
+import { syncLocal } from "@/modules/extensions/hub";
 import { reportOnSchedule } from "@/modules/extensions/assistant";
 import { dailyMessages } from "@/modules/messages/service";
 import "server-only";
@@ -34,6 +35,9 @@ async function everyMinute() {
       where: { branchId: b.id, status: "PENDING", expiresAt: { lte: new Date() } },
       data: { status: "EXPIRED" },
     });
+    await syncLocal(b.id, undefined, day).catch(() =>
+      console.error("[lịch chạy] đồng bộ nội bộ sẽ thử lại"),
+    );
     await reportOnSchedule(b.id, day).catch(() =>
       console.error("[lịch chạy] không tạo được báo cáo nội bộ"),
     );

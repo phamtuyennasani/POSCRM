@@ -159,7 +159,13 @@ export async function login(input: LoginInput) {
     where: { userId_branchId: { userId: user.id, branchId: branch.id } },
     include: { role: true },
   });
-  if (!ubr)
+  if (
+    !branch.active ||
+    branch.deletedAt ||
+    !ubr ||
+    ubr.role.deletedAt ||
+    ubr.role.branchId !== branch.id
+  )
     throw new LoginError("FORBIDDEN", `${user.displayName} chưa được gán vai trò ở chi nhánh này`);
 
   const { token, session } = await createSession({

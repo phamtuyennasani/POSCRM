@@ -1,4 +1,5 @@
 "use client";
+import { BranchPicker } from "@/components/extensions/switcher";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -178,6 +179,7 @@ export function AdminSidebar({
         );
       })}
       <div className="mt-auto flex flex-col gap-3 pt-6">
+        <BranchPicker />
         {canPos ? (
           <Link
             href="/thu-ngan"

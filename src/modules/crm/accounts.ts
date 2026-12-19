@@ -79,7 +79,9 @@ export async function accountInfo(branchId: string, customerId: string) {
   const [p, cards] = await Promise.all([
     policy(prisma, branchId),
     prisma.prepaidCard.findMany({
-      where: { branchId, customerId },
+      where: c.walletId
+        ? { customer: { walletId: c.walletId, deletedAt: null } }
+        : { branchId, customerId },
       include: { movements: { select: { amount: true } } },
     }),
   ]);
@@ -154,11 +156,24 @@ export function cashMovement(
     if (kind === "REPAY") await tx.customerDebt.create({ data: { ...data, amount: -amount } });
     else {
       if (!code) throw badRequest("Nhập mã thẻ");
-      const before = await tx.prepaidCard.findUnique({
-        where: { branchId_code: { branchId, code } },
+      const matches = await tx.prepaidCard.findMany({
+        where: {
+          code,
+          OR: [
+            { branchId },
+            ...(c.walletId ? [{ customer: { walletId: c.walletId, deletedAt: null } }] : []),
+          ],
+        },
+        include: { customer: { select: { walletId: true } } },
       });
+      if (matches.length > 1) throw badRequest("Mã thẻ trùng giữa các chi nhánh");
+      const before = matches[0];
       if (kind === "SELL" && before) throw badRequest("Mã thẻ đã có");
-      if (kind === "TOPUP" && before?.customerId !== customerId)
+      if (
+        kind === "TOPUP" &&
+        before?.customerId !== customerId &&
+        !(c.walletId && before?.customer.walletId === c.walletId)
+      )
         throw badRequest("Không tìm thấy thẻ của khách");
       const card =
         before ?? (await tx.prepaidCard.create({ data: { branchId, customerId, code } }));
@@ -230,7 +245,14 @@ export async function applyTender(
   } else if (input.kind === "PREPAID") {
     const card =
       input.cardId &&
-      (await tx.prepaidCard.findFirst({ where: { id: input.cardId, branchId, customerId } }));
+      (await tx.prepaidCard.findFirst({
+        where: {
+          id: input.cardId,
+          ...(c.walletId
+            ? { customer: { walletId: c.walletId, deletedAt: null } }
+            : { branchId, customerId }),
+        },
+      }));
     if (!card) throw ruleViolation("Chọn thẻ của khách");
     const sums = await tx.prepaidTransaction.aggregate({
       where: { cardId: card.id },

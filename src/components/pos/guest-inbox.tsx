@@ -1,4 +1,5 @@
 "use client";
+import { BranchPicker } from "@/components/extensions/switcher";
 import { OnlineInbox } from "@/components/extensions/online";
 import { P } from "@/modules/auth/permissions";
 import { useEffect, useRef, useState } from "react";
@@ -74,6 +75,7 @@ export function GuestInbox() {
   }
   return (
     <>
+      <BranchPicker compact />
       {can(P.ORDER) && <OnlineInbox />}
       <button
         type="button"

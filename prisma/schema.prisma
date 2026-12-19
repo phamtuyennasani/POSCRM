@@ -1366,6 +1366,7 @@ model CashTransaction {
 }
 
 model Customer {
+  walletId     String?              @map("wallet_id") @db.Char(26)
   birthday     String?              @db.Char(10)
   gender       String?              @db.VarChar(20)
   email        String?              @db.VarChar(191)
@@ -1393,6 +1394,8 @@ model Customer {
   orders Order[]
 
   @@unique([branchId, phone])
+  @@unique([branchId, walletId])
+  @@index([walletId])
   @@map("customers")
 }
 
@@ -2519,4 +2522,17 @@ model StockTransferItem {
 
   @@unique([transferId, ingredientId])
   @@map("stock_transfer_items")
+}
+
+model HubRecord {
+  branchId   String   @map("branch_id") @db.Char(26)
+  ref        String   @db.VarChar(140)
+  day        String   @db.Char(10)
+  kind       String   @db.VarChar(20)
+  payload    Json
+  receivedAt DateTime @updatedAt @map("received_at")
+
+  @@id([branchId, ref])
+  @@index([branchId, day, kind])
+  @@map("hub_records")
 }

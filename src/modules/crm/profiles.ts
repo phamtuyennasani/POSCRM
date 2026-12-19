@@ -78,10 +78,16 @@ export function matchesGroup(
   );
 }
 export async function lockCustomer(tx: Tx, branchId: string, customerId: string) {
+  const c = await tx.customer.findFirst({
+    where: { id: customerId, branchId, deletedAt: null },
+    select: { walletId: true },
+  });
+  if (!c) throw notFound("Khách hàng không tồn tại");
   const rows = await tx.$queryRaw<
-    { id: string }[]
-  >`SELECT id FROM customers WHERE id=${customerId} AND branch_id=${branchId} AND deleted_at IS NULL FOR UPDATE`;
-  if (!rows.length) throw notFound("Khách hàng không tồn tại");
+    { id: string; wallet_id: string | null }[]
+  >`SELECT id,wallet_id FROM customers WHERE (id=${customerId} OR wallet_id=${c.walletId}) AND deleted_at IS NULL ORDER BY id FOR UPDATE`;
+  if (!rows.some((r) => r.id === customerId && r.wallet_id === c.walletId))
+    throw conflict("Liên kết khách vừa thay đổi, hãy thử lại");
 }
 
 // Dùng cùng một mốc thời gian khi xếp hạng, tính nhóm và hiển thị báo cáo.
@@ -97,6 +103,16 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
   });
   if (!customers.length) return [];
   const where = { branchId, customerId: ids ? { in: ids } : undefined };
+  const wallets = customers.flatMap((c) => (c.walletId ? [c.walletId] : []));
+  const shared = wallets.length
+    ? await db.customer.findMany({
+        where: { walletId: { in: wallets }, deletedAt: null },
+        select: { id: true, walletId: true },
+      })
+    : [];
+  const cashWhere = shared.length
+    ? { customerId: { in: [...new Set([...customers, ...shared].map((c) => c.id))] } }
+    : where;
   const [tiers, groups, orders, points, debts, cards] = await Promise.all([
     db.customerTier.findMany({ where: { branchId }, orderBy: { threshold: "desc" } }),
     db.customerGroup.findMany({ where: { branchId }, orderBy: { name: "asc" } }),
@@ -110,9 +126,9 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
       },
       orderBy: { completedAt: "desc" },
     }),
-    db.pointTransaction.groupBy({ by: ["customerId"], where, _sum: { amount: true } }),
+    db.pointTransaction.groupBy({ by: ["customerId"], where: cashWhere, _sum: { amount: true } }),
     db.customerDebt.groupBy({ by: ["customerId"], where, _sum: { amount: true } }),
-    db.prepaidTransaction.groupBy({ by: ["customerId"], where, _sum: { amount: true } }),
+    db.prepaidTransaction.groupBy({ by: ["customerId"], where: cashWhere, _sum: { amount: true } }),
   ]);
   const sums = new Map<
     string,
@@ -150,6 +166,9 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
       recent: 0,
     };
     const tier = tiers.find((t) => summary.yearSpend >= t.threshold) ?? null;
+    const wallet = c.walletId ? shared.filter((r) => r.walletId === c.walletId) : [c];
+    const combined = (idx: number) =>
+      wallet.reduce((sum, r) => sum + (balances[idx].get(r.id) ?? 0), 0);
     const record = {
       ...c,
       ...summary,
@@ -157,9 +176,9 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
       updatedAt: c.updatedAt.toISOString(),
       deletedAt: null,
       tier,
-      points: balances[0].get(c.id) ?? 0,
+      points: combined(0),
       debt: balances[1].get(c.id) ?? 0,
-      prepaid: balances[2].get(c.id) ?? 0,
+      prepaid: combined(2),
     };
     const groupIds = groups
       .filter((g) =>
@@ -202,6 +221,11 @@ export async function saveCustomer(
   const c = customerId
     ? await tx.customer.update({ where: { id: customerId }, data })
     : await tx.customer.create({ data: { ...data, branchId, createdBy: actor.userId } });
+  if (c.walletId)
+    await tx.customer.updateMany({
+      where: { walletId: c.walletId, id: { not: c.id } },
+      data: { name: c.name, phone: c.phone },
+    });
   await tx.customerMembership.deleteMany({ where: { customerId: c.id } });
   if (groupIds.length)
     await tx.customerMembership.createMany({
