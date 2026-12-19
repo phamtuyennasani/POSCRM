@@ -1,3 +1,4 @@
+import { quoteTime, second } from "@/modules/extensions/time";
 import type { BillData } from "@/modules/printing/docs";
 import type { OrderView } from "./queries";
 import { adjustmentText } from "./adjustment-text";
@@ -28,7 +29,20 @@ export function billDataFromView(
       discount: i.discount || undefined,
       taxRateBp: i.taxRateBp,
       modifiers: i.modifiers.map((m) => ({ name: m.name, quantity: m.quantity })),
-      children: i.children.map((c) => ({ name: c.name, quantity: c.quantity })),
+      timeLines: i.timer
+        ? quoteTime(i.timer.policy, i.timer.spans, second(new Date()))
+            .segments.filter((s) => s.billedSeconds)
+            .map((s) => ({
+              label:
+                (i.timer!.policy.free ? "Giờ vượt " : "Tiền giờ ") +
+                Math.ceil(s.billedSeconds / 60) +
+                " phút · " +
+                s.hourly.toLocaleString("vi-VN") +
+                "/h",
+              amount: s.amount,
+            }))
+        : undefined,
+      children: i.buffet ? [] : i.children.map((c) => ({ name: c.name, quantity: c.quantity })),
       note: i.note,
     })),
     itemsTotal: o.totals.itemsTotal,

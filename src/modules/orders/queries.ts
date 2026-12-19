@@ -1,3 +1,4 @@
+import type { Timer, Span, Buffet } from "@/modules/extensions/time";
 import "server-only";
 import { member } from "@/modules/crm/profiles";
 import type { Benefits } from "@/modules/crm/discounts";
@@ -21,7 +22,11 @@ export async function getOrder(branchId: string, orderId: string) {
         orderBy: { joinedAt: "asc" },
       },
       items: {
-        include: { modifiers: true },
+        include: {
+          modifiers: true,
+          timeSession: true,
+          buffetTicket: { include: { _count: { select: { rounds: true } } } },
+        },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       },
       discount: true,
@@ -91,6 +96,20 @@ export async function getOrder(branchId: string, orderId: string) {
       })
     : [];
   const item = (i: (typeof order.items)[number]) => ({
+    timer: i.timeSession
+      ? {
+          policy: i.timeSession.policy as unknown as Timer,
+          spans: i.timeSession.spans as unknown as Span[],
+          running: i.timeSession.running,
+        }
+      : null,
+    buffet: i.buffetTicket
+      ? {
+          expiresAt: i.buffetTicket.expiresAt.toISOString(),
+          limits: (i.buffetTicket.policy as unknown as Buffet).limits,
+          rounds: i.buffetTicket._count.rounds,
+        }
+      : null,
     id: i.id,
     productId: i.productId,
     variantId: i.variantId,

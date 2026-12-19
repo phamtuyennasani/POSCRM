@@ -1,3 +1,5 @@
+import { startService, stopCancelled, isService } from "@/modules/extensions/session";
+import { serviceConfig } from "@/modules/extensions/time";
 import { eventMessage } from "@/modules/messages/service";
 import { checkOrderStock, wasteForOrder } from "@/modules/inventory/sales";
 import "server-only";
@@ -382,7 +384,7 @@ export async function insertItems(
   orderId: string,
   day: string,
   drafts: ItemDraft[],
-  opts: { skipSoldOut?: boolean; qr?: boolean } = {},
+  opts: { skipSoldOut?: boolean; qr?: boolean; buffet?: boolean; weighed?: boolean } = {},
 ): Promise<string[]> {
   const branchId = actor.branchId;
   const now = new Date();
@@ -469,14 +471,19 @@ export async function insertItems(
       if (opts.skipSoldOut) continue;
       throw ruleViolation(`${p.name} đang hết`);
     }
-    if (p.kind !== "NORMAL" && p.kind !== "COMBO") throw badRequest("Loại món này chưa bán được");
+    const service = p.serviceConfig ? serviceConfig.parse(p.serviceConfig) : null;
+    if (!service && p.kind !== "NORMAL" && p.kind !== "COMBO")
+      throw badRequest("Loại món này chưa bán được");
+    if (service && (opts.qr || opts.buffet || opts.weighed))
+      throw badRequest("Chỉ mở dịch vụ tại thu ngân");
+    if (opts.weighed && !p.byWeight) throw badRequest("Món không bán theo cân");
     const variant = d.variantId ? p.variants.find((v) => v.id === d.variantId && v.active) : null;
     if (d.variantId && !variant) throw badRequest(`Cỡ món của ${p.name} không còn`);
     const activeVariants = p.variants.filter((v) => v.active);
     if (!d.variantId && activeVariants.length > 0) throw badRequest(`Chưa chọn cỡ cho ${p.name}`);
 
     // Topping, lựa chọn: chỉ nhận lựa chọn thuộc nhóm gắn với món, đúng số lượng chọn
-    const allowedGroups = modGroupIdsOf(p);
+    const allowedGroups = service ? new Set<string>() : modGroupIdsOf(p);
     const mods = d.modifiers ?? [];
     const modRows = mods.length
       ? await tx.modifier.findMany({
@@ -516,7 +523,7 @@ export async function insertItems(
 
     // Cùng món, cùng lựa chọn, cùng ghi chú, đang nháp thì cộng số lượng (1A.4.4). Khác giá (vừa hết
     // giờ vàng, dòng cũ đã sửa giá tay) thì thành dòng riêng để không gọi thêm theo giá cũ (2.6.4)
-    if (!opts.qr && p.kind === "NORMAL" && !p.byWeight) {
+    if (!opts.qr && !opts.buffet && p.kind === "NORMAL" && !p.byWeight) {
       const sameKey = JSON.stringify(mods.map((m) => [m.modifierId, m.quantity]).sort());
       const candidates = await tx.orderItem.findMany({
         where: {
@@ -559,11 +566,14 @@ export async function insertItems(
         ...price,
         quantity: milliToDecimalString(d.quantity),
         byWeight: p.byWeight,
-        pendingWeight: p.byWeight,
+        pendingWeight: p.byWeight && !opts.weighed,
         modifierTotal: modTotal,
         taxRateCode: p.alcoholTobacco ? "R10" : p.taxRate,
         taxRateBp: taxOf(p),
-        stationId: p.kind === "COMBO" ? null : stationOf(p),
+        stationId: service || p.kind === "COMBO" ? null : stationOf(p),
+        ...(service && p.kind !== "COMBO"
+          ? { status: "SERVED" as const, servedQty: milliToDecimalString(d.quantity), sentAt: now }
+          : {}),
         note,
         priority,
         takeaway,
@@ -584,6 +594,17 @@ export async function insertItems(
       },
     });
     created.push(parent.id);
+    if (service)
+      await startService(
+        tx,
+        branchId,
+        parent.id,
+        service,
+        d.quantity / 1000,
+        price.unitPrice,
+        settings["day.timezone"],
+        now,
+      );
 
     // Combo: dòng con giá 0, đi về đúng khu chế biến của món con (1A.4.6, T1A.7)
     if (p.kind === "COMBO") {
@@ -782,6 +803,8 @@ export async function updateItem(
   const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
+    if (item && (await isService(tx, item.id)))
+      throw ruleViolation("Phiên tính giờ không thể đổi số lượng");
     if (!item || item.parentId) throw notFound("Không tìm thấy dòng món");
     if (item.status !== "DRAFT") {
       // Món đã gửi: chỉ đổi dấu ưu tiên, mang về; muốn bớt thì hủy món
@@ -843,6 +866,7 @@ export async function removeDraftItem(
     if (!item) throw notFound("Không tìm thấy dòng món");
     if (item.status !== "DRAFT")
       throw ruleViolation("Món đã gửi bếp, muốn bỏ thì dùng Hủy món kèm lý do");
+    if (await isService(tx, itemId)) throw ruleViolation("Gửi combo rồi chọn Hủy món kèm lý do");
     await tx.orderItem.deleteMany({ where: { parentId: itemId } });
     await tx.orderItem.delete({ where: { id: itemId } });
     await recalcOrder(tx, orderId);
@@ -981,6 +1005,9 @@ export async function cancelItem(
     if (item.status === "DRAFT") throw ruleViolation("Món chưa gửi bếp, xóa trực tiếp được");
     const total = toMilli(item.quantity) - toMilli(item.returnedQty);
     const qty = input.quantity ?? total;
+    if (qty !== total && (await isService(tx, itemId)))
+      throw ruleViolation("Chỉ hủy được cả dòng dịch vụ");
+    await stopCancelled(tx, orderId, itemId);
     if (qty > total) throw badRequest("Số lượng hủy lớn hơn số đang có");
     if ((item.byWeight || item.children.length) && qty !== total)
       throw ruleViolation("Món theo cân và combo chỉ hủy được cả dòng");
@@ -1116,6 +1143,7 @@ export async function cancelOrder(
       });
     }
     await wasteForOrder(tx, actor, order, "CANCEL", reason);
+    await stopCancelled(tx, orderId);
     const sent = await tx.orderItem.findMany({
       where: { orderId, status: { in: ["SENT", "PREPARING", "READY"] } },
     });
@@ -1233,6 +1261,7 @@ export async function returnItem(
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId, parentId: null } });
     if (!item || item.status === "CANCELLED") throw notFound("Không tìm thấy dòng món");
+    if (await isService(tx, itemId)) throw ruleViolation("Không trả lẻ dịch vụ");
     if (item.byWeight) throw ruleViolation("Món theo cân không kiểm đồ được, sửa bằng nhập cân");
     const left = toMilli(item.quantity) - toMilli(item.returnedQty);
     if (qty > left) throw badRequest(`Chỉ còn ${left / 1000} ${item.unit} để trả lại`);

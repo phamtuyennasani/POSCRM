@@ -97,6 +97,8 @@ export async function repriceItems(tx: Tx, orderId: string, listId: string | nul
       parentId: null,
       productId: { not: null },
       originalPrice: null,
+      timeSession: null,
+      buffetTicket: null,
       status: { not: "CANCELLED" },
     },
   });

@@ -1,3 +1,4 @@
+import type { Timer, Span } from "@/modules/extensions/time";
 import "server-only";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
@@ -233,7 +234,13 @@ export async function requestStatus(token: string) {
             payments: { where: { kind: "DEPOSIT", voidedAt: null }, select: { amount: true } },
             items: {
               where: { status: { not: "CANCELLED" } },
-              select: { id: true, status: true, pendingWeight: true },
+              select: {
+                id: true,
+                status: true,
+                pendingWeight: true,
+                name: true,
+                timeSession: { select: { spans: true, policy: true, running: true } },
+              },
             },
           },
         })
@@ -246,7 +253,11 @@ export async function requestStatus(token: string) {
       )
     : 0;
   const pending = order?.items.some(
-    (i) => i.pendingWeight || i.status === "DRAFT" || i.status === "PENDING_CONFIRM",
+    (i) =>
+      i.timeSession?.running ||
+      i.pendingWeight ||
+      i.status === "DRAFT" ||
+      i.status === "PENDING_CONFIRM",
   );
   const due = order ? Math.max(0, order.total - order.paidTotal - deposit) : 0;
   const qr =
@@ -256,7 +267,7 @@ export async function requestStatus(token: string) {
   const paymentNote =
     r.prepaid && order?.status === "OPEN" && !qr
       ? pending
-        ? "Còn món chờ chốt hoặc cân. Vui lòng chờ nhân viên xác nhận."
+        ? "Còn món chờ chốt, cân hoặc tính giờ. Vui lòng chờ nhân viên xác nhận."
         : !due
           ? "Không còn tiền phải thu sau khi trừ cọc."
           : "Bàn chưa có mã chuyển khoản. Vui lòng thanh toán với nhân viên."
@@ -267,6 +278,22 @@ export async function requestStatus(token: string) {
     table: r.tableName,
     expiresAt: r.expiresAt.toISOString(),
     paid: order?.status === "COMPLETED",
+    timers:
+      order?.status === "OPEN"
+        ? order.items.flatMap((i) =>
+            i.timeSession
+              ? [
+                  {
+                    id: i.id,
+                    name: i.name,
+                    policy: i.timeSession.policy as unknown as Timer,
+                    spans: i.timeSession.spans as unknown as Span[],
+                    running: i.timeSession.running,
+                  },
+                ]
+              : [],
+          )
+        : [],
     paymentNote,
     qr: qr ? { data: qr.data, content: qr.content, amount: qr.amount } : null,
     lines: lines.map((l) => ({

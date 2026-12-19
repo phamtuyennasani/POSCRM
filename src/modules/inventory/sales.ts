@@ -28,7 +28,7 @@ async function requirements(
 ) {
   const items = await tx.orderItem.findMany({
     where: { orderId, order: { branchId }, status: { notIn: ["CANCELLED", "PENDING_CONFIRM"] } },
-    include: { modifiers: true },
+    include: { modifiers: true, buffetTicket: true },
   });
   const targets = items
     .flatMap((i) => [i.productId, i.variantId, ...i.modifiers.map((m) => m.modifierId)])
@@ -48,6 +48,7 @@ async function requirements(
     if (!sold || !all) continue;
     const sum = new Map<string, number>();
     for (const item of items.filter((i) => i.id === root.id || i.parentId === root.id)) {
+      if (item.id === root.id && root.buffetTicket) continue;
       if (
         preparedOnly &&
         ![root, item].some(

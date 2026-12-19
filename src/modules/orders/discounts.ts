@@ -139,6 +139,8 @@ export async function setItemPrice(
   const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     const item = await editableLine(tx, orderId, itemId);
+    if (await tx.timeSession.count({ where: { itemId } }))
+      throw badRequest("Hãy chỉnh giờ của phiên thay cho sửa giá");
     if (input.unitPrice === item.unitPrice) return { version: order.version };
     const original = item.originalPrice ?? item.unitPrice;
     const back = input.unitPrice === original;

@@ -523,7 +523,8 @@ export function PosApp(props: {
         toast.error(`${p.name} đang hết`, "Bật bán lại ở nút Hết món nếu bếp đã có.");
         return;
       }
-      if (p.kind === "COMBO" && (p.combo?.groups.length ?? 0) > 0)
+      if (p.kind === "BUFFET_TICKET") setDialog({ kind: "seats", product: p });
+      else if (p.kind === "COMBO" && (p.combo?.groups.length ?? 0) > 0)
         setDialog({ kind: "combo", product: p });
       else if (needsOptions(p)) setDialog({ kind: "options", product: p });
       else void addItems([{ productId: p.id, quantity: 1 }]);
@@ -593,8 +594,25 @@ export function PosApp(props: {
       toast.info("Đơn chưa có món nào");
       return;
     }
+    if (o.items.some((i) => i.status !== "CANCELLED" && i.timer?.running)) {
+      if (window.confirm("Dừng tất cả đồng hồ và thanh toán theo thời gian đã dùng?"))
+        void mutate((current) =>
+          apiFetch("/api/pos/services", {
+            method: "POST",
+            body: {
+              orderId: o.id,
+              version: o.id === current.id ? current.version : o.version,
+              op: "stopAll",
+            },
+            idempotencyKey: newKey("stop"),
+          }),
+        ).then((ok) => {
+          if (ok && orderRef.current?.id === o.id) setDialog({ kind: "payment" });
+        });
+      return;
+    }
     setDialog({ kind: "payment" });
-  }, [props.me.grants]);
+  }, [props.me.grants, mutate]);
 
   /** In tạm tính (1B.3.2): tự gửi bếp món chưa gửi, bàn chuyển sang "đã in tạm tính". */
   const printProvisional = useCallback(async () => {

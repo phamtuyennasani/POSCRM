@@ -105,6 +105,7 @@ export async function listProducts(branchId: string, filter: z.infer<typeof prod
       where: {
         branchId,
         deletedAt: null,
+        kind: { in: ["NORMAL", "COMBO"] },
         ...(filter.status === "selling" ? { active: true } : {}),
         ...(filter.status === "stopped" ? { active: false } : {}),
         ...(filter.status === "soldout" ? { soldOutUntil: { gt: now } } : {}),
@@ -332,6 +333,8 @@ export async function saveProduct(actor: AuditActor, productId: string | null, r
         })
       : null;
     if (productId && !before) throw notFound("Không tìm thấy món");
+    if (before?.serviceConfig && (before.kind !== "COMBO" || input.kind !== "COMBO"))
+      throw badRequest("Sửa dịch vụ ở mục Tính giờ và buffet");
     const code = input.code || before?.code || (await newProductCode(tx, branchId));
     const dup = await tx.product.findFirst({
       where: { branchId, code, deletedAt: null, ...(productId ? { NOT: { id: productId } } : {}) },

@@ -1,4 +1,5 @@
 "use client";
+import { ServiceControls } from "@/components/extensions/controls";
 
 import { useMemo, useState } from "react";
 import { CustomerDialog } from "./payment-dialogs";
@@ -272,6 +273,11 @@ export function OrderPanel() {
           </div>
         ) : null}
 
+        {order.items
+          .filter((l) => l.status !== "CANCELLED" && (l.timer || l.buffet))
+          .map((l) => (
+            <ServiceControls key={l.id} line={l} />
+          ))}
         {groups.drafts.length ? (
           <div className="mb-3">
             <div className="mb-2 text-[11px] font-bold tracking-wide text-warn-900 uppercase">

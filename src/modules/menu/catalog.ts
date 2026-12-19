@@ -37,7 +37,7 @@ export interface CatalogProduct {
   code: string;
   name: string;
   categoryId: string;
-  kind: "NORMAL" | "COMBO";
+  kind: "NORMAL" | "COMBO" | "TIMED" | "BUFFET_TICKET";
   unit: string;
   price: number;
   byWeight: boolean;
@@ -97,7 +97,12 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
       include: { modifierLinks: { orderBy: { sortOrder: "asc" } }, noteLinks: true },
     }),
     prisma.product.findMany({
-      where: { branchId, deletedAt: null, active: true, kind: { in: ["NORMAL", "COMBO"] } },
+      where: {
+        branchId,
+        deletedAt: null,
+        active: true,
+        kind: { in: ["NORMAL", "COMBO", "TIMED", "BUFFET_TICKET"] },
+      },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       include: {
         variants: { where: { deletedAt: null, active: true }, orderBy: { sortOrder: "asc" } },
@@ -214,7 +219,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
         code: p.code,
         name,
         categoryId: p.categoryId,
-        kind: p.kind as "NORMAL" | "COMBO",
+        kind: p.kind as "NORMAL" | "COMBO" | "TIMED" | "BUFFET_TICKET",
         unit: p.unit,
         price: p.price,
         byWeight: p.byWeight,
@@ -228,7 +233,7 @@ export async function getCatalog(branchId: string, lang = "vi"): Promise<Catalog
         searchKey: searchKey(`${name} ${p.code}`),
         hasImage: p._count.images > 0,
         variants: p.variants.map((v) => ({ id: v.id, name: v.name, code: v.code, price: v.price })),
-        modifierGroupIds: modIds,
+        modifierGroupIds: p.serviceConfig ? [] : modIds,
         noteGroupIds: noteIds,
         combo:
           p.kind === "COMBO"

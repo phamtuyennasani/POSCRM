@@ -1,4 +1,5 @@
 "use client";
+import { Seats } from "@/components/extensions/controls";
 
 import { usePos } from "./pos-app";
 import { ChooseOrderDialog, OpenTableDialog } from "./open-table-dialog";
@@ -30,6 +31,7 @@ export type PosDialog =
   | { kind: "open-table"; tableId: string }
   | { kind: "choose-order"; tableId: string }
   | { kind: "options"; product: CatalogProduct; edit?: OrderLine }
+  | { kind: "seats"; product: CatalogProduct }
   | { kind: "combo"; product: CatalogProduct }
   | { kind: "weight"; line: OrderLine }
   | { kind: "qty"; line: OrderLine; weight: boolean }
@@ -68,6 +70,8 @@ export function PosDialogs() {
       return <ChooseOrderDialog tableId={d.tableId} onClose={close} />;
     case "options":
       return <OptionsDialog product={d.product} edit={d.edit} onClose={close} />;
+    case "seats":
+      return <Seats product={d.product} close={close} />;
     case "combo":
       return <ComboDialog product={d.product} onClose={close} />;
     case "weight":

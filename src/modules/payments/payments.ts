@@ -1,3 +1,4 @@
+import { requireStopped } from "@/modules/extensions/session";
 import { eventMessage } from "@/modules/messages/service";
 import { formatVnd } from "@/lib/format";
 import { invoiceLink, buyerForOrder } from "@/modules/guest/forms";
@@ -201,6 +202,7 @@ export async function collectPayment(
     { orderId, version, input, ...(credit ? { credit } : {}) },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await requireStopped(tx, orderId);
       // Chưa mở ca thì không thu tiền; mọi khoản thu gắn với ca đang mở (KE-HOACH 5.4)
       const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
@@ -430,6 +432,7 @@ export async function completeOrder(
     { orderId, version, input },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await requireStopped(tx, orderId);
       const shift = await requireShift(tx, actor.branchId);
       await assertPayable(tx, orderId);
       await reserveBenefits(tx, order);
@@ -566,6 +569,7 @@ export async function printProvisional(
     { orderId, version },
     async (tx) => {
       const order = await lockOrder(tx, actor.branchId, orderId, version);
+      await requireStopped(tx, orderId);
       await assertPayable(tx, orderId);
       const ticketIds = settings["order.autoSendOnProvisional"]
         ? (await sendDraftsInTx(tx, actor, order)).ticketIds

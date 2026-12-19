@@ -1,3 +1,4 @@
+import { isService } from "@/modules/extensions/session";
 import "server-only";
 import { z } from "zod";
 import { transaction, type Tx } from "@/lib/db";
@@ -589,6 +590,8 @@ export async function splitOrder(
       if (!item || !(COUNTED as readonly string[]).includes(item.status))
         throw badRequest("Món không còn trong đơn hoặc đã hủy");
       const billable = toMilli(item.quantity) - toMilli(item.returnedQty);
+      if (qty !== billable && (await isService(tx, item.id)))
+        throw badRequest("Không tách lẻ dòng dịch vụ");
       if (qty > billable)
         throw badRequest(`${item.name}: chỉ còn ${qtyLabel(billable)} ${item.unit} để tách`);
       if ((item.byWeight || item.children.length) && qty !== billable)

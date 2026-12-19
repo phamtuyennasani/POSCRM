@@ -1,4 +1,5 @@
 "use client";
+import { ClockReadout } from "@/components/extensions/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
@@ -570,6 +571,12 @@ export default function Guest() {
                     {steps[l.status ?? ""]} · {vnd(l.price * l.quantity)}
                   </p>
                 )}
+              </div>
+            ))}
+            {status.timers?.map((t) => (
+              <div className={card} key={t.id}>
+                <strong>{t.name}</strong>
+                <ClockReadout timer={t} />
               </div>
             ))}
             {status.qr && <Transfer qr={status.qr} />}

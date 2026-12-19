@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/prisma/client";
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -149,6 +150,7 @@ export async function menuData(tx: Tx, p: GuestPolicy, tableId: string) {
         category: available,
         OR: [{ soldOutUntil: null }, { soldOutUntil: { lte: now } }],
         kind: { in: ["NORMAL", "COMBO"] },
+        serviceConfig: { equals: Prisma.DbNull },
         comboGroups: { none: {} },
         comboItems: {
           none: {
