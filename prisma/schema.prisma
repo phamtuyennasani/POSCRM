@@ -307,7 +307,7 @@ model Printer {
 
 // ───────────────────────────── Thực đơn (GĐ1, 1A.1) ─────────────────────────────
 
-// Loại món. TIMED (tính giờ) và BUFFET_TICKET (vé buffet) có sẵn cho GĐ6, chưa dùng (1A.1.14).
+// TIMED và BUFFET_TICKET được cấu hình ở Dịch vụ tính giờ và buffet.
 enum ProductKind {
   NORMAL
   COMBO
@@ -352,6 +352,7 @@ model Category {
 }
 
 model Product {
+  serviceConfig  Json?       @map("service_config")
   id             String      @id @default(ulid()) @db.Char(26)
   branchId       String      @map("branch_id") @db.Char(26)
   categoryId     String      @map("category_id") @db.Char(26)
@@ -802,55 +803,57 @@ model OrderTable {
 }
 
 model OrderItem {
-  id                 String     @id @default(ulid()) @db.Char(26)
-  orderId            String     @map("order_id") @db.Char(26)
-  productId          String?    @map("product_id") @db.Char(26)
-  variantId          String?    @map("variant_id") @db.Char(26)
-  parentId           String?    @map("parent_id") @db.Char(26) // dòng con của combo
-  splitFromId        String?    @map("split_from_id") @db.Char(26) // tách từ dòng nào (1B.1.5)
+  timeSession        TimeSession?
+  buffetTicket       BuffetTicket?
+  id                 String        @id @default(ulid()) @db.Char(26)
+  orderId            String        @map("order_id") @db.Char(26)
+  productId          String?       @map("product_id") @db.Char(26)
+  variantId          String?       @map("variant_id") @db.Char(26)
+  parentId           String?       @map("parent_id") @db.Char(26) // dòng con của combo
+  splitFromId        String?       @map("split_from_id") @db.Char(26) // tách từ dòng nào (1B.1.5)
   // Chụp lại lúc gọi món (KE-HOACH nguyên tắc 2)
-  name               String     @db.VarChar(200)
-  unit               String     @default("phần") @db.VarChar(20)
-  unitPrice          Int        @map("unit_price") // dòng con combo giá 0
-  quantity           Decimal    @db.Decimal(10, 3)
-  byWeight           Boolean    @default(false) @map("by_weight")
-  pendingWeight      Boolean    @default(false) @map("pending_weight") // chờ cân
-  modifierTotal      Int        @default(0) @map("modifier_total") // tiền topping cho một đơn vị món
-  discount           Int        @default(0) // giảm giá dòng (đồng); giảm theo % thì hàm tính tiền ghi lại
-  discountRate       Int?       @map("discount_rate") // giảm theo %: phần vạn (1000 = 10%); null là giảm theo số tiền
-  discountReason     String?    @map("discount_reason") @db.VarChar(255)
-  discountBy         String?    @map("discount_by") @db.Char(26)
-  discountApprovedBy String?    @map("discount_approved_by") @db.Char(26)
-  originalPrice      Int?       @map("original_price") // giá trước khi sửa giá (1B.2.2); null là chưa sửa
-  priceReason        String?    @map("price_reason") @db.VarChar(255)
-  priceListId        String?    @map("price_list_id") @db.Char(26) // giá lấy từ bảng giá nào (2.6.4); null là giá niêm yết
-  listedPrice        Int?       @map("listed_price") // giá niêm yết lúc gọi, để tính lại khi đổi bảng giá
-  amount             Int        @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
-  taxRateCode        String     @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
-  taxRateBp          Int?       @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
-  stationId          String?    @map("station_id") @db.Char(26)
-  note               String?    @db.VarChar(255)
-  priority           Boolean    @default(false)
-  takeaway           Boolean    @default(false) // món mang về trong đơn tại bàn
-  status             ItemStatus @default(DRAFT)
-  source             ItemSource @default(CASHIER)
-  kitchenTicketId    String?    @map("kitchen_ticket_id") @db.Char(26)
-  sentAt             DateTime?  @map("sent_at")
-  servedQty          Decimal    @default(0) @map("served_qty") @db.Decimal(10, 3)
+  name               String        @db.VarChar(200)
+  unit               String        @default("phần") @db.VarChar(20)
+  unitPrice          Int           @map("unit_price") // dòng con combo giá 0
+  quantity           Decimal       @db.Decimal(10, 3)
+  byWeight           Boolean       @default(false) @map("by_weight")
+  pendingWeight      Boolean       @default(false) @map("pending_weight") // chờ cân
+  modifierTotal      Int           @default(0) @map("modifier_total") // tiền topping cho một đơn vị món
+  discount           Int           @default(0) // giảm giá dòng (đồng); giảm theo % thì hàm tính tiền ghi lại
+  discountRate       Int?          @map("discount_rate") // giảm theo %: phần vạn (1000 = 10%); null là giảm theo số tiền
+  discountReason     String?       @map("discount_reason") @db.VarChar(255)
+  discountBy         String?       @map("discount_by") @db.Char(26)
+  discountApprovedBy String?       @map("discount_approved_by") @db.Char(26)
+  originalPrice      Int?          @map("original_price") // giá trước khi sửa giá (1B.2.2); null là chưa sửa
+  priceReason        String?       @map("price_reason") @db.VarChar(255)
+  priceListId        String?       @map("price_list_id") @db.Char(26) // giá lấy từ bảng giá nào (2.6.4); null là giá niêm yết
+  listedPrice        Int?          @map("listed_price") // giá niêm yết lúc gọi, để tính lại khi đổi bảng giá
+  amount             Int           @default(0) // thành tiền sau giảm giá dòng, do hàm tính tiền ghi
+  taxRateCode        String        @default("DEFAULT") @map("tax_rate_code") @db.VarChar(10)
+  taxRateBp          Int?          @map("tax_rate_bp") // thuế suất đã chụp, phần vạn (800 = 8%); null là không chịu thuế
+  stationId          String?       @map("station_id") @db.Char(26)
+  note               String?       @db.VarChar(255)
+  priority           Boolean       @default(false)
+  takeaway           Boolean       @default(false) // món mang về trong đơn tại bàn
+  status             ItemStatus    @default(DRAFT)
+  source             ItemSource    @default(CASHIER)
+  kitchenTicketId    String?       @map("kitchen_ticket_id") @db.Char(26)
+  sentAt             DateTime?     @map("sent_at")
+  servedQty          Decimal       @default(0) @map("served_qty") @db.Decimal(10, 3)
   // Màn bếp (2.3.3): số phần bếp đã làm xong, giờ bắt đầu làm, giờ xong phần gần nhất, giờ thu ngân nhắc
-  readyQty           Decimal    @default(0) @map("ready_qty") @db.Decimal(10, 3)
-  startedAt          DateTime?  @map("started_at")
-  readyAt            DateTime?  @map("ready_at")
-  remindedAt         DateTime?  @map("reminded_at")
-  returnedQty        Decimal    @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
-  cancelReason       String?    @map("cancel_reason") @db.VarChar(255)
-  cancelledBy        String?    @map("cancelled_by") @db.Char(26)
-  cancelApprovedBy   String?    @map("cancel_approved_by") @db.Char(26)
-  cancelledAt        DateTime?  @map("cancelled_at")
-  sortOrder          Int        @default(0) @map("sort_order")
-  createdBy          String?    @map("created_by") @db.Char(26)
-  createdAt          DateTime   @default(now()) @map("created_at")
-  updatedAt          DateTime   @updatedAt @map("updated_at")
+  readyQty           Decimal       @default(0) @map("ready_qty") @db.Decimal(10, 3)
+  startedAt          DateTime?     @map("started_at")
+  readyAt            DateTime?     @map("ready_at")
+  remindedAt         DateTime?     @map("reminded_at")
+  returnedQty        Decimal       @default(0) @map("returned_qty") @db.Decimal(10, 3) // kiểm đồ
+  cancelReason       String?       @map("cancel_reason") @db.VarChar(255)
+  cancelledBy        String?       @map("cancelled_by") @db.Char(26)
+  cancelApprovedBy   String?       @map("cancel_approved_by") @db.Char(26)
+  cancelledAt        DateTime?     @map("cancelled_at")
+  sortOrder          Int           @default(0) @map("sort_order")
+  createdBy          String?       @map("created_by") @db.Char(26)
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
 
   order     Order               @relation(fields: [orderId], references: [id])
   parent    OrderItem?          @relation("ComboChildren", fields: [parentId], references: [id])
@@ -1289,6 +1292,7 @@ enum ShiftStatus {
 /// Ca thu ngân (1B.4, KE-HOACH 5.4): quán một két tiền nên mỗi lúc chỉ một ca đang mở.
 /// Số liệu lúc kết ca được chụp lại (tiền lý thuyết, đếm được, chênh lệch, tổng theo hình thức).
 model Shift {
+  foreignCount Json?       @map("foreign_count")
   id           String      @id @default(ulid()) @db.Char(26)
   branchId     String      @map("branch_id") @db.Char(26)
   code         String      @db.VarChar(20) // CA-000001
@@ -2322,4 +2326,197 @@ model MessageLog {
 
   @@index([branchId, createdAt])
   @@map("message_logs")
+}
+
+// GĐ6. Giá và quy tắc của phiên được chụp lúc bán.
+model TimeSession {
+  id       String               @id @default(ulid()) @db.Char(26)
+  branchId String               @map("branch_id") @db.Char(26)
+  itemId   String               @unique @map("item_id") @db.Char(26)
+  item     OrderItem            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  policy   Json
+  spans    Json
+  running  Boolean              @default(true)
+  segments TimeSessionSegment[]
+
+  @@index([branchId, running])
+  @@map("time_sessions")
+}
+
+model TimeSessionSegment {
+  id            String      @id @default(ulid()) @db.Char(26)
+  sessionId     String      @map("session_id") @db.Char(26)
+  session       TimeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  startAt       DateTime    @map("start_at")
+  endAt         DateTime    @map("end_at")
+  seconds       Int
+  billedSeconds Int         @map("billed_seconds")
+  hourly        Int
+  amount        Int
+
+  @@index([sessionId, startAt])
+  @@map("time_session_segments")
+}
+
+model BuffetTicket {
+  id        String        @id @default(ulid()) @db.Char(26)
+  branchId  String        @map("branch_id") @db.Char(26)
+  itemId    String        @unique @map("item_id") @db.Char(26)
+  item      OrderItem     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  seats     Int
+  policy    Json
+  expiresAt DateTime      @map("expires_at")
+  rounds    BuffetRound[]
+
+  @@index([branchId, expiresAt])
+  @@map("buffet_tickets")
+}
+
+model BuffetRound {
+  id        String       @id @default(ulid()) @db.Char(26)
+  ticketId  String       @map("ticket_id") @db.Char(26)
+  ticket    BuffetTicket @relation(fields: [ticketId], references: [id])
+  items     Json
+  userId    String       @map("user_id") @db.Char(26)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@index([ticketId, createdAt])
+  @@map("buffet_rounds")
+}
+
+model ExtensionSetting {
+  branchId String @map("branch_id") @db.Char(26)
+  name     String @db.VarChar(32)
+  value    Json
+
+  @@id([branchId, name])
+  @@map("extension_settings")
+}
+
+model Translation {
+  id          String  @id @default(ulid()) @db.Char(26)
+  branchId    String  @map("branch_id") @db.Char(26)
+  targetId    String  @map("target_id") @db.Char(26)
+  lang        String  @db.Char(2)
+  name        String  @db.VarChar(300)
+  description String? @db.Text
+
+  @@unique([branchId, targetId, lang])
+  @@index([branchId, lang])
+  @@map("translations")
+}
+
+model Currency {
+  id       String         @id @default(ulid()) @db.Char(26)
+  branchId String         @map("branch_id") @db.Char(26)
+  code     String         @db.Char(3)
+  active   Boolean        @default(true)
+  rates    ExchangeRate[]
+
+  @@unique([branchId, code])
+  @@map("currencies")
+}
+
+model ExchangeRate {
+  id         String   @id @default(ulid()) @db.Char(26)
+  currencyId String   @map("currency_id") @db.Char(26)
+  currency   Currency @relation(fields: [currencyId], references: [id])
+  rate       Decimal  @db.Decimal(18, 6)
+  day        String   @db.Char(10)
+  createdAt  DateTime @default(now()) @map("created_at")
+  userId     String   @map("user_id") @db.Char(26)
+
+  @@index([currencyId, day, createdAt])
+  @@map("exchange_rates")
+}
+
+model BarcodeFormat {
+  id       String  @id @default(ulid()) @db.Char(26)
+  branchId String  @map("branch_id") @db.Char(26)
+  prefix   String  @db.VarChar(8)
+  layout   Json
+  active   Boolean @default(true)
+
+  @@unique([branchId, prefix])
+  @@map("barcode_formats")
+}
+
+model LabelTemplate {
+  id       String @id @default(ulid()) @db.Char(26)
+  branchId String @unique @map("branch_id") @db.Char(26)
+  layout   Json
+
+  @@map("label_templates")
+}
+
+model OnlineOrder {
+  id          String   @id @default(ulid()) @db.Char(26)
+  branchId    String   @map("branch_id") @db.Char(26)
+  tokenHash   String   @unique @map("token_hash") @db.Char(64)
+  phone       String   @db.VarChar(20)
+  status      String   @db.VarChar(20)
+  requestedAt DateTime @default(now()) @map("requested_at")
+  pickupAt    DateTime @map("pickup_at")
+  payload     Json
+  reason      String?  @db.VarChar(200)
+  orderId     String?  @unique @map("order_id") @db.Char(26)
+
+  @@index([branchId, status, requestedAt])
+  @@index([branchId, phone])
+  @@map("online_orders")
+}
+
+model AssistantConversation {
+  id        String   @id @default(ulid()) @db.Char(26)
+  branchId  String   @map("branch_id") @db.Char(26)
+  userId    String   @map("user_id") @db.Char(26)
+  topic     String   @db.VarChar(32)
+  dateFrom  String   @map("date_from") @db.Char(10)
+  dateTo    String   @map("date_to") @db.Char(10)
+  cost      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([branchId, userId, createdAt])
+  @@map("assistant_conversations")
+}
+
+model SyncLog {
+  id        String    @id @default(ulid()) @db.Char(26)
+  branchId  String    @map("branch_id") @db.Char(26)
+  ref       String    @db.VarChar(140)
+  payload   Json
+  createdAt DateTime  @default(now()) @map("created_at")
+  sentAt    DateTime? @map("sent_at")
+
+  @@unique([branchId, ref])
+  @@index([branchId, sentAt])
+  @@map("sync_logs")
+}
+
+model StockTransfer {
+  id          String              @id @default(ulid()) @db.Char(26)
+  branchId    String              @map("branch_id") @db.Char(26)
+  destination String              @db.Char(26)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  receivedAt  DateTime?           @map("received_at")
+  items       StockTransferItem[]
+
+  @@index([branchId, createdAt])
+  @@index([destination, receivedAt])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id           String        @id @default(ulid()) @db.Char(26)
+  transferId   String        @map("transfer_id") @db.Char(26)
+  transfer     StockTransfer @relation(fields: [transferId], references: [id])
+  ingredientId String        @map("ingredient_id") @db.Char(26)
+  code         String        @db.VarChar(64)
+  unit         String        @db.VarChar(30)
+  sent         Int
+  received     Int?
+  value        Int
+
+  @@unique([transferId, ingredientId])
+  @@map("stock_transfer_items")
 }
