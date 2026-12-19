@@ -1,3 +1,4 @@
+import { todayRates } from "@/modules/extensions/exchange";
 import { printedNames } from "@/modules/extensions/translations";
 import type { Timer, Span, Buffet } from "@/modules/extensions/time";
 import "server-only";
@@ -167,6 +168,7 @@ export async function getOrder(branchId: string, orderId: string) {
     type: order.type,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    exchange: order.status === "OPEN" ? await todayRates(branchId) : [],
     businessDay: order.businessDay,
     guestCount: order.guestCount,
     note: order.note,

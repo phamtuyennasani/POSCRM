@@ -1,3 +1,4 @@
+import { foreignText } from "@/modules/extensions/currency";
 // Dựng nội dung phiếu in theo mẫu (1A.3.4, 1A.3.6): hóa đơn, tạm tính, phiếu bếp, phiếu hủy,
 // phiếu bàn giao ca. Hàm thuần: nhận dữ liệu và tùy chọn mẫu, trả về PrintDoc để dựng ảnh và in.
 // Dùng được cả ở máy chủ và trong kiểm thử, không đọc cơ sở dữ liệu.
@@ -496,6 +497,13 @@ export function kitchenTicketDoc(
 // ───────────────────────────── Phiếu bàn giao ca ─────────────────────────────
 
 export interface ShiftData {
+  foreign?: {
+    code: string;
+    expected: number;
+    counted?: number;
+    converted: number;
+    change: number;
+  }[];
   code: string; // mã ca
   cashier: string; // người mở ca
   closedBy?: string | null; // người kết ca (khác người mở thì in thêm)
@@ -640,6 +648,11 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
       size: 22,
       bold: true,
     });
+    for (const f of data.foreign ?? []) {
+      b.push({ type: "row", left: "Lý thuyết", right: foreignText(f.expected, f.code) });
+      if (f.counted != null)
+        b.push({ type: "row", left: "Thực đếm", right: foreignText(f.counted, f.code) });
+    }
     if (data.countedCash != null) {
       b.push({
         type: "row",

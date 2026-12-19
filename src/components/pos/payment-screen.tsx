@@ -1,4 +1,5 @@
 "use client";
+import { converted, minorUnits } from "@/modules/extensions/currency";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
@@ -18,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Spinner } from "@/components/ui/button";
-import { Checkbox, Field, Input, Switch } from "@/components/ui/field";
+import { Checkbox, Field, Input, Switch, Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
@@ -170,7 +171,11 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
 
   const defaultEntry =
     kind === "CASH" && setup.payment.defaultAmount === "empty" && !pick ? 0 : target;
-  const shown = entry ?? defaultEntry;
+  const [currency, currencySet] = useState("VND"),
+    [original, originalSet] = useState("");
+  const fx = kind === "CASH" ? o?.exchange.find((r) => r.code === currency) : undefined;
+  const minor = fx ? minorUnits(original, fx.code) : null;
+  const shown = fx ? converted(minor ?? 0, fx.code, fx.rate) : (entry ?? defaultEntry);
   // Tiền mặt: số nhập là tiền khách đưa; hình thức khác: số nhập là số tiền thu
   const amount = kind === "CASH" ? Math.min(shown, target) : pick ? target : shown;
   const change = kind === "CASH" ? Math.max(0, shown - target) : 0;
@@ -225,6 +230,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         : `Ghi nhận ${kind === "APP" ? "" : `${method.name.toLowerCase()} · `}${formatMoney(amount)}${completing ? " · hoàn tất" : ""}`;
 
   function resetEntry() {
+    currencySet("VND");
+    originalSet("");
     setEntry(null);
     setConfirmed(false);
     setApprovalCode("");
@@ -233,6 +240,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   }
 
   function chooseKind(k: Kind) {
+    currencySet("VND");
+    originalSet("");
     setKind(k);
     setEntry(null);
     setConfirmed(false);
@@ -303,7 +312,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     const body = {
       methodId: method.id,
       amount,
-      received: kind === "CASH" ? Math.max(shown, amount) : null,
+      foreign: fx ? { code: fx.code, rateId: fx.rateId, minor } : undefined,
+      received: kind === "CASH" && !fx ? Math.max(shown, amount) : null,
       cardType: kind === "CARD" ? cardType : null,
       approvalCode: kind === "CARD" ? approvalCode.trim() : null,
       cardLast4: kind === "CARD" ? last4 || null : null,
@@ -398,7 +408,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         void primary();
         return;
       }
-      if (typing || done) return;
+      if (typing || done || fx) return;
       if (/^\d$/.test(e.key)) {
         e.preventDefault();
         typeDigits(e.key);
@@ -795,6 +805,36 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
 
           {kind === "CASH" ? (
             <div className="flex flex-col gap-3">
+              {!!o.exchange.length && (
+                <div className="flex gap-2">
+                  <Select
+                    aria-label="Loại tiền nhận"
+                    value={currency}
+                    onChange={(e) => {
+                      currencySet(e.target.value);
+                      originalSet("");
+                      setEntry(null);
+                    }}
+                  >
+                    <option value="VND">VND</option>
+                    {o.exchange.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.code} × {Number(r.rate)}
+                      </option>
+                    ))}
+                  </Select>
+                  {fx && (
+                    <Input
+                      aria-label="Số ngoại tệ"
+                      placeholder={fx.code}
+                      inputMode="decimal"
+                      value={original}
+                      onChange={(e) => originalSet(e.target.value)}
+                    />
+                  )}
+                </div>
+              )}
+              {fx && original && minor === null && <p>Kiểm tra số chữ số thập phân.</p>}
               <AmountBox
                 label={pick ? `Người ${pick} đưa` : "Khách đưa"}
                 value={shown}
@@ -815,23 +855,25 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                   )
                 }
               />
-              <div className="grid grid-cols-5 gap-2" data-enter="pay">
-                {cashSuggestions(target).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setEntry(v)}
-                    className={cn(
-                      "num h-11 rounded-[11px] border px-1 text-[15px] font-semibold",
-                      shown === v
-                        ? "border-brand-700 bg-brand-50 text-brand-800"
-                        : "border-line-2 bg-white hover:bg-sunk",
-                    )}
-                  >
-                    {formatMoney(v)}
-                  </button>
-                ))}
-              </div>
+              {!fx && (
+                <div className="grid grid-cols-5 gap-2" data-enter="pay">
+                  {cashSuggestions(target).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setEntry(v)}
+                      className={cn(
+                        "num h-11 rounded-[11px] border px-1 text-[15px] font-semibold",
+                        shown === v
+                          ? "border-brand-700 bg-brand-50 text-brand-800"
+                          : "border-line-2 bg-white hover:bg-sunk",
+                      )}
+                    >
+                      {formatMoney(v)}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -956,7 +998,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             </div>
           ) : null}
 
-          {kind === "CASH" || !pick ? (
+          {!fx && (kind === "CASH" || !pick) ? (
             <Keypad
               onDigits={typeDigits}
               onBack={() => setEntry((v) => Math.floor((v ?? shown) / 10))}

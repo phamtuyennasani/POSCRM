@@ -55,6 +55,12 @@ export const closeShiftSchema = z.object({
   /** Tiền mặt lý thuyết máy đang thấy; máy chủ tính lại khác thì báo để thu ngân xem lại. */
   expectedCash: z.number().int(),
   countedCash: money,
+  foreignCount: z
+    .array(
+      z.object({ code: z.string().length(3), expected: z.int(), counted: z.int().nonnegative() }),
+    )
+    .max(180)
+    .optional(),
   cashCount: cashCountSchema.nullish(),
   reason: z.string().trim().max(255).nullish(),
   /** Số trên phiếu tổng kết của từng máy POS (1B.3.15); bỏ trống là chưa đối chiếu. */
@@ -84,6 +90,13 @@ export const voidCashSchema = z.object({ reason: z.string().trim().min(2).max(25
 
 /** Số liệu của một ca: tính trực tiếp khi ca đang mở, chụp lại khi kết ca. */
 export interface ShiftSummary {
+  foreign?: {
+    code: string;
+    expected: number;
+    counted?: number;
+    converted: number;
+    change: number;
+  }[];
   openingCash: number;
   cashSales: number; // tiền mặt thu trong ca (đã trừ tiền thừa trả khách)
   cashVoids: number; // tiền mặt của ca trước bị hủy trong ca này (trả lại khách từ két)

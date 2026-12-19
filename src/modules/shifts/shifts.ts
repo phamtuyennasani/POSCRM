@@ -78,6 +78,9 @@ export async function computeSummary(
       methodName: true,
       amount: true,
       terminal: true,
+      currency: true,
+      originalAmount: true,
+      change: true,
       voidShiftId: true,
       voidedAt: true,
     },
@@ -85,7 +88,15 @@ export async function computeSummary(
   // Khoản của ca khác (hoặc trước khi có ca) bị hủy trong ca này: trả lại khách từ két của ca này
   const voidedHere = await db.payment.findMany({
     where: { voidShiftId: S, OR: [{ shiftId: null }, { shiftId: { not: S } }] },
-    select: { kind: true, methodName: true, amount: true, terminal: true },
+    select: {
+      kind: true,
+      methodName: true,
+      amount: true,
+      terminal: true,
+      currency: true,
+      originalAmount: true,
+      change: true,
+    },
   });
 
   const methods = new Map<string, { kind: string; name: string; amount: number; count: number }>();
@@ -107,16 +118,32 @@ export async function computeSummary(
       cards.set(t, c);
     }
   };
+  const foreign = new Map<
+    string,
+    { code: string; expected: number; converted: number; change: number }
+  >();
+  function physical(
+    p: { currency: string; amount: number; originalAmount: number | null; change: number | null },
+    sign: number,
+  ) {
+    if (p.currency === "VND") return p.amount;
+    const r = foreign.get(p.currency) ?? { code: p.currency, expected: 0, converted: 0, change: 0 };
+    r.expected += sign * (p.originalAmount ?? 0);
+    r.converted += sign * p.amount;
+    r.change += sign * (p.change ?? 0);
+    foreign.set(p.currency, r);
+    return -(p.change ?? 0);
+  }
   let cashSales = 0;
   for (const p of own) {
     if (p.voidedAt && p.voidShiftId === S) continue; // thu rồi hủy ngay trong ca: không tính
     add(p, 1);
-    if (p.kind === "CASH") cashSales += p.amount;
+    if (p.kind === "CASH") cashSales += physical(p, 1);
   }
   let cashVoids = 0;
   for (const p of voidedHere) {
     add(p, -1);
-    if (p.kind === "CASH") cashVoids += p.amount;
+    if (p.kind === "CASH") cashVoids += physical(p, -1);
   }
 
   // Phiếu hoàn tiền lập trong ca (KE-HOACH 5.4 "Quy tắc hoàn tiền"): tiền mặt lấy từ két ca này
@@ -177,6 +204,7 @@ export async function computeSummary(
   });
 
   return {
+    foreign: [...foreign.values()],
     openingCash: shift.openingCash,
     cashSales,
     cashVoids,
@@ -531,6 +559,13 @@ export async function closeShift(
       );
     const difference = counted - summary.expectedCash;
     const reason = input.reason?.trim() || null;
+    const check = (summary.foreign ?? []).map((r) => {
+      const f = input.foreignCount?.find((f) => f.code === r.code);
+      if (!f || r.expected !== f.expected) throw badRequest("Đếm lại ngoại tệ theo số liệu của ca");
+      if (r.expected !== f.counted && !reason) throw badRequest("Ghi lý do chênh lệch ngoại tệ");
+      return { ...r, counted: f.counted };
+    });
+    summary.foreign = check;
     if (difference !== 0 && !reason)
       throw badRequest(
         `Tiền đếm ${difference > 0 ? "thừa" : "thiếu"} ${formatMoney(Math.abs(difference))}đ. ` +
@@ -552,6 +587,7 @@ export async function closeShift(
         closedBy: actor.userId,
         closedAt,
         expectedCash: summary.expectedCash,
+        foreignCount: check,
         countedCash: counted,
         difference,
         diffReason: reason,
@@ -682,6 +718,7 @@ function shiftData(v: ShiftView, reprint: boolean): ShiftData {
     cashRefunds: s.cashRefunds ?? 0,
     refunds: (s.refunds?.byMethod ?? []).map((m) => ({ label: m.name, amount: m.amount })),
     expectedCash: s.expectedCash,
+    foreign: s.foreign,
     countedCash: v.countedCash,
     diffReason: v.diffReason,
     cancelledItems: s.cancelledItems,

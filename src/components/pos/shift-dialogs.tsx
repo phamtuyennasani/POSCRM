@@ -1,4 +1,5 @@
 "use client";
+import { minorUnits, foreignText } from "@/modules/extensions/currency";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -675,6 +676,13 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
   const counted = countTotal(rows);
   const s = view?.summary;
   const expected = s?.expectedCash ?? 0;
+  const [foreign, updateForeign] = useState<Record<string, string>>({});
+  const fxRows = (s?.foreign ?? []).map((r) => ({
+    code: r.code,
+    expected: r.expected,
+    counted: minorUnits(foreign[r.code] ?? "", r.code),
+  }));
+  const fxDiff = fxRows.some((r) => r.counted != null && r.counted !== r.expected);
   const diff = counted - expected;
   const started = counted > 0 || expected === 0;
   const terminals = useMemo(() => {
@@ -688,9 +696,11 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
     ? "Không có ca đang mở"
     : counted === 0 && expected > 0
       ? "Đếm tiền trong két"
-      : diff !== 0 && !reason.trim()
-        ? "Ghi lý do chênh lệch"
-        : null;
+      : fxRows.some((r) => r.counted === null)
+        ? "Đếm từng loại ngoại tệ"
+        : (diff !== 0 || fxDiff) && !reason.trim()
+          ? "Ghi lý do chênh lệch"
+          : null;
 
   async function submit() {
     if (!view || blocked) return;
@@ -700,6 +710,7 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
         `/api/shifts/${view.id}/close`,
         {
           body: {
+            foreignCount: fxRows,
             expectedCash: expected,
             countedCash: counted,
             cashCount: rows.filter((r) => r.qty > 0),
@@ -990,7 +1001,19 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
                 </span>
               </div>
             ) : null}
-            {started && diff !== 0 ? (
+            {fxRows.map((r) => (
+              <Field
+                key={r.code}
+                label={"Đếm " + r.code + " · lý thuyết " + foreignText(r.expected, r.code)}
+              >
+                <Input
+                  value={foreign[r.code] ?? ""}
+                  inputMode="decimal"
+                  onChange={(e) => updateForeign({ ...foreign, [r.code]: e.target.value })}
+                />
+              </Field>
+            ))}
+            {(started && diff !== 0) || fxDiff ? (
               <Input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}

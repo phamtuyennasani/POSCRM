@@ -1,3 +1,4 @@
+import { foreignInput, convertCash } from "@/modules/extensions/exchange";
 import { requireStopped } from "@/modules/extensions/session";
 import { eventMessage } from "@/modules/messages/service";
 import { formatVnd } from "@/lib/format";
@@ -68,6 +69,7 @@ export const collectSchema = z
     methodId: z.string().length(26).optional(),
     crm: tenderSchema.optional(),
     amount: z.number().int().positive("Số tiền phải lớn hơn 0").max(10_000_000_000),
+    foreign: foreignInput.optional(),
     received: z.number().int().positive().max(10_000_000_000).nullable().optional(),
     reference: z.string().trim().max(100).nullable().optional(),
     cardType: z.enum(CARD_TYPES).nullable().optional(),
@@ -263,8 +265,21 @@ export async function collectPayment(
       // Chỉ tiền mặt có tiền thừa (KE-HOACH 5.4)
       let received: number | null = null;
       let change = 0;
+      const paidDay = businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]);
+      const fx = input.foreign
+        ? await convertCash(tx, actor.branchId, paidDay, input.foreign)
+        : null;
+      if (
+        fx &&
+        (method.kind !== "CASH" ||
+          input.crm ||
+          credit ||
+          input.received != null ||
+          (!input.split && input.amount !== Math.min(remaining, fx.received)))
+      )
+        throw badRequest("Kiểm tra số tiền quy đổi và phương thức thu");
       if (method.kind === "CASH") {
-        received = input.received ?? input.amount;
+        received = fx?.received ?? input.received ?? input.amount;
         if (received < input.amount) throw badRequest("Tiền khách đưa ít hơn số tiền thu");
         change = received - input.amount;
       } else if (input.received != null) {
@@ -316,7 +331,8 @@ export async function collectPayment(
           splitIndex: input.split?.index ?? null,
           splitCount: input.split?.count ?? null,
           shiftId: shift.id,
-          businessDay: businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]),
+          businessDay: paidDay,
+          ...fx?.fields,
           createdBy: actor.userId,
         },
       });
@@ -358,6 +374,7 @@ export async function collectPayment(
         after: {
           hinh_thuc: paymentLabel(payment),
           so_tien: input.amount,
+          ...(fx ? { ngoai_te: input.foreign, ty_gia: fx.fields.exchangeRate.toString() } : {}),
           ...(received != null ? { khach_dua: received, tien_thua: change } : {}),
           ...(reference ? { tham_chieu: reference } : {}),
           ...(input.split ? { chia_deu: `người ${input.split.index}/${input.split.count}` } : {}),
