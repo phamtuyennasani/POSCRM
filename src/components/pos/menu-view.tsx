@@ -1,4 +1,6 @@
 "use client";
+import { apiFetch } from "@/lib/client/api";
+import { newKey } from "@/lib/client/key";
 
 import { useMemo, useState } from "react";
 import { Ban, PackagePlus, ScanBarcode, Search, X } from "lucide-react";
@@ -39,7 +41,8 @@ function popularSet(products: CatalogProduct[]) {
 // Thực đơn ở thu ngân (1A.5.7, 1A.5.8): lọc nhóm, món hay bán lên đầu, món hết hiện mờ,
 // tìm không dấu theo tên hoặc mã, máy quét mã vạch gõ mã rồi Enter là thêm món.
 export function MenuView() {
-  const { catalog, tapProduct, addItems, order, priceOf, menuSearchRef, setDialog } = usePos();
+  const { mutate, catalog, tapProduct, addItems, order, priceOf, menuSearchRef, setDialog } =
+    usePos();
   const [prefs] = usePosPrefs();
   const [cat, setCat] = useState("all");
   const [q, setQ] = useState("");
@@ -79,6 +82,18 @@ export function MenuView() {
     const exact = catalog.products.find(
       (p) => p.barcode === code || p.code.toLowerCase() === code.toLowerCase(),
     );
+    if (!exact && order && /^\d{13}$/.test(code)) {
+      setQ("");
+      void mutate(
+        (o) =>
+          apiFetch("/api/pos/scan", {
+            body: { orderId: o.id, version: o.version, barcode: code },
+            idempotencyKey: newKey("scan"),
+          }),
+        { ok: "Đã nhận tem cân" },
+      );
+      return;
+    }
     const pick = exact ?? (list.length === 1 ? list[0] : null);
     if (!pick) return;
     setQ("");

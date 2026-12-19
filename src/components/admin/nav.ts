@@ -97,6 +97,7 @@ export const ADMIN_NAV: NavGroup[] = [
         ready: true,
       },
       { label: "Combo", href: "/quan-ly/combo", permission: P.MENU, ready: true },
+      { label: "Tem cân và đóng gói", href: "/quan-ly/tem-can", permission: P.MENU, ready: true },
       { label: "Ngoại tệ", href: "/quan-ly/ngoai-te", permission: P.SYSTEM, ready: true },
       { label: "Bản dịch", href: "/quan-ly/ban-dich", permission: P.MENU, ready: true },
       { label: "Tính giờ và buffet", href: "/quan-ly/dich-vu", permission: P.MENU, ready: true },
