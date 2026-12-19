@@ -1123,6 +1123,10 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 103 | Ghi sổ quỹ theo giao dịch thực thu, thực chi kể từ lúc cấu hình quỹ mặc định. Hủy trả về quỹ gốc. Lương có hàm lập phiếu một lần theo mã chi lương, bảng lương thuộc GĐ5. | GĐ4 · 4.5, GĐ5 · 5.2.5 |
 | 104 | Báo cáo quản trị dùng tổng hóa đơn sau hoàn, phân bổ theo tỷ trọng tiền món. Phân loại hiệu quả theo lượng bán và tỷ suất lãi trong kỳ. Các khoản thu chi ngoài bán hàng cần được đánh dấu để tính vào lãi lỗ. | GĐ4 · 4.6 |
 | 105 | Thử trọn luồng thu ngân, bếp và hóa đơn điện tử với bộ mô phỏng. Thêm hướng dẫn ghi phiếu tạm và đối chiếu sự cố trong giờ bán. Vẫn chờ kết nối thật, tập với nhân viên và nghiệm thu tại quán. | GĐ2 · 2.11.4, T2.13 |
+| 106 | Theo yêu cầu tiếp tục GĐ5, triển khai và thử tại máy phát triển. Chưa đưa vào vận hành khi chưa nghiệm thu GĐ2 và các đầu việc tại quán. Quy ước thử cho làm thêm là hệ số 1,5, quy đổi ngày 8 giờ, kỳ cố định 26 ngày. Chờ đối chiếu ca, mức công và chính sách của quán trước khi chốt thật. | GĐ5 · 5.1–5.2, C5.1–C5.2 |
+| 107 | Tách địa chỉ thực đơn và báo cáo khỏi mạng nhân viên. Phiên báo cáo có hạn 2 giờ và yêu cầu mật khẩu mạnh. Đường truy cập Internet và thử từ 4G còn chờ duyệt. | GĐ5 · 5.3, C5.4 |
+| 108 | Yêu cầu QR nằm riêng đến lúc xác nhận để không cộng nhầm tiền hoặc gửi cả món nháp ở quầy. Lượt chờ có hạn 15 phút, tối đa 10 yêu cầu mỗi giờ mỗi bàn. Chuyển khoản tính cho cả bàn sau xác nhận và trừ tiền đã thu, tiền cọc chưa dùng. Mã nhập thông tin hóa đơn dùng một lần trong 15 phút. | GĐ5 · 5.4–5.5, quyết định 15 |
+| 109 | Thử báo có và cổng chuyển tiếp tin bằng dữ liệu mô phỏng. Mỗi giao dịch và mỗi lần gửi có mã chống trùng. Chưa kết nối ngân hàng, chưa gửi tin thật, giữ xác nhận tay trong khi chờ chọn nhà cung cấp. | GĐ5 · 5.6–5.7, C5.3, C5.5 |
 
 ## 11. Ngoài phạm vi
 

@@ -330,3 +330,50 @@ Mỗi đơn một số liên tiếp theo ca, ví dụ **T-001**. Dùng cùng s�
 3. Đối chiếu khoản thu từng hình thức, cọc, tiền thừa và tiền thực có trong két. Chỉ ghi khoản đã nhận còn thiếu trong phần mềm. Không thu lại của khách. Kiểm tra các phiếu hoàn và đơn chờ đối soát.
 4. Theo dõi hàng đợi in, trừ kho và hóa đơn điện tử. Khi một hóa đơn chưa rõ trạng thái, kiểm tra mã tham chiếu đã có trước khi thử lại. Không lập đơn mới để gửi lại hóa đơn. Kiểm tra thẻ kho trước khi ghi phiếu điều chỉnh.
 5. Đánh dấu từng số tạm đã đối chiếu, ghi các chênh lệch còn lại, người xử lý và thời điểm bàn giao. Trưởng ca ký xác nhận, giữ phiếu cùng báo cáo ca và sao lưu sau đối chiếu.
+
+## 19. Nhân viên và kết nối
+
+### Xếp lịch, chấm công và xem lương
+
+1. Vào **Quản lý → Lịch làm việc**. Tạo hồ sơ theo ngày vào làm, gắn đúng tài khoản để tính doanh số và xem phiếu cá nhân. Khi cho nghỉ, các phiên của người đó bị thu hồi. Tạo ca, nhập giờ nghỉ và khoảng cho phép chấm. Xếp theo tuần, kiểm tra cả ca qua đêm. Chỉ đổi người khi ca chưa chấm.
+2. Tại quầy, mở **Chấm công** hoặc `/cham-ca`. Nhân viên nhập tên đăng nhập và PIN của mình, chọn ca để vào hoặc ra. QR chấm công mở cùng trang trong mạng quán. Tạo mã từ địa chỉ nội bộ mà điện thoại truy cập được. Cần tách mạng khách, giới hạn đường vào máy chủ ở mạng nhân viên và kiểm tra thực địa. Ứng dụng xác định vùng mạng qua địa chỉ máy chủ và dấu của cổng truy cập. Nó không đọc tên Wi-Fi. Phần quét trong ứng dụng phục vụ thuộc GĐ7.
+3. Người có quyền quản lý hệ thống sửa công tại **Quản lý → Chấm công**. Kiểm tra giờ vào, giờ ra, ca chưa ghi công, nghỉ có lương, nghỉ không lương và vi phạm trước khi tạm tính. Đi muộn và về sớm được ghi theo phút. Khoản phạt cần có loại vi phạm và số tiền được nhập riêng.
+4. Tại **Bảng lương**, chọn nhân viên, đặt mức lương và ngày hiệu lực, lưu rồi tạo kỳ. Nếu thay đổi mức lương giữa kỳ, tách hai kỳ tại ngày hiệu lực. Người có quyền xem lương toàn quán xem được bảng và báo cáo. Muốn sửa, ứng hoặc chi lương cần thêm quyền hệ thống. Nhân viên xem tối đa 24 phiếu đã chốt gắn với chính tài khoản của mình ở `/phieu-luong`.
+5. Chọn quỹ khi ứng hoặc trả lương. **Tạm tính** lại sau mọi thay đổi. Đối chiếu khoản thực nhận và báo cáo từng người trước khi **Chốt bảng lương**. Kỳ đã chốt khóa sửa công và lương. Mỗi lần ứng có mã riêng, mỗi dòng trả lương chỉ tạo một phiếu chi. Nếu mất mạng, kiểm tra sổ quỹ và trạng thái trước khi tạo giao dịch khác.
+
+**Cách tính đang dùng để thử** cần đối chiếu C5.1 và C5.2 trước khi trả lương thật.
+
+- Theo giờ lấy số phút công thường sau khi trừ nghỉ giữa ca, đi muộn và về sớm. Theo ca tính số ca được tính công. Theo ngày tính số ngày có công, nhiều ca cùng ngày tính một ngày. Nghỉ có lương tính theo ca đã xếp. Mức cố định áp dụng trọn kỳ, kể cả khi tạo kỳ ngắn.
+- Làm thêm tính phần sau giờ kết thúc ca. Hệ số mặc định 1,5 có thể thay đổi. Đơn giá quy đổi theo số phút của ca, 8 giờ cho một ngày hoặc 26 ngày × 8 giờ cho một kỳ cố định.
+- Thưởng dựa trên doanh thu hoàn tất của nhân viên phụ trách đơn sau khi trừ hoàn. Hoa hồng tính theo số lượng, ưu tiên mức theo món rồi đến nhóm. Hoàn ở kỳ sau ghi giảm ở kỳ hoàn theo thiết lập đang áp dụng. Thực nhận gồm lương chính, làm thêm, phụ cấp, thưởng và hoa hồng trừ giảm trừ, phạt và khoản đã ứng. Chưa tính bảo hiểm hay thuế thu nhập cá nhân.
+
+### Gọi món, đặt bàn và thông tin hóa đơn
+
+- Ở **Quản lý → Gọi món bằng QR**, chọn món cần ẩn và lưu trước khi in thử một mã bàn. Nếu dùng trong mạng quán, đặt `POS_LAN_URL` bằng địa chỉ gốc mà thiết bị truy cập được, gồm giao thức và cổng. Nếu dùng tên máy nội bộ, thêm tên vào `POS_LAN_HOSTS`, cách nhau bằng dấu phẩy, bỏ giao thức và cổng. Địa chỉ `localhost` trên điện thoại trỏ về chính điện thoại. Khi có `POS_GUEST_HOST`, mã ưu tiên tên miền HTTPS dành cho khách. Giới hạn khoảng cách cần HTTPS và sự cho phép định vị trên máy khách.
+- Mã từng bàn có chữ ký. Tắt gọi món hoặc đổi mã sẽ hết hạn lượt chờ. Sau khi đổi mã phải in lại. Giới hạn là 10 yêu cầu mỗi bàn trong một giờ, mỗi lượt chờ 15 phút. Khách có thể theo dõi lượt gọi trong 24 giờ. Trình duyệt giữ tối đa 10 lượt gần nhất trong phiên.
+- Tại thu ngân, mở yêu cầu QR, xác nhận tại bàn, giữ từng món hoặc ghi lý do bỏ để khách thấy. Trước khi duyệt, món nằm ở danh sách chờ, chưa cộng tiền và chưa gửi bếp. Chế độ gửi thẳng cần bật riêng. Nếu có thay đổi giá, tồn kho hoặc bàn, kiểm tra lại lượt chờ tại quầy.
+- Khách có thể yêu cầu nhân viên, gọi thanh toán, hoặc chọn chuyển khoản cho **cả bàn** sau khi nhận món. Mã chuyển khoản trừ số đã thu và số cọc chưa dùng. Còn món nháp hoặc món chờ cân thì chờ nhân viên xử lý. Khi có cọc chưa ghi vào thanh toán, thu ngân cần trừ cọc trước rồi mới xác nhận khoản chuyển.
+- Bật riêng chức năng nhập thông tin hóa đơn và đặt bàn. QR trên tạm tính cần địa chỉ quán đã cấu hình, dùng một lần trong 15 phút. In lại sẽ thay mã chưa dùng. Đối chiếu thông tin trước khi phát hành. Lượt đặt online chỉ vào lịch sau khi nhân viên chọn bàn và xác nhận.
+
+### Báo cáo từ xa và cổng công khai
+
+Hiện chưa mở đường hầm ra Internet. Chỉ triển khai sau khi chốt dịch vụ và quyền truy cập ở C5.4. Các biến dưới đây đặt trên máy chủ. Không đưa giá trị bí mật vào mã nguồn, trình duyệt, URL hoặc nhật ký.
+
+- Dùng hai tên miền riêng `POS_GUEST_HOST` và `POS_REPORT_HOST`. Chỉ nhập tên máy, không kèm giao thức, cổng hay đường dẫn. Chặn kết nối trực tiếp từ Internet tới cổng ứng dụng và cơ sở dữ liệu. Không chuyển tiếp miền lạ hoặc miền nội bộ. Giữ đúng `Host`, xóa tiêu đề nhận diện do máy khách tự gửi, đặt lại địa chỉ máy khách và ép HTTPS tại cổng tin cậy. Cổng này phải tự đặt `X-Forwarded-Proto: https` và `X-Pos-Edge` bằng `POS_EDGE_SECRET` ngẫu nhiên ít nhất 32 ký tự.
+- Chỉ công bố các đường dẫn được cho phép ở `src/modules/access/zone.ts`. Miền khách phục vụ `/khach`, `/api/guest` và điểm nhận báo có có chữ ký. Miền báo cáo dùng `/tu-xa`, cho xem tổng quan, báo cáo ngày, ca và theo kỳ. Tổng quan tự cập nhật mỗi phút. Từ xa có thể in A4 bằng trình duyệt hoặc xuất Excel. Chỉ tại quán mới gửi lệnh đến máy in cuộn. Kiểm tra miền khách không mở được nhân viên, thu ngân, quản lý hoặc chấm công. Kiểm tra miền báo cáo không mở được bảng lương, thu ngân hoặc thao tác ghi sổ.
+- Đăng nhập từ xa cần tài khoản mật khẩu có quyền báo cáo toàn quán. Dùng ít nhất 12 ký tự có chữ hoa, chữ thường, số và ký tự đặc biệt. Phiên có hạn 2 giờ. Xem nhật ký đăng nhập, từ chối và lượt mở quản lý từ xa. Đăng xuất sau khi xem. Khi có sự cố, tắt tuyến ngoài ở cổng, thu hồi phiên và thay khóa nếu có khả năng lộ.
+
+### Báo có và gửi tin
+
+**Báo có** hiện dùng bộ mô phỏng. Giữ xác nhận tay cho đến khi kiểm tra C5.5 và M5.5. Bộ chuyển tiếp của nhà cung cấp cần xác minh đúng tài khoản nhận, chỉ gửi khoản tiền vào có mã giao dịch duy nhất. Đặt `POS_CREDIT_SECRET` riêng, ngẫu nhiên ít nhất 32 ký tự. Gửi `POST /api/credit` với nội dung JSON như sau.
+
+```json
+{"reference":"GD-001","direction":"IN","currency":"VND","memo":"DH000001","amount":150000}
+```
+
+Đặt `X-Pos-Time` là số giây Unix, chênh lệch tối đa 300 giây. `X-Pos-Signature` là HMAC-SHA256 dạng hex chữ thường của `timestamp + "." + rawBody` với khóa trên. Khi gửi lại phải giữ nguyên `reference`, nội dung và số tiền. Kiểm tra cả trường hợp mất phản hồi và báo lặp. Chỉ khớp khi đúng duy nhất một đơn đang mở, nội dung VietQR và số còn phải thu. Tùy chọn tự thu yêu cầu người lưu thiết lập còn quyền thanh toán. Khi có món chưa xác nhận, chênh tiền hoặc chưa trừ cọc, thu ngân cần kiểm tra và xử lý trong danh sách tiền về. Kiểm tra giọng đọc trên máy trước khi bật loa.
+
+**Tin nhắn** dùng cổng chuyển tiếp chung, chưa gắn nhà cung cấp thực. Đặt `POS_MESSAGE_URL` cho địa chỉ HTTPS và `POS_MESSAGE_TOKEN` cho mã truy cập. Chỉ bật mẫu đã duyệt và người nhận được phép liên hệ. Cổng nhận yêu cầu POST JSON với các trường `channel`, `event`, `to`, `body`. Xác thực bằng `Authorization: Bearer …`. Cổng phải lưu `Idempotency-Key` để tránh gửi trùng và phản hồi 2xx sau khi nhận. Trạng thái đã gửi tại POS phản ánh cổng đã nhận, cần đối chiếu nhà cung cấp để biết tin đến thiết bị.
+
+- Zalo hỗ trợ thông báo thanh toán, đặt bàn, nhận bàn và hủy đặt. SMS và email cho phép chọn người hoặc nhóm, tối đa 200 khách mỗi lần. Báo cáo chủ quán tổng hợp ngày kinh doanh trước. Các mẫu cảnh báo gồm hủy đơn, hoàn tiền, sắp hết hàng, sao lưu lỗi và lỗi hóa đơn điện tử.
+- Khi không kết nối được, bán tại quầy vẫn dùng dữ liệu nội bộ. Kiểm tra hàng đợi và lịch sử gửi trước khi thử lại. Tác vụ gửi có giới hạn 144 lần thử. Khi dịch vụ khách gián đoạn, nhận món tại bàn, đối chiếu lượt đã gửi rồi mới nhập lại tại quầy.

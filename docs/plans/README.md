@@ -21,11 +21,16 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
+**19/12/2026 · [Giai đoạn 5](GD5-nhan-vien-ket-noi.md)** đã triển khai 36/38 mục phần mềm và đạt 14/14 mục kiểm thử tự động. Có lịch tuần, chấm công, bảng lương và phiếu cá nhân, gọi món QR, đặt bàn, nhập thông tin hóa đơn, xem báo cáo từ xa, đối chiếu tiền về và gửi tin qua cổng chuyển tiếp. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
+
+- **Kiểm thử trên dữ liệu riêng** đạt 436/436 bài Vitest và 24/24 kịch bản Chrome. TypeScript, ESLint và bản dựng đạt. Đã kiểm tra giao diện quản lý 1.440 px, báo cáo trên tablet 1.024 px qua HTTPS cục bộ, thực đơn và phiếu lương cá nhân 390 px.
+- **Đang chờ** 5.3.1 cần duyệt đường hầm HTTPS, 5.6.1 cần chọn và duyệt dịch vụ báo có. Chưa gửi tin ra ngoài. Chưa áp dụng mức lương thật. Các kết nối ngoài đã thử bằng mô phỏng nội bộ. Giữ nguyên các mục C5.1–C5.5, M5.1–M5.7 và N5.1–N5.5. Vẫn cần nghiệm thu GĐ2 trước khi đưa vào vận hành.
+
 **19/12/2026 · [Giai đoạn 4](GD4-kho-tai-chinh.md)** đã xong 37/37 mục lập trình và 15/15 mục kiểm thử tự động. Đã bổ sung tám màn hình quản lý nguyên liệu, định lượng, nhập hàng, nhà cung cấp, kiểm kho, thẻ kho, sổ quỹ và lãi lỗ. Xem [hướng dẫn thiết lập và ghi sổ](../VAN-HANH.md#17-kho-và-tài-chính).
 
 - **Kiểm thử trên dữ liệu riêng** đã đạt 417/417 bài Vitest và 22/22 bài Playwright trên Chrome. TypeScript, ESLint và bản dựng đều đạt. T2.19 đã chạy lại hai lần liên tiếp để kiểm tra bếp mở bán lại đúng món.
 - **Thanh toán gửi lại cùng mã** chỉ tạo một phiếu thu 190.000đ và một dòng xuất 300 g cho hai suất. Giá vốn 6.000đ khớp với báo cáo Excel. Tệp xuất có đủ năm trang tính.
-- **Chờ tại quán** gồm C4.1–C4.5, M4.1–M4.4 và N4.1–N4.4. Trừ kho mặc định tắt. Chưa nhập tồn, công nợ hay số dư thật. Quỹ tự ghi các giao dịch mới sau khi cấu hình. Bảng lương và chấm công thuộc [Giai đoạn 5](GD5-nhan-vien-ket-noi.md), chờ nghiệm thu Giai đoạn 2.
+- **Chờ tại quán** gồm C4.1–C4.5, M4.1–M4.4 và N4.1–N4.4. Trừ kho mặc định tắt. Chưa nhập tồn, công nợ hay số dư thật. Quỹ tự ghi các giao dịch mới sau khi cấu hình. Bảng lương và chấm công đã được triển khai để thử ở [Giai đoạn 5](GD5-nhan-vien-ket-noi.md).
 
 **19/12/2026 · [Giai đoạn 3](GD3-khach-hang.md)** đã xong 37/37 mục lập trình và 13/13 mục kiểm thử tự động. Đã tích hợp hồ sơ khách, nhóm và bảng giá, hạng và điểm, khuyến mại, thẻ trả trước, công nợ, đặt bàn có cọc và báo cáo vào quản lý và thu ngân. [Hướng dẫn vận hành](../VAN-HANH.md#16-khách-hàng-ưu-đãi-và-đặt-bàn).
 
@@ -48,10 +53,10 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 | 2. Hóa đơn điện tử, vận hành | 39/42 | 19/19 | 0/6 | 0/6 | 0/4 |
 | 3. Khách hàng | 37/37 | 13/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 37/37 | 15/15 | 0/4 | 0/4 | 0/5 |
-| 5. Nhân viên, kết nối | 0/38 | 0/14 | 0/7 | 0/5 | 0/5 |
+| 5. Nhân viên, kết nối | 36/38 | 14/14 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 0/52 | 0/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **290/406** | **106/152** | **0/54** | **0/42** | **0/29** |
+| **Tổng** | **326/406** | **120/152** | **0/54** | **0/42** | **0/29** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 
