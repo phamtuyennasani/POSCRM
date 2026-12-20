@@ -430,12 +430,16 @@ describe("1A.4 lõi đơn hàng", () => {
       const extra = await prisma.diningTable.create({
         data: { branchId: actor.branchId, areaId: area.areaId, name: "ĐH thêm", seats: 4 },
       });
-      const o = await openOrder(actor, { tableIds: [extra.id], guestCount: 4 });
+      const second = await prisma.diningTable.create({
+        data: { branchId: actor.branchId, areaId: area.areaId, name: "ĐH ngồi chung", seats: 4 },
+      });
+      // Cả nhóm ngồi hai bàn vẫn chỉ tính một khăn mỗi khách.
+      const o = await openOrder(actor, { tableIds: [extra.id, second.id], guestCount: 6 });
       await addItems(actor, o.id, null, [{ productId: ids.beef }]);
       const view = await getOrder(actor.branchId, o.id);
       expect(view.items.map((i) => [i.name, i.quantity])).toEqual([
         ["ĐH bò lúc lắc", 1],
-        ["ĐH khăn lạnh", 4],
+        ["ĐH khăn lạnh", 6],
       ]);
     } finally {
       await saveDefaultItems(actor, []);

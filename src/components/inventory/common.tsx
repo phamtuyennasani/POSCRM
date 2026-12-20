@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { DateInput } from "@/components/admin/date-input";
+import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ export function Modal({
   submit,
   busy,
   label = "Lưu",
+  size = "md",
   hint,
 }: {
   title: string;
@@ -73,12 +75,32 @@ export function Modal({
   submit: (f: FormData) => Promise<boolean>;
   busy: boolean;
   label?: string;
+  size?: "md" | "lg";
   hint?: string;
 }) {
+  const formId = useId();
   return (
-    <Dialog open onClose={close} dismissable={!busy} title={title} description={hint} size="md">
+    <Dialog
+      open
+      onClose={close}
+      dismissable={!busy}
+      title={title}
+      description={hint}
+      size={size}
+      footer={
+        <>
+          <Button onClick={close} disabled={busy}>
+            Đóng
+          </Button>
+          <Button type="submit" form={formId} loading={busy} variant="primary">
+            {label}
+          </Button>
+        </>
+      }
+    >
       <form
-        className="space-y-4"
+        id={formId}
+        className="admin-entry space-y-4"
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -89,14 +111,6 @@ export function Modal({
         }}
       >
         {children}
-        <div className="flex justify-end gap-2">
-          <Button onClick={close} disabled={busy}>
-            Đóng
-          </Button>
-          <Button type="submit" loading={busy} variant="primary">
-            {label}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -121,8 +135,11 @@ export function Text({
   placeholder?: string;
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} required={!optional && !locked}>
       <Input
+        className={numeric ? "num text-right" : undefined}
+        inputMode={numeric === "money" ? "numeric" : numeric === "qty" ? "decimal" : undefined}
+        aria-label={label}
         name={name}
         readOnly={locked}
         defaultValue={value}
@@ -150,8 +167,8 @@ export function Choice({
   locked?: boolean;
 }) {
   return (
-    <Field label={label}>
-      <Select name={name} defaultValue={value} required>
+    <Field label={label} required={!locked}>
+      <Select aria-label={label} name={name} defaultValue={value} required>
         {items
           .filter((i) => !locked || i.id === value)
           .map((i) => (
@@ -166,7 +183,7 @@ export function Choice({
 export function dateField(d: Data) {
   return d.access.admin ? (
     <Field label="Ngày chứng từ">
-      <Input type="date" required name="day" defaultValue={d.today} max={d.today} />
+      <DateInput required name="day" defaultValue={d.today} max={d.today} />
     </Field>
   ) : null;
 }
@@ -177,10 +194,13 @@ export function Stats({ rows }: { rows: [string, ReactNode, string?][] }) {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {rows.map(([name, v, hint], i) =>
         i === 0 ? (
-          <div key={name} className="rounded-[16px] bg-brand-950 px-5 py-4 text-white">
-            <div className="text-[13px] text-white/80">{name}</div>
+          <div
+            key={name}
+            className="ui-stat rounded-card bg-brand-950 px-5 py-4 text-white shadow-lift"
+          >
+            <div className="stat-label text-[13px] text-white/80">{name}</div>
             <div className="num mt-1 text-2xl font-bold">{v}</div>
-            {hint && <div className="mt-1 text-xs text-gold-100">{hint}</div>}
+            {hint && <div className="stat-note mt-1 text-xs text-white/85">{hint}</div>}
           </div>
         ) : (
           <Stat key={name} label={name} value={v} hint={hint} />
@@ -230,12 +250,12 @@ export function Pending({ d }: { d: Data }) {
 }
 export function Period({ d }: { d: Data }) {
   return (
-    <form key={d.from + d.to} className="flex flex-wrap items-end gap-2">
+    <form key={d.from + d.to} className="admin-period flex flex-wrap items-end gap-2">
       <Field label="Từ ngày">
-        <Input required type="date" name="from" defaultValue={d.from} max={d.today} />
+        <DateInput required name="from" defaultValue={d.from} max={d.today} />
       </Field>
       <Field label="Đến ngày">
-        <Input required type="date" name="to" defaultValue={d.to} max={d.today} />
+        <DateInput required name="to" defaultValue={d.to} max={d.today} />
       </Field>
       <Button type="submit">Xem kỳ</Button>
     </form>
@@ -296,7 +316,7 @@ export function Lock({ d }: { d: Data }) {
             Các ngày đã khóa không thể mở lại. Hãy hoàn tất các phiếu tạm trước khi khóa.
           </Notice>
           <Field label="Khóa đến hết ngày">
-            <Input required name="through" type="date" max={d.today} />
+            <DateInput required name="through" max={d.today} />
           </Field>
         </Modal>
       )}

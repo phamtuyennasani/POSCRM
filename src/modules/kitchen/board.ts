@@ -7,6 +7,7 @@ import { userNames } from "@/modules/reports/sales";
 import { isManualSoldOut } from "@/modules/menu/sold-out";
 import type { TicketContent } from "@/modules/printing/docs";
 import { awayOrderName, ORDER_NAME_SELECT, type OrderNameParts } from "@/modules/orders/label";
+import { onKitchenScreen, requireKitchenScreen } from "./screen";
 import { readyOf } from "./progress";
 import type {
   KitchenBoard,
@@ -58,6 +59,7 @@ async function rootCategories(branchId: string) {
 const qty = (d: { toString(): string }) => toMilli(d) / 1000;
 
 export async function kitchenBoard(branchId: string, now = new Date()): Promise<KitchenBoard> {
+  await requireKitchenScreen(branchId);
   const dayStart = await dayStartOf(branchId, now);
   const noticeFrom = new Date(Math.max(dayStart.getTime(), now.getTime() - NOTICE_WINDOW_MS));
   const [stations, hidden, soldOutCount] = await Promise.all([
@@ -86,10 +88,14 @@ export async function kitchenBoard(branchId: string, now = new Date()): Promise<
     guestCount: true,
     staffId: true,
     createdBy: true,
-    tables: { where: { releasedAt: null }, select: { table: { select: { name: true } } } },
+    tables: {
+      where: { releasedAt: null },
+      orderBy: { joinedAt: "asc" },
+      select: { table: { select: { name: true } } },
+    },
   } as const;
 
-  const [rows, cancelled, notices, speedRows] = await Promise.all([
+  const [candidates, cancellations, notices, speedRows] = await Promise.all([
     prisma.orderItem.findMany({
       where: {
         order: { branchId },
@@ -139,6 +145,8 @@ export async function kitchenBoard(branchId: string, now = new Date()): Promise<
     }),
   ]);
 
+  const rows = candidates.filter((r) => onKitchenScreen(r.ticket?.lines));
+  const cancelled = cancellations.filter((r) => onKitchenScreen(r.ticket?.lines));
   const products = await prisma.product.findMany({
     where: {
       id: { in: [...new Set(rows.map((r) => r.productId).filter((x): x is string => !!x))] },
@@ -238,6 +246,7 @@ export async function kitchenBoard(branchId: string, now = new Date()): Promise<
   for (const n of notices) {
     const key = `${n.orderId}:${n.batch}`;
     const c = n.lines as unknown as TicketContent;
+    if (!onKitchenScreen(c)) continue;
     const cur = noticeMap.get(key);
     if (cur) {
       if (n.stationId && !cur.stationIds.includes(n.stationId)) cur.stationIds.push(n.stationId);

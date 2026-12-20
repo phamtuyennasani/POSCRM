@@ -1,5 +1,7 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
+import { Grid } from "@/components/admin/data-table";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Download, Search } from "lucide-react";
@@ -106,8 +108,7 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
         ))}
         {preset === "custom" && shown ? (
           <span className="flex flex-wrap items-center gap-2 text-sm">
-            <Input
-              type="date"
+            <DateInput
               value={shown.from}
               max={data?.today}
               onChange={(e) => e.target.value && setRange({ ...shown, from: e.target.value })}
@@ -115,8 +116,7 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
               aria-label="Từ ngày"
             />
             <span className="text-subtle">đến</span>
-            <Input
-              type="date"
+            <DateInput
               value={shown.to}
               max={data?.today}
               onChange={(e) => e.target.value && setRange({ ...shown, to: e.target.value })}
@@ -199,90 +199,87 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
       ) : (
         <Card className="min-w-0 overflow-hidden">
           <CardHeader title="Theo app" description="Bấm vào một app để xem từng đơn" />
-          <div className="thin-scroll mt-3 overflow-x-auto">
-            <table className="w-full min-w-[940px] text-sm">
-              <thead>
-                <tr className="border-y border-line-soft bg-[#faf9f6] text-xs whitespace-nowrap text-subtle">
-                  <th className="px-5 py-2.5 text-left font-semibold">App</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Số đơn</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Doanh thu theo giá kênh</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Hoàn tiền</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Chiết khấu</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Phí</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Phải nhận</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Đã nhận</th>
-                  <th className="px-2 py-2.5 text-right font-semibold">Còn lại</th>
-                  <th className="sticky right-0 bg-[#faf9f6] px-5 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {data.channels.map((c) => (
-                  <tr
-                    key={c.channelId}
-                    className="border-b border-line-soft last:border-0"
-                    data-testid={`app-${c.name}`}
-                  >
-                    <td className="px-5 py-3">
-                      <button
-                        type="button"
-                        aria-expanded={openId === c.channelId}
-                        onClick={() => setOpenId(openId === c.channelId ? null : c.channelId)}
-                        className="flex items-center gap-1.5 text-left font-semibold text-brand-700 hover:underline"
-                      >
-                        <ChevronDown
-                          size={16}
-                          className={cn(
-                            "shrink-0 transition-transform",
-                            openId !== c.channelId && "-rotate-90",
-                          )}
-                        />
-                        {c.name}
-                      </button>
-                      {c.deleted ? (
-                        <div className="pl-[22px] text-xs text-subtle">kênh đã xóa</div>
-                      ) : null}
-                      {c.counterPaid ? (
-                        <div className="pl-[22px] text-xs text-subtle">
-                          thêm {c.counterPaid} đơn tài xế trả tại quầy
-                        </div>
-                      ) : null}
-                      {c.earlier ? (
-                        <div className="num pl-[22px] text-xs text-gold-900">
-                          kỳ trước còn {formatMoney(c.earlier.net)}đ
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="num px-2 py-3 text-right">{c.orders}</td>
-                    <td className="num px-2 py-3 text-right">{formatMoney(c.gross)}</td>
-                    <td className="num px-2 py-3 text-right text-danger-700">{minus(c.refunds)}</td>
-                    <td className="num px-2 py-3 text-right text-danger-700">
-                      {minus(c.commission)}
-                    </td>
-                    <td className="num px-2 py-3 text-right text-danger-700">{minus(c.fee)}</td>
-                    <td className="num px-2 py-3 text-right font-bold">{formatMoney(c.net)}</td>
-                    <td className="num px-2 py-3 text-right">{formatMoney(c.settled)}</td>
-                    <td
-                      className={cn(
-                        "num px-2 py-3 text-right font-bold",
-                        c.remaining ? "text-danger-700" : "text-subtle",
-                      )}
+          <div className="mt-3 min-w-0">
+            <Grid
+              labels={[
+                "App",
+                "Số đơn",
+                "Doanh thu theo giá kênh",
+                "Hoàn tiền",
+                "Chiết khấu",
+                "Phí",
+                "Phải nhận",
+                "Đã nhận",
+                "Còn lại",
+                "",
+              ]}
+              numeric={[1, 2, 3, 4, 5, 6, 7, 8]}
+              pinActions
+            >
+              {data.channels.map((c) => (
+                <tr
+                  key={c.channelId}
+                  className="border-b border-line-soft last:border-0"
+                  data-testid={`app-${c.name}`}
+                >
+                  <td>
+                    <button
+                      type="button"
+                      aria-expanded={openId === c.channelId}
+                      onClick={() => setOpenId(openId === c.channelId ? null : c.channelId)}
+                      className="flex items-center gap-1.5 text-left font-semibold text-brand-700 hover:underline"
                     >
-                      {formatMoney(c.remaining)}
-                    </td>
-                    {/* Ghim bên phải để máy tính bảng không phải kéo ngang mới thấy nút */}
-                    <td className="sticky right-0 bg-white px-5 py-3 text-right whitespace-nowrap">
-                      {c.openLines ? (
-                        <Button size="sm" onClick={() => setReceiving(c)}>
-                          Đánh dấu đã nhận
-                        </Button>
-                      ) : c.orders ? (
-                        <Badge tone="green">Đã nhận đủ</Badge>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <ChevronDown
+                        size={16}
+                        className={cn(
+                          "shrink-0 transition-transform",
+                          openId !== c.channelId && "-rotate-90",
+                        )}
+                      />
+                      {c.name}
+                    </button>
+                    {c.deleted ? (
+                      <div className="pl-[22px] text-xs text-subtle">kênh đã xóa</div>
+                    ) : null}
+                    {c.counterPaid ? (
+                      <div className="pl-[22px] text-xs text-subtle">
+                        thêm {c.counterPaid} đơn tài xế trả tại quầy
+                      </div>
+                    ) : null}
+                    {c.earlier ? (
+                      <div className="num pl-[22px] text-xs text-gold-900">
+                        kỳ trước còn {formatMoney(c.earlier.net)}đ
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="num text-right">{c.orders}</td>
+                  <td className="num text-right">{formatMoney(c.gross)}</td>
+                  <td className="num text-right text-danger-700">{minus(c.refunds)}</td>
+                  <td className="num text-right text-danger-700">{minus(c.commission)}</td>
+                  <td className="num text-right text-danger-700">{minus(c.fee)}</td>
+                  <td className="num text-right font-bold">{formatMoney(c.net)}</td>
+                  <td className="num text-right">{formatMoney(c.settled)}</td>
+                  <td
+                    className={cn(
+                      "num text-right font-bold",
+                      c.remaining ? "text-danger-700" : "text-subtle",
+                    )}
+                  >
+                    {formatMoney(c.remaining)}
+                  </td>
+                  {/* Ghim bên phải để máy tính bảng không phải kéo ngang mới thấy nút */}
+                  <td className="text-right whitespace-nowrap">
+                    {c.openLines ? (
+                      <Button size="sm" onClick={() => setReceiving(c)}>
+                        Đánh dấu đã nhận
+                      </Button>
+                    ) : c.orders ? (
+                      <Badge tone="green">Đã nhận đủ</Badge>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </Grid>
           </div>
           <p className="border-t border-line-soft px-5 py-3 text-[13px] leading-relaxed text-subtle">
             Đơn app thanh toán bằng “app đối soát”: không tính vào tiền mặt trong két, nằm ở khoản
@@ -415,52 +412,46 @@ function LinesCard({
         <Empty title={lines.length ? "Không có đơn khớp bộ lọc" : "Chưa có đơn nào trong kỳ"} />
       ) : (
         <>
-          <div className="thin-scroll mt-3 overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead>
-                <tr className="border-y border-line-soft bg-[#faf9f6] text-xs whitespace-nowrap text-subtle">
-                  <th className="px-5 py-2.5 text-left font-semibold">Mã đơn app</th>
-                  <th className="px-3 py-2.5 text-left font-semibold">Đơn</th>
-                  <th className="px-3 py-2.5 text-left font-semibold">Lúc</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">App đối soát</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Chiết khấu</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Phí</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Phải nhận</th>
-                  <th className="px-5 py-2.5 text-left font-semibold">Trạng thái</th>
+          <div className="mt-3 min-w-0">
+            <Grid
+              labels={[
+                "Mã đơn app",
+                "Đơn",
+                "Lúc",
+                "App đối soát",
+                "Chiết khấu",
+                "Phí",
+                "Phải nhận",
+                "Trạng thái",
+              ]}
+              numeric={[3, 4, 5, 6]}
+            >
+              {rows.slice(0, limit).map((l) => (
+                <tr key={l.id} className="border-b border-line-soft last:border-0">
+                  <td className="font-semibold">{l.appOrderCode}</td>
+                  <td className="whitespace-nowrap">
+                    {l.orderCode}
+                    {l.refundCode ? (
+                      <span className="text-danger-700"> · hoàn {l.refundCode}</span>
+                    ) : null}
+                  </td>
+                  <td className="num whitespace-nowrap">
+                    {formatShortDate(l.at)} {formatTime(l.at)}
+                  </td>
+                  <td className="num text-right">{formatMoney(l.amount)}</td>
+                  <td className="num text-right text-danger-700">{minus(l.commission)}</td>
+                  <td className="num text-right text-danger-700">{minus(l.fee)}</td>
+                  <td className="num text-right font-semibold">{formatMoney(l.net)}</td>
+                  <td>
+                    {l.receipt ? (
+                      <Badge tone="green">Đã nhận · {l.receipt.code}</Badge>
+                    ) : (
+                      <Badge tone="amber">Chưa nhận</Badge>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, limit).map((l) => (
-                  <tr key={l.id} className="border-b border-line-soft last:border-0">
-                    <td className="px-5 py-2.5 font-semibold">{l.appOrderCode}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {l.orderCode}
-                      {l.refundCode ? (
-                        <span className="text-danger-700"> · hoàn {l.refundCode}</span>
-                      ) : null}
-                    </td>
-                    <td className="num px-3 py-2.5 whitespace-nowrap">
-                      {formatShortDate(l.at)} {formatTime(l.at)}
-                    </td>
-                    <td className="num px-3 py-2.5 text-right">{formatMoney(l.amount)}</td>
-                    <td className="num px-3 py-2.5 text-right text-danger-700">
-                      {minus(l.commission)}
-                    </td>
-                    <td className="num px-3 py-2.5 text-right text-danger-700">{minus(l.fee)}</td>
-                    <td className="num px-3 py-2.5 text-right font-semibold">
-                      {formatMoney(l.net)}
-                    </td>
-                    <td className="px-5 py-2.5">
-                      {l.receipt ? (
-                        <Badge tone="green">Đã nhận · {l.receipt.code}</Badge>
-                      ) : (
-                        <Badge tone="amber">Chưa nhận</Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </Grid>
           </div>
           {rows.length > limit ? (
             <div className="border-t border-line-soft px-5 py-3 text-center">
@@ -485,83 +476,77 @@ function ReceiptsCard({
   return (
     <Card className="min-w-0 overflow-hidden">
       <CardHeader title="Các lần nhận tiền" description="Đánh dấu nhầm thì hủy rồi làm lại" />
-      <div className="thin-scroll mt-3 overflow-x-auto">
-        <table className="w-full min-w-[980px] text-sm">
-          <thead>
-            <tr className="border-y border-line-soft bg-[#faf9f6] text-xs whitespace-nowrap text-subtle">
-              <th className="px-5 py-2.5 text-left font-semibold">Mã</th>
-              <th className="px-3 py-2.5 text-left font-semibold">App</th>
-              <th className="px-3 py-2.5 text-left font-semibold">Đơn của ngày</th>
-              <th className="px-3 py-2.5 text-left font-semibold">Ngày nhận</th>
-              <th className="px-3 py-2.5 text-right font-semibold">Phải nhận</th>
-              <th className="px-3 py-2.5 text-right font-semibold">App chuyển</th>
-              <th className="px-3 py-2.5 text-right font-semibold">Lệch</th>
-              <th className="px-3 py-2.5 text-left font-semibold">Ghi chú</th>
-              <th className="sticky right-0 bg-[#faf9f6] px-5 py-2.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {receipts.map((r) => (
-              <tr
-                key={r.id}
+      <div className="mt-3 min-w-0">
+        <Grid
+          labels={[
+            "Mã",
+            "App",
+            "Đơn của ngày",
+            "Ngày nhận",
+            "Phải nhận",
+            "App chuyển",
+            "Lệch",
+            "Ghi chú",
+            "",
+          ]}
+          numeric={[4, 5, 6]}
+          pinActions
+        >
+          {receipts.map((r) => (
+            <tr
+              key={r.id}
+              className={cn(
+                "border-b border-line-soft align-top last:border-0",
+                r.voided && "text-subtle",
+              )}
+            >
+              <td className="font-semibold whitespace-nowrap">{r.code}</td>
+              <td>{r.channel}</td>
+              <td className="num whitespace-nowrap">
+                {r.dayFrom === r.dayTo
+                  ? formatDayKey(r.dayFrom)
+                  : `${formatDayKey(r.dayFrom).slice(0, 5)} – ${formatDayKey(r.dayTo)}`}
+                <div className="text-xs text-subtle">{r.lineCount} đơn, phiếu hoàn</div>
+              </td>
+              <td className="num whitespace-nowrap">
+                {formatDayKey(r.receivedDay)}
+                <div className="text-xs text-subtle">{r.by}</div>
+              </td>
+              <td className={cn("num text-right", r.voided && "line-through")}>
+                {formatMoney(r.expected)}
+              </td>
+              <td className={cn("num text-right font-semibold", r.voided && "line-through")}>
+                {formatMoney(r.received)}
+              </td>
+              <td
                 className={cn(
-                  "border-b border-line-soft align-top last:border-0",
-                  r.voided && "text-subtle",
+                  "num text-right",
+                  !!r.difference && !r.voided && "font-semibold text-danger-700",
                 )}
               >
-                <td className="px-5 py-3 font-semibold whitespace-nowrap">{r.code}</td>
-                <td className="px-3 py-3">{r.channel}</td>
-                <td className="num px-3 py-3 whitespace-nowrap">
-                  {r.dayFrom === r.dayTo
-                    ? formatDayKey(r.dayFrom)
-                    : `${formatDayKey(r.dayFrom).slice(0, 5)} – ${formatDayKey(r.dayTo)}`}
-                  <div className="text-xs text-subtle">{r.lineCount} đơn, phiếu hoàn</div>
-                </td>
-                <td className="num px-3 py-3 whitespace-nowrap">
-                  {formatDayKey(r.receivedDay)}
-                  <div className="text-xs text-subtle">{r.by}</div>
-                </td>
-                <td className={cn("num px-3 py-3 text-right", r.voided && "line-through")}>
-                  {formatMoney(r.expected)}
-                </td>
-                <td
-                  className={cn(
-                    "num px-3 py-3 text-right font-semibold",
-                    r.voided && "line-through",
-                  )}
-                >
-                  {formatMoney(r.received)}
-                </td>
-                <td
-                  className={cn(
-                    "num px-3 py-3 text-right",
-                    !!r.difference && !r.voided && "font-semibold text-danger-700",
-                  )}
-                >
-                  {r.difference
-                    ? `${r.difference > 0 ? "+" : "−"}${formatMoney(Math.abs(r.difference))}`
-                    : "–"}
-                </td>
-                <td className="max-w-[260px] px-3 py-3 text-ink-2">
-                  {r.voided ? `Đã hủy: ${r.voided.reason} (${r.voided.by})` : (r.note ?? "")}
-                </td>
-                <td className="sticky right-0 bg-white px-5 py-3 text-right whitespace-nowrap">
-                  {r.voided ? (
-                    <Badge>Đã hủy</Badge>
-                  ) : (
-                    <button
-                      type="button"
-                      className="font-semibold text-danger-700 hover:underline"
-                      onClick={() => onVoid(r)}
-                    >
-                      Hủy
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                {r.difference
+                  ? `${r.difference > 0 ? "+" : "−"}${formatMoney(Math.abs(r.difference))}`
+                  : "–"}
+              </td>
+              <td className="max-w-[260px] text-ink-2">
+                {r.voided ? `Đã hủy: ${r.voided.reason} (${r.voided.by})` : (r.note ?? "")}
+              </td>
+              <td className="text-right whitespace-nowrap">
+                {r.voided ? (
+                  <Badge>Đã hủy</Badge>
+                ) : (
+                  <button
+                    type="button"
+                    className="font-semibold text-danger-700 hover:underline"
+                    onClick={() => onVoid(r)}
+                  >
+                    Hủy
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </Grid>
       </div>
     </Card>
   );

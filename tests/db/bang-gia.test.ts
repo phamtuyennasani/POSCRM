@@ -402,7 +402,7 @@ describe("T2.20 quyền đổi giá", () => {
     const o = await order(hall[8]);
     await add(o.id, ids.beef);
     const mai = await loginAs("mai", "1111");
-    const tuan = await loginAs("tuan", "3333");
+    const tuan = await loginAs("tuan", "3333", "app");
     const call = (token: string, headers?: Record<string, string>, choice = l) =>
       priceListRoute.POST(
         request(`/api/orders/${o.id}/price-list`, { token, headers, body: { choice } }),

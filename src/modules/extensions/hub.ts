@@ -1,5 +1,7 @@
 import "server-only";
 import { prisma, transaction, type Tx } from "@/lib/db";
+import { businessDay, businessDayRange } from "@/lib/business-day";
+import { getSettings } from "@/modules/settings/settings";
 import { currentDay } from "@/modules/inventory/ledger";
 import { addDays } from "@/modules/reports/shared";
 import { z } from "zod";
@@ -28,10 +30,25 @@ type Packet = z.infer<typeof packet>;
 export async function capture(tx: Tx, branchId: string, from: string, to: string) {
   range({ from, to });
   const where = { branchId, businessDay: { gte: from, lte: to } };
+  const settings = await getSettings(branchId);
+  const cutoff = settings["day.cutoff"],
+    timezone = settings["day.timezone"];
+  const completedAt = {
+    gte: businessDayRange(from, cutoff, timezone).start,
+    lt: businessDayRange(to, cutoff, timezone).end,
+  };
   const [orders, payments, refunds, stock, cash] = await Promise.all([
     tx.order.findMany({
-      where,
-      select: { id: true, code: true, businessDay: true, total: true, status: true },
+      // Cập nhật cả gói đã gửi theo ngày mở khi đơn được thu đủ ở kỳ khác.
+      where: { branchId, OR: [{ businessDay: where.businessDay }, { completedAt }] },
+      select: {
+        id: true,
+        code: true,
+        businessDay: true,
+        total: true,
+        status: true,
+        completedAt: true,
+      },
     }),
     tx.payment.findMany({
       where,
@@ -69,7 +86,7 @@ export async function capture(tx: Tx, branchId: string, from: string, to: string
       kind: "ORDER" as const,
       id: r.id,
       code: r.code,
-      day: r.businessDay,
+      day: r.completedAt ? businessDay(r.completedAt, cutoff, timezone) : r.businessDay,
       status: r.status,
       amount: r.total,
     })),
@@ -107,13 +124,11 @@ export async function capture(tx: Tx, branchId: string, from: string, to: string
     })),
   ];
   for (let offset = 0; offset < events.length; offset += 300) {
-    const batch = events
-      .slice(offset, offset + 300)
-      .map((payload) => ({
-        branchId,
-        ref: payload.kind + "/" + payload.id,
-        payload: packet.parse(payload),
-      }));
+    const batch = events.slice(offset, offset + 300).map((payload) => ({
+      branchId,
+      ref: payload.kind + "/" + payload.id,
+      payload: packet.parse(payload),
+    }));
     const existing = await tx.syncLog.findMany({
       where: { branchId, ref: { in: batch.map((r) => r.ref) } },
     });

@@ -43,7 +43,12 @@ export const bookingSchema = z.discriminatedUnion("action", [
     keep: money,
     reason: z.string().trim().min(1).max(255),
   }),
-  z.object({ action: z.literal("arrive"), id, chooseAgain: z.boolean().default(false) }),
+  z.object({
+    action: z.literal("arrive"),
+    id,
+    tableId: id.optional(),
+    chooseAgain: z.boolean().default(false),
+  }),
 ]);
 export async function checkSlot(
   tx: Tx,
@@ -195,7 +200,20 @@ export async function book(
       await tx.reservation.update({ where: { id: cmd.id }, data: { status: "CANCELLED" } });
     }
     if (existing && cmd.action === "arrive") {
+      if (!existing.tableId && cmd.tableId) {
+        const slot = await checkSlot(tx, branchId, {
+          action: "move",
+          id: existing.id,
+          tableId: cmd.tableId,
+          startAt: existing.startAt.toISOString(),
+          duration: (+existing.endAt - +existing.startAt) / 60000,
+        });
+        await tx.reservation.update({ where: { id: existing.id }, data: slot });
+        existing.tableId = cmd.tableId;
+      }
       if (!existing.tableId) throw badRequest("Xếp bàn trước khi nhận khách");
+      if (cmd.tableId && cmd.tableId !== existing.tableId)
+        throw conflict("Bàn đã thay đổi. Tải lại phiếu đặt.");
       const settings = await getSettings(branchId),
         day = businessDay(new Date(), settings["day.cutoff"], settings["day.timezone"]);
       const o = await openInTx(
@@ -254,7 +272,8 @@ export async function settleReservation(tx: Tx, actor: AuditActor, o: Order, shi
         _sum: { amount: true },
       })
     )._sum.amount ?? 0;
-  if (applied !== Math.min(total, o.total)) throw ruleViolation("Trừ tiền cọc trước khi thu đủ");
+  if (applied !== Math.min(total, o.total))
+    throw ruleViolation("Tiền cọc không khớp với đơn. Vui lòng tải lại đơn.");
   const extra = total - applied;
   if (extra > 0) {
     const method = b.deposits[0].method;

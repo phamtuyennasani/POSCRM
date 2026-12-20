@@ -364,7 +364,7 @@ describe("T1B.15 báo cáo cuối ngày", () => {
 });
 
 describe("1B.5.2 báo cáo ca", () => {
-  it("số liệu ca, tiền mặt trong két; thu ngân chỉ xem ca mình mở hoặc kết", async () => {
+  it("số liệu ca và tiền két đúng, thu ngân không vào báo cáo quản lý kể cả ca mình", async () => {
     const r = await shiftReport(actor.branchId, shifts.s1);
     expect(r.kind).toBe("shift");
     expect(r.receipts).toBe(2);
@@ -377,12 +377,12 @@ describe("1B.5.2 báo cáo ca", () => {
       request(`/api/reports/shift/${shifts.s1}`, { token: cashierToken }),
       params({ id: shifts.s1 }),
     );
-    expect(mine.status).toBe(200);
+    expect(mine.status).toBe(403);
     const other = await shiftReportRoute.GET(
       request(`/api/reports/shift/${shifts.s2}`, { token: cashierToken }),
       params({ id: shifts.s2 }),
     );
-    expect(other.status).toBe(404);
+    expect(other.status).toBe(403);
   });
 });
 
@@ -427,24 +427,23 @@ describe("1B.5.1 danh sách hóa đơn", () => {
     ).toEqual([orders.a]);
   });
 
-  it("thu ngân chỉ thấy hóa đơn ca mình; xem chi tiết; xuất Excel", async () => {
+  it("thu ngân không xem sổ hóa đơn quản lý, chủ quán xem chi tiết và xuất Excel", async () => {
     const res = await invoicesRoute.GET(
       request(`/api/invoices?from=${D1}&to=${D2}`, { token: cashierToken }),
       noParams,
     );
-    const body = (await res.json()) as { rows: { id: string }[] };
-    expect(body.rows.map((r) => r.id).sort()).toEqual([orders.a, orders.b].sort());
+    expect(res.status).toBe(403);
 
     const own = await invoiceRoute.GET(
       request(`/api/invoices/${orders.a}`, { token: cashierToken }),
       params({ id: orders.a }),
     );
-    expect(own.status).toBe(200);
+    expect(own.status).toBe(403);
     const notOwn = await invoiceRoute.GET(
       request(`/api/invoices/${orders.c}`, { token: cashierToken }),
       params({ id: orders.c }),
     );
-    expect(notOwn.status).toBe(404);
+    expect(notOwn.status).toBe(403);
 
     const d = await getInvoice(actor.branchId, orders.e);
     expect(d.cancel).toMatchObject({ reason: "Khách bỏ về", by: "Minh" });

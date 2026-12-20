@@ -1,6 +1,8 @@
 "use client";
 
+import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState, type ReactNode } from "react";
+import { ShiftDepositDetails } from "@/components/pos/shift-deposits";
 import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -95,7 +97,7 @@ export function ShiftsClient({
         description={
           own
             ? "Hóa đơn và ca bạn mở hoặc kết. Xem chi tiết, in lại hóa đơn, phiếu bàn giao ca."
-            : "Hóa đơn theo ngày bán hàng lúc thu đủ tiền; các ca: tiền đầu ca, tiền mặt lý thuyết, đếm thực tế, chênh lệch."
+            : "Tra hóa đơn theo ngày thu đủ tiền và đối chiếu tiền mặt từng ca"
         }
       />
       <Tabs
@@ -129,73 +131,81 @@ export function ShiftsClient({
               Thu ngân mở ca trên màn thu ngân trước khi thu tiền.
             </Empty>
           ) : (
-            <div className="thin-scroll mt-3 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line-soft text-left text-xs text-subtle">
-                    <th className="px-5 py-2.5 font-semibold">Ca</th>
-                    <th className="px-3 py-2.5 font-semibold">Mở ca</th>
-                    <th className="px-3 py-2.5 font-semibold">Kết ca</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Hóa đơn</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Doanh thu</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Tiền đầu ca</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Tiền mặt lý thuyết</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Đếm thực tế</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Chênh lệch</th>
-                    <th className="px-5 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr
-                      key={r.id}
-                      className="cursor-pointer border-b border-line-soft last:border-0 hover:bg-[#fbfaf7]"
-                      onClick={() => setOpenId(r.id)}
+            <div className="mt-3 min-w-0">
+              <Grid
+                labels={[
+                  "Ca",
+                  "Mở ca",
+                  "Kết ca",
+                  "Hóa đơn",
+                  "Doanh thu",
+                  "Tiền đầu ca",
+                  "Tiền mặt lý thuyết",
+                  "Đếm thực tế",
+                  "Chênh lệch",
+                  "",
+                ]}
+                numeric={[3, 4, 5, 6, 7, 8]}
+              >
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className="cursor-pointer border-b border-line-soft last:border-0"
+                    onClick={() => setOpenId(r.id)}
+                  >
+                    <td>
+                      <b>{r.name}</b>
+                      <span className="block text-xs text-subtle">{r.code}</span>
+                    </td>
+                    <td>
+                      {r.openedBy}
+                      <span className="block text-xs text-subtle">
+                        {formatShortDate(r.openedAt)} {formatTime(r.openedAt)}
+                      </span>
+                    </td>
+                    <td>
+                      {r.closedAt ? (
+                        <>
+                          {r.closedBy}
+                          <span className="block text-xs text-subtle">
+                            {formatShortDate(r.closedAt)} {formatTime(r.closedAt)}
+                          </span>
+                        </>
+                      ) : (
+                        <Badge tone="green">Đang mở</Badge>
+                      )}
+                    </td>
+                    <td className="num text-right">{r.receipts}</td>
+                    <td className="num text-right">{formatMoney(r.revenue)}</td>
+                    <td className="num text-right">{formatMoney(r.openingCash)}</td>
+                    <td className="num text-right">{formatMoney(r.expectedCash)}</td>
+                    <td className="num text-right">
+                      {r.countedCash == null ? "—" : formatMoney(r.countedCash)}
+                    </td>
+                    <td
+                      className={cn(
+                        "num text-right font-semibold",
+                        r.difference ? "text-danger-700" : "text-ink-2",
+                      )}
                     >
-                      <td className="px-5 py-3">
-                        <b>{r.name}</b>
-                        <span className="block text-xs text-subtle">{r.code}</span>
-                      </td>
-                      <td className="px-3 py-3">
-                        {r.openedBy}
-                        <span className="block text-xs text-subtle">
-                          {formatShortDate(r.openedAt)} {formatTime(r.openedAt)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        {r.closedAt ? (
-                          <>
-                            {r.closedBy}
-                            <span className="block text-xs text-subtle">
-                              {formatShortDate(r.closedAt)} {formatTime(r.closedAt)}
-                            </span>
-                          </>
-                        ) : (
-                          <Badge tone="green">Đang mở</Badge>
-                        )}
-                      </td>
-                      <td className="num px-3 py-3 text-right">{r.receipts}</td>
-                      <td className="num px-3 py-3 text-right">{formatMoney(r.revenue)}</td>
-                      <td className="num px-3 py-3 text-right">{formatMoney(r.openingCash)}</td>
-                      <td className="num px-3 py-3 text-right">{formatMoney(r.expectedCash)}</td>
-                      <td className="num px-3 py-3 text-right">
-                        {r.countedCash == null ? "—" : formatMoney(r.countedCash)}
-                      </td>
-                      <td
-                        className={cn(
-                          "num px-3 py-3 text-right font-semibold",
-                          r.difference ? "text-danger-700" : "text-ink-2",
-                        )}
+                      {r.difference == null ? "—" : formatSigned(r.difference)}
+                    </td>
+                    <td className="text-right">
+                      <button
+                        type="button"
+                        className="row-name min-h-10 text-brand-700"
+                        aria-label={"Xem ca " + r.code}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenId(r.id);
+                        }}
                       >
-                        {r.difference == null ? "—" : formatSigned(r.difference)}
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <span className="text-[13px] font-semibold text-brand-700">Xem</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        Xem
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </Grid>
             </div>
           )}
         </Card>
@@ -232,6 +242,7 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
   }
 
   const s = v?.summary;
+  const methods = s?.byMethod.filter((m) => m.kind !== "DEPOSIT") ?? [];
   return (
     <Dialog
       open
@@ -312,8 +323,8 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
               {s.receipts} hóa đơn · doanh thu {formatMoney(s.revenue)}đ
             </h3>
             <div className="num flex flex-col gap-1.5 rounded-[14px] border border-line px-4 py-3 text-sm">
-              {s.byMethod.length ? (
-                s.byMethod.map((m) => (
+              {methods.length ? (
+                methods.map((m) => (
                   <Row
                     key={m.name}
                     label={`${m.name} · ${m.count} lần`}
@@ -321,7 +332,11 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   />
                 ))
               ) : (
-                <span className="text-subtle">Chưa thu khoản nào.</span>
+                <span className="text-subtle">
+                  {s.byMethod.length
+                    ? "Cọc được đối soát riêng bên dưới."
+                    : "Chưa thu tiền bán hàng."}
+                </span>
               )}
               {s.discount ? <Row label="Đã giảm giá" value={formatMoney(s.discount)} /> : null}
               {s.cancelledItems || s.cancelledOrders ? (
@@ -331,6 +346,7 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 />
               ) : null}
             </div>
+            <ShiftDepositDetails deposits={s.deposits} />
             {v.cardCheck?.length ? (
               <>
                 <h3 className="mt-1 text-[15px] font-bold">Đối chiếu thẻ theo máy POS</h3>

@@ -100,7 +100,7 @@ export function ReasonsTab() {
           <div className="flex flex-col gap-4">
             <Field label="Lý do" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={draft.text}
                 onChange={(e) => setDraft({ ...draft, text: e.target.value })}
                 placeholder={

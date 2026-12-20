@@ -3,6 +3,6 @@ import { pageUser } from "@/server/auth";
 import { homePathFor } from "@/modules/auth/home";
 
 export default async function Home() {
-  const user = await pageUser();
-  redirect(homePathFor(user.grants));
+  const user = await pageUser("other");
+  redirect(homePathFor(user));
 }

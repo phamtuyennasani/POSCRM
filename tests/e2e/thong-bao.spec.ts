@@ -79,7 +79,14 @@ test("T2.19 chuông thu ngân báo món xong, đánh dấu mang ra ngay trên th
     .filter({ has: kitchen.getByText(dish, { exact: true }) });
   const report = productRow.getByRole("button", { name: "Báo hết", exact: true });
   await report.click();
-  await drawer.getByRole("button", { name: "Báo hết món này" }).click();
+  const confirm = kitchen.getByRole("alertdialog", { name: "Xác nhận báo hết món" });
+  await expect(confirm).toBeVisible();
+  await kitchen.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(report).toBeFocused();
+  await report.click();
+  await confirm.getByRole("button", { name: "Báo hết món này" }).click();
   await expect(bell).toHaveAccessibleName("Thông báo, 1 mới", { timeout: 5_000 });
   await bell.click();
   const sold = panel.getByRole("listitem").filter({ hasText: "Long báo hết Gà nướng" }).first();

@@ -154,7 +154,7 @@ Trạng thái: `nháp` (chưa gửi bếp) → `đã gửi` → `đang làm` →
 
 Quy tắc màn hình bếp (chi tiết khi làm 2.3, theo màn "Màn hình bếp", "Báo hết món", "Cài đặt màn hình bếp"):
 
-- **Ai dùng**: người có quyền "Cập nhật trạng thái món, báo hết món" (mặc định Bếp, Quản lý, Chủ quán). Màn bếp không tự khóa như màn thu ngân.
+- **Ai dùng**: người có quyền "Cập nhật trạng thái món, báo hết món" (mặc định Bếp, Chủ quán). Màn bếp không tự khóa như màn thu ngân.
 - **Món hiện lên**: món có khu chế biến (như phiếu bếp), gửi bếp trong ngày bán hàng hiện tại, chưa xong hoặc xong mà chưa mang ra. Món của đơn đã thanh toán vẫn hiện tới khi làm xong (đơn mang về trả trước). Món đã xong của đơn tại bàn đã thanh toán thì không còn ở cột "Chờ mang ra" vì khách đã dùng xong.
 - **Hai cột**: "Chờ chế biến" và "Chờ mang ra". Ba cách xem: theo bàn (thẻ từng bàn, gom các lần gửi), ưu tiên (từng món, món được nhắc lên đầu rồi tới món chờ lâu nhất), gộp theo món (tổng số phần của cùng món kèm bàn nào bao nhiêu).
 - **Đổi trạng thái**: chờ → đang làm → xong. Món nhiều phần bấm "Xong 1 suất" để báo từng phần, hoặc "Xong hết"; thẻ bàn có "Xong cả bàn". Bấm lại món đã xong thì trả về đang làm (sửa bấm nhầm), phần đã mang ra giữ nguyên. Cột "Chờ mang ra" có nút "Đã mang ra". Các thao tác này không đổi tiền nên không cần duyệt, không ghi nhật ký và không làm đơn đang mở ở thu ngân bị báo "vừa sửa ở máy khác".
@@ -227,7 +227,7 @@ Quy tắc kênh bán, bảng giá (chi tiết khi làm 2.6, theo màn "Kênh bá
 - **Phiếu thu, phiếu chi** trong ca (mua đá, mua rau, trả tiền hàng, tạm ứng, nộp thêm tiền lẻ...): chọn loại, số tiền, người nộp hoặc nhận, ghi chú. Lưu là in phiếu và mở két. Thu ngân tự lập, không cần PIN; mọi phiếu ghi nhật ký và hiện lại khi kết ca. Lập nhầm thì hủy phiếu khi ca chưa kết, cần quyền hoàn tiền (thu ngân: PIN quản lý).
 - Tiền mặt lý thuyết = tiền đầu ca + tiền mặt thu trong ca (đã trừ tiền thừa trả khách) + phiếu thu − phiếu chi. Khoản tiền mặt của ca trước bị hủy trong ca này thì trừ vào ca này, vì tiền trả lại khách lấy từ két đang dùng.
 - **Kết ca**: phần mềm tính tiền mặt lý thuyết, thu ngân đếm theo từng mệnh giá, phần mềm ghi lại chênh lệch; chênh lệch khác 0 phải ghi lý do. Tiền thẻ đối chiếu theo từng máy POS: thu ngân nhập số trên phiếu tổng kết của máy POS, phần mềm báo lệch. Chuyển khoản, app đối soát chỉ hiện tổng. Đơn đang mở giữ nguyên, tiền thu sau vào ca kế tiếp. Người kết ca không bắt buộc là người mở ca (quản lý kết thay được), phiếu ghi cả hai. Ca đã kết không mở lại, không sửa.
-- In phiếu bàn giao ca khi kết ca (mặc định in, bỏ chọn được), in lại được. Danh sách ca ở Quản lý → Hóa đơn và ca; người chỉ có quyền xem báo cáo "chỉ ca của mình" thì chỉ thấy ca mình mở hoặc kết.
+- In phiếu bàn giao ca khi kết ca (mặc định in, bỏ chọn được), in lại được. Chủ quán xem danh sách ca ở Quản lý → Hóa đơn và ca.
 - Hoàn tiền sau khi đã trả đủ: tạo chứng từ hoàn, cần quyền quản lý, kéo theo xử lý hóa đơn điện tử tương ứng.
 
 Quy tắc hoàn tiền (chi tiết khi làm 2.2, theo màn "Phiếu hoàn tiền"; cách ghi hóa đơn điện tử chờ kế toán xác nhận, mục C2.2):
@@ -301,25 +301,28 @@ Quy tắc phát hành (chi tiết khi làm 2.1, theo bộ giao diện "Hóa đơ
 
 ### 5.6 Phân quyền
 
-Quyền gắn theo từng khả năng, vai trò chỉ là một bộ quyền mặc định và sửa được.
+Chủ quán (admin) có quyền vào `/quan-ly`. Quản lý và Thu ngân chỉ dùng `/thu-ngan`. Bếp vào `/bep`. Phục vụ đăng nhập bằng ứng dụng Flutter, đích `/phuc-vu` là màn hình của ứng dụng. Màn đăng nhập web dùng tên đăng nhập và PIN hoặc mật khẩu. Danh sách tài khoản và bàn phím số dành cho màn khóa sau khi nhân viên đã đăng nhập.
 
 | Khả năng | Chủ quán | Quản lý | Thu ngân | Phục vụ | Bếp |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Gọi món, gửi bếp | ✓ | ✓ | ✓ | ✓ | |
+| Gọi món, gửi bếp | ✓ | ✓ | ✓ | API ứng dụng | |
+| Xem và tạo lịch hẹn tại POS | ✓ | ✓ | ✓ | | |
 | Thu tiền, mở và kết ca | ✓ | ✓ | ✓ | | |
-| Hủy món đã gửi bếp, giảm giá | ✓ | ✓ | cần PIN quản lý | | |
+| Hủy món đã gửi bếp, giảm giá, sửa giá tại POS, mở két | ✓ | ✓ | cần PIN quản lý | | |
 | Hoàn tiền, hủy đơn đã trả | ✓ | ✓ | | | |
-| Cập nhật trạng thái món, báo hết món | ✓ | ✓ | | | ✓ |
-| Sửa thực đơn, giá, bàn | ✓ | ✓ | | | |
-| Kho, nhập hàng | ✓ | ✓ | | | |
-| Báo cáo doanh thu, lãi lỗ | ✓ | tùy chọn | chỉ ca của mình | | |
-| Nhân viên, phân quyền, cài đặt | ✓ | | | | |
+| Xem báo cáo ca đang mở tại POS, xếp lịch làm việc | ✓ | ✓ | | | |
+| Cập nhật trạng thái món trên màn bếp | ✓ | | | | ✓ |
+| Quản trị thực đơn, bảng giá, bàn và kho | ✓ | | | | |
+| Báo cáo doanh thu toàn quán, lãi lỗ | ✓ | | | | |
+| Hồ sơ nhân viên, chấm công, bảng lương, phân quyền, cài đặt | ✓ | | | | |
+
+Quản lý chọn **Điều hành ca** ngay trên POS. Quyền duyệt bằng PIN cho từng thao tác phụ thuộc quyền bán hàng. Sửa giá niêm yết tại quầy và ẩn món trên màn bếp có thể dùng PIN của Quản lý có quyền sửa giá đầy đủ. Lịch hẹn ở **Phòng bàn** dùng chung phiếu đặt bàn với trang quản trị.
 
 Hạn mức giảm giá của thu ngân (người có quyền giảm giá ở mức "cần PIN quản lý"): chủ quán cài số % và số tiền tối đa thu ngân tự giảm không cần PIN, riêng cho giảm giá món và giảm giá cả đơn. Giảm theo % so với hạn mức %, giảm theo số tiền so với hạn mức tiền. Mặc định là 0, nghĩa là mọi lần giảm giá của thu ngân đều cần PIN quản lý như bảng trên. Bỏ giảm giá không cần duyệt. Sửa giá món theo quyền riêng "Sửa giá món tại thu ngân".
 
-- **Sao chép vai trò**: tạo vai trò mới với đúng bộ quyền của một vai trò có sẵn rồi sửa tiếp ở bảng quyền. Không chép người dùng sang.
+- **Sao chép vai trò**: chỉ sao chép các quyền trong phạm vi vai trò mới. Quyền truy cập trang Quản lý và quyền Điều hành ca không truyền sang vai trò sao chép. Không chép người dùng sang.
 - **Giờ được đăng nhập** đặt riêng cho từng người, để trống là không giới hạn, phải nhập đủ cả giờ bắt đầu và giờ kết thúc; khoảng giờ qua nửa đêm được (ví dụ 16:00 đến 02:00, tính theo giờ Việt Nam). Ngoài giờ thì không đăng nhập, không mở khóa màn hình và không dùng mã PIN để duyệt thao tác cho người khác. Đang đăng nhập mà hết giờ thì phiên kết thúc: thao tác kế tiếp đưa về màn đăng nhập, phần đã lưu (món đã gọi, tiền đã thu) giữ nguyên. Người có vai trò Chủ quán không bị giới hạn giờ.
-- **Chỉ xem giao dịch và báo cáo của chính mình** là tùy chọn theo từng người. Người bật tùy chọn này chỉ xem hóa đơn, danh sách ca và báo cáo của các ca mình mở hoặc kết (như thu ngân), kể cả khi vai trò được xem tất cả; không xem báo cáo cả ngày và số liệu Tổng quan. Tùy chọn chỉ thu hẹp, không cấp thêm quyền: vai trò không có quyền xem báo cáo thì vẫn không xem được. Sơ đồ bàn, gọi món, thu tiền không đổi vì bàn là việc chung của ca. Không áp dụng cho Chủ quán.
+- Tùy chọn giới hạn báo cáo của cá nhân chỉ thu hẹp phạm vi. Quyền cũ trong dữ liệu không cho phép Thu ngân hoặc Quản lý vào trang quản trị.
 
 ### 5.7 Chuyển bàn, ghép bàn, tách bàn, tách hóa đơn
 
@@ -358,7 +361,7 @@ Chi tiết khi tách:
 - **Danh sách hóa đơn** hiện cả đơn đã hủy và đơn đã ghép để tra cứu, nhưng doanh thu chỉ tính hóa đơn đã thu đủ. Lọc theo ngày, ca, bàn, nhân viên, hình thức; xem chi tiết; in lại (ghi "IN LẠI", ghi nhật ký); xuất Excel.
 - **Báo cáo ca**: số liệu của ca (hóa đơn thu đủ trong ca, tiền mặt trong két, phiếu thu chi, hàng hóa, hủy món trong giờ ca). Ca đang mở xem và in được số liệu tới lúc đó.
 - **Báo cáo cuối ngày**: tổng hợp, theo hình thức, theo loại đơn, theo ca, thu chi, hàng hóa, hủy món theo lý do, đơn hủy. In ra máy in hóa đơn (khổ giấy cuộn) hoặc in A4 từ trình duyệt; xuất Excel.
-- **Phân quyền xem**: người có quyền báo cáo "chỉ ca của mình" (thu ngân) chỉ xem hóa đơn và báo cáo của các ca mình mở hoặc kết, không xem báo cáo cả ngày và số liệu Tổng quan. Quản lý, chủ quán xem tất cả.
+- **Phân quyền xem**. Chủ quán xem danh sách hóa đơn và báo cáo trong Quản lý. Quản lý chỉ xem báo cáo ca đang mở từ POS. Khi hoàn hóa đơn cũ cần nhập chính xác mã trên phiếu.
 - **Trang Tổng quan**: doanh thu, số hóa đơn, lượt khách, bàn đang dùng và khách đang ngồi, món bán chạy, hủy món theo lý do, doanh thu 14 ngày gần nhất, tiền mặt lý thuyết trong két của ca đang mở. So sánh doanh thu hôm nay với cùng thứ tuần trước, tính tới cùng giờ.
 
 **Báo cáo vận hành (2.10)** gồm ba trang: "Bán hàng theo kỳ", "Hủy món, giảm giá, hoàn tiền", "Dấu hiệu bất thường". Chọn kỳ: hôm nay, hôm qua, 7 ngày, tháng này, tháng trước, hoặc từ ngày đến ngày (tối đa một năm). Cả ba cần quyền xem báo cáo của cả quán và xuất được Excel.
@@ -470,7 +473,7 @@ Hai bảng được tạo sớm từ GĐ1 vì màn hình thu ngân cần: `custo
 | `internal_issues`, `purchase_returns`, `purchase_costs` | Xuất dùng nội bộ, trả hàng nhập, chi phí nhập hàng | 4 |
 | `cash_accounts`, `cash_transfers` | Quỹ tiền mặt, ngân hàng, ví và chuyển tiền giữa các quỹ | 4 |
 | `period_locks` | Khóa sổ | 4 |
-| `employees`, `work_shifts`, `schedules`, `timesheets` | Hồ sơ nhân viên, ca, lịch, chấm công | 5 |
+| `employees`, `work_shifts`, `schedules`, `timesheets`, `clock_devices`, `clock_proofs` | Hồ sơ nhân viên, ca, lịch, chấm công, thiết bị và ảnh đối chiếu | 5 |
 | `payrolls`, `payroll_items`, `commissions` | Bảng lương, hoa hồng | 5 |
 | `message_templates`, `message_logs` | Tin Zalo, SMS, email và lịch sử gửi | 5 |
 | `qr_order_requests` | Lượt gọi món của khách qua mã QR: bàn, giờ gửi, trả trước hay trả sau, trạng thái (chờ phục vụ xác nhận, đã xác nhận, bị bỏ, hết hạn), người xác nhận, món bỏ và lý do. Các món nằm trong `order_items` ở trạng thái `chờ xác nhận` | 5 |
@@ -1110,7 +1113,7 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 |---|---|---|
 | 96 | Triển khai phần mềm GĐ3 song song với các mục chờ thử và nghiệm thu GĐ2. Chưa bật tích điểm và ghi nợ tại quán. Cấu hình gợi ý có thể thay đổi, hạng tính theo chi sau hoàn trong 12 tháng. Chờ chủ quán chốt C3.1–C3.5. | GĐ3 · 3.1, 3.2, 3.4 |
 | 97 | Giữ ngân sách và mã khi bắt đầu thu. Tính lại khi tách, ghép. Ghi nhận bán thẻ, nạp thẻ, thu nợ bằng phiếu thu riêng để phân biệt với tiền bán hàng. | GĐ3 · 3.3, 3.4, 3.6 |
-| 98 | Nhận bàn tại quầy, đưa món đặt trước vào đơn nháp. Trừ cọc trong tạm tính và mã chuyển khoản, xác nhận trừ cọc trước khi thu thêm. Hủy đơn nhận nhầm khi chưa thu sẽ đưa phiếu về lịch. | GĐ3 · 3.5 |
+| 98 | Nhận bàn tại quầy, đưa món đặt trước vào đơn nháp. Tự trừ cọc khi thu tiền hoặc hoàn tất đơn. Tạm tính, hóa đơn và mã chuyển khoản thể hiện số còn phải trả sau cọc. Hủy đơn nhận nhầm khi chưa thu sẽ đưa phiếu về lịch. | GĐ3 · 3.5 |
 
 **19/12/2026. Kho, quỹ và báo cáo quản trị**
 

@@ -14,9 +14,12 @@ import {
   splitOrder,
 } from "@/modules/orders/table-ops";
 import { getFloor, getOrder } from "@/modules/orders/queries";
+import { MAX_ORDER_TABLES } from "@/modules/orders/seating";
 import { listKitchenTickets } from "@/modules/orders/kitchen";
 import * as splitRoute from "@/app/api/orders/[id]/split/route";
-import { ensureSeed, loginAs, params, request, resetUser } from "./helpers";
+import { ensurePaymentMethods } from "@/modules/payments/methods";
+import { collectPayment } from "@/modules/payments/payments";
+import { ensureOpenShift, ensureSeed, loginAs, params, request, resetUser } from "./helpers";
 
 // 1B.1 chuyển, ghép, tách bàn (KE-HOACH 5.7): T1B.1 đến T1B.5 và các quy tắc đi kèm.
 
@@ -88,7 +91,13 @@ beforeAll(async () => {
     } as never)
   ).id;
   const area = await saveArea(actor, null, { name: "TB khu thử", active: true });
-  await bulkCreateTables(actor, { areaId: area.id, prefix: "TB", start: 1, count: 90, seats: 4 });
+  await bulkCreateTables(actor, {
+    areaId: area.id,
+    prefix: "TB",
+    start: 1,
+    count: 90 + MAX_ORDER_TABLES + 2,
+    seats: 4,
+  });
   const rows = await prisma.diningTable.findMany({
     where: { areaId: area.id },
     orderBy: { sortOrder: "asc" },
@@ -163,6 +172,220 @@ describe("1B.1 chuyển, ghép, tách bàn", () => {
     view = await getOrder(actor.branchId, o.id);
     expect(view.type).toBe("DINE_IN");
     expect(view.tables.map((t) => t.id)).toEqual([to]);
+  });
+
+  it("mở hai bàn chung một đơn, giữ đúng bàn chính và số khách, thanh toán giải phóng cả nhóm", async () => {
+    const [second, first] = [freeTable(), freeTable()];
+    const o = await openOrder(actor, { tableIds: [first, second], guestCount: 7 });
+    expect(await tablesOf(o.id)).toEqual([first, second]);
+    const floor = await getFloor(actor.branchId);
+    for (const id of [first, second])
+      expect(floor.tables.find((t) => t.id === id)?.orderIds).toEqual([o.id]);
+    await addItems(actor, o.id, null, [{ productId: ids.beef }]);
+    await sendToKitchen(actor, o.id, null);
+    const sent = await listKitchenTickets(actor.branchId, o.id);
+    expect(sent[0].tables).toBe(`${tableName[first]}, ${tableName[second]}`);
+    const before = await getOrder(actor.branchId, o.id);
+    const extra = [freeTable(), freeTable()];
+    await moveTable(actor, o.id, before.version, { mode: "attach", toTableIds: extra });
+    const view = await getOrder(actor.branchId, o.id);
+    expect(view.tables.map((t) => t.id)).toEqual([first, second, ...extra]);
+    expect(view.guestCount).toBe(7);
+    expect(view.version).toBe(before.version + 1);
+    expect(view.totals).toEqual(before.totals);
+    expect(view.items.map((i) => [i.id, i.status])).toEqual(
+      before.items.map((i) => [i.id, i.status]),
+    );
+    expect(await listKitchenTickets(actor.branchId, o.id)).toEqual(sent);
+    await ensureOpenShift(actor);
+    const method = (await ensurePaymentMethods(actor.branchId)).find((m) => m.kind === "CASH")!;
+    await collectPayment(actor, o.id, null, {
+      methodId: method.id,
+      amount: view.totals.total,
+      print: false,
+      openDrawer: false,
+      buyer: null,
+    });
+    const closed = await getOrder(actor.branchId, o.id);
+    expect(closed.paymentStatus).toBe("PAID");
+    expect(closed.tables.map((t) => t.id)).toEqual([first, second, ...extra]);
+    const after = await getFloor(actor.branchId);
+    for (const id of [first, second, ...extra])
+      expect(after.tables.find((t) => t.id === id)?.orderIds).toEqual([]);
+  });
+
+  it("ghép bàn trống ngay khi chưa gọi món, phát hiện bàn bận thì không ghép dở", async () => {
+    const o = await newOrder(6);
+    const other = await newOrder();
+    const empty = freeTable();
+    const join = (toTableIds: string[]) =>
+      moveTable(actor, o.id, o.version, { mode: "attach", toTableIds });
+    await expect(join([empty, other.tableId])).rejects.toMatchObject({
+      code: "CONFLICT",
+      details: { orderIds: [other.id] },
+    });
+    await expect(join([empty, empty])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(join([o.tableId, empty])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await tablesOf(o.id)).toEqual([o.tableId]);
+    expect(await tablesOf(other.id)).toEqual([other.tableId]);
+    expect((await getOrder(actor.branchId, o.id)).version).toBe(o.version);
+    await join([empty]);
+    expect(await tablesOf(o.id)).toEqual([o.tableId, empty]);
+    expect((await getOrder(actor.branchId, o.id)).items).toHaveLength(0);
+  });
+
+  it("hai máy cùng chọn một bàn trống thì chỉ một nhóm nhận được bàn", async () => {
+    const a = await newOrder();
+    const b = await newOrder();
+    const shared = freeTable();
+    const extraA = freeTable(),
+      extraB = freeTable();
+    const attempts = await Promise.allSettled([
+      moveTable(actor, a.id, a.version, { mode: "attach", toTableIds: [extraA, shared] }),
+      moveTable(actor, b.id, b.version, { mode: "attach", toTableIds: [extraB, shared] }),
+    ]);
+    expect(attempts.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "CONFLICT" },
+    });
+    const firstWon = attempts[0].status === "fulfilled";
+    expect(await tablesOf(a.id)).toEqual(firstWon ? [a.tableId, extraA, shared] : [a.tableId]);
+    expect(await tablesOf(b.id)).toEqual(firstWon ? [b.tableId] : [b.tableId, extraB, shared]);
+  });
+
+  it("ghép 1 thành 3 bàn, chuyển cả nhóm sang 2 rồi 1 bàn, giữ một đơn và không làm lại món", async () => {
+    const o = await newOrder(7);
+    const from = [o.tableId, freeTable(), freeTable()];
+    const to = [freeTable(), freeTable()].reverse();
+    const place = (ids: string[]) => ids.map((id) => tableName[id]).join(" + ");
+    await moveTable(actor, o.id, o.version, { mode: "attach", toTableIds: from.slice(1) });
+    expect(await tablesOf(o.id)).toEqual(from);
+    await addItems(actor, o.id, null, [{ productId: ids.beef }, { productId: ids.beer }]);
+    await sendToKitchen(actor, o.id, null);
+    const before = await getOrder(actor.branchId, o.id);
+    await moveTable(actor, o.id, before.version, {
+      mode: "moveAll",
+      toTableIds: to,
+      notifyKitchen: true,
+    });
+    const after = await getOrder(actor.branchId, o.id);
+    expect(after.tables.map((t) => t.id)).toEqual(to);
+    expect(after).toMatchObject({
+      id: o.id,
+      code: o.code,
+      guestCount: 7,
+      version: before.version + 1,
+      totals: before.totals,
+    });
+    expect(after.items.map((i) => [i.id, i.status])).toEqual(
+      before.items.map((i) => [i.id, i.status]),
+    );
+    const floor = await getFloor(actor.branchId);
+    for (const id of from) expect(floor.tables.find((t) => t.id === id)?.orderIds).toEqual([]);
+    for (const id of to) expect(floor.tables.find((t) => t.id === id)?.orderIds).toEqual([o.id]);
+    const tickets = await listKitchenTickets(actor.branchId, o.id);
+    expect(tickets.filter((t) => t.kind === "ORDER")).toHaveLength(2);
+    const notices = tickets.filter((t) => t.kind === "NOTICE");
+    expect(notices).toHaveLength(2);
+    for (const n of notices) expect(n.reason).toBe(`${place(from)} chuyển sang ${place(to)}`);
+    const logs = await prisma.auditLog.findMany({
+      where: { entityId: o.id, action: "order.move_table" },
+    });
+    expect(logs).toMatchObject([{ before: { ban: place(from) }, after: { ban: place(to) } }]);
+
+    // Trở lại một bàn cũ vừa trống, không gửi thêm thông báo khi đã bỏ chọn.
+    await moveTable(actor, o.id, after.version, {
+      mode: "moveAll",
+      toTableIds: [from[2]],
+      notifyKitchen: false,
+    });
+    expect(await tablesOf(o.id)).toEqual([from[2]]);
+    expect(await listKitchenTickets(actor.branchId, o.id)).toEqual(tickets);
+    const finalFloor = await getFloor(actor.branchId);
+    for (const id of to) expect(finalFloor.tables.find((t) => t.id === id)?.orderIds).toEqual([]);
+  });
+
+  it("chuyển một bàn sang đủ 20 bàn, chặn bàn thứ 21 và chỉ lưu nhóm cuối trên đơn đã thu", async () => {
+    const o = await newOrder(40);
+    await addItems(actor, o.id, null, [{ productId: ids.rice }]);
+    await sendToKitchen(actor, o.id, null);
+    const before = await getOrder(actor.branchId, o.id);
+    const group = Array.from({ length: MAX_ORDER_TABLES }, freeTable).reverse();
+    const extra = freeTable();
+    await expect(
+      moveTable(actor, o.id, before.version, { mode: "moveAll", toTableIds: [...group, extra] }),
+    ).rejects.toMatchObject({ name: "ZodError" });
+    expect(await tablesOf(o.id)).toEqual([o.tableId]);
+    await moveTable(actor, o.id, before.version, { mode: "moveAll", toTableIds: group });
+    await expect(
+      moveTable(actor, o.id, null, { mode: "attach", toTableIds: [extra] }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await tablesOf(o.id)).toEqual(group);
+    await ensureOpenShift(actor);
+    const method = (await ensurePaymentMethods(actor.branchId)).find((m) => m.kind === "CASH")!;
+    await collectPayment(actor, o.id, null, {
+      methodId: method.id,
+      amount: before.totals.total,
+      print: false,
+      openDrawer: false,
+      buyer: null,
+    });
+    const closed = await getOrder(actor.branchId, o.id);
+    expect(closed.paymentStatus).toBe("PAID");
+    expect(closed.tables.map((t) => t.id)).toEqual(group);
+    expect(closed.guestCount).toBe(40);
+    const floor = await getFloor(actor.branchId);
+    for (const id of [o.tableId, ...group, extra])
+      expect(floor.tables.find((t) => t.id === id)?.orderIds).toEqual([]);
+  });
+
+  it("không trả bàn cũ khi đích bận, trùng, thuộc nhóm hiện tại hoặc đơn đã thay đổi", async () => {
+    const from = [freeTable(), freeTable(), freeTable()];
+    const o = await openOrder(actor, { tableIds: from, guestCount: 7 });
+    const occupied = await newOrder();
+    const free = freeTable();
+    const move = (toTableIds: string[]) =>
+      moveTable(actor, o.id, o.version, { mode: "moveAll", toTableIds });
+    await expect(move([free, occupied.tableId])).rejects.toMatchObject({
+      code: "CONFLICT",
+      details: { orderIds: [occupied.id] },
+    });
+    await expect(move([free, free])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(move([from[1], free])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(move([])).rejects.toThrow();
+    await addItems(actor, o.id, o.version, [{ productId: ids.rice }]);
+    await expect(move([free])).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    expect(await tablesOf(o.id)).toEqual(from);
+    expect(await tablesOf(occupied.id)).toEqual([occupied.tableId]);
+    expect((await getFloor(actor.branchId)).tables.find((t) => t.id === free)?.orderIds).toEqual(
+      [],
+    );
+    expect(
+      await prisma.auditLog.count({ where: { entityId: o.id, action: "order.move_table" } }),
+    ).toBe(0);
+  });
+
+  it("hai nhóm cùng chuyển tới một bàn, nhóm chậm giữ nguyên chỗ và đơn khác ở bàn cũ vẫn còn", async () => {
+    const a = [freeTable(), freeTable()],
+      b = [freeTable(), freeTable()];
+    const first = await openOrder(actor, { tableIds: a });
+    const second = await openOrder(actor, { tableIds: b });
+    const other = await openOrder(actor, { tableIds: [a[0]], allowShared: true });
+    const common = freeTable(),
+      x = freeTable(),
+      y = freeTable();
+    const attempts = await Promise.allSettled([
+      moveTable(actor, first.id, first.version, { mode: "moveAll", toTableIds: [x, common] }),
+      moveTable(actor, second.id, second.version, { mode: "moveAll", toTableIds: [common, y] }),
+    ]);
+    expect(attempts.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "CONFLICT" },
+    });
+    const firstWon = attempts[0].status === "fulfilled";
+    expect(await tablesOf(first.id)).toEqual(firstWon ? [x, common] : a);
+    expect(await tablesOf(second.id)).toEqual(firstWon ? b : [common, y]);
+    expect(await tablesOf(other.id)).toEqual([a[0]]);
   });
 
   it("1B.1.4 một đơn nhiều bàn: gắn thêm bàn, bỏ bàn; đơn chỉ còn một bàn thì không bỏ được", async () => {
@@ -364,6 +587,9 @@ describe("1B.1 chuyển, ghép, tách bàn", () => {
     await expect(moveTable(actor, p.id, null, { toTableId: freeTable() })).rejects.toMatchObject(
       blocked,
     );
+    await expect(
+      moveTable(actor, p.id, null, { mode: "moveAll", toTableIds: [freeTable(), freeTable()] }),
+    ).rejects.toMatchObject(blocked);
     await expect(changeOrderType(actor, p.id, null, { type: "TAKEAWAY" })).rejects.toMatchObject(
       blocked,
     );

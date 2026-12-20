@@ -2,14 +2,14 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { ShoppingBag, Clock3, Search } from "lucide-react";
+import { ShoppingBag, Clock3, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/field";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
 import { formatVnd as vnd } from "@/lib/format";
-import { initials, matchesSearch } from "@/lib/text";
+import { matchesSearch } from "@/lib/text";
 import type { storefront, track } from "@/modules/extensions/shop";
 type Menu = Awaited<ReturnType<typeof storefront>>;
 type Status = Awaited<ReturnType<typeof track>>;
@@ -34,7 +34,7 @@ const labels: Record<string, string> = {
   CANCELLED: "Đã hủy",
 };
 const call = <T,>(body: unknown) => apiFetch<T>("/api/storefront", { body });
-const card = "rounded-2xl border border-line bg-white p-4";
+const card = "rounded-card border border-line bg-white p-4 shadow-xs";
 function Transfer({ qr }: { qr: NonNullable<Status["qr"]> }) {
   const [src, set] = useState("");
   useEffect(() => {
@@ -166,17 +166,17 @@ export default function Page() {
     </p>
   );
   return (
-    <main className="min-h-dvh bg-sunk px-4 py-6 pb-32 text-ink">
+    <main className="min-h-dvh bg-page px-4 py-4 pb-32 text-ink sm:py-6 sm:pb-32">
       <div className="mx-auto max-w-4xl space-y-4">
-        <header className="space-y-3 rounded-2xl bg-brand-900 p-6 text-white">
+        <header className="space-y-3 rounded-2xl bg-brand-900 p-5 text-white sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold">{menu?.name ?? "Đặt món"}</h1>
+            <h1 className="text-lg font-semibold sm:text-2xl">{menu?.name ?? "Đặt món"}</h1>
             <button
               onClick={() => {
                 find(true);
                 msg("");
               }}
-              className="rounded-xl border border-white/40 px-3 py-2 font-medium"
+              className="min-h-10 rounded-ctl border border-white/40 px-3 text-sm font-medium hover:bg-white/10"
             >
               Tra cứu đơn
             </button>
@@ -257,9 +257,14 @@ export default function Page() {
         )}
         {!auth && menu && (
           <>
-            <div className="flex items-center gap-2">
-              <Search size={20} />
+            <div className="relative">
+              <Search
+                size={18}
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-subtle"
+              />
               <Input
+                className="h-12 pl-11 text-base"
+                aria-label="Tìm món"
                 placeholder="Tìm món"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
@@ -278,24 +283,20 @@ export default function Page() {
                     }}
                     className={
                       card +
-                      " flex items-center gap-4 text-left hover:border-brand-600 disabled:opacity-60"
+                      " flex items-center gap-3 text-left hover:border-brand-600 disabled:opacity-60"
                     }
                   >
                     {i.image ? (
                       <Image
                         unoptimized
-                        className="size-20 rounded-xl object-cover"
+                        className="size-20 shrink-0 rounded-lg object-cover"
                         width={80}
                         height={80}
                         src={i.image}
                         alt=""
                       />
-                    ) : (
-                      <span className="grid size-20 shrink-0 place-items-center rounded-xl bg-brand-50 text-xl font-bold text-brand-800">
-                        {initials(i.name)}
-                      </span>
-                    )}
-                    <span className="space-y-1">
+                    ) : null}
+                    <span className="min-w-0 flex-1 space-y-1">
                       <span className="block text-xs text-subtle">{i.category}</span>
                       <strong>{i.name}</strong>
                       <span className="line-clamp-2 text-sm text-subtle">{i.description}</span>
@@ -305,6 +306,9 @@ export default function Page() {
                           i.variants.length ? Math.min(...i.variants.map((v) => v.price)) : i.price,
                         )}
                       </b>
+                    </span>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-ctl bg-brand-50 text-brand-700">
+                      <Plus size={18} />
                     </span>
                   </button>
                 ))}
@@ -328,8 +332,18 @@ export default function Page() {
           </>
         )}
         {dish && (
-          <Dialog open title={dish.name} onClose={() => pick(undefined)}>
+          <Dialog
+            open
+            title={dish.name}
+            onClose={() => pick(undefined)}
+            footer={
+              <Button form="dat-mon-tuy-chon" type="submit" variant="primary">
+                Thêm vào giỏ
+              </Button>
+            }
+          >
             <form
+              id="dat-mon-tuy-chon"
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -372,14 +386,15 @@ export default function Page() {
                 </Field>
               )}
               {dish.groups.map((g) => (
-                <fieldset key={g.id}>
+                <fieldset className="space-y-2" key={g.id}>
                   <legend className="font-bold">
                     {g.name} · chọn từ {g.min}
                     {g.max ? " đến " + g.max : ""}
                   </legend>
                   {g.options.map((o) => (
-                    <label className="block py-2" key={o.id}>
-                      <input type="checkbox" name={o.id} /> {o.name} · {vnd(o.price)}
+                    <label className="choice-row" key={o.id}>
+                      <input type="checkbox" name={o.id} /> {o.name}
+                      <span className="num ml-auto whitespace-nowrap">+{vnd(o.price)}</span>
                     </label>
                   ))}
                 </fieldset>
@@ -388,9 +403,6 @@ export default function Page() {
                 <Input name="qty" type="number" min={1} max={50} required defaultValue={1} />
               </Field>
               {warning}
-              <Button type="submit" variant="primary">
-                Thêm vào giỏ
-              </Button>
             </form>
           </Dialog>
         )}
@@ -403,8 +415,20 @@ export default function Page() {
               find(false);
               msg("");
             }}
+            footer={
+              <Button
+                form="dat-mon-xac-nhan"
+                variant="primary"
+                type="submit"
+                loading={busy}
+                disabled={!lookup && (!menu?.open || !cart.length)}
+              >
+                {lookup ? "Tra cứu" : "Gửi yêu cầu đặt món"}
+              </Button>
+            }
           >
             <form
+              id="dat-mon-xac-nhan"
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -467,14 +491,6 @@ export default function Page() {
                 <Input type="tel" required name="phone" pattern="0[0-9]{9}" maxLength={10} />
               </Field>
               {warning}
-              <Button
-                variant="primary"
-                type="submit"
-                loading={busy}
-                disabled={!lookup && (!menu?.open || !cart.length)}
-              >
-                {lookup ? "Tra cứu" : "Gửi yêu cầu đặt món"}
-              </Button>
             </form>
           </Dialog>
         )}

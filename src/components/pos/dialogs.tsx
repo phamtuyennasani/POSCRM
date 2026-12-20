@@ -5,10 +5,9 @@ import { usePos } from "./pos-app";
 import { ChooseOrderDialog, OpenTableDialog } from "./open-table-dialog";
 import { ComboDialog, NumberDialog, OptionsDialog } from "./item-dialogs";
 import { ActionsDialog, CancelItemDialog, CancelOrderDialog, ReturnDialog } from "./item-actions";
-import { HistoryDrawer } from "./kitchen-history";
+import { HistoryDialog } from "./kitchen-history";
 import {
   CustomItemDialog,
-  HelpDialog,
   LeaveDialog,
   PrefsDialog,
   PrintersDialog,
@@ -24,6 +23,8 @@ import {
 import { ItemDiscountDialog, OrderDiscountDialog } from "./discount-dialogs";
 import { AppOrderDialog } from "./app-order-dialog";
 import { PaymentScreen } from "./payment-screen";
+import { CustomerDialog } from "./payment-dialogs";
+import { ShortcutDialog } from "./shortcut-dialog";
 import { ListedPriceDialog, PriceListDialog } from "./price-dialogs";
 import type { CatalogProduct, OrderLine } from "./types";
 
@@ -43,6 +44,7 @@ export type PosDialog =
   | { kind: "history" }
   | { kind: "leave"; next: () => void }
   | { kind: "help" }
+  | { kind: "customer" }
   | { kind: "prefs" }
   | { kind: "sold-out" }
   | { kind: "custom-item" }
@@ -89,11 +91,13 @@ export function PosDialogs() {
     case "table-ops":
       return <TableOpsDialog tab={d.tab} pay={d.pay} onClose={close} />;
     case "history":
-      return <HistoryDrawer onClose={close} />;
+      return <HistoryDialog onClose={close} />;
     case "leave":
       return <LeaveDialog next={d.next} onClose={close} />;
     case "help":
-      return <HelpDialog onClose={close} />;
+      return <ShortcutDialog onClose={close} />;
+    case "customer":
+      return <CustomerDialog onClose={close} />;
     case "prefs":
       return <PrefsDialog onClose={close} />;
     case "sold-out":

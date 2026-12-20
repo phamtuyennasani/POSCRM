@@ -1,4 +1,5 @@
 "use client";
+import { formatDayKey } from "@/lib/format";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
@@ -46,8 +47,8 @@ export function Suppliers({ d }: { d: Data }) {
         }
       />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
-        <Card className="min-w-0 p-4">
-          <div className="mb-3 flex flex-wrap gap-2">
+        <Card className="admin-list-panel">
+          <div className="admin-filters">
             <Find q={q} set={setQ} hint="Tên, điện thoại" />
             <Chip active={!debt} onClick={() => filter(false)}>
               Tất cả
@@ -58,6 +59,7 @@ export function Suppliers({ d }: { d: Data }) {
           </div>
           {rows.length ? (
             <Grid
+              numeric={[2, 4]}
               labels={["Nhà cung cấp", "Điện thoại", "Công nợ", "Nhập lần cuối", "Nhập tháng này"]}
             >
               {rows.map((s) => (
@@ -69,7 +71,7 @@ export function Suppliers({ d }: { d: Data }) {
                   </td>
                   <td>{s.phone || "—"}</td>
                   <td>{money(s.debt)}</td>
-                  <td>{s.last ?? "—"}</td>
+                  <td>{s.last ? formatDayKey(s.last) : "—"}</td>
                   <td>{money(s.total)}</td>
                 </tr>
               ))}
@@ -90,12 +92,15 @@ export function Suppliers({ d }: { d: Data }) {
               }
             />
             <div className="space-y-4 p-4">
-              <Grid labels={["Ngày", "Chứng từ", "Tăng nợ", "Đã trả", "Trả hàng"]}>
+              <Grid
+                numeric={[2, 3, 4]}
+                labels={["Ngày", "Chứng từ", "Tăng nợ", "Đã trả", "Trả hàng"]}
+              >
                 {d.orders
                   .filter((o) => o.supplierId === v.id)
                   .map((o) => (
                     <tr key={o.id}>
-                      <td>{o.day}</td>
+                      <td>{formatDayKey(o.day)}</td>
                       <td>
                         {o.code} {o.draft && "(tạm)"}
                       </td>
@@ -108,7 +113,7 @@ export function Suppliers({ d }: { d: Data }) {
                   .filter((e) => e.supplierId === v.id && e.source === "PAY")
                   .map((e) => (
                     <tr key={e.id}>
-                      <td>{e.day}</td>
+                      <td>{formatDayKey(e.day)}</td>
                       <td>Trả nợ</td>
                       <td>—</td>
                       <td>{money(-e.amount)}</td>

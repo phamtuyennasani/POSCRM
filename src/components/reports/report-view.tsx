@@ -22,12 +22,12 @@ export function Section({
   return (
     <section
       className={cn(
-        "flex min-w-0 flex-col gap-2.5 rounded-[18px] border border-line bg-white px-5 py-[18px] break-inside-avoid",
+        "flex min-w-0 flex-col gap-4 rounded-card border border-line bg-white p-4 shadow-lift break-inside-avoid sm:p-5",
         className,
       )}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-bold">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         {aside}
       </div>
       {children}
@@ -53,22 +53,22 @@ export function Kpi({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-[16px] px-4 py-4",
+        "@container min-w-0 rounded-card p-4 shadow-lift",
         dark ? "bg-brand-950 text-white" : "border border-line bg-white",
         className,
       )}
     >
-      <div className={cn("text-[13px]", dark ? "text-[#bfd3ca]" : "text-subtle")}>{label}</div>
+      <div className={cn("text-[13px]", dark ? "text-white/85" : "text-subtle")}>{label}</div>
       <div
         className={cn(
-          "mt-1.5 text-[24px] leading-tight font-bold tracking-[-0.02em]",
+          "num mt-2 text-[clamp(1.25rem,14cqw,1.875rem)] leading-tight font-semibold wrap-anywhere",
           tone === "danger" && "text-danger-700",
         )}
       >
         {value}
       </div>
       {hint ? (
-        <div className={cn("mt-1 text-xs", dark ? "text-[#e9d9b4]" : "text-subtle")}>{hint}</div>
+        <div className={cn("mt-1 text-xs", dark ? "text-white/85" : "text-subtle")}>{hint}</div>
       ) : null}
     </div>
   );
@@ -96,7 +96,11 @@ function Line({
       )}
     >
       <span className="min-w-0">{label}</span>
-      <span className={cn("num", danger && "text-danger-700")}>{value}</span>
+      <span
+        className={cn("num shrink-0 whitespace-nowrap text-right", danger && "text-danger-700")}
+      >
+        {value}
+      </span>
     </div>
   );
 }

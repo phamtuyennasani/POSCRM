@@ -3,7 +3,9 @@ import { cn } from "@/lib/cn";
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-[16px] border border-line bg-white", className)}>
+    <section
+      className={cn("ui-card rounded-card border border-line bg-white shadow-lift", className)}
+    >
       {children}
     </section>
   );
@@ -23,7 +25,7 @@ export function CardHeader({
   return (
     <div className={cn("flex flex-wrap items-start gap-3 px-5 pt-5", className)}>
       <div className="min-w-0 flex-1">
-        <h2 className="text-[17px] font-bold">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         {description ? <p className="mt-1 text-[13px] text-subtle">{description}</p> : null}
       </div>
       {actions}
@@ -43,18 +45,18 @@ export function Stat({
   tone?: "danger" | "brand";
 }) {
   return (
-    <div className="rounded-[16px] border border-line bg-white px-5 py-4">
-      <div className="text-[13px] text-subtle">{label}</div>
+    <div className="ui-stat rounded-card border border-line bg-white shadow-lift px-5 py-4">
+      <div className="stat-label text-[13px] text-subtle">{label}</div>
       <div
         className={cn(
-          "num mt-1 text-[24px] font-bold",
+          "num mt-2 text-[28px] leading-tight font-semibold",
           tone === "danger" && "text-danger-700",
           tone === "brand" && "text-brand-700",
         )}
       >
         {value}
       </div>
-      {hint ? <div className="mt-0.5 text-xs text-subtle">{hint}</div> : null}
+      {hint ? <div className="stat-note mt-0.5 text-xs text-subtle">{hint}</div> : null}
     </div>
   );
 }

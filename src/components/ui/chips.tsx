@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 
 // Nút chọn dạng viên: chọn một (Chips) hoặc chọn nhiều (MultiChips). Đủ to cho màn cảm ứng.
 const base =
-  "inline-flex h-10 items-center gap-1.5 rounded-[11px] border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-50";
+  "inline-flex h-10 items-center gap-2 rounded-ctl border px-3 text-sm font-semibold whitespace-nowrap transition-colors disabled:opacity-50";
 
 export function Chips<T extends string>({
   value,

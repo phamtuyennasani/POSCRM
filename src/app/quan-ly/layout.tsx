@@ -24,7 +24,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
       { action: "remote.view", entityType: "session", entityId: user.sessionId },
     );
     return (
-      <main className="mx-auto max-w-[1450px] space-y-6 p-6">
+      <main className="admin-main mx-auto max-w-[1520px] space-y-6 p-4 sm:p-6">
         <nav className="print:hidden flex flex-wrap items-center gap-5 rounded-xl bg-brand-950 p-4 text-sm font-semibold text-white">
           <a href="/quan-ly">Tổng quan</a>
           <a href="/quan-ly/bao-cao">Cuối ngày</a>
@@ -39,7 +39,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
       </main>
     );
   }
-  const idleMinutes = await getSetting(user.branchId, "auth.idleLockMinutes");
+  const [idleMinutes, kitchenScreenEnabled] = await Promise.all([
+    getSetting(user.branchId, "auth.idleLockMinutes"),
+    getSetting(user.branchId, "kitchen.screenEnabled"),
+  ]);
   return (
     <ApprovalProvider>
       <IdleLock minutes={idleMinutes} />
@@ -47,9 +50,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
         <AdminSidebar
           user={{ name: user.displayName, roleName: user.roleName, roleCode: user.roleCode }}
           grants={user.grants}
+          kitchenScreenEnabled={kitchenScreenEnabled}
           canPos={!!(user.grants[P.ORDER] || user.grants[P.PAYMENT])}
         />
-        <main className="min-w-0 flex-1 px-5 py-6 lg:px-[30px] lg:py-7">
+        <main className="admin-main mx-auto w-full min-w-0 max-w-[1560px] flex-1 px-4 py-5 sm:p-6 xl:p-8">
           {user.grants[P.SYSTEM] ? <SystemAlerts /> : null}
           {children}
         </main>

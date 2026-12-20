@@ -1,18 +1,24 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/db";
-import { notFound } from "@/lib/errors";
+import { notFound, ruleViolation } from "@/lib/errors";
 import type { AuditActor } from "@/modules/audit/audit";
 import { kickWorker } from "@/modules/queue/queue";
+import {
+  kitchenPrintVersion,
+  kitchenPrintSkipped,
+  PRINT_OFF,
+} from "@/modules/printing/kitchen-print";
 import { queuePrint } from "@/modules/printing/print-service";
 import { kitchenTicketDoc, type TicketContent, type TicketKind } from "@/modules/printing/docs";
+import { getSetting } from "@/modules/settings/settings";
 import { getTemplateOptions } from "@/modules/printing/template-service";
 import { publish } from "@/modules/realtime/bus";
 import { appOrderName } from "./label";
 
 // Phiếu bếp (1A.6): mỗi lần gửi, mỗi khu chế biến có món một phiếu (T1A.6).
 // Nội dung phiếu chụp lại vào kitchen_tickets.lines để in lại đúng như lần đầu.
-// Lệnh in được ghi vào hàng đợi trong cùng giao dịch: gửi bếp thành công thì chắc chắn có lệnh in,
-// mã chống trùng "kt:<id phiếu>" để không in lặp (1A.6.3).
+// Luôn lưu phiếu cho màn bếp và lịch sử. Khi bật in, tạo lệnh in trong cùng giao dịch
+// với mã chống trùng "kt:<id phiếu>" để không in lặp (1A.6.3).
 // Nội dung in theo mẫu phiếu bếp, phiếu hủy món ở trang Mẫu in (1A.3.4).
 
 export type { TicketKind, TicketLine, TicketContent } from "@/modules/printing/docs";
@@ -32,7 +38,13 @@ export async function createKitchenTickets(
   if (itemIds.length === 0) return [];
   const order = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
-    include: { tables: { where: { releasedAt: null }, include: { table: true } } },
+    include: {
+      tables: {
+        where: { releasedAt: null },
+        orderBy: { joinedAt: "asc" },
+        include: { table: true },
+      },
+    },
   });
   const items = await tx.orderItem.findMany({
     where: { id: { in: itemIds } },
@@ -48,11 +60,13 @@ export async function createKitchenTickets(
   const staff = actor.userId
     ? await tx.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } })
     : null;
-  const template = await getTemplateOptions(
-    order.branchId,
-    kind === "CANCEL" ? "CANCEL" : "KITCHEN",
-    tx,
-  );
+  const screenEnabled = await getSetting(order.branchId, "kitchen.screenEnabled", tx);
+  const printVersion = await kitchenPrintVersion(order.branchId, tx);
+  if (kind === "NOTICE" && !screenEnabled && printVersion === null) return [];
+  const template =
+    printVersion === null
+      ? null
+      : await getTemplateOptions(order.branchId, kind === "CANCEL" ? "CANCEL" : "KITCHEN", tx);
   // Đếm lần riêng theo loại phiếu: phiếu nhắc, hủy, báo chuyển bàn không làm nhảy số "gửi bếp lần N"
   const last = await tx.kitchenTicket.aggregate({
     where: { orderId, kind },
@@ -67,6 +81,8 @@ export async function createKitchenTickets(
     const groups = st.oneItemPerTicket && kind === "ORDER" ? mine.map((i) => [i]) : [mine];
     for (const group of groups) {
       const content: TicketContent = {
+        screenEnabled,
+        printEnabled: printVersion !== null,
         orderCode: order.code,
         orderType: order.type,
         tables: order.tables.map((t) => t.table.name).join(", "),
@@ -105,11 +121,18 @@ export async function createKitchenTickets(
           data: { kitchenTicketId: ticket.id },
         });
       }
-      if (st.printerId && st.printer?.active && !st.printer.deletedAt) {
+      if (
+        printVersion !== null &&
+        template &&
+        st.printerId &&
+        st.printer?.active &&
+        !st.printer.deletedAt
+      ) {
         const job = await queuePrint(
           {
             branchId: order.branchId,
             printerId: st.printerId,
+            kitchenPrintVersion: printVersion,
             backupPrinterId: st.backupPrinterId,
             doc: kitchenTicketDoc(kind, content, template),
             copies: st.copies,
@@ -136,12 +159,20 @@ export async function queueKitchenPrint(branchId: string, ticketIds: string[]) {
 export async function reprintKitchenTicket(branchId: string, ticketId: string) {
   const t = await prisma.kitchenTicket.findFirst({ where: { id: ticketId, branchId } });
   if (!t || !t.stationId) throw notFound("Không tìm thấy phiếu bếp");
-  const st = await prisma.station.findUnique({ where: { id: t.stationId } });
+  const printVersion = await kitchenPrintVersion(branchId);
+  if (printVersion === null) throw ruleViolation(PRINT_OFF);
+  const st = await prisma.station.findFirst({
+    where: { id: t.stationId, branchId },
+    include: { printer: true },
+  });
   if (!st?.printerId) throw notFound("Khu chế biến chưa gắn máy in");
+  if (!st.printer?.active || st.printer.deletedAt)
+    throw ruleViolation("Máy in của khu đang ngừng dùng");
   const kind = t.kind as TicketKind;
   const template = await getTemplateOptions(branchId, kind === "CANCEL" ? "CANCEL" : "KITCHEN");
   const job = await queuePrint({
     branchId,
+    kitchenPrintVersion: printVersion,
     printerId: st.printerId,
     backupPrinterId: st.backupPrinterId,
     doc: kitchenTicketDoc(kind, t.lines as unknown as TicketContent, template, { reprint: true }),
@@ -175,24 +206,34 @@ export async function listKitchenTickets(branchId: string, orderId: string) {
   const jobs = jobIds.length
     ? await prisma.outboxJob.findMany({ where: { id: { in: jobIds } } })
     : [];
-  const stations = await prisma.station.findMany({ where: { branchId } });
+  const stations = await prisma.station.findMany({
+    where: { branchId },
+    select: { id: true, name: true, printer: { select: { active: true, deletedAt: true } } },
+  });
   return tickets.map((t) => {
     const job = jobs.find((j) => j.id === t.printJobId);
     const c = t.lines as unknown as TicketContent;
+    const station = stations.find((s) => s.id === t.stationId);
+    const skipped = job && kitchenPrintSkipped(job);
     return {
       id: t.id,
       kind: t.kind,
+      screenEnabled: c.screenEnabled !== false,
+      printEnabled: c.printEnabled !== false,
+      hasPrinter: !!station?.printer?.active && !station.printer.deletedAt,
       batch: t.batch,
       // Nhóm các phiếu của cùng một lần gửi (mọi khu chung một số lần); đơn đã ghép vào nằm nhóm riêng
       group: `${t.orderId}:${t.kind}:${t.batch}`,
       fromOrder: t.orderId === orderId ? null : (codes.get(t.orderId) ?? null),
       tables: c.tables,
-      station: stations.find((s) => s.id === t.stationId)?.name ?? c.station,
+      station: station?.name ?? c.station,
       createdAt: t.createdAt.toISOString(),
       items: c.items,
       reason: c.reason,
       staff: c.staff,
-      print: job ? { status: job.status, error: job.lastError } : null,
+      print: job
+        ? { status: skipped ? "SKIPPED" : job.status, error: skipped ?? job.lastError }
+        : null,
     };
   });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { formatDayKey } from "@/lib/format";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
@@ -72,7 +73,7 @@ export function StockCard({ d }: { d: Data }) {
         <CardHeader
           title={
             [
-              "Thẻ kho · " + (i?.name ?? "Chọn nguyên liệu"),
+              i ? "Thẻ kho · " + i.name : "Thẻ kho",
               "Xuất hủy và dùng nội bộ",
               "Sản xuất bán thành phẩm",
               "Tổng hợp xuất nhập tồn",
@@ -82,10 +83,12 @@ export function StockCard({ d }: { d: Data }) {
             tab === 0 ? (
               <Select
                 aria-label="Nguyên liệu"
-                className="w-auto! max-w-full"
+                className="w-full max-w-full sm:w-auto"
+                disabled={!i}
                 value={i?.id ?? ""}
                 onChange={(e) => select(e.target.value)}
               >
+                {!i && <option value="">Chưa có nguyên liệu</option>}
                 {d.ingredients.map((r) => (
                   <option value={r.id} key={r.id}>
                     {r.name}
@@ -103,6 +106,7 @@ export function StockCard({ d }: { d: Data }) {
           <Period d={d} />
           {tab === 3 ? (
             <Grid
+              numeric={[2, 3, 4, 5, 6, 7]}
               labels={[
                 "Nguyên liệu",
                 "Đơn vị",
@@ -146,6 +150,7 @@ export function StockCard({ d }: { d: Data }) {
               )}
               {lines.length ? (
                 <Grid
+                  numeric={tab === 0 ? [4, 5, 6, 7] : [4, 5, 6]}
                   labels={[
                     "Ngày",
                     "Chứng từ",
@@ -160,7 +165,7 @@ export function StockCard({ d }: { d: Data }) {
                 >
                   {lines.map((l) => (
                     <tr key={l.id}>
-                      <td>{l.day}</td>
+                      <td>{formatDayKey(l.day)}</td>
                       <td className="font-semibold" title={l.sourceId}>
                         {l.code}
                       </td>

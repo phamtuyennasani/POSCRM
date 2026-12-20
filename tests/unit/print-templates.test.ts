@@ -338,6 +338,39 @@ describe("1A.3.4 phiếu bếp, phiếu hủy, phiếu bàn giao ca", () => {
     expect(off).not.toContain("Người giao");
   });
 
+  it("tách cọc nhận và cọc đã trừ, tôn trọng tùy chọn mẫu và ẩn khi không phát sinh", () => {
+    const data = sampleShiftData();
+    const render = (showCashTransactions: boolean, showPaymentMethods: boolean) =>
+      lines(
+        shiftDoc(
+          data,
+          { ...TEMPLATE_DEFAULTS.SHIFT, showCashTransactions, showPaymentMethods },
+          store,
+        ),
+      );
+    const all = render(true, true);
+    expect(all).toEqual(
+      expect.arrayContaining([
+        "Thanh toán ngoài cọc",
+        "Đối soát tiền cọc",
+        "Cọc nhận trong ca | 150.000",
+        "· Tiền mặt (phiếu thu) | 50.000",
+        "· Chuyển khoản | 100.000",
+        "Cọc ca trước đã trừ | 200.000",
+        "Cọc đã trừ không cộng lại vào két.",
+        "Tổng cọc đang giữ | 350.000",
+        "Khách chưa đến · 3 phiếu có cọc",
+      ]),
+    );
+    expect(render(true, false)).not.toContain("Cọc ca trước đã trừ | 200.000");
+    expect(render(false, true)).not.toContain("Cọc nhận trong ca | 150.000");
+    expect(render(false, true)).not.toContain("Tổng cọc đang giữ | 350.000");
+    expect(render(true, false)).toContain("Tổng cọc đang giữ | 350.000");
+    expect(render(false, false)).not.toContain("Đối soát tiền cọc");
+    data.deposits = undefined;
+    expect(render(true, true)).not.toContain("Đối soát tiền cọc");
+  });
+
   it("mọi mẫu dựng được thành ảnh đúng khổ 58mm và 80mm", async () => {
     for (const kind of TEMPLATE_KINDS) {
       const doc = sampleTemplateDoc(kind, TEMPLATE_DEFAULTS[kind], store, deduction);
@@ -473,6 +506,26 @@ it("T3.12 tạm tính tách cọc và chỉ yêu cầu số còn phải trả", 
       store,
     ),
   );
-  expect(rows).toContain("Cọc đặt bàn | 50.000");
+  expect(rows).toContain("Đã đặt cọc | 50.000");
+  expect(rows).toContain("Đã trả thêm | 20.000");
+  expect(rows).not.toContain("ĐÃ THANH TOÁN ĐỦ");
   expect(moneyOf(rows.find((l) => l.includes("CÒN PHẢI TRẢ"))!)).toBe(data.total - 70000);
+});
+
+it("Hóa đơn giữ tổng đã gồm thuế và số sau cọc khi ẩn hình thức thanh toán", () => {
+  const data = sampleBillData(deduction, "RECEIPT");
+  const doc = billDoc(
+    "RECEIPT",
+    { ...data, deposit: 200000, paidTotal: data.total - 200000 },
+    { ...TEMPLATE_DEFAULTS.RECEIPT, showPayments: false },
+    store,
+  );
+  expect(doc.blocks).toContainEqual(
+    expect.objectContaining({ left: "TỔNG HÓA ĐƠN", caption: "Đã bao gồm thuế GTGT" }),
+  );
+  const rows = lines(doc);
+  expect(rows).toContain("Đã đặt cọc | 200.000");
+  expect(rows).toContain("ĐÃ THANH TOÁN ĐỦ");
+  expect(rows.filter((l) => l.startsWith("CÒN PHẢI TRẢ"))).toEqual(["CÒN PHẢI TRẢ | 982.000đ"]);
+  expect(rows.some((l) => l.startsWith("Tiền mặt |"))).toBe(false);
 });

@@ -3,7 +3,13 @@ import { z } from "zod";
 import { prisma, transaction } from "@/lib/db";
 import { badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
-import { PERMISSIONS, SCOPE_LABEL, type Scope } from "@/modules/auth/permissions";
+import {
+  effectivePermissions,
+  roleAllowsPermission,
+  PERMISSIONS,
+  SCOPE_LABEL,
+  type Scope,
+} from "@/modules/auth/permissions";
 
 // Vai trò và quyền (0.3.9, 1B.6.1 sao chép vai trò). Đổi quyền ghi nhật ký trước và sau (0.4.2).
 
@@ -22,10 +28,9 @@ export async function listRoles(branchId: string) {
     code: r.code,
     isSystem: r.isSystem,
     userCount: r._count.userRoles,
-    grants: Object.fromEntries(r.permissions.map((p) => [p.permission, p.scope])) as Record<
-      string,
-      Scope
-    >,
+    grants: Object.fromEntries(
+      effectivePermissions(r).map((p) => [p.permission, p.scope]),
+    ) as Record<string, Scope>,
   }));
 }
 
@@ -43,11 +48,14 @@ export async function createRole(actor: AuditActor, name: string, copyFromId?: s
       })
     : null;
   if (copyFromId && !source) throw notFound("Không tìm thấy vai trò để sao chép");
+  const copied = source
+    ? effectivePermissions(source).filter((p) => roleAllowsPermission(null, p.permission))
+    : [];
   return transaction(async (tx) => {
     const role = await tx.role.create({ data: { branchId: actor.branchId, name } });
-    if (source) {
+    if (copied.length) {
       await tx.rolePermission.createMany({
-        data: source.permissions.map((p) => ({
+        data: copied.map((p) => ({
           roleId: role.id,
           permission: p.permission,
           scope: p.scope,
@@ -59,9 +67,7 @@ export async function createRole(actor: AuditActor, name: string, copyFromId?: s
       entityType: "role",
       entityId: role.id,
       entityLabel: `Vai trò ${name}`,
-      after: source
-        ? { sao_chep_tu: source.name, so_quyen: source.permissions.length }
-        : { so_quyen: 0 },
+      after: source ? { sao_chep_tu: source.name, so_quyen: copied.length } : { so_quyen: 0 },
     });
     return role;
   });
@@ -131,6 +137,10 @@ export async function savePermissionMatrix(
       for (const [code, scope] of Object.entries(desired)) {
         const def = defs.get(code);
         if (!def) throw badRequest(`Quyền "${code}" không tồn tại`);
+        if (!roleAllowsPermission(role.code, code)) {
+          if (scope) throw badRequest("Quyền này không áp dụng cho vai trò đã chọn");
+          continue;
+        }
         if (scope && scope !== "ALL" && !def.scopes.includes(scope)) {
           throw badRequest(`Quyền "${def.label}" không có lựa chọn "${SCOPE_LABEL[scope]}"`);
         }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { HardDrive, Printer } from "lucide-react";
@@ -195,47 +196,36 @@ export function BackupTab() {
             </Button>
           }
         />
-        <div className="mt-3 overflow-x-auto px-5">
-          <table className="w-full min-w-[620px] text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
-                <th className="py-2.5 font-semibold">Thời gian</th>
-                <th className="font-semibold">Loại</th>
-                <th className="text-right font-semibold">Dung lượng</th>
-                <th className="pl-4 font-semibold">Kết quả</th>
-                <th />
+        <div className="mt-3 min-w-0">
+          <Grid labels={["Thời gian", "Loại", "Dung lượng", "Kết quả", ""]} numeric={[2]}>
+            {data?.rows.map((r) => (
+              <tr key={r.id} className="border-b border-line-soft align-top last:border-0">
+                <td className="num py-3 whitespace-nowrap">{formatDateTime(r.at)}</td>
+                <td className="py-3 whitespace-nowrap">{r.reason}</td>
+                <td className="num py-3 text-right whitespace-nowrap">
+                  {r.bytes != null ? size(r.bytes) : "—"}
+                </td>
+                <td className="py-3 pl-4">
+                  <Badge tone={STATE[r.state].tone}>{STATE[r.state].label}</Badge>
+                  {r.error ? (
+                    <div className="mt-1 max-w-[420px] text-xs break-words text-danger-700">
+                      {r.error}
+                    </div>
+                  ) : null}
+                  {r.file ? (
+                    <div className="mt-1 font-mono text-[11px] text-subtle">{r.file}</div>
+                  ) : null}
+                </td>
+                <td className="py-3 text-right">
+                  {r.retryJobId ? (
+                    <Button size="sm" onClick={() => void retry(r.retryJobId!)}>
+                      Chạy lại
+                    </Button>
+                  ) : null}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {data?.rows.map((r) => (
-                <tr key={r.id} className="border-b border-line-soft align-top last:border-0">
-                  <td className="num py-3 whitespace-nowrap">{formatDateTime(r.at)}</td>
-                  <td className="py-3 whitespace-nowrap">{r.reason}</td>
-                  <td className="num py-3 text-right whitespace-nowrap">
-                    {r.bytes != null ? size(r.bytes) : "—"}
-                  </td>
-                  <td className="py-3 pl-4">
-                    <Badge tone={STATE[r.state].tone}>{STATE[r.state].label}</Badge>
-                    {r.error ? (
-                      <div className="mt-1 max-w-[420px] text-xs break-words text-danger-700">
-                        {r.error}
-                      </div>
-                    ) : null}
-                    {r.file ? (
-                      <div className="mt-1 font-mono text-[11px] text-subtle">{r.file}</div>
-                    ) : null}
-                  </td>
-                  <td className="py-3 text-right">
-                    {r.retryJobId ? (
-                      <Button size="sm" onClick={() => void retry(r.retryJobId!)}>
-                        Chạy lại
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Grid>
           {data && data.rows.length === 0 ? <Empty title="Chưa có lần sao lưu nào" /> : null}
         </div>
         <Notice tone="blue" className="mx-5 mt-4">

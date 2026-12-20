@@ -119,6 +119,16 @@ export const SETTINGS = {
     default: true,
     label: "Tự gửi bếp món chưa gửi khi thanh toán",
   },
+  "kitchen.screenEnabled": {
+    schema: z.boolean(),
+    default: true,
+    label: "Dùng màn hình bếp",
+  },
+  "kitchen.printEnabled": {
+    schema: z.boolean(),
+    default: true,
+    label: "In phiếu bếp toàn quán",
+  },
   // Tùy chọn in bếp (1A.3.3): món trong combo về khu chế biến của từng món, hay cả combo về một khu
   "kitchen.splitCombo": {
     schema: z.boolean(),
@@ -129,7 +139,7 @@ export const SETTINGS = {
   "kitchen.tableNotice": {
     schema: z.boolean(),
     default: true,
-    label: "In phiếu báo bếp khi chuyển, ghép, tách bàn",
+    label: "Báo bếp khi chuyển, ghép, tách bàn",
   },
   "kitchen.remindMinutes": {
     schema: z.number().int().min(0).max(240),

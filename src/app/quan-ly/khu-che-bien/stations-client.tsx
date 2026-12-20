@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Printer as PrinterIcon, ChefHat } from "lucide-react";
+import { Printer as PrinterIcon, ChefHat, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { Checkbox, Field, Input, Select, Switch } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { useKitchenPrint } from "@/components/kitchen/use-kitchen-screen";
 import { useServerEvents } from "@/lib/client/events";
 
 interface PrinterRow {
@@ -69,16 +70,21 @@ function categoryTree(categories: CategoryRow[]) {
 }
 
 export function StationsClient({
+  printEnabled,
+  canSettings,
   printers,
   stations,
   categories,
   unassignedCount,
 }: {
+  printEnabled: boolean;
+  canSettings: boolean;
   printers: PrinterRow[];
   stations: StationRow[];
   categories: CategoryRow[];
   unassignedCount: number;
 }) {
+  const kitchenPrint = useKitchenPrint(printEnabled);
   const router = useRouter();
   const [printerDraft, setPrinterDraft] = useState<
     (Omit<PrinterRow, "id" | "lastStatus" | "lastError"> & { id: string | null }) | null
@@ -155,8 +161,25 @@ export function StationsClient({
       <PageHeader
         crumbs={["Quán", "Khu chế biến, máy in"]}
         title="Khu chế biến, máy in"
-        description="Món về khu nào thì phiếu bếp in ra máy in của khu đó; máy chính lỗi thì tự chuyển máy dự phòng."
+        description="Chọn máy in chính và máy dự phòng cho từng khu chế biến."
+        actions={
+          canSettings && (
+            <Link
+              href="/quan-ly/cai-dat?tab=goi-mon"
+              className="inline-flex h-10 items-center gap-2 rounded-ctl border border-line-2 bg-white px-4 text-sm font-semibold hover:bg-sunk"
+            >
+              <Settings2 size={16} aria-hidden />
+              Cài đặt in phiếu bếp
+            </Link>
+          )
+        }
       />
+      {!kitchenPrint && (
+        <Notice tone="gold">
+          <strong>Đang tắt in phiếu bếp toàn quán.</strong> Các khu vẫn giữ máy in và số bản đã
+          chọn.
+        </Notice>
+      )}
       {unassignedCount > 0 ? (
         <Notice tone="gold">
           Có {unassignedCount} món đang bán chưa về khu chế biến nào nên sẽ không ra phiếu bếp (đúng
@@ -217,7 +240,7 @@ export function StationsClient({
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold">{s.name}</div>
                   <div className="text-xs text-subtle">
-                    In ra: {printerName(s.printerId)}
+                    Máy chính · {printerName(s.printerId)}
                     {s.backupPrinterId ? ` · dự phòng: ${printerName(s.backupPrinterId)}` : ""}
                     {s.copies > 1 ? ` · ${s.copies} bản` : ""}
                     {s.oneItemPerTicket ? " · mỗi món một phiếu" : ""}
@@ -306,9 +329,8 @@ export function StationsClient({
             })}
           </div>
           <Notice tone="gold" className="mx-5 mt-4">
-            Chưa có thông tin máy in thật của quán (mục C0.2 trong kế hoạch). Khi có, thêm máy in
-            với địa chỉ IP rồi bấm In thử để kiểm tra dấu tiếng Việt và khổ giấy. Chỉnh nội dung
-            phiếu ở trang{" "}
+            Nút <strong>In thử</strong> vẫn hoạt động khi quán tắt in phiếu bếp. Dùng để kiểm tra
+            dấu tiếng Việt và khổ giấy. Chỉnh nội dung phiếu ở trang{" "}
             <Link className="font-semibold underline" href="/quan-ly/mau-in">
               Mẫu in
             </Link>
@@ -370,6 +392,7 @@ export function StationsClient({
             <div className="flex items-end gap-3 pb-1">
               <span className="text-sm font-semibold">Đang dùng</span>
               <Switch
+                label="Đang dùng"
                 checked={printerDraft.active}
                 onChange={(v) => setPrinterDraft({ ...printerDraft, active: v })}
               />

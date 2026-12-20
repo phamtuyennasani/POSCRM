@@ -3,13 +3,11 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import * as mariadb from "mariadb";
 import { mariadbConfig } from "../../src/lib/db-config";
+import { testDatabases } from "./databases";
 
 // Đưa cơ sở dữ liệu kiểm thử về đúng cấu trúc mới nhất, rồi xóa sạch dữ liệu cũ.
 export default async function setup() {
-  const url = process.env.TEST_DATABASE_URL;
-  if (!url || !/_test$/.test(new URL(url).pathname)) {
-    throw new Error("TEST_DATABASE_URL phải trỏ tới cơ sở dữ liệu có tên kết thúc bằng _test");
-  }
+  const { test: url } = testDatabases();
   // Gọi thẳng file chạy của Prisma bằng Node để chạy được cả trên Windows (không có file .bin/prisma).
   const prismaCli = path.join(process.cwd(), "node_modules", "prisma", "build", "index.js");
   execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {

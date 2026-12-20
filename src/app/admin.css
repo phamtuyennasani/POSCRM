@@ -1,0 +1,556 @@
+/* Dùng cả cho hộp thoại được đưa ra ngoài main qua portal. Không đổi mẫu in. */
+@media screen {
+  .admin-main {
+    --section-space: 20px;
+    --admin-inset: 20px;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-main
+    :where(.ui-card, .ui-stat, .admin-heading, .admin-actions, .grid > *, form, .admin-filters) {
+    min-width: 0;
+  }
+  .admin-main > :where(.grid, .flex-col):has(> .admin-heading) {
+    gap: var(--section-space);
+  }
+  .admin-main .admin-heading {
+    align-items: center;
+  }
+  .admin-heading h1 {
+    text-wrap: balance;
+  }
+  .admin-main .admin-actions {
+    max-width: 100%;
+  }
+  .admin-main .admin-actions :where(button, a:not(:has(button))) {
+    min-height: 40px;
+    height: auto;
+    max-width: 100%;
+    padding-block: 8px;
+    white-space: normal;
+    line-height: 20px;
+  }
+  .admin-main .admin-actions > a:has(button) {
+    display: flex;
+  }
+  .admin-main .admin-actions > a > button {
+    flex: 1;
+  }
+  .admin-main .ui-card,
+  .admin-main .ui-stat {
+    box-shadow: 0 1px 2px rgb(18 32 27 / 4%);
+  }
+  .admin-main .ui-stat {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    padding: 16px var(--admin-inset);
+  }
+  .admin-main .ui-stat .num {
+    margin-top: 8px;
+    font-size: clamp(16px, 12cqi, 24px);
+    line-height: 1.25;
+    font-weight: 600;
+  }
+  .admin-main .ui-stat .stat-label {
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .admin-main .ui-stat .stat-note {
+    margin-top: 4px;
+    line-height: 16px;
+  }
+  .admin-main .admin-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .admin-main :is(.admin-filters, .ui-pills) > :is(button, .ui-control) {
+    height: auto;
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
+    padding-block: 8px;
+    line-height: 20px;
+  }
+  .admin-main :is(.ui-pills, .admin-filters) button[aria-pressed="true"] {
+    color: var(--color-brand-800);
+    background: var(--color-brand-50);
+    border-color: var(--color-brand-600);
+  }
+  .admin-main .ui-pills button[aria-pressed="true"] .num {
+    color: var(--color-brand-800);
+    background: var(--color-brand-100);
+  }
+  .admin-main .admin-search {
+    flex: 1 1 216px;
+    max-width: 360px;
+    min-width: 0;
+  }
+  .admin-main .admin-search input {
+    width: 100%;
+  }
+  .admin-main :where(.admin-filters, .ui-pills) {
+    max-width: 100%;
+  }
+  .admin-main :where(.overflow-x-auto, .overflow-auto) {
+    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-width: thin;
+    overscroll-behavior-inline: contain;
+  }
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-field {
+    gap: 6px;
+    min-width: 0;
+  }
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-field > span:first-child {
+    line-height: 20px;
+  }
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-control {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-control[readonly] {
+    color: var(--color-muted);
+    background: var(--color-soft);
+  }
+  body:has(.admin-main) .dialog-panel {
+    --panel-gutter: 24px;
+    --panel-space: 20px;
+  }
+  body:has(.admin-main) .dialog-body :where(.grid > *, .flex > label, fieldset) {
+    min-width: 0;
+  }
+  body:has(.admin-main) .dialog-foot > button {
+    font-size: 14px;
+  }
+  .admin-form-section + .admin-form-section {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-line);
+  }
+  .admin-form-section > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 24px;
+    margin-bottom: 12px;
+  }
+  .admin-form-section > h3 svg {
+    color: var(--color-brand-700);
+  }
+  .admin-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  /* Các bảng dùng chung một nhịp hàng. Bảng chuyên biệt giữ kích thước riêng. */
+  .admin-main :where(table:not(.sr-only) thead th, .admin-table th) {
+    background: var(--color-soft);
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .admin-main :where(table) {
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-main :where(tbody tr[aria-selected="true"]) {
+    background-color: var(--color-brand-50);
+    box-shadow: inset 3px 0 var(--color-brand-700);
+  }
+  .admin-main
+    :where(
+      tbody tr:not([aria-selected="true"]):hover,
+      tbody tr:not([aria-selected="true"]):focus-within
+    ) {
+    background-color: var(--color-soft);
+  }
+  .admin-table-wrap {
+    container-type: inline-size;
+  }
+  .admin-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-table :is(th, td) {
+    padding: 12px;
+    border-bottom: 1px solid var(--color-line-soft);
+    vertical-align: middle;
+    text-align: left;
+    line-height: 20px;
+    overflow-wrap: normal;
+  }
+  .admin-table th {
+    padding-block: 10px;
+    font-size: 13px;
+    color: var(--color-muted);
+    font-weight: 600;
+    white-space: nowrap;
+    background-color: var(--color-soft);
+    border-block: 1px solid var(--color-line);
+  }
+  .admin-table td {
+    height: 52px;
+  }
+  .admin-table :is(th, td):first-child {
+    padding-inline-start: 16px;
+  }
+  .admin-table :is(th, td):last-child {
+    padding-inline-end: 16px;
+  }
+  .admin-table [data-number] {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .admin-table td[data-number] {
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-table tbody tr:last-child > td {
+    border-bottom: 0;
+  }
+  .admin-table tbody tr:hover {
+    background-color: var(--color-soft);
+  }
+  .admin-table tbody tr:focus-within {
+    background-color: var(--color-brand-50);
+  }
+  .admin-table td :where(.ui-control:not(textarea)) {
+    min-height: 40px;
+  }
+  .admin-matrix :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    box-shadow: 1px 0 var(--color-line);
+    background: var(--color-soft);
+    min-width: 120px;
+    max-width: 168px;
+    overflow-wrap: anywhere;
+  }
+  .admin-matrix td:first-child {
+    background: var(--color-surface);
+  }
+  .admin-main .admin-list-panel {
+    padding: 0;
+    overflow: hidden;
+  }
+  .admin-list-panel > .admin-filters {
+    padding: 16px var(--admin-inset);
+  }
+
+  @container (width >= 36rem) {
+    .admin-list-panel .admin-records :is(th, td):first-child {
+      padding-inline-start: var(--admin-inset);
+      min-width: 144px;
+    }
+    .admin-list-panel .admin-records :is(th, td):last-child {
+      padding-inline-end: var(--admin-inset);
+    }
+    .admin-table.admin-pinned :is(th, td):last-child {
+      position: sticky;
+      right: 0;
+      text-align: right;
+      background-color: var(--color-surface);
+      box-shadow: -1px 0 var(--color-line);
+    }
+    .admin-table.admin-pinned th:last-child {
+      background-color: var(--color-soft);
+    }
+  }
+  .admin-table td .row-name {
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .admin-table td .row-name:hover {
+    color: var(--color-brand-700);
+    text-decoration: underline;
+  }
+
+  @media (max-width: 639px) {
+    .admin-main {
+      --admin-inset: 16px;
+      --section-space: 16px;
+    }
+    .admin-main .admin-actions {
+      width: 100%;
+    }
+    .admin-main .admin-actions > :is(button, a) {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+    .admin-main .admin-actions > :is(button, a):last-child:nth-child(3) {
+      flex-basis: 100%;
+    }
+    .admin-main .admin-actions :where(button, a:not(:has(button))) {
+      min-height: 44px;
+      padding-inline: 10px;
+    }
+    .admin-main .admin-search {
+      max-width: none;
+      flex-basis: 100%;
+    }
+    .admin-main :is(.admin-filters, .ui-pills) > button {
+      flex-grow: 1;
+      justify-content: center;
+      min-height: 44px;
+    }
+    .admin-main .admin-filters > select {
+      flex-grow: 1;
+      min-height: 44px;
+    }
+    .admin-main .ui-stat {
+      padding: 12px;
+    }
+    .admin-main .ui-stat .num {
+      font-size: clamp(16px, 14cqi, 22px);
+    }
+    .admin-main .ui-stat .stat-label {
+      font-size: 12px;
+      line-height: 16px;
+    }
+    .admin-main .ui-card:is(.p-5, .p-6) {
+      padding: 16px;
+    }
+    .admin-main :where(button:not([role="switch"])) {
+      max-width: 100%;
+    }
+    .admin-main :where(input, select, textarea).ui-control {
+      font-size: 16px;
+    }
+    body:has(.admin-main) .dialog-panel {
+      --panel-gutter: 16px;
+      --panel-space: 16px;
+    }
+    .admin-form-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .admin-form-section + .admin-form-section {
+      margin-top: 16px;
+    }
+  }
+  @media (max-height: 660px) {
+    body:has(.admin-main) .dialog-panel {
+      --panel-space: 12px;
+    }
+  }
+
+  /* Cùng một DOM trên điện thoại, không nhân đôi ô nhập hoặc nút thao tác. */
+  @container (width < 36rem) {
+    .admin-records,
+    .admin-records tbody {
+      display: block;
+      min-width: 0;
+      width: 100%;
+    }
+    .admin-records thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    .admin-records tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 16px;
+      padding: 16px;
+      border-top: 1px solid var(--color-line);
+      align-items: start;
+    }
+    .admin-records tbody tr > td:nth-child(n) {
+      display: block;
+      min-width: 0;
+      height: auto;
+      padding: 0;
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      border: 0;
+      line-height: 20px;
+    }
+    .admin-records tbody tr > td:first-child,
+    .admin-records td[data-label=""],
+    .admin-records td:has(:is(input, select, textarea):not([type="checkbox"], [type="radio"])) {
+      grid-column: 1/-1;
+    }
+    .admin-records tbody tr > td:first-child {
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .admin-records td[data-label]:not(:first-child):not([data-label=""])::before {
+      content: attr(data-label);
+      display: block;
+      font-weight: 400;
+      color: var(--color-subtle);
+      font-size: 12px;
+      line-height: 16px;
+      margin-bottom: 4px;
+    }
+    .admin-records td:empty::after {
+      content: "—";
+      color: var(--color-subtle);
+    }
+    .admin-records td[data-label=""]:empty {
+      display: none;
+    }
+    .admin-records td :where(button, input, select):not([role="switch"]) {
+      max-width: 100%;
+      white-space: normal;
+    }
+    .admin-records td .ui-control {
+      width: 100%;
+    }
+  }
+
+  .admin-main .admin-period > .ui-field {
+    flex: 1 1 148px;
+    max-width: 216px;
+  }
+  .admin-main .admin-period > button {
+    min-height: 40px;
+  }
+  .admin-main .admin-table-wrap {
+    position: relative;
+    max-width: 100%;
+  }
+  .admin-main .admin-table tr[aria-selected="true"] {
+    background-color: var(--color-brand-50);
+  }
+  .admin-main .admin-matrix :is(td, th)[colspan] {
+    position: static;
+    max-width: none;
+    background-color: var(--color-soft);
+    box-shadow: none;
+  }
+  .admin-main .admin-matrix :is(td, th):not(:first-child) {
+    text-align: center;
+  }
+  .admin-main .admin-table tbody td button:focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  .admin-main .admin-select-table :is(th, td):first-child {
+    min-width: 0;
+    width: 48px;
+    padding-inline-end: 2px;
+  }
+  .admin-select-table td:nth-child(2) {
+    min-width: 190px;
+    max-width: 360px;
+  }
+  .admin-select-table td:last-child {
+    white-space: nowrap;
+  }
+  .admin-main .admin-select-table button {
+    max-width: 100%;
+  }
+  .admin-main .admin-select-table th:nth-child(2) {
+    text-align: left;
+  }
+  .admin-main .ui-stat .num {
+    overflow-wrap: normal;
+  }
+  .admin-main
+    :where(.overflow-x-auto, .overflow-auto)
+    > table:not(.admin-table, .sr-only)
+    :where(th, td):not(:first-child) {
+    padding-inline-start: 12px;
+  }
+  .admin-main
+    :where(.overflow-x-auto, .overflow-auto)
+    > table:not(.admin-table, .sr-only)
+    :where(th, td):not(:last-child) {
+    padding-inline-end: 12px;
+  }
+  @media (max-width: 639px) {
+    .admin-main .admin-actions:has(> button:nth-of-type(3)) > button:last-child {
+      flex-basis: 100%;
+    }
+    .admin-main .admin-filters > .ui-pills {
+      width: 100%;
+    }
+    .admin-main .admin-period > .ui-field {
+      max-width: none;
+    }
+    .admin-main .admin-period > button {
+      flex-grow: 1;
+    }
+    .admin-main .admin-table td .row-name {
+      min-height: 36px;
+    }
+    body:has(.admin-main) .admin-entry .grid.grid-cols-2:has(> .ui-field) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    body:has(.admin-main) .admin-entry .grid.grid-cols-2:has(> .ui-field) > .col-span-2 {
+      grid-column: 1/-1;
+    }
+  }
+  @media (max-width: 359px) {
+    .admin-main .grid.grid-cols-2:has(> .ui-stat) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container (width < 42rem) {
+    .admin-select-table,
+    .admin-select-table :is(thead, tbody) {
+      display: block;
+    }
+    .admin-select-table tr {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+      gap: 12px 8px;
+      padding: 16px;
+      border-top: 1px solid var(--color-line);
+    }
+    .admin-select-table thead tr {
+      padding-block: 10px;
+      background: var(--color-soft);
+    }
+    .admin-select-table thead th:nth-child(n + 3) {
+      width: 1px;
+      height: 1px;
+      position: absolute;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .admin-main .admin-select-table tr > :is(th, td):nth-child(n) {
+      padding: 0;
+      min-width: 0;
+      max-width: none;
+      border: 0;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .admin-select-table tr > :nth-child(2) {
+      grid-column: 2/-1;
+    }
+    .admin-select-table tbody tr > :nth-child(2n + 3) {
+      grid-column: 2;
+    }
+    .admin-select-table tr > td[data-number] {
+      text-align: left;
+    }
+    .admin-select-table tr > :last-child {
+      justify-self: start;
+    }
+    .admin-select-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--color-subtle);
+      margin-bottom: 4px;
+    }
+  }
+}

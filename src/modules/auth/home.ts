@@ -1,11 +1,17 @@
-import { P, type Grants } from "./permissions";
+import { isAdmin, isPosOnly, P, type Grants } from "./permissions";
 
-// Trang chủ theo vai trò (0.8.1): người quản trị hệ thống (chủ quán) vào trang Quản lý,
-// người bán hàng vào màn thu ngân, bếp vào màn bếp. Từ trang Quản lý có nút mở màn thu ngân.
-export function homePathFor(grants: Grants): string {
-  if (grants[P.SYSTEM] === "ALL") return "/quan-ly";
-  if (grants[P.PAYMENT] || grants[P.ORDER]) return "/thu-ngan";
-  if (grants[P.KITCHEN]) return "/bep";
-  if (grants[P.SYSTEM] || grants[P.MENU] || grants[P.REPORT]) return "/quan-ly";
+// /phuc-vu là tên màn hình trong Flutter. Không có trang web cho vai trò này.
+export function homePathFor({
+  roleCode,
+  grants,
+}: {
+  roleCode: string | null;
+  grants: Grants;
+}): string {
+  if (isAdmin(roleCode)) return "/quan-ly";
+  if (roleCode === "WAITER") return grants[P.ORDER] ? "/phuc-vu" : "/khong-co-quyen";
+  if (roleCode === "KITCHEN") return grants[P.KITCHEN] ? "/bep" : "/khong-co-quyen";
+  if (grants[P.ORDER]) return "/thu-ngan";
+  if (!isPosOnly(roleCode) && grants[P.KITCHEN]) return "/bep";
   return "/khong-co-quyen";
 }

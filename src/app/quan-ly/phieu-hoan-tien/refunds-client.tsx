@@ -1,5 +1,7 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
+import { Grid } from "@/components/admin/data-table";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Download, Printer, Search } from "lucide-react";
@@ -8,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Notice, Stat } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useApi } from "@/lib/client/use-api";
@@ -186,8 +188,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
           {preset === "custom" && shown ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-subtle">Ngày bán hàng từ</span>
-              <Input
-                type="date"
+              <DateInput
                 value={shown.from}
                 max={data?.today}
                 onChange={(e) => e.target.value && setRange({ ...shown, from: e.target.value })}
@@ -195,8 +196,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                 aria-label="Từ ngày"
               />
               <span className="text-subtle">đến</span>
-              <Input
-                type="date"
+              <DateInput
                 value={shown.to}
                 max={data?.today}
                 onChange={(e) => e.target.value && setRange({ ...shown, to: e.target.value })}
@@ -220,56 +220,64 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
             Lập phiếu hoàn từ chi tiết hóa đơn ở trang Hóa đơn và ca.
           </Empty>
         ) : (
-          <div className="thin-scroll mt-3 overflow-x-auto">
-            <table className="w-full min-w-[1100px] text-sm">
-              <thead>
-                <tr className="border-y border-line-soft bg-[#faf9f6] text-left text-xs whitespace-nowrap text-subtle">
-                  <th className="px-5 py-2.5 font-semibold">Phiếu</th>
-                  <th className="px-3 py-2.5 font-semibold">Hóa đơn gốc</th>
-                  <th className="px-3 py-2.5 font-semibold">Thời gian</th>
-                  <th className="px-3 py-2.5 font-semibold">Món hoàn</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Số tiền</th>
-                  <th className="px-3 py-2.5 font-semibold">Hoàn bằng</th>
-                  <th className="px-3 py-2.5 font-semibold">Người làm</th>
-                  <th className="px-3 py-2.5 font-semibold">Duyệt</th>
-                  <th className="px-3 py-2.5 font-semibold">Lý do</th>
-                  <th className="px-5 py-2.5 font-semibold">Hóa đơn điện tử</th>
+          <div className="mt-3 min-w-0">
+            <Grid
+              labels={[
+                "Phiếu",
+                "Hóa đơn gốc",
+                "Thời gian",
+                "Món hoàn",
+                "Số tiền",
+                "Hoàn bằng",
+                "Người làm",
+                "Duyệt",
+                "Lý do",
+                "Hóa đơn điện tử",
+              ]}
+              numeric={[4]}
+            >
+              {data.rows.map((r) => (
+                <tr
+                  key={r.id}
+                  onClick={() => setSelected(r)}
+                  className="cursor-pointer border-b border-line-soft align-top last:border-0"
+                >
+                  <td className="font-semibold whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="row-name text-brand-700"
+                      aria-label={"Xem phiếu hoàn " + r.code}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(r);
+                      }}
+                    >
+                      {r.code}
+                    </button>
+                  </td>
+                  <td className="whitespace-nowrap">{r.orderCode}</td>
+                  <td className="num whitespace-nowrap">
+                    {multiDay ? `${formatShortDate(r.at)} ` : ""}
+                    {formatTime(r.at)}
+                  </td>
+                  <td className="max-w-[260px] px-3 py-3">{r.summary}</td>
+                  <td className="num text-right font-semibold whitespace-nowrap text-danger-700">
+                    −{formatMoney(r.amount)}
+                  </td>
+                  <td className="whitespace-nowrap">{r.method}</td>
+                  <td className="whitespace-nowrap">{r.by}</td>
+                  <td className="whitespace-nowrap">{r.approvedBy ?? "—"}</td>
+                  <td className="max-w-[220px] text-ink-2">{r.reason}</td>
+                  <td>
+                    {r.einvoice.state === "none" ? (
+                      <span className="text-subtle">—</span>
+                    ) : (
+                      <Badge tone={EINVOICE_STATE_TONE[r.einvoice.state]}>{r.einvoice.label}</Badge>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    onClick={() => setSelected(r)}
-                    className="cursor-pointer border-b border-line-soft align-top last:border-0 hover:bg-[#fbfaf7]"
-                  >
-                    <td className="px-5 py-3 font-semibold whitespace-nowrap">{r.code}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{r.orderCode}</td>
-                    <td className="num px-3 py-3 whitespace-nowrap">
-                      {multiDay ? `${formatShortDate(r.at)} ` : ""}
-                      {formatTime(r.at)}
-                    </td>
-                    <td className="max-w-[260px] px-3 py-3">{r.summary}</td>
-                    <td className="num px-3 py-3 text-right font-semibold whitespace-nowrap text-danger-700">
-                      −{formatMoney(r.amount)}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">{r.method}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{r.by}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{r.approvedBy ?? "—"}</td>
-                    <td className="max-w-[220px] px-3 py-3 text-ink-2">{r.reason}</td>
-                    <td className="px-5 py-3">
-                      {r.einvoice.state === "none" ? (
-                        <span className="text-subtle">—</span>
-                      ) : (
-                        <Badge tone={EINVOICE_STATE_TONE[r.einvoice.state]}>
-                          {r.einvoice.label}
-                        </Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </Grid>
           </div>
         )}
       </Card>

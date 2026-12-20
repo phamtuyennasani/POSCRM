@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { ensureSeed, userId, ensureOpenShift, noParams, request } from "./helpers";
 import { GET as reportShifts } from "@/app/api/reports/shifts/route";
 import { createSession, newToken, hashToken } from "@/modules/auth/session";
-import { addItems, openOrder, sendToKitchen } from "@/modules/orders/orders";
+import { addItems, openOrder, sendToKitchen, serveItem, returnItem } from "@/modules/orders/orders";
 import { createCategory } from "@/modules/menu/categories";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 import { transferContent } from "@/modules/payments/vietqr";
@@ -149,6 +149,24 @@ it("5.4.4 chọn báo bếp ngay vẫn chỉ tạo một phiếu khi khách gử
     expect(await prisma.kitchenTicket.count({ where: { orderId } })).toBe(count);
   } finally {
     await policy(false);
+  }
+});
+it("khách QR thấy món lấy trực tiếp chờ mang ra, chỉ hiện đã ra sau khi giao", async () => {
+  await prisma.product.update({ where: { id: p }, data: { kitchenHidden: true } });
+  try {
+    const token = newToken();
+    await send(token);
+    const { id } = await get(token);
+    await resolveRequest(a(), { id, reasons: [null] });
+    expect((await requestStatus(token)).lines[0].status).toBe("READY");
+    const req = await get(token);
+    const [line] = req.lines as unknown as { itemId: string }[];
+    await serveItem(a(), req.orderId!, null, line.itemId);
+    expect((await requestStatus(token)).lines[0].status).toBe("SERVED");
+    await returnItem(a(), req.orderId!, null, line.itemId, 1);
+    expect((await requestStatus(token)).lines[0].status).toBe("RETURNED");
+  } finally {
+    await prisma.product.update({ where: { id: p }, data: { kitchenHidden: false } });
   }
 });
 it("T5.9 món đã hết tự ẩn và bị từ chối", async () => {

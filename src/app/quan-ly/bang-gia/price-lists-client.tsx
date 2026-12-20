@@ -1,4 +1,6 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
+import { useConfirm } from "@/components/ui/confirm";
 
 import { memo, useCallback, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
@@ -63,6 +65,7 @@ const scopeOf = (l: PriceListScope): PriceListScope => ({
 
 // Trang "Kênh bán, bảng giá" (2.6.1 đến 2.6.3, KE-HOACH 5.3)
 export function PriceListsClient({ initial }: { initial: PriceListPage }) {
+  const ask = useConfirm();
   const [data, setData] = useState(initial);
   const first = initial.lists[0];
   const [draft, setDraft] = useState<PriceListScope | null>(first ? scopeOf(first) : null);
@@ -101,9 +104,17 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
     return next;
   }, []);
 
-  function open(l: PriceListScope | null) {
+  async function open(l: PriceListScope | null) {
     if (l?.id === draft?.id) return;
-    if (dirty && !window.confirm("Bảng giá đang mở có thay đổi chưa lưu. Bỏ các thay đổi đó?"))
+    if (
+      dirty &&
+      !(await ask({
+        title: "Bỏ thay đổi chưa lưu?",
+        message: `Bảng giá đang mở có thay đổi chưa lưu. Nếu tiếp tục, các thay đổi đó sẽ bị mất.`,
+        action: "Bỏ thay đổi",
+        danger: true,
+      }))
+    )
       return;
     setDraft(l ? scopeOf(l) : null);
     setCells({});
@@ -147,9 +158,12 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
   async function remove() {
     if (!saved) return open(null);
     if (
-      !window.confirm(
-        `Xóa bảng giá "${saved.name}" và ${saved.itemCount} giá riêng? Món đã gọi giữ nguyên giá.`,
-      )
+      !(await ask({
+        title: "Xóa bảng giá?",
+        message: `Xóa “${saved.name}” và ${saved.itemCount} giá riêng. Món đã gọi giữ nguyên giá.`,
+        action: "Xóa bảng giá",
+        danger: true,
+      }))
     )
       return;
     setBusy(true);
@@ -327,15 +341,13 @@ function ScopeForm({
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Hiệu lực từ ngày">
-          <Input
-            type="date"
+          <DateInput
             value={draft.dateFrom ?? ""}
             onChange={(e) => set({ dateFrom: e.target.value || null })}
           />
         </Field>
         <Field label="Đến hết ngày">
-          <Input
-            type="date"
+          <DateInput
             value={draft.dateTo ?? ""}
             onChange={(e) => set({ dateTo: e.target.value || null })}
           />

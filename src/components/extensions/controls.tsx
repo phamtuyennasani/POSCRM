@@ -30,7 +30,7 @@ export function Seats({ product, close }: { product: CatalogProduct; close: () =
     >
       <Field label="Số khách">
         <Input
-          autoFocus
+          data-autofocus
           name="quantity"
           type="number"
           min={1}
@@ -47,7 +47,7 @@ function local(t: number) {
   return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 export function ServiceControls({ line }: { line: OrderLine }) {
-  const { mutate, can, catalog, order } = usePos();
+  const { mutate, can, catalog, order, kitchenScreen } = usePos();
   const { timer, buffet } = line,
     now = useClock();
   const [index, choose] = useState<number | null>(null),
@@ -148,7 +148,7 @@ export function ServiceControls({ line }: { line: OrderLine }) {
           {index !== null && (
             <Modal
               title="Gọi món trong vé"
-              label="Gửi bếp"
+              label={kitchenScreen ? "Gửi bếp" : "Chốt món"}
               close={() => choose(null)}
               busy={busy}
               submit={async (f) =>

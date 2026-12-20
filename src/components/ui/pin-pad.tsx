@@ -21,7 +21,7 @@ export function PinDots({
         <span
           key={i}
           className={cn(
-            "h-[18px] w-[18px] rounded-full border-2",
+            "size-4 rounded-full border-2",
             error ? "border-danger-700" : "border-brand-700",
             i < filled && (error ? "bg-danger-700" : "bg-brand-700"),
           )}
@@ -72,12 +72,12 @@ export function PinPad({
 
   const key = cn(
     "flex items-center justify-center rounded-[12px] border border-line-2 bg-white font-semibold text-ink active:bg-sunk disabled:opacity-50",
-    size === "lg" ? "h-[60px] w-[76px] text-[24px] short:h-[50px]" : "h-12 w-16 text-xl",
+    size === "lg" ? "h-[60px] w-[76px] text-[24px] short:h-[52px]" : "h-12 w-16 text-xl",
   );
   const press = (d: string) => value.length < maxLength && onChange(value + d);
   return (
     <div
-      className="grid grid-cols-3 justify-center gap-2.5 short:gap-2"
+      className="grid grid-cols-3 justify-center gap-2"
       style={{ gridTemplateColumns: `repeat(3, ${size === "lg" ? 76 : 64}px)` }}
     >
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (

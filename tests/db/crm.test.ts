@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, expect, it } from "vitest";
+import { beforeAll, afterAll, afterEach, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { saveArea, bulkCreateTables } from "@/modules/tables/tables";
 import { createCategory } from "@/modules/menu/categories";
@@ -8,14 +8,24 @@ import { splitOrder } from "@/modules/orders/table-ops";
 import { getOrder } from "@/modules/orders/queries";
 import { setOrderDiscount } from "@/modules/orders/discounts";
 import { deletePriceList, savePriceList, savePriceItems } from "@/modules/price-lists/price-lists";
-import { collectPayment, voidPayment } from "@/modules/payments/payments";
+import {
+  collectPayment,
+  completeOrder,
+  receiptDoc,
+  voidPayment,
+} from "@/modules/payments/payments";
+import { billDataFromView } from "@/modules/orders/bill";
+import { billDoc } from "@/modules/printing/docs";
+import { getTemplateOptions, storeInfo } from "@/modules/printing/template-service";
+import { applyCredit, receiveCredit } from "@/modules/guest/credit";
+import { transferContent } from "@/modules/payments/vietqr";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 import { createCustomer, setOrderCustomer } from "@/modules/payments/customers";
 import { adjust, cashMovement, accountInfo } from "@/modules/crm/accounts";
 import { book, bookingSchema } from "@/modules/crm/reservations";
 import { managePromo, campaignSchema } from "@/modules/crm/promotions";
 import { choiceSchema } from "@/modules/crm/discounts";
-import { saveSetup, setupSchema, member } from "@/modules/crm/profiles";
+import { detail, saveSetup, setupSchema, member } from "@/modules/crm/profiles";
 import { overview, campaigns } from "@/modules/crm/reports";
 import { workbook, importExcel } from "@/modules/crm/excel";
 import { createRefund } from "@/modules/refunds/refunds";
@@ -43,6 +53,19 @@ const pay = (
     openDrawer: false,
   });
 const account = () => accountInfo(branchId, customerId);
+const noPrint = { print: false, openDrawer: false };
+const billLines = (doc: Awaited<ReturnType<typeof receiptDoc>>) =>
+  doc.blocks.flatMap((b) =>
+    b.type === "text" ? [b.text] : b.type === "row" ? [`${b.left} | ${b.right}`] : [],
+  );
+async function provisional(id: string) {
+  return billDoc(
+    "PROVISIONAL",
+    billDataFromView(await view(id)),
+    await getTemplateOptions(branchId, "PROVISIONAL"),
+    await storeInfo(branchId),
+  );
+}
 const setup = (cmd: unknown) => saveSetup(actor, setupSchema.parse(cmd));
 const program = (cmd: unknown) => managePromo(actor, campaignSchema.parse(cmd));
 const booking = (cmd: unknown) => book(actor, bookingSchema.parse(cmd), null);
@@ -80,12 +103,10 @@ beforeAll(async () => {
   tableId = (await prisma.diningTable.findFirstOrThrow({ where: { areaId: area.id } })).id;
   cash = (await ensurePaymentMethods(branchId)).find((m) => m.kind === "CASH")!.id;
   customerId = (await createCustomer(actor, { name: "Thử CRM", phone: "0909900001" })).id;
-  await setup({ action: "policy", data: { enabled: true, minPoints: 1, debtEnabled: true } });
-  await setup({
-    action: "customer",
-    id: customerId,
-    data: { name: "Thử CRM", phone: "0909900001", debtLimit: 50000 },
-  });
+  await setup({ action: "policy", data: { enabled: true, minPoints: 1 } });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 afterAll(async () => {
   if (!actor) return;
@@ -99,7 +120,7 @@ it("T3.1 cộng và hoàn theo sổ, không dùng cấu hình mới cho đơn c�
   expect((await account()).points).toBe(10);
   await setup({
     action: "policy",
-    data: { enabled: true, earnEvery: 25000, minPoints: 1, debtEnabled: true },
+    data: { enabled: true, earnEvery: 25000, minPoints: 1 },
   });
   await createRefund(actor, null, {
     orderId: id,
@@ -185,7 +206,20 @@ it("T3.8 tách tự tính lại, T3.9 hoàn theo giá đã giảm", async () => 
   expect(refund.amount).toBe(80000);
   await program({ action: "toggle", id: p.id, active: false });
 });
+async function enableDebt() {
+  vi.stubEnv("POS_CUSTOMER_DEBT_ENABLED", "true");
+  await setup({
+    action: "policy",
+    data: { enabled: true, earnEvery: 25000, minPoints: 1, debtEnabled: true },
+  });
+  await setup({
+    action: "customer",
+    id: customerId,
+    data: { name: "Thử CRM", phone: "0909900001", debtLimit: 50000 },
+  });
+}
 it("T3.10 hạn mức nợ và thu nợ có phiếu", async () => {
+  await enableDebt();
   const id = await sale();
   await expect(pay(id, 60000, "DEBT")).rejects.toThrow(/hạn mức/);
   await pay(id, 40000, "DEBT");
@@ -199,6 +233,7 @@ it("T3.10 hạn mức nợ và thu nợ có phiếu", async () => {
   expect((await account()).debt).toBe(10000);
 });
 it("T3.11 bán và nạp không tăng doanh thu, trừ đúng thẻ", async () => {
+  vi.stubEnv("POS_PREPAID_CARD_ENABLED", "true");
   const sales = (await overview(branchId)).stats.sales;
   for (const kind of ["SELL", "TOPUP"] as const)
     await cashMovement(actor, { kind, customerId, amount: 60000, code: "VIP1" }, null);
@@ -209,7 +244,65 @@ it("T3.11 bán và nạp không tăng doanh thu, trừ đúng thẻ", async () =
   expect((await account()).cards[0].balance).toBe(20000);
   expect((await overview(branchId)).stats.sales).toBe(sales + 100000);
 });
+it("Tắt công nợ và thẻ không tạo phiếu hay khoản thu mới, vẫn đảo được giao dịch cũ", async () => {
+  await enableDebt();
+  vi.stubEnv("POS_PREPAID_CARD_ENABLED", "true");
+  const code = "VIP-OFF";
+  await cashMovement(actor, { customerId, kind: "SELL", code, amount: 50000 }, null);
+  const initial = await account();
+  const card = initial.cards.find((c) => c.code === code)!;
+  const id = await sale();
+  await pay(id, 5000, "DEBT");
+  await pay(id, 5000, "PREPAID", card.id);
+  const previous = (await view(id)).payments;
+  const vouchers = await prisma.cashTransaction.count({ where: { branchId } });
+  vi.stubEnv("POS_CUSTOMER_DEBT_ENABLED", "false");
+  expect((await account()).cards.find((c) => c.code === code)?.balance).toBe(45000);
+  await expect(pay(id, 5000, "DEBT")).rejects.toThrow(/công nợ khách hàng đang tắt/);
+  await expect(
+    cashMovement(actor, { customerId, kind: "REPAY", amount: 1000, code: "" }, null),
+  ).rejects.toThrow(/đang tắt/);
+  await expect(
+    adjust(actor, { customerId, kind: "DEBT", amount: 1000, reason: "Thử" }, null),
+  ).rejects.toThrow(/đang tắt/);
+  vi.stubEnv("POS_PREPAID_CARD_ENABLED", "false");
+  for (const kind of ["SELL", "TOPUP"] as const)
+    await expect(
+      cashMovement(actor, { customerId, kind, amount: 1000, code }, null),
+    ).rejects.toThrow(/thẻ trả trước đang tắt/);
+  await expect(pay(id, 5000, "PREPAID", card.id)).rejects.toThrow(/thẻ trả trước đang tắt/);
+  expect(await account()).toMatchObject({
+    debt: 0,
+    limit: 0,
+    cards: [],
+    policy: { debtEnabled: false },
+  });
+  expect((await view(id)).payments).toEqual(previous);
+  expect(await prisma.cashTransaction.count({ where: { branchId } })).toBe(vouchers);
+  await setup({
+    action: "customer",
+    id: customerId,
+    data: { name: "Thử CRM", phone: "0909900001", debtLimit: 0 },
+  });
+  await setup({ action: "policy", data: { ...initial.policy, debtEnabled: false } });
+  const old = await detail(branchId, customerId);
+  expect(old.customer).toMatchObject({ debt: initial.debt + 5000, debtLimit: 50000 });
+  expect(old.cards.find((c) => c.id === card.id)?.balance).toBe(45000);
+  for (const entry of previous) await voidPayment(actor, id, entry.id, null, "Đổi hình thức", null);
+  await paid(id, 100000);
+  vi.stubEnv("POS_CUSTOMER_DEBT_ENABLED", "true");
+  expect(await account()).toMatchObject({
+    debt: initial.debt,
+    limit: 50000,
+    cards: [],
+    policy: { debtEnabled: true },
+  });
+  vi.stubEnv("POS_PREPAID_CARD_ENABLED", "true");
+  expect((await account()).cards.find((c) => c.id === card.id)?.balance).toBe(50000);
+});
 it("T3.12 chống trùng lịch khi đặt đồng thời và hoàn cọc, giữ một phần", async () => {
+  // Báo cáo cộng cả các phiếu hủy đã có trong chi nhánh.
+  const keptBefore = (await overview(branchId)).stats.kept;
   const input = {
     action: "book",
     customerId,
@@ -225,7 +318,8 @@ it("T3.12 chống trùng lịch khi đặt đồng thời và hoàn cọc, giữ
   await booking({ action: "cancel", id: b.id, keep: 10000, reason: "Khách hủy" });
   const rows = await prisma.reservationDeposit.findMany({ where: { reservationId: b.id } });
   expect(rows.find((r) => r.kind === "RETURN")?.amount).toBe(-40000);
-  expect((await overview(branchId)).stats.kept).toBe(10000);
+  expect(rows.filter((r) => r.kind === "KEEP").map((r) => r.amount)).toEqual([10000]);
+  expect((await overview(branchId)).stats.kept - keptBefore).toBe(10000);
 });
 it("T3.13 đặt có cọc, nhận món nháp, áp mã, điểm và thu số còn lại", async () => {
   const b = await booking({
@@ -248,16 +342,126 @@ it("T3.13 đặt có cọc, nhận món nháp, áp mã, điểm và thu số cò
   });
   await choose(id, "SALE10");
   await adjust(actor, { customerId, amount: 10, kind: "POINTS", reason: "Thử" }, null);
-  await expect(paid(id, 1000)).rejects.toThrow(/cọc/);
+  expect((await view(id)).depositInfo.due).toBe(70000);
+  expect(billLines(await provisional(id))).toEqual(
+    expect.arrayContaining(["Đã đặt cọc | 20.000", "CÒN PHẢI TRẢ | 70.000đ"]),
+  );
+  await expect(paid(id, 71000)).rejects.toThrow(/70.000/);
   await expect(pay(id, 10000, "DEPOSIT")).rejects.toThrow(/cọc/);
-  await pay(id, 20000, "DEPOSIT");
-  expect((await view(id)).deposit).toBe(0);
+  await expect(completeOrder(actor, id, null, noPrint)).rejects.toThrow(/70.000/);
+  expect((await view(id)).payments).toHaveLength(0);
   await pay(id, 10000, "POINTS");
+  const partial = await view(id);
+  expect(partial.deposit).toBe(0);
+  expect(partial.totals.paidTotal).toBe(30000);
+  expect(partial.depositInfo).toMatchObject({ applied: 20000, paidOther: 10000, due: 60000 });
+  expect(billLines(await provisional(id))).toEqual(
+    expect.arrayContaining([
+      "Đã đặt cọc | 20.000",
+      "Đã trả thêm | 10.000",
+      "CÒN PHẢI TRẢ | 60.000đ",
+    ]),
+  );
   await paid(id, 60000);
   const o = await view(id);
   expect(o.totals.total).toBe(90000);
   expect(o.totals.paidTotal).toBe(90000);
   expect(o.status).toBe("COMPLETED");
+  expect(o.payments.filter((p) => p.kind === "DEPOSIT")).toHaveLength(1);
+  for (const reprint of [false, true]) {
+    const lines = billLines(await receiptDoc(branchId, id, reprint));
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "TỔNG HÓA ĐƠN | 90.000",
+        "Đã đặt cọc | 20.000",
+        "CÒN PHẢI TRẢ | 70.000đ",
+        "Tiền mặt | 60.000",
+        "ĐÃ THANH TOÁN ĐỦ",
+      ]),
+    );
+    expect(lines.filter((l) => l.includes("20.000"))).toHaveLength(1);
+  }
+});
+
+async function withDeposit(deposit: number, extra = 0) {
+  const b = await booking({
+    action: "book",
+    customerId,
+    tableId,
+    startAt: new Date().toISOString(),
+    duration: 60,
+    guests: 2,
+    deposit,
+    items: [{ productId, quantity: 1 }],
+  });
+  if (extra) await booking({ action: "deposit", id: b.id, method: "CASH", amount: extra });
+  const { orderId } = await booking({ action: "arrive", id: b.id });
+  return orderId!;
+}
+
+it("Cộng các lần đặt cọc vừa đủ, hoàn tất hai lần cùng mã chỉ trừ một lần", async () => {
+  const id = await withDeposit(75000, 25000);
+  const o = await view(id);
+  expect(o.depositInfo).toMatchObject({ received: 100000, due: 0, excess: 0 });
+  await expect(paid(id, 1)).rejects.toThrow(/thu đủ/);
+  for (let i = 0; i < 2; i++)
+    await completeOrder(actor, id, o.version, noPrint, "complete-deposit-" + id);
+  const done = await view(id);
+  expect(done.status).toBe("COMPLETED");
+  expect(done.totals.paidTotal).toBe(100000);
+  expect(done.payments).toMatchObject([{ kind: "DEPOSIT", amount: 100000 }]);
+  expect(billLines(await receiptDoc(branchId, id, false))).toContain("CÒN PHẢI TRẢ | 0đ");
+});
+
+it("Hủy khoản thu cuối gỡ phân bổ cọc, chia đều lại chỉ thu trên phần còn thiếu", async () => {
+  const id = await withDeposit(20000);
+  const p = await paid(id, 10000);
+  expect(p.remaining).toBe(70000);
+  const d = (await view(id)).payments.find((x) => x.kind === "DEPOSIT")!;
+  await expect(voidPayment(actor, id, d.id, null, "Nhầm", null)).rejects.toThrow(/khoản thu thêm/);
+  await voidPayment(actor, id, p.paymentId, null, "Nhập nhầm", null);
+  const reset = await view(id);
+  expect(reset.totals.paidTotal).toBe(0);
+  expect(reset.depositInfo).toMatchObject({ received: 20000, pending: 20000, due: 80000 });
+  expect(reset.payments).toHaveLength(0);
+  for (const index of [1, 2]) {
+    const result = await collectPayment(actor, id, null, {
+      methodId: cash,
+      amount: 40000,
+      split: { index, count: 2 },
+      ...noPrint,
+    });
+    expect(result.remaining).toBe(index === 1 ? 40000 : 0);
+  }
+  const done = await view(id);
+  expect(done.status).toBe("COMPLETED");
+  expect(done.payments.filter((p) => p.kind === "DEPOSIT")).toHaveLength(1);
+});
+
+it("Báo có chuyển khoản chỉ khớp số còn lại sau cọc và tự trừ cọc khi xác nhận", async () => {
+  const id = await withDeposit(30000);
+  const o = await view(id);
+  const receive = (amount: number) =>
+    receiveCredit(branchId, {
+      reference: id + "-" + amount,
+      memo: transferContent(o.code),
+      amount,
+      direction: "IN",
+      currency: "VND",
+    });
+  expect((await receive(100000)).status).toBe("UNMATCHED");
+  const credit = await receive(70000);
+  expect(credit.orderId).toBe(id);
+  if (credit.status !== "PAID") await applyCredit(actor, credit.id, id);
+  const done = await view(id);
+  expect(done.status).toBe("COMPLETED");
+  expect(done.payments).toHaveLength(2);
+  expect(done.payments).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: "DEPOSIT", amount: 30000 }),
+      expect.objectContaining({ kind: "BANK", amount: 70000 }),
+    ]),
+  );
 });
 it("Excel chặn nhập lại khách trùng số điện thoại", async () => {
   await expect(importExcel(actor, await workbook(branchId))).rejects.toThrow(/đã có/);
@@ -365,7 +569,13 @@ it("T3.12 cọc nhiều hơn tiền đơn thì hoàn đúng chênh lệch và l�
     items: [{ productId, quantity: 1 }],
   });
   const { orderId } = await booking({ action: "arrive", id: res.id });
-  await pay(orderId!, 100000, "DEPOSIT");
+  expect(billLines(await provisional(orderId!))).toEqual(
+    expect.arrayContaining(["Đã đặt cọc | 130.000", "CÒN PHẢI TRẢ | 0đ", "Hoàn cọc thừa | 30.000"]),
+  );
+  await completeOrder(actor, orderId!, null, noPrint);
+  expect(billLines(await receiptDoc(branchId, orderId!, true))).toEqual(
+    expect.arrayContaining(["Đã đặt cọc | 130.000", "CÒN PHẢI TRẢ | 0đ", "Hoàn cọc thừa | 30.000"]),
+  );
   const returns = await prisma.reservationDeposit.findMany({
     where: { reservationId: res.id, kind: "RETURN" },
   });

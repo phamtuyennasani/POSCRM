@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -104,10 +105,10 @@ export function Assistant({
             >
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Từ ngày">
-                  <Input name="from" type="date" defaultValue={day} required />
+                  <DateInput name="from" defaultValue={day} required />
                 </Field>
                 <Field label="Đến ngày">
-                  <Input name="to" type="date" defaultValue={day} required />
+                  <DateInput name="to" defaultValue={day} required />
                 </Field>
               </div>
               <Field label="Bạn muốn xem số liệu nào?">

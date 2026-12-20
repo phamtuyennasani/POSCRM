@@ -134,7 +134,8 @@ export async function exportProfit(d: Dashboard, p: Profit) {
     "Kết quả",
     ["Khoản mục", d.from + " – " + d.to],
     [
-      ["Doanh thu", p.revenue],
+      ["Doanh thu bán hàng sau hoàn", p.revenue - p.keptDeposits],
+      ["Cọc giữ lại khi hủy đặt bàn", p.keptDeposits],
       ["Giá vốn", -p.cogs],
       ["Phí app", -p.app],
       ["Xuất hủy, nội bộ", -p.waste],

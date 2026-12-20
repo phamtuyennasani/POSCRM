@@ -1,4 +1,5 @@
 "use client";
+import { ShiftDepositDetails } from "./shift-deposits";
 import { minorUnits, foreignText } from "@/modules/extensions/currency";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -76,23 +77,33 @@ export function ShiftChip() {
   const item =
     "flex w-full items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-left text-sm font-semibold text-ink hover:bg-sunk";
   return (
-    <div className="relative" ref={ref}>
+    <div
+      className="relative"
+      ref={ref}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          setOpen(false);
+          ref.current?.querySelector("button")?.focus();
+        }
+      }}
+    >
       <button
         type="button"
         onClick={() => canPay && setOpen((v) => !v)}
-        className="flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] text-white/90 hover:bg-white/15"
+        className="flex h-10 items-center gap-2 rounded-ctl bg-soft px-3 text-[13px] whitespace-nowrap text-ink-2 hover:bg-sunk"
+        aria-expanded={open}
         data-testid="ca-dang-mo"
         title={`${shift.open.name} · ${shift.open.openedBy} mở lúc ${formatTime(shift.open.openedAt)}`}
       >
         <span className="h-2 w-2 rounded-full bg-brand-600" />
         <span className="font-semibold">{shift.open.name.split(" · ")[0]}</span>
-        <span className="hidden text-white/70 xl:inline">
-          · {shift.open.openedBy} · {formatTime(shift.open.openedAt)}
+        <span className="hidden max-w-40 truncate text-subtle 2xl:inline">
+          · {shift.open.openedBy} mở {formatTime(shift.open.openedAt)}
         </span>
-        {canPay ? <ChevronDown size={14} className="text-white/70" /> : null}
+        {canPay ? <ChevronDown size={14} className="text-subtle" /> : null}
       </button>
       {open ? (
-        <div className="absolute top-11 right-0 w-[250px] rounded-[14px] border border-line bg-white p-1.5 text-ink shadow-pop">
+        <div className="pos-popover top-11 right-0 w-[250px] overflow-y-auto p-1.5">
           <div className="px-3 pt-1.5 pb-2 text-xs text-subtle">
             {shift.open.name} · {shift.open.openedBy} mở lúc {formatTime(shift.open.openedAt)}
           </div>
@@ -140,8 +151,7 @@ export function NoShiftBanner() {
     <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-warn-100 bg-warn-50 px-4 py-3 text-sm">
       <Clock size={18} className="text-warn-900" />
       <span className="min-w-0 flex-1">
-        <b className="text-warn-900">Chưa mở ca.</b> Vẫn mở bàn, gọi món, gửi bếp được; mở ca để thu
-        tiền.
+        <b className="text-warn-900">Chưa mở ca.</b> Vẫn mở bàn và gọi món được. Mở ca để thu tiền.
       </span>
       <Button size="sm" variant="primary" onClick={() => setDialog({ kind: "shift-open" })}>
         Mở ca
@@ -223,12 +233,13 @@ export function OpenShiftDialog({ then, onClose }: { then?: "payment"; onClose: 
             aria-label="Tiền mặt đầu ca"
           />
         </Field>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {quick.map((v) => (
             <button
               key={v}
               type="button"
               onClick={() => setAmount(v)}
+              aria-pressed={amount === v}
               className={cn(
                 "num h-11 rounded-[11px] border text-sm font-semibold",
                 amount === v
@@ -437,7 +448,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
   const quick = [50_000, 100_000, 150_000, 200_000, 500_000];
   const chip = (on: boolean) =>
     cn(
-      "h-10 rounded-full border px-3.5 text-sm font-semibold",
+      "min-h-11 rounded-ctl border px-2 py-2 text-[13px] font-semibold",
       on ? "border-brand-700 bg-brand-700 text-white" : "border-line-2 bg-white hover:bg-sunk",
     );
 
@@ -448,10 +459,27 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
       size="xl"
       title="Phiếu thu · chi nhanh trong ca"
       description={shift.open ? `${shift.open.name} · ${shift.open.openedBy}` : undefined}
+      footer={
+        <>
+          <Button variant="ghost" size="lg" onClick={onClose}>
+            Đóng
+          </Button>
+          <Button
+            variant="primary"
+            size="lg"
+            loading={busy}
+            disabled={!!blocked}
+            onClick={() => void save()}
+            data-testid="luu-phieu"
+          >
+            {blocked ?? `Lưu${print ? " và in" : ""} ${CASH_KIND_LABEL[kind].toLowerCase()}`}
+          </Button>
+        </>
+      }
     >
-      <div className="flex flex-wrap gap-5">
-        <div className="flex min-w-0 flex-[3_1_420px] flex-col gap-4">
-          <div className="flex w-fit rounded-[12px] bg-sunk-2 p-1" role="tablist">
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="grid grid-cols-2 rounded-xl bg-sunk p-1" role="tablist">
             {(["OUT", "IN"] as const).map((k) => (
               <button
                 key={k}
@@ -460,7 +488,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
                 aria-selected={kind === k}
                 onClick={() => switchKind(k)}
                 className={cn(
-                  "flex h-10 items-center gap-1.5 rounded-[9px] px-4 text-[15px] font-semibold",
+                  "flex h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold",
                   kind === k ? "bg-white text-ink shadow-sm" : "text-subtle",
                 )}
               >
@@ -471,11 +499,12 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-col gap-2">
             <span className="text-sm font-bold">Loại {CASH_KIND_LABEL[kind].toLowerCase()}</span>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid auto-rows-fr grid-cols-2 gap-2">
               {CASH_CATEGORIES[kind].map((c) => (
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={category === c}
                   className={chip(category === c)}
                   onClick={() => setCategory(c)}
                 >
@@ -484,7 +513,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="@container flex flex-col gap-2">
             <span className="text-sm font-bold">Số tiền</span>
             <MoneyInput
               value={amount}
@@ -494,14 +523,15 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
               data-autofocus
               onKeyDown={(e) => e.key === "Enter" && void save()}
             />
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-6 gap-2 @min-[396px]:grid-cols-5">
               {quick.map((v) => (
                 <button
                   key={v}
                   type="button"
                   onClick={() => setAmount(v)}
+                  aria-pressed={amount === v}
                   className={cn(
-                    "num h-10 rounded-[10px] border px-3.5 text-sm font-semibold",
+                    "num min-h-11 rounded-ctl border px-1 text-[13px] font-semibold @max-[396px]:col-span-2 @max-[396px]:nth-[n+4]:col-span-3",
                     amount === v ? "border-brand-700 bg-brand-50" : "border-line-2 bg-white",
                   )}
                 >
@@ -510,7 +540,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 min-[420px]:grid-cols-2">
             <Field label={kind === "OUT" ? "Người nhận tiền" : "Người nộp tiền"}>
               <Input
                 value={person}
@@ -528,7 +558,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
               />
             </Field>
           </div>
-          <div className="rounded-[12px] bg-sunk px-3.5 py-2.5 text-[13px] text-ink-2">
+          <div className="rounded-ctl bg-soft p-3 text-[13px] leading-5 text-muted">
             {kind === "OUT"
               ? "Chi bằng tiền mặt trong két · trừ vào tiền mặt lý thuyết khi kết ca."
               : "Nộp vào két · cộng vào tiền mặt lý thuyết khi kết ca."}{" "}
@@ -537,105 +567,98 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
           <div className="flex flex-wrap items-center gap-3">
             <Checkbox checked={print} onChange={setPrint} label="In phiếu" />
             <Checkbox checked={includeInProfit} onChange={setInclude} label="Tính vào lãi lỗ" />
-            <span className="ml-auto" />
-            <Button variant="ghost" size="lg" onClick={onClose}>
-              Đóng
-            </Button>
-            <Button
-              variant="primary"
-              size="lg"
-              loading={busy}
-              disabled={!!blocked}
-              onClick={() => void save()}
-              data-testid="luu-phieu"
-            >
-              {blocked ?? `Lưu${print ? " và in" : ""} ${CASH_KIND_LABEL[kind].toLowerCase()}`}
-            </Button>
           </div>
         </div>
-        <aside className="flex min-w-0 flex-[2_1_300px] flex-col gap-2 self-start rounded-[16px] bg-sunk p-4">
-          <div className="text-sm font-bold">Phiếu trong {shift.open?.name ?? "ca"}</div>
-          {vouchers.length === 0 ? (
-            <p className="text-[13px] text-subtle">Chưa có phiếu nào.</p>
-          ) : (
-            vouchers.map((v) =>
-              voiding?.id === v.id ? (
-                <div
-                  key={v.id}
-                  className="flex flex-col gap-2 rounded-[12px] border border-danger-100 bg-white px-3 py-2.5"
-                >
-                  <span className="text-[13px]">
-                    Hủy <b>{v.code}</b> · {v.category} {formatMoney(v.amount)}đ
-                  </span>
-                  <Input
-                    autoFocus
-                    value={voiding.reason}
-                    onChange={(e) => setVoiding({ id: v.id, reason: e.target.value })}
-                    placeholder="Lý do hủy, ví dụ: gõ nhầm số tiền"
-                    maxLength={255}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => setVoiding(null)}>
-                      Giữ lại
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger-solid"
-                      loading={voidBusy}
-                      disabled={voiding.reason.trim().length < 2}
-                      onClick={() => void voidVoucher(v, voiding.reason.trim())}
-                    >
-                      Hủy phiếu
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  key={v.id}
-                  className="flex items-center gap-2.5 rounded-[12px] border border-line bg-white px-3 py-2.5"
-                >
-                  <span
-                    className={cn(
-                      "rounded-[6px] px-1.5 py-0.5 text-[11px] font-bold",
-                      v.kind === "OUT"
-                        ? "bg-danger-50 text-danger-700"
-                        : "bg-brand-50 text-brand-700",
-                    )}
+        <aside className="flex min-w-0 flex-col overflow-hidden rounded-card border border-line">
+          <div className="border-b border-line bg-soft px-4 py-3 text-sm font-semibold">
+            Phiếu trong {shift.open?.name ?? "ca"}
+          </div>
+          <div className="thin-scroll flex flex-col divide-y divide-line-soft px-4 md:h-0 md:flex-1 md:overflow-y-auto">
+            {vouchers.length === 0 ? (
+              <p className="py-6 text-center text-sm text-subtle">Chưa có phiếu nào.</p>
+            ) : (
+              vouchers.map((v) =>
+                voiding?.id === v.id ? (
+                  <div
+                    key={v.id}
+                    className="flex flex-col gap-2 rounded-[12px] border border-danger-100 bg-white px-3 py-2.5"
                   >
-                    {v.code}
-                  </span>
-                  <span className="min-w-0 flex-1 text-[13px]">
-                    <b className="block truncate">{v.category}</b>
-                    <span className="text-subtle">
-                      {formatTime(v.at)} · {v.by}
-                      {v.note ? ` · ${v.note}` : ""}
+                    <span className="text-[13px]">
+                      Hủy <b>{v.code}</b> · {v.category} {formatMoney(v.amount)}đ
                     </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "num text-sm font-bold",
-                      v.kind === "OUT" ? "text-danger-700" : "text-brand-700",
-                    )}
+                    <Input
+                      autoFocus
+                      value={voiding.reason}
+                      onChange={(e) => setVoiding({ id: v.id, reason: e.target.value })}
+                      placeholder="Lý do hủy, ví dụ: gõ nhầm số tiền"
+                      maxLength={255}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => setVoiding(null)}>
+                        Giữ lại
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger-solid"
+                        loading={voidBusy}
+                        disabled={voiding.reason.trim().length < 2}
+                        onClick={() => void voidVoucher(v, voiding.reason.trim())}
+                      >
+                        Hủy phiếu
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={v.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto_40px] items-center gap-x-2 gap-y-1 py-3"
                   >
-                    {v.kind === "OUT" ? "−" : "+"}
-                    {formatMoney(v.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Hủy ${v.code}`}
-                    title="Hủy phiếu lập nhầm"
-                    onClick={() => setVoiding({ id: v.id, reason: "" })}
-                    className="flex h-7 w-7 items-center justify-center rounded-[8px] text-subtle hover:bg-sunk hover:text-danger-700"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ),
-            )
-          )}
-          <div className="num flex justify-between pt-1 text-[13px] text-ink-2">
+                    <span
+                      className={cn(
+                        "col-start-1 row-start-1 justify-self-start rounded px-1.5 py-0.5 text-xs font-medium",
+                        v.kind === "OUT"
+                          ? "bg-danger-50 text-danger-700"
+                          : "bg-brand-50 text-brand-700",
+                      )}
+                    >
+                      {v.code}
+                    </span>
+                    <span className="col-start-1 row-start-2 min-w-0 text-[13px]">
+                      <b className="block">{v.category}</b>
+                      <span className="text-subtle">
+                        {formatTime(v.at)} · {v.by}
+                        {v.note ? ` · ${v.note}` : ""}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "num col-start-2 row-span-2 row-start-1 text-right text-sm font-semibold",
+                        v.kind === "OUT" ? "text-danger-700" : "text-brand-700",
+                      )}
+                    >
+                      {v.kind === "OUT" ? "−" : "+"}
+                      {formatMoney(v.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Hủy ${v.code}`}
+                      title="Hủy phiếu lập nhầm"
+                      onClick={() => setVoiding({ id: v.id, reason: "" })}
+                      className="col-start-3 row-span-2 row-start-1 grid size-10 place-items-center rounded-lg text-subtle hover:bg-danger-50 hover:text-danger-700"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ),
+              )
+            )}
+          </div>
+          <div className="num grid grid-cols-2 gap-2 border-t border-line bg-soft px-4 py-3 text-sm text-muted">
             <span>
-              Thu {formatMoney(sumIn)} · chi {formatMoney(sumOut)}
+              Thu <b className="text-ink">{formatMoney(sumIn)}đ</b>
+            </span>
+            <span className="text-right">
+              Chi <b className="text-ink">{formatMoney(sumOut)}đ</b>
             </span>
           </div>
         </aside>
@@ -690,7 +713,7 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
     const set = new Set([...(card?.terminals ?? []), ...(s?.cards.map((c) => c.terminal) ?? [])]);
     return [...set];
   }, [setup.payment.methods, s?.cards]);
-  const nonCash = s?.byMethod.filter((m) => m.kind !== "CASH") ?? [];
+  const nonCash = s?.byMethod.filter((m) => m.kind !== "CASH" && m.kind !== "DEPOSIT") ?? [];
 
   const blocked = !view
     ? "Không có ca đang mở"
@@ -754,7 +777,7 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
   if (done) {
     const d = done.shift;
     return (
-      <Dialog open onClose={onClose} size="md">
+      <Dialog open onClose={onClose} size="md" label={`Đã kết ${d.name}`}>
         <div role="status" className="flex flex-col items-center gap-3 py-6 text-center">
           <CheckCircle2 size={56} className="text-brand-700" />
           <div className="text-[22px] font-bold">Đã kết {d.name}</div>
@@ -799,6 +822,30 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
           ? `${view.openedBy} · mở ${formatTime(view.openedAt)} · ${s.receipts} hóa đơn · doanh thu ca ${formatMoney(s.revenue)}đ`
           : "Đang tải số liệu ca…"
       }
+      footer={
+        view && s ? (
+          <>
+            <div className="mr-auto flex flex-col gap-1">
+              <Checkbox checked={print} onChange={setPrint} label="In phiếu bàn giao ca" />
+              {diff !== 0 && !blocked ? (
+                <p className="flex items-center gap-1.5 text-[13px] text-danger-700">
+                  <AlertTriangle size={14} /> Kết ca xong không sửa được số đếm.
+                </p>
+              ) : null}
+            </div>
+            <Button
+              variant="primary"
+              size="xl"
+              loading={busy}
+              disabled={!!blocked}
+              onClick={() => void submit()}
+              data-testid="xac-nhan-ket-ca"
+            >
+              {blocked ?? `Kết ca · bàn giao ${formatMoney(counted)}đ`}
+            </Button>
+          </>
+        ) : null
+      }
     >
       {!view || !s ? (
         <p className="py-10 text-center text-subtle">
@@ -807,6 +854,11 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="flex flex-wrap gap-6">
           <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3">
+            {s.collectors?.length ? (
+              <p className="text-sm text-subtle">
+                Người thu tiền · <strong className="text-ink">{s.collectors.join(", ")}</strong>
+              </p>
+            ) : null}
             <h3 className="text-[15px] font-bold">Tiền mặt trong két theo phần mềm</h3>
             <div className="num flex flex-col gap-2 rounded-[14px] bg-sunk px-4 py-3.5 text-sm">
               <Line label="Tiền đầu ca" value={formatMoney(s.openingCash)} />
@@ -854,9 +906,10 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
               </div>
             </div>
 
+            <ShiftDepositDetails deposits={s.deposits} />
             <h3 className="mt-1 text-[15px] font-bold">Không vào két</h3>
             {nonCash.length ? (
-              <div className="num grid grid-cols-3 gap-2 text-center">
+              <div className="num grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
                 {nonCash.map((m) => (
                   <div key={m.name} className="rounded-[12px] border border-line px-2 py-2.5">
                     <div className="text-base font-bold">{formatMoney(m.amount)}</div>
@@ -865,7 +918,11 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
             ) : (
-              <p className="text-[13px] text-subtle">Ca này chưa thu chuyển khoản, thẻ.</p>
+              <p className="text-[13px] text-subtle">
+                {s.deposits?.receivedBank
+                  ? "Chuyển khoản cọc đã ghi ở phần đối soát."
+                  : "Ca này chưa thu chuyển khoản, thẻ."}
+              </p>
             )}
 
             {terminals.length ? (
@@ -879,14 +936,14 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
                     const exp = s.cards.find((c) => c.terminal === t)?.amount ?? 0;
                     const slip = slips[t] ?? null;
                     return (
-                      <div key={t} className="flex items-center gap-3 text-sm">
+                      <div key={t} className="flex flex-wrap items-center gap-3 text-sm">
                         <span className="min-w-0 flex-1">
                           <b className="block">{t}</b>
                           <span className="num text-[13px] text-subtle">
                             Phần mềm ghi {formatMoney(exp)}đ
                           </span>
                         </span>
-                        <div className="w-[150px]">
+                        <div className="w-32 sm:w-[150px]">
                           <MoneyInput
                             value={slip}
                             onChange={(v) => setSlips((x) => ({ ...x, [t]: v }))}
@@ -1022,22 +1079,6 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
                 maxLength={255}
                 className="border-danger-600"
               />
-            ) : null}
-            <Checkbox checked={print} onChange={setPrint} label="In phiếu bàn giao ca" />
-            <Button
-              variant="dark"
-              size="xl"
-              loading={busy}
-              disabled={!!blocked}
-              onClick={() => void submit()}
-              data-testid="xac-nhan-ket-ca"
-            >
-              {blocked ?? `Kết ca · bàn giao ${formatMoney(counted)}đ`}
-            </Button>
-            {diff !== 0 && !blocked ? (
-              <p className="flex items-center gap-1.5 text-[13px] text-danger-700">
-                <AlertTriangle size={14} /> Kết ca xong không sửa được số đếm.
-              </p>
             ) : null}
           </div>
         </div>

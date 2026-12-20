@@ -114,7 +114,7 @@ export function Labels({ formats, stock, paper, sample }: Data) {
                 />
               </Field>
             </div>
-            <label className="block">
+            <label>
               <input name="active" type="checkbox" defaultChecked={form?.active ?? true} /> Nhận tem
               ở POS
             </label>

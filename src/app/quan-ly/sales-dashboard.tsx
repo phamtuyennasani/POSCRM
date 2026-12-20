@@ -15,7 +15,7 @@ import { DASHBOARD_RANGES, DASHBOARD_RANGE_LABEL, type Dashboard } from "@/modul
 // Trang Tổng quan (1B.5.4): số liệu bán hàng cho chủ quán, quản lý. Tự cập nhật khi có đơn
 // thu tiền, đổi bàn (tối đa 15 giây một lần) và mỗi phút.
 
-export function SalesDashboard({ d }: { d: Dashboard }) {
+export function SalesDashboard({ d, branchName }: { d: Dashboard; branchName?: string }) {
   const remote = useRemoteReport();
   const router = useRouter();
   const last = useRef(0);
@@ -57,14 +57,15 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[27px] leading-tight font-bold tracking-[-0.01em]">Tổng quan</h1>
-          <p className="mt-1 text-[15px] text-subtle">
+          <h1 className="text-2xl leading-tight font-semibold sm:text-[28px]">Tổng quan</h1>
+          <p className="mt-1 text-sm text-subtle">
+            {branchName && <>{branchName} · </>}
             {period} · cập nhật {formatTime(d.generatedAt)} · cắt ngày lúc {d.cutoff}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div
-            className="flex rounded-[12px] bg-sunk-2 p-1"
+            className="flex max-w-full overflow-x-auto rounded-xl bg-sunk-2 p-1"
             role="tablist"
             aria-label="Khoảng thời gian"
           >
@@ -75,7 +76,7 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
                 role="tab"
                 aria-selected={d.range === k}
                 className={cn(
-                  "rounded-[9px] px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap sm:px-3.5",
+                  "rounded-lg px-2 py-2 text-[13px] font-medium whitespace-nowrap sm:px-3",
                   d.range === k ? "bg-white text-ink shadow-sm" : "text-ink-2 hover:text-ink",
                 )}
               >
@@ -83,6 +84,14 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
               </Link>
             ))}
           </div>
+          {branchName && (
+            <Link
+              href={"/quan-ly/chi-nhanh?day=" + d.days.from + "&to=" + d.days.to}
+              className="inline-flex h-10 items-center rounded-ctl bg-brand-50 px-3.5 text-sm font-semibold text-brand-800 hover:bg-brand-100"
+            >
+              Tất cả chi nhánh
+            </Link>
+          )}
           <Link
             href={
               d.days.from === d.days.to
@@ -96,10 +105,10 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] sm:gap-3.5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1.15fr] xl:gap-4">
         <Kpi
           dark
-          className="col-span-2 sm:col-span-1"
+          className="col-span-full xl:col-span-1"
           label={d.range === "today" ? "Doanh thu hôm nay" : `Doanh thu ${d.label.toLowerCase()}`}
           value={<span data-testid="doanh-thu-tong-quan">{formatMoney(r.revenue)}đ</span>}
           hint={
@@ -116,30 +125,23 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
         <Kpi
           label="Hóa đơn"
           value={r.receipts}
-          hint={r.receipts ? `Trung bình ${formatMoney(avg)}đ / hóa đơn` : "Chưa có hóa đơn"}
+          hint={r.receipts ? `TB ${formatMoney(avg)}đ mỗi đơn` : "Chưa có hóa đơn"}
         />
         <Kpi
           label="Lượt khách"
           value={r.guests + (r.open?.guests ?? 0)}
           hint={`${d.seated} khách đang ngồi`}
         />
-        <div className="min-w-0 rounded-[16px] border border-line bg-white px-4 py-4">
-          <div className="text-[13px] text-subtle">Bàn đang dùng</div>
-          <div className="mt-1.5 text-[24px] leading-tight font-bold">
-            {d.tables.busy}
-            <span className="text-[17px] text-subtle"> / {d.tables.total}</span>
-          </div>
-          <div
-            className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sunk-2"
-            role="img"
-            aria-label={`${d.tables.busy} trên ${d.tables.total} bàn đang có khách`}
-          >
-            <div
-              className="h-full rounded-full bg-brand-600"
-              style={{ width: `${d.tables.total ? (d.tables.busy / d.tables.total) * 100 : 0}%` }}
-            />
-          </div>
-        </div>
+        <Kpi
+          label="Bàn đang dùng"
+          value={
+            <>
+              {d.tables.busy}
+              <span className="text-base font-normal text-subtle"> / {d.tables.total}</span>
+            </>
+          }
+          hint={`${d.tables.total - d.tables.busy} bàn trống`}
+        />
         <Kpi
           label="Hủy món · giảm giá"
           value={`${r.cancels.count} · ${r.discountCount}`}
@@ -159,32 +161,49 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
         />
       </div>
 
-      <div className="flex flex-wrap gap-5">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(296px,1fr)]">
         <Section
           title="Doanh thu 14 ngày"
-          className="flex-[2_1_520px]"
+          className="gap-4"
           aside={
-            <span className="text-[13px] text-subtle">
-              {full.length} ngày đủ: {formatMoney(fullSum)}đ · trung bình{" "}
-              {formatMoney(full.length ? Math.round(fullSum / full.length) : 0)}đ/ngày · cột nhạt là
-              hôm nay đang bán
-            </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-subtle">
+              <span className="flex items-center gap-2">
+                <span className="size-2.5 rounded-sm bg-line-strong" />
+                Ngày đã qua
+              </span>
+              {d.daily.some((x) => x.partial) && (
+                <span className="flex items-center gap-2">
+                  <span className="size-2.5 rounded-sm bg-brand-700" />
+                  Hôm nay
+                </span>
+              )}
+            </div>
           }
         >
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-3 text-[13px] text-subtle">
+            <strong className="num text-lg font-semibold text-ink">{formatMoney(fullSum)}đ</strong>
+            <span>trong {full.length} ngày đã qua</span>
+            <span className="num">
+              Trung bình {formatMoney(full.length ? Math.round(fullSum / full.length) : 0)}đ/ngày
+            </span>
+          </div>
           <RevenueBars data={d.daily} />
         </Section>
-        <Section title="Theo hình thức thanh toán" className="flex-[1_1_300px]">
+        <Section title="Theo hình thức thanh toán">
           {r.byMethod.length ? (
-            <div className="flex flex-col gap-2.5 text-sm">
+            <div className="flex flex-col divide-y divide-line-soft text-sm">
               {r.byMethod.map((m) => (
-                <div key={`${m.kind}-${m.name}`} className="flex items-baseline gap-2.5">
+                <div
+                  key={`${m.kind}-${m.name}`}
+                  className="flex flex-wrap items-baseline gap-2 py-3"
+                >
                   <span className="min-w-0 flex-1">
                     {m.name} <span className="text-subtle">· {m.count} lần</span>
                   </span>
                   <span className="num w-10 text-right text-subtle">
                     {totalPaid ? Math.round((m.amount / totalPaid) * 100) : 0}%
                   </span>
-                  <span className="num w-[104px] text-right font-semibold">
+                  <span className="num min-w-20 text-right font-semibold">
                     {formatMoney(m.amount)}
                   </span>
                 </div>
@@ -203,12 +222,12 @@ export function SalesDashboard({ d }: { d: Dashboard }) {
               Đang mở {r.open.orders} đơn · {formatMoney(r.open.amount)}đ chưa tính vào doanh thu.
             </p>
           ) : null}
-          <div className="mt-auto flex justify-between rounded-[12px] bg-sunk px-3.5 py-3 text-[13px] text-ink-2">
+          <div className="mt-auto flex flex-col gap-2 rounded-xl bg-soft p-4 text-[13px] text-subtle">
             <span>
-              Tiền mặt trong két (lý thuyết)
+              Tiền mặt dự kiến trong két
               {d.expectedCash ? ` · ${d.expectedCash.shift}` : ""}
             </span>
-            <b className="num text-ink">
+            <b className="num text-xl font-semibold text-ink">
               {d.expectedCash ? `${formatMoney(d.expectedCash.amount)}đ` : "Chưa mở ca"}
             </b>
           </div>

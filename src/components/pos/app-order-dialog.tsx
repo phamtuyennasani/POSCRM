@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, ApiError } from "@/lib/client/api";
-import { cn } from "@/lib/cn";
 import { APP_CODE_MAX, normalizeAppCode } from "@/modules/app-orders/shared";
 import { usePos } from "./pos-app";
 
@@ -22,6 +20,7 @@ export function AppOrderDialog({ edit, onClose }: { edit?: boolean; onClose: () 
     editing && !catalog.apps.some((a) => a.id === editing.channelId)
       ? [{ id: editing.channelId!, name: editing.channelName ?? "App" }, ...catalog.apps]
       : catalog.apps;
+  const groupName = useId();
   const [appId, setAppId] = useState<string | null>(
     editing?.channelId ?? (apps.length === 1 ? apps[0].id : null),
   );
@@ -127,31 +126,28 @@ export function AppOrderDialog({ edit, onClose }: { edit?: boolean; onClose: () 
           <div role="radiogroup" aria-label="App">
             <div className="mb-2 text-sm font-semibold">App</div>
             <div className="grid grid-cols-2 gap-2.5">
-              {apps.map((a) => {
-                const on = a.id === appId;
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => {
+              {apps.map((a) => (
+                <label
+                  key={a.id}
+                  className="choice-row min-h-14 font-semibold"
+                  onClick={(event) => {
+                    // Chạm thẻ để nhập mã ngay. Phím mũi tên vẫn ở trong nhóm chọn.
+                    if (event.detail > 0) requestAnimationFrame(() => codeRef.current?.focus());
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name={groupName}
+                    value={a.id}
+                    checked={appId === a.id}
+                    onChange={() => {
                       setAppId(a.id);
                       setDuplicate(null);
-                      codeRef.current?.focus();
                     }}
-                    className={cn(
-                      "flex min-h-14 items-center justify-between gap-2 rounded-[14px] border-2 px-4 py-2 text-left text-[16px] font-semibold",
-                      on
-                        ? "border-brand-700 bg-brand-50 text-brand-800"
-                        : "border-line-2 bg-white hover:bg-sunk",
-                    )}
-                  >
-                    <span className="min-w-0 break-words">{a.name}</span>
-                    {on ? <Check size={18} className="shrink-0" /> : null}
-                  </button>
-                );
-              })}
+                  />
+                  <span className="min-w-0 wrap-anywhere">{a.name}</span>
+                </label>
+              ))}
             </div>
           </div>
           <Field

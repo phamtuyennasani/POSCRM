@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { SEED, loginWithPassword, loginWithPin, expectNoAccess } from "./helpers";
+import { SEED, loginWithPassword, loginWithPin } from "./helpers";
 
 test("Kho và tài chính · nhập hàng, kiểm kho, chi phí và báo cáo", async ({ page }) => {
   test.setTimeout(120000);
@@ -85,7 +85,7 @@ test("Kho và tài chính · nhập hàng, kiểm kho, chi phí và báo cáo", 
 test("Thu ngân không có quyền xem sổ quỹ", async ({ page }) => {
   await loginWithPin(page, SEED.cashier.name, SEED.cashier.pin);
   await page.goto("/quan-ly/so-quy");
-  await expectNoAccess(page);
+  await expect(page).toHaveURL(/\/thu-ngan$/);
   const response = await page.request.get("/api/admin/inventory?excel=recipes");
   expect(response.status()).toBe(403);
 });

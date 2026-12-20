@@ -50,8 +50,11 @@ export function Lookup({
   }
   if (value)
     return (
-      <div className="flex items-center justify-between rounded-xl bg-brand-50 px-4 py-2 text-sm font-semibold">
-        {value.name} · {value.phone}
+      <div className="flex min-w-0 items-center justify-between gap-3 rounded-ctl bg-brand-50 px-3 py-2 text-sm font-semibold">
+        <span className="min-w-0 wrap-anywhere">
+          {value.name}
+          <span className="num block font-normal text-subtle">{value.phone}</span>
+        </span>
         <Button variant="ghost" onClick={() => set(null)}>
           Đổi khách
         </Button>
@@ -69,18 +72,21 @@ export function Lookup({
           }}
         />
       </Field>
-      <div className="max-h-40 overflow-y-auto">
-        {rows.map((c) => (
-          <button
-            type="button"
-            className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-sunk"
-            key={c.id}
-            onClick={() => set(c)}
-          >
-            {c.name} · {c.phone}
-          </button>
-        ))}
-      </div>
+      {rows.length > 0 && (
+        <div className="thin-scroll max-h-44 divide-y divide-line-soft overflow-y-auto rounded-ctl border border-line">
+          {rows.map((c) => (
+            <button
+              type="button"
+              className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-left text-sm hover:bg-soft focus-visible:-outline-offset-2"
+              key={c.id}
+              onClick={() => set(c)}
+            >
+              <span className="font-semibold">{c.name}</span>
+              <span className="num text-subtle">{c.phone}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {create && q.replace(/\D/g, "").length >= 10 && !rows.length && (
         <div className="flex gap-2">
           <Input

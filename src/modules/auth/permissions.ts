@@ -1,5 +1,5 @@
 // Danh mục khả năng (quyền), khai báo một chỗ duy nhất (0.3.5, KE-HOACH mục 5.6).
-// Vai trò chỉ là một bộ quyền mặc định, sửa được ở trang Vai trò, quyền.
+// Quyền được cấu hình ở trang Vai trò, quyền trong phạm vi cho phép của vai trò.
 // File này dùng chung cho máy chủ và giao diện (không chứa bí mật).
 
 export type Scope = "ALL" | "OWN" | "APPROVAL";
@@ -94,11 +94,6 @@ export const DEFAULT_ROLES: Record<
       [P.PRICE_EDIT]: "ALL",
       [P.REFUND]: "ALL",
       [P.DRAWER_OPEN]: "ALL",
-      [P.KITCHEN]: "ALL",
-      [P.MENU]: "ALL",
-      [P.INVENTORY]: "ALL",
-      [P.REPORT]: "ALL",
-      [P.CUSTOMER]: "ALL",
     },
   },
   CASHIER: {
@@ -109,7 +104,6 @@ export const DEFAULT_ROLES: Record<
       [P.VOID_DISCOUNT]: "APPROVAL",
       [P.PRICE_EDIT]: "APPROVAL",
       [P.DRAWER_OPEN]: "APPROVAL",
-      [P.REPORT]: "OWN",
     },
   },
   WAITER: { name: "Phục vụ", grants: { [P.ORDER]: "ALL" } },
@@ -117,6 +111,37 @@ export const DEFAULT_ROLES: Record<
 };
 
 export type Grants = Record<string, Scope>;
+
+// Dùng mã vai trò của chi nhánh hiện tại, độc lập với tên hiển thị và quyền cũ trong CSDL.
+export const ADMIN_CODES = ["OWNER", "ADMIN"];
+export function isAdmin(roleCode: string | null) {
+  return roleCode !== null && ADMIN_CODES.includes(roleCode);
+}
+
+export function canLeadShift(roleCode: string | null) {
+  return isAdmin(roleCode) || roleCode === "MANAGER";
+}
+
+export function isPosOnly(roleCode: string | null) {
+  return roleCode === "CASHIER" || roleCode === "MANAGER";
+}
+
+const salesPermissions = new Set(
+  PERMISSIONS.filter((p) => p.group === "Bán hàng").map((p) => p.code),
+);
+
+export function roleAllowsPermission(roleCode: string | null, permission: string) {
+  if (isAdmin(roleCode)) return true;
+  if (permission === P.KITCHEN) return roleCode === "KITCHEN" || roleCode === null;
+  return salesPermissions.has(permission);
+}
+
+export function effectivePermissions<T extends { permission: string }>(role: {
+  code: string | null;
+  permissions: T[];
+}) {
+  return role.permissions.filter((p) => roleAllowsPermission(role.code, p.permission));
+}
 
 /** Trả về phạm vi người dùng có với một quyền, hoặc null nếu không có. */
 export function scopeOf(grants: Grants, code: string): Scope | null {

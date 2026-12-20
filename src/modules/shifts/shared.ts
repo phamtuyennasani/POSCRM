@@ -1,3 +1,4 @@
+import type { ShiftDeposits } from "./deposits";
 import { z } from "zod";
 
 // Ca và thu chi (1B.4, KE-HOACH 5.4): phần dùng chung máy chủ và giao diện, không đọc cơ sở dữ liệu.
@@ -90,6 +91,8 @@ export const voidCashSchema = z.object({ reason: z.string().trim().min(2).max(25
 
 /** Số liệu của một ca: tính trực tiếp khi ca đang mở, chụp lại khi kết ca. */
 export interface ShiftSummary {
+  collectors?: string[]; // Chụp tên người thực thu, độc lập người mở và kết ca.
+  deposits?: ShiftDeposits; // Ca đã đóng trước khi tách tiền cọc chưa có trường này.
   foreign?: {
     code: string;
     expected: number;

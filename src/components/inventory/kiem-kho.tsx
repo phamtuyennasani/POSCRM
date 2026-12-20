@@ -1,9 +1,11 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { formatDayKey } from "@/lib/format";
 import { matchesSearch } from "@/lib/text";
 import { toMilli } from "@/lib/quantity";
 import { mulRatio } from "@/lib/money";
@@ -85,10 +87,10 @@ export function Counts({ d }: { d: Data }) {
             {!readonly && (
               <>
                 {d.access.admin && (
-                  <Input
+                  <DateInput
                     aria-label="Ngày kiểm kho"
-                    type="date"
-                    className="w-auto!"
+
+                    className="w-[164px]"
                     value={day}
                     max={d.today}
                     onChange={(e) => setDay(e.target.value)}
@@ -130,6 +132,7 @@ export function Counts({ d }: { d: Data }) {
         </div>
         {rows.length ? (
           <Grid
+            numeric={[1, 2, 3, 4]}
             labels={["Nguyên liệu", "Tồn trên sổ", "Đếm thực tế", "Chênh lệch", "Giá trị chênh"]}
           >
             {rows
@@ -182,8 +185,16 @@ export function Counts({ d }: { d: Data }) {
         <CardHeader title="Phiếu kiểm kho" />
         <div className="flex flex-wrap gap-2 p-4">
           {d.counts.map((c) => (
-            <Button key={c.id} variant={c.id === id ? "dark" : "outline"} onClick={() => pick(c)}>
-              {c.code} · {c.day} · {c.draft ? "Tạm" : "Đã cân bằng"}
+            <Button
+              key={c.id}
+              aria-pressed={c.id === id}
+              className="h-auto min-h-11 max-w-full flex-wrap justify-start gap-x-2 gap-y-1 py-2 text-left whitespace-normal"
+              variant={c.id === id ? "dark" : "outline"}
+              onClick={() => pick(c)}
+            >
+              <span>{c.code}</span>
+              <span className="num">{formatDayKey(c.day)}</span>
+              <span className="text-xs">{c.draft ? "Tạm" : "Đã cân bằng"}</span>
             </Button>
           ))}
           {!d.counts.length && (

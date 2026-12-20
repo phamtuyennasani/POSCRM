@@ -1,16 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Delete, Minus, Plus, Scale, Star } from "lucide-react";
+import { Delete, Minus, Plus, Scale, Star } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/client/api";
 import { formatMoney, formatQty } from "@/lib/format";
-import { initials } from "@/lib/text";
 import { cn } from "@/lib/cn";
-import { swatch } from "./menu-view";
+import { ProductImage } from "./menu-view";
 import { useOrderTitle, usePos } from "./pos-app";
 import type { CatalogProduct, OrderLine } from "./types";
 
@@ -178,14 +177,7 @@ export function OptionsDialog({
       size="lg"
       title={
         <span className="flex items-center gap-3">
-          <span
-            className={cn(
-              "flex h-12 w-12 items-center justify-center rounded-[12px] text-base font-bold",
-              swatch(p.code),
-            )}
-          >
-            {initials(p.name)}
-          </span>
+          <ProductImage key={p.id} product={p} />
           <span>
             <span className="block text-[20px]">{p.name}</span>
             <span className="block text-[13px] font-normal text-subtle">
@@ -357,16 +349,7 @@ export function OptionsDialog({
           <ToggleCard
             on={takeaway}
             onClick={() => setTakeaway((v) => !v)}
-            icon={
-              <span
-                className={cn(
-                  "flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border",
-                  takeaway ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong",
-                )}
-              >
-                {takeaway ? <Check size={13} /> : null}
-              </span>
-            }
+            icon={<span className="check-mark" aria-hidden />}
             title="Mang về"
             text="Món này đóng gói riêng"
           />
@@ -488,6 +471,21 @@ export function ComboDialog({
       size="full"
       title={`${p.name} · ${formatMoney(price)}`}
       description={`Combo tự chọn · chọn đủ từng nhóm rồi thêm vào ${title}`}
+      footer={
+        <>
+          <Button onClick={onClose}>Hủy</Button>
+          <Button
+            size="xl"
+            variant="primary"
+            disabled={missing.length > 0}
+            loading={busy}
+            onClick={() => void submit()}
+            data-testid="them-combo"
+          >
+            {missing.length ? "Chưa đủ món" : "Thêm vào đơn"}
+          </Button>
+        </>
+      }
     >
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="flex flex-col gap-5">
@@ -544,14 +542,9 @@ export function ComboDialog({
                                 e.stopPropagation();
                                 set(g.id, k, c ? 0 : 1, true);
                               }}
-                              className={cn(
-                                "flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border-2",
-                                c
-                                  ? "border-brand-700 bg-brand-700 text-white"
-                                  : "border-line-strong bg-white",
-                              )}
+                              className="flex size-8 shrink-0 items-center justify-center rounded-ctl"
                             >
-                              {c ? <Check size={15} /> : null}
+                              <span className="check-mark" aria-hidden />
                             </button>
                           ) : null}
                         </div>
@@ -631,16 +624,6 @@ export function ComboDialog({
               Còn thiếu {missing.join(", ")}
             </div>
           ) : null}
-          <Button
-            size="xl"
-            variant="primary"
-            disabled={missing.length > 0}
-            loading={busy}
-            onClick={() => void submit()}
-            data-testid="them-combo"
-          >
-            {missing.length ? "Chưa đủ món" : "Thêm vào đơn"}
-          </Button>
         </aside>
       </div>
     </Dialog>
@@ -719,11 +702,33 @@ export function NumberDialog({
             <span className="block text-[13px] font-normal text-subtle">
               {line.name} · {title}
               {line.sentAt
-                ? ` · đã gửi bếp ${new Date(line.sentAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
+                ? ` · ${line.manualServe ? "đã chốt" : "đã gửi bếp"} ${new Date(line.sentAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
                 : ""}
             </span>
           </span>
         </span>
+      }
+      footer={
+        <>
+          <Button size="xl" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button
+            size="xl"
+            variant={mode === "qty" && value <= 0 ? "danger-solid" : "primary"}
+            className="min-w-28"
+            loading={busy}
+            disabled={mode !== "qty" && value <= 0}
+            onClick={() => void save(value)}
+            data-testid="luu-so"
+          >
+            {mode === "weight"
+              ? `Lưu cân · ${formatMoney(amount)}đ`
+              : mode === "qty" && value <= 0
+                ? "Bỏ món"
+                : "Lưu"}
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-3">
@@ -779,25 +784,6 @@ export function NumberDialog({
             </p>
           </>
         ) : null}
-        <div className="grid grid-cols-[1fr_2fr] gap-2.5">
-          <Button size="xl" onClick={onClose}>
-            Hủy
-          </Button>
-          <Button
-            size="xl"
-            variant="primary"
-            loading={busy}
-            disabled={mode !== "qty" && value <= 0}
-            onClick={() => void save(value)}
-            data-testid="luu-so"
-          >
-            {mode === "weight"
-              ? `Lưu cân · ${formatMoney(amount)}đ`
-              : mode === "qty" && value <= 0
-                ? "Bỏ món"
-                : "Lưu"}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

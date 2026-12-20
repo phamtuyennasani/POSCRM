@@ -1,5 +1,7 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
+import { Grid } from "@/components/admin/data-table";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -138,64 +140,54 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
           title="Thuế suất theo nhóm món"
           description="Thu ngân thấy thuế tách theo từng thuế suất; hóa đơn đã lập giữ thuế suất lúc bán."
         />
-        <div className="mt-3 overflow-x-auto px-5">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-xs text-subtle">
-                <th className="py-2 pr-3 font-semibold">Nhóm</th>
-                <th className="py-2 pr-3 font-semibold">Thuế suất</th>
-                <th className="py-2 pr-3 font-semibold">Áp dụng cho</th>
-                <th className="py-2 font-semibold">Số món</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-line-soft">
-                <td className="py-2.5 pr-3 font-semibold">Mặc định</td>
-                <td className="py-2.5 pr-3">
-                  <b>{pct(s["tax.defaultRate"])}</b>
-                  {autoSwitch ? (
-                    <div className="text-xs text-subtle">
-                      {pct(s["tax.rateAfter"])} từ {formatDayKey(s["tax.switchDay"])}
-                    </div>
-                  ) : null}
-                </td>
-                <td className="py-2.5 pr-3 text-ink-2">
-                  Món ăn, đồ uống không cồn; thu khác đặt theo cài đặt chung
-                </td>
-                <td className="py-2.5">
-                  <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
-                    {c ? `${c.DEFAULT} món` : "…"}
-                  </Link>
-                </td>
-              </tr>
-              <tr className="border-b border-line-soft">
-                <td className="py-2.5 pr-3 font-semibold">Bia, rượu, thuốc lá</td>
-                <td className="py-2.5 pr-3 font-bold">10%</td>
-                <td className="py-2.5 pr-3 text-ink-2">Luôn 10%, không được giảm thuế</td>
-                <td className="py-2.5">
-                  <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
-                    {c ? `${c.ALCOHOL} món` : "…"}
-                  </Link>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2.5 pr-3 font-semibold">Mức riêng</td>
-                <td className="py-2.5 pr-3">10% · 8% · 5% · 0% · không chịu thuế</td>
-                <td className="py-2.5 pr-3 text-ink-2">
-                  Đặt ở trang Sửa món khi kế toán xác nhận
-                  {c && other ? (
-                    <div className="text-xs text-subtle">
-                      {(["R10", "R8", "R5", "R0", "EXEMPT"] as const)
-                        .filter((k) => c[k])
-                        .map((k) => `${TAX_RATE_LABELS[k]}: ${c[k]}`)
-                        .join(" · ")}
-                    </div>
-                  ) : null}
-                </td>
-                <td className="py-2.5">{c ? `${other} món` : "…"}</td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="mt-3 min-w-0">
+          <Grid labels={["Nhóm", "Thuế suất", "Áp dụng cho", "Số món"]} numeric={[3]}>
+            <tr className="border-b border-line-soft">
+              <td className="font-semibold">Mặc định</td>
+              <td>
+                <b>{pct(s["tax.defaultRate"])}</b>
+                {autoSwitch ? (
+                  <div className="text-xs text-subtle">
+                    {pct(s["tax.rateAfter"])} từ {formatDayKey(s["tax.switchDay"])}
+                  </div>
+                ) : null}
+              </td>
+              <td className="text-ink-2">
+                Món ăn, đồ uống không cồn; thu khác đặt theo cài đặt chung
+              </td>
+              <td className="py-2.5">
+                <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
+                  {c ? `${c.DEFAULT} món` : "…"}
+                </Link>
+              </td>
+            </tr>
+            <tr className="border-b border-line-soft">
+              <td className="font-semibold">Bia, rượu, thuốc lá</td>
+              <td className="font-bold">10%</td>
+              <td className="text-ink-2">Luôn 10%, không được giảm thuế</td>
+              <td className="py-2.5">
+                <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
+                  {c ? `${c.ALCOHOL} món` : "…"}
+                </Link>
+              </td>
+            </tr>
+            <tr>
+              <td className="font-semibold">Mức riêng</td>
+              <td>10% · 8% · 5% · 0% · không chịu thuế</td>
+              <td className="text-ink-2">
+                Đặt ở trang Sửa món khi kế toán xác nhận
+                {c && other ? (
+                  <div className="text-xs text-subtle">
+                    {(["R10", "R8", "R5", "R0", "EXEMPT"] as const)
+                      .filter((k) => c[k])
+                      .map((k) => `${TAX_RATE_LABELS[k]}: ${c[k]}`)
+                      .join(" · ")}
+                  </div>
+                ) : null}
+              </td>
+              <td className="py-2.5">{c ? `${other} món` : "…"}</td>
+            </tr>
+          </Grid>
         </div>
         <div className="mt-4 flex flex-col gap-3 px-5">
           <Switch
@@ -206,8 +198,7 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
           {autoSwitch ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Từ ngày">
-                <Input
-                  type="date"
+                <DateInput
                   value={s["tax.switchDay"]}
                   onChange={(e) => e.target.value && set("tax.switchDay", e.target.value)}
                 />
@@ -368,67 +359,53 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
           </Button>
         }
       />
-      <div className="mt-3 overflow-x-auto px-5">
+      <div className="mt-3 min-w-0">
         {list.length === 0 ? (
           <Empty title="Chưa có khoản thu khác">
             Thêm phí phục vụ nếu quán thu, ví dụ 5% cho đơn tại bàn.
           </Empty>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-xs text-subtle">
-                <th className="py-2 pr-3 font-semibold">Khoản</th>
-                <th className="py-2 pr-3 font-semibold">Cách tính</th>
-                <th className="py-2 pr-3 font-semibold">Tự áp dụng</th>
-                <th className="py-2 pr-3 font-semibold">Thuế suất</th>
-                <th className="py-2 font-semibold">Đang dùng</th>
+          <Grid labels={["Khoản", "Cách tính", "Tự áp dụng", "Thuế suất", "Đang dùng"]}>
+            {list.map((r) => (
+              <tr key={r.id} className="border-b border-line-soft last:border-0">
+                <td>
+                  <button
+                    type="button"
+                    className="font-semibold text-brand-700 hover:underline"
+                    onClick={() => setDraft({ ...r })}
+                  >
+                    {r.name}
+                  </button>
+                </td>
+                <td className="num ">
+                  {adjustmentText(r.type, r.value)}
+                  {r.type === "PERCENT" ? " tiền hàng" : " mỗi đơn"}
+                </td>
+                <td>
+                  {r.autoApply ? (
+                    <>
+                      {r.orderTypes
+                        .map((t) => ORDER_TYPES.find((x) => x.value === t)?.label ?? t)
+                        .join(", ")}
+                      {r.areaIds.length ? (
+                        <span className="text-subtle"> · {r.areaIds.map(areaName).join(", ")}</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Badge>Thu ngân bật tay</Badge>
+                  )}
+                </td>
+                <td>{TAX_RATE_LABELS[r.taxRate]}</td>
+                <td className="py-2.5">
+                  <Switch
+                    checked={r.active}
+                    onChange={(v) => void toggle(r, v)}
+                    label={`${r.active ? "Ngừng" : "Dùng"} ${r.name}`}
+                  />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {list.map((r) => (
-                <tr key={r.id} className="border-b border-line-soft last:border-0">
-                  <td className="py-2.5 pr-3">
-                    <button
-                      type="button"
-                      className="font-semibold text-brand-700 hover:underline"
-                      onClick={() => setDraft({ ...r })}
-                    >
-                      {r.name}
-                    </button>
-                  </td>
-                  <td className="num py-2.5 pr-3">
-                    {adjustmentText(r.type, r.value)}
-                    {r.type === "PERCENT" ? " tiền hàng" : " mỗi đơn"}
-                  </td>
-                  <td className="py-2.5 pr-3">
-                    {r.autoApply ? (
-                      <>
-                        {r.orderTypes
-                          .map((t) => ORDER_TYPES.find((x) => x.value === t)?.label ?? t)
-                          .join(", ")}
-                        {r.areaIds.length ? (
-                          <span className="text-subtle">
-                            {" "}
-                            · {r.areaIds.map(areaName).join(", ")}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : (
-                      <Badge>Thu ngân bật tay</Badge>
-                    )}
-                  </td>
-                  <td className="py-2.5 pr-3">{TAX_RATE_LABELS[r.taxRate]}</td>
-                  <td className="py-2.5">
-                    <Switch
-                      checked={r.active}
-                      onChange={(v) => void toggle(r, v)}
-                      label={`${r.active ? "Ngừng" : "Dùng"} ${r.name}`}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Grid>
         )}
       </div>
       <Dialog
@@ -460,7 +437,7 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
           <div className="flex flex-col gap-4">
             <Field label="Tên khoản" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 placeholder="Ví dụ: Phí phục vụ"

@@ -24,11 +24,10 @@ export function ComboClient(props: {
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const combos = products.filter((p) => p.kind === "COMBO");
 
-  async function reload(keepId?: string) {
+  async function reload() {
     try {
       const r = await apiFetch<{ products: ProductRow[] }>("/api/admin/menu/products");
       setProducts(r.products);
-      setEditing(keepId || undefined);
     } catch (e) {
       toast.error("Không tải lại được", errorMessage(e));
     }
@@ -53,55 +52,52 @@ export function ComboClient(props: {
       {props.products.filter((p) => p.kind !== "COMBO").length === 0 ? (
         <Notice tone="gold">Cần có món thường trước khi tạo combo.</Notice>
       ) : null}
-      <div
-        className={cn("grid gap-5", editing !== undefined && "xl:grid-cols-[minmax(0,1fr)_520px]")}
-      >
-        <Card className="p-5">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {combos.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setEditing(c.id)}
-                className={cn(
-                  "flex flex-col gap-1 rounded-[14px] border p-4 text-left hover:bg-soft",
-                  editing === c.id ? "border-brand-700 bg-brand-50/60" : "border-line",
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">{c.name}</span>
-                  {!c.active ? (
-                    <Badge tone="gray">Ngừng bán</Badge>
-                  ) : c.soldOut ? (
-                    <Badge tone="amber">Hết</Badge>
-                  ) : null}
-                </div>
-                <span className="text-xs text-subtle">
-                  {c.code} · {c.categoryName}
-                </span>
-                <span className="num mt-1 text-lg font-bold">{formatMoney(c.price)}</span>
-              </button>
-            ))}
-          </div>
-          {combos.length === 0 ? <Empty title="Chưa có combo nào" /> : null}
-        </Card>
-        {editing !== undefined ? (
-          <div className="xl:sticky xl:top-5 xl:self-start">
-            <ProductEditor
-              key={editing ?? "new"}
-              productId={editing}
-              kind="COMBO"
-              categories={props.categories}
-              stations={props.stations}
-              modifierGroups={props.modifierGroups}
-              noteGroups={props.noteGroups}
-              products={products}
-              defaultCategoryId={props.categories[0]?.id ?? ""}
-              onSaved={(id) => void reload(id)}
-              onClose={() => setEditing(undefined)}
-            />
-          </div>
-        ) : null}
-      </div>
+      <Card className="p-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {combos.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setEditing(c.id)}
+              className={cn(
+                "flex flex-col gap-1 rounded-[14px] border p-4 text-left hover:bg-soft",
+                editing === c.id ? "border-brand-700 bg-brand-50/60" : "border-line",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{c.name}</span>
+                {!c.active ? (
+                  <Badge tone="gray">Ngừng bán</Badge>
+                ) : c.soldOut ? (
+                  <Badge tone="amber">Hết</Badge>
+                ) : null}
+              </div>
+              <span className="text-xs text-subtle">
+                {c.code} · {c.categoryName}
+              </span>
+              <span className="num mt-1 text-lg font-bold">{formatMoney(c.price)}</span>
+            </button>
+          ))}
+        </div>
+        {combos.length === 0 ? <Empty title="Chưa có combo nào" /> : null}
+      </Card>
+      {editing !== undefined ? (
+        <ProductEditor
+          key={editing ?? "new"}
+          productId={editing}
+          kind="COMBO"
+          categories={props.categories}
+          stations={props.stations}
+          modifierGroups={props.modifierGroups}
+          noteGroups={props.noteGroups}
+          products={products}
+          defaultCategoryId={props.categories[0]?.id ?? ""}
+          onSaved={() => {
+            setEditing(undefined);
+            void reload();
+          }}
+          onClose={() => setEditing(undefined)}
+        />
+      ) : null}{" "}
     </div>
   );
 }

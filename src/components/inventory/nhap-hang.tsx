@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
@@ -116,12 +117,7 @@ function Editor({
           />
           {d.access.admin && (
             <Field label="Ngày nhập">
-              <Input
-                type="date"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-                max={d.today}
-              />
+              <DateInput value={day} onChange={(e) => setDay(e.target.value)} max={d.today} />
             </Field>
           )}
         </div>
@@ -142,6 +138,7 @@ function Editor({
         ) : (
           <>
             <Grid
+              numeric={[2, 3, 4]}
               labels={[
                 "Nguyên liệu",
                 "Đơn vị mua",
@@ -349,7 +346,10 @@ function Detail({ d, b }: { d: Data; b: Bill }) {
         description={b.day + " · Đã nhập kho"}
       />
       <div className="space-y-4 p-5">
-        <Grid labels={["Nguyên liệu", "Số lượng", "Đơn giá", "Giá trị nhập", "Đã trả hàng", ""]}>
+        <Grid
+          numeric={[1, 2, 3, 4]}
+          labels={["Nguyên liệu", "Số lượng", "Đơn giá", "Giá trị nhập", "Đã trả hàng", ""]}
+        >
           {b.items.map((l) => {
             const i = d.ingredients.find((i) => i.id === l.ingredientId)!;
             return (
@@ -423,7 +423,7 @@ export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
           <CardHeader title="Phiếu nhập gần đây" />
           <div className="max-h-[68vh] overflow-auto p-4">
             {d.orders.length ? (
-              <Grid labels={["Phiếu", "Ngày", "Nhà cung cấp", "Tổng", "Trạng thái"]}>
+              <Grid numeric={[3]} labels={["Phiếu", "Ngày", "Nhà cung cấp", "Tổng", "Trạng thái"]}>
                 {d.orders.map((b) => (
                   <tr key={b.id} className={selected === b.id ? "bg-brand-50" : ""}>
                     <td>

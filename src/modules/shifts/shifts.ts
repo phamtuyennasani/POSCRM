@@ -1,3 +1,4 @@
+import { reconcileDeposits } from "./deposits";
 import { automatic, header, reverseEntry } from "@/modules/inventory/ledger";
 import "server-only";
 import type { z } from "zod";
@@ -59,6 +60,83 @@ async function names(db: Db, ids: (string | null | undefined)[]) {
 
 // ───────────────────────────── Số liệu của ca ─────────────────────────────
 
+async function shiftPayments(db: Db, shiftId: string) {
+  const select = {
+    orderId: true,
+    kind: true,
+    methodName: true,
+    amount: true,
+    terminal: true,
+    currency: true,
+    originalAmount: true,
+    change: true,
+  };
+  const own = await db.payment.findMany({
+    where: { shiftId },
+    select: { ...select, createdBy: true, voidShiftId: true, voidedAt: true },
+  });
+  const voidedHere = await db.payment.findMany({
+    where: { voidShiftId: shiftId, OR: [{ shiftId: null }, { shiftId: { not: shiftId } }] },
+    select,
+  });
+  // Thu và hủy trong cùng ca thì bỏ cả hai. Hủy ở ca sau không sửa số ca trước.
+  return { own: own.filter((p) => !p.voidedAt || p.voidShiftId !== shiftId), voidedHere };
+}
+
+type ShiftPayments = Awaited<ReturnType<typeof shiftPayments>>;
+
+async function shiftDeposits(
+  db: Db,
+  branchId: string,
+  shiftId: string,
+  own: ShiftPayments["own"],
+  voidedHere: ShiftPayments["voidedHere"],
+) {
+  const applied = new Map<string, number>();
+  for (const p of own) {
+    if (p.kind === "DEPOSIT") applied.set(p.orderId, (applied.get(p.orderId) ?? 0) + p.amount);
+  }
+  const reversed = voidedHere.reduce((s, p) => s + (p.kind === "DEPOSIT" ? p.amount : 0), 0);
+  // Lấy cả phiếu chưa nhận bàn và nguồn cọc từ các ca trước của các đơn vừa dùng cọc.
+  const entries = await db.reservationDeposit.findMany({
+    where: {
+      branchId,
+      OR: [
+        { shiftId, kind: { in: ["RECEIVE", "RETURN"] } },
+        ...(applied.size
+          ? [{ kind: "RECEIVE", reservation: { orderId: { in: [...applied.keys()] } } }]
+          : []),
+      ],
+    },
+    select: {
+      shiftId: true,
+      method: true,
+      kind: true,
+      amount: true,
+      reservation: { select: { orderId: true } },
+    },
+  });
+  return reconcileDeposits(shiftId, entries, applied, reversed);
+}
+
+/** Số dư bàn giao của chi nhánh, kể cả cọc từ ca trước và phiếu chưa xếp bàn. */
+async function heldDeposits(db: Db, branchId: string) {
+  const balances = await db.reservationDeposit.groupBy({
+    by: ["reservationId"],
+    where: {
+      branchId,
+      kind: { in: ["RECEIVE", "RETURN"] },
+      reservation: { branchId, status: "BOOKED" },
+    },
+    _sum: { amount: true },
+    having: { amount: { _sum: { gt: 0 } } },
+  });
+  return {
+    total: balances.reduce((sum, row) => sum + (row._sum.amount ?? 0), 0),
+    bookings: balances.length,
+  };
+}
+
 /**
  * Tính số liệu ca từ các khoản thu, phiếu thu chi, hóa đơn (T1B.14):
  * tiền mặt lý thuyết = đầu ca + tiền mặt thu trong ca + phiếu thu − phiếu chi
@@ -67,37 +145,20 @@ async function names(db: Db, ids: (string | null | undefined)[]) {
 export async function computeSummary(
   db: Db,
   branchId: string,
-  shift: { id: string; openingCash: number; openedAt: Date; closedAt: Date | null },
+  shift: {
+    id: string;
+    openingCash: number;
+    openedAt: Date;
+    closedAt: Date | null;
+    status?: string;
+  },
 ): Promise<ShiftSummary> {
   const S = shift.id;
   const end = shift.closedAt ?? new Date();
-  const own = await db.payment.findMany({
-    where: { shiftId: S },
-    select: {
-      kind: true,
-      methodName: true,
-      amount: true,
-      terminal: true,
-      currency: true,
-      originalAmount: true,
-      change: true,
-      voidShiftId: true,
-      voidedAt: true,
-    },
-  });
-  // Khoản của ca khác (hoặc trước khi có ca) bị hủy trong ca này: trả lại khách từ két của ca này
-  const voidedHere = await db.payment.findMany({
-    where: { voidShiftId: S, OR: [{ shiftId: null }, { shiftId: { not: S } }] },
-    select: {
-      kind: true,
-      methodName: true,
-      amount: true,
-      terminal: true,
-      currency: true,
-      originalAmount: true,
-      change: true,
-    },
-  });
+  const { own, voidedHere } = await shiftPayments(db, S);
+  const deposits = await shiftDeposits(db, branchId, S, own, voidedHere);
+  // Khi kết ca, lưu số dư vào cùng bản chốt. Không lấy số dư hiện tại khi đọc ca đã đóng.
+  if (shift.status !== "CLOSED") deposits.held = await heldDeposits(db, branchId);
 
   const methods = new Map<string, { kind: string; name: string; amount: number; count: number }>();
   const cards = new Map<string, { terminal: string; amount: number; count: number }>();
@@ -136,7 +197,6 @@ export async function computeSummary(
   }
   let cashSales = 0;
   for (const p of own) {
-    if (p.voidedAt && p.voidShiftId === S) continue; // thu rồi hủy ngay trong ca: không tính
     add(p, 1);
     if (p.kind === "CASH") cashSales += physical(p, 1);
   }
@@ -168,10 +228,14 @@ export async function computeSummary(
     where: { shiftId: S, voidedAt: null },
     orderBy: { createdAt: "asc" },
   });
-  const staff = await names(
-    db,
-    tx.map((t) => t.createdBy),
-  );
+  // Cọc đã nhận từ trước không phải một lần thu tiền tại quầy.
+  const collectorIds = [
+    ...new Set(own.flatMap((p) => (p.kind !== "DEPOSIT" && p.createdBy ? [p.createdBy] : []))),
+  ];
+  const staff = await names(db, [...collectorIds, ...tx.map((t) => t.createdBy)]);
+  const collectors = collectorIds
+    .flatMap((id) => staff.get(id) ?? [])
+    .sort((a, b) => a.localeCompare(b, "vi"));
   const cashIn = tx.filter((t) => t.kind === "IN").reduce((s, t) => s + t.amount, 0);
   const cashOut = tx.filter((t) => t.kind === "OUT").reduce((s, t) => s + t.amount, 0);
 
@@ -204,6 +268,8 @@ export async function computeSummary(
   });
 
   return {
+    deposits,
+    collectors,
     foreign: [...foreign.values()],
     openingCash: shift.openingCash,
     cashSales,
@@ -256,6 +322,11 @@ async function toView(db: Db, row: ShiftRow): Promise<ShiftView> {
     row.status === "CLOSED" && row.summary
       ? (row.summary as unknown as ShiftSummary)
       : await computeSummary(db, row.branchId, row);
+  // Phiếu cũ chưa lưu chi tiết cọc. Chỉ bổ sung phần đối soát, giữ nguyên số liệu đã chốt.
+  if (!summary.deposits) {
+    const { own, voidedHere } = await shiftPayments(db, row.id);
+    summary.deposits = await shiftDeposits(db, row.branchId, row.id, own, voidedHere);
+  }
   return {
     id: row.id,
     code: row.code,
@@ -288,11 +359,12 @@ export async function currentShift(branchId: string): Promise<{
     orderBy: { closedAt: "desc" },
   });
   let last: LastShiftInfo | null = null;
-  if (lastRow) {
+  // Phần gợi ý bàn giao chỉ dùng ca có giờ kết thúc. Dữ liệu nhập cũ có thể thiếu trường này.
+  if (lastRow?.closedAt) {
     const who = await names(prisma, [lastRow.closedBy]);
     last = {
       name: shiftName(lastRow.dayIndex, lastRow.businessDay),
-      closedAt: lastRow.closedAt!.toISOString(),
+      closedAt: lastRow.closedAt.toISOString(),
       closedBy: who.get(lastRow.closedBy ?? "") ?? "",
       openingCash: lastRow.openingCash,
       countedCash: lastRow.countedCash,
@@ -698,13 +770,17 @@ function shiftData(v: ShiftView, reprint: boolean): ShiftData {
   return {
     code: `${v.name} · ${v.code}`,
     cashier: v.openedBy,
+    collectors: s.collectors,
     closedBy: v.closedBy,
     openedAt: v.openedAt,
     closedAt: v.closedAt,
     receiptCount: s.receipts,
     revenue: s.revenue,
     discountTotal: s.discount,
-    payments: s.byMethod.map((m) => ({ label: m.name, amount: m.amount })),
+    deposits: s.deposits,
+    payments: s.byMethod
+      .filter((m) => m.kind !== "DEPOSIT")
+      .map((m) => ({ label: m.name, amount: m.amount })),
     cards: v.cardCheck?.map((c) => ({ terminal: c.terminal, amount: c.expected, slip: c.slip })),
     openingCash: s.openingCash,
     cashIn: s.vouchers

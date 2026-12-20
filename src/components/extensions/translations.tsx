@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal, useCommand } from "@/components/inventory/common";
 import type { translations } from "@/modules/extensions/translations";
 import { languages } from "@/lib/display-text";
@@ -122,8 +122,7 @@ export function Translations({ rows, entries, receipt }: Desk) {
           </Field>
           {item.label === "Món" && (
             <Field label="Mô tả">
-              <textarea
-                className="w-full rounded-lg border border-line p-3"
+              <Textarea
                 name="description"
                 maxLength={3000}
                 defaultValue={selected?.description ?? ""}

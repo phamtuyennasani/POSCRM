@@ -1,3 +1,4 @@
+import { closePaymentRequest } from "@/modules/payments/request-state";
 import { isService } from "@/modules/extensions/session";
 import "server-only";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 import { appOrderName, awayOrderName, type OrderNameParts } from "./label";
 import { lockOrder, notify, recalcOrder } from "./orders";
 import { adjustmentText, syncAutoSurcharges } from "./surcharges";
+import { MAX_ORDER_TABLES, orderedSeats } from "./seating";
 
 // Thao tác bàn (1B.1, KE-HOACH 5.7): chuyển bàn, đổi loại đơn, ghép đơn, một đơn nhiều bàn,
 // tách bàn, tách hóa đơn. Nguyên tắc chung:
@@ -175,17 +177,26 @@ const qtyLabel = (m: Milli) => (m / 1000).toLocaleString("vi-VN", { maximumFract
 
 // ───────────────────────────── Chuyển bàn, một đơn nhiều bàn ─────────────────────────────
 
-export const moveTableSchema = z.object({
-  toTableId: id,
-  // Đơn ngồi nhiều bàn thì chọn bàn cần chuyển; đơn một bàn để trống
-  fromTableId: id.nullable().optional(),
-  // move: đổi bàn, bàn cũ trở về trống; attach: gắn thêm bàn vào đơn, giữ bàn cũ (1B.1.4)
-  mode: z.enum(["move", "attach"]).default("move"),
-  notifyKitchen: z.boolean().optional(),
-});
+export const moveTableSchema = z.union([
+  // Giữ tương thích với thao tác chuyển hoặc ghép một bàn trên POS.
+  z.object({
+    toTableId: id,
+    toTableIds: z.never().optional(),
+    fromTableId: id.nullable().optional(),
+    mode: z.enum(["move", "attach"]).default("move"),
+    notifyKitchen: z.boolean().optional(),
+  }),
+  z.object({
+    mode: z.enum(["attach", "moveAll"]),
+    toTableIds: z.array(id).min(1).max(MAX_ORDER_TABLES),
+    toTableId: z.never().optional(),
+    fromTableId: z.never().optional(),
+    notifyKitchen: z.boolean().optional(),
+  }),
+]);
 
 /**
- * Chuyển bàn (1B.1.1) sang bàn trống, hoặc gắn thêm một bàn trống vào đơn (1B.1.4).
+ * move đổi một bàn, moveAll chuyển cả đơn sang nhóm bàn mới, attach giữ tất cả bàn cũ.
  * Bàn đích đang có khách thì báo CONFLICT kèm mã các đơn trên bàn đó để màn hình hỏi ghép.
  */
 export async function moveTable(
@@ -195,22 +206,31 @@ export async function moveTable(
   raw: z.input<typeof moveTableSchema>,
 ) {
   const input = moveTableSchema.parse(raw);
-  const notice = await noticeOn(actor.branchId, input.notifyKitchen);
+  const targetIds = input.toTableIds ?? [input.toTableId];
+  if (new Set(targetIds).size !== targetIds.length) throw badRequest("Không chọn trùng bàn");
+  const moving = input.mode !== "attach";
+  const notice = moving && (await noticeOn(actor.branchId, input.notifyKitchen));
   const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
     assertNotApp(order, "xếp bàn");
     if (order.type !== "DINE_IN")
       throw ruleViolation("Đơn mang về chưa ngồi bàn. Dùng Đổi sang tại bàn.");
-    if (input.mode === "move") assertUnpaid(order, "chuyển bàn");
+    if (moving) assertUnpaid(order, "chuyển bàn");
     const seats = await seatsOf(tx, orderId);
-    if (seats.some((s) => s.tableId === input.toTableId))
+    if (seats.some((s) => targetIds.includes(s.tableId)))
       throw badRequest("Đơn đang ngồi bàn này rồi");
-    const { tables, busy } = await lockTables(tx, actor.branchId, [input.toTableId]);
-    const target = tables[0];
-    if (busy.length) throw busyTable(target.name, busy);
+    if (input.mode === "attach" && seats.length + targetIds.length > MAX_ORDER_TABLES)
+      throw badRequest(`Mỗi đơn ghép tối đa ${MAX_ORDER_TABLES} bàn`);
+    // Khóa mọi bàn đích trước khi trả bàn cũ. Nếu một bàn bận, không đổi chỗ của ai.
+    const { tables, busy } = await lockTables(tx, actor.branchId, targetIds);
+    if (busy.length) {
+      const occupied = tables.find((t) => t.id === busy[0].tableId)!;
+      throw busyTable(
+        occupied.name,
+        busy.filter((b) => b.tableId === occupied.id),
+      );
+    }
     const before = placeOf(order, seats);
-    const now = new Date();
-    let joinedAt = now;
     if (input.mode === "move") {
       const from = input.fromTableId
         ? seats.find((s) => s.tableId === input.fromTableId)
@@ -221,26 +241,40 @@ export async function moveTable(
         throw badRequest(
           seats.length > 1 ? "Đơn ngồi nhiều bàn: chọn bàn cần chuyển" : "Đơn không ngồi bàn này",
         );
-      await tx.orderTable.update({ where: { id: from.id }, data: { releasedAt: now } });
-      // Giữ thứ tự bàn của đơn: bàn mới đứng đúng chỗ bàn cũ (bàn đầu là bàn chính trên sơ đồ)
-      joinedAt = from.joinedAt;
+      await tx.orderTable.update({ where: { id: from.id }, data: { releasedAt: new Date() } });
+      // Bàn mới đứng đúng chỗ bàn cũ, kể cả khi đổi bàn chính.
+      await tx.orderTable.create({
+        data: { orderId, tableId: input.toTableId, joinedAt: from.joinedAt },
+      });
+    } else {
+      if (input.mode === "moveAll") {
+        // Một bàn có thể tách nhiều hóa đơn. Chỉ trả chỗ của đơn đang chuyển.
+        await tx.orderTable.updateMany({
+          where: { orderId, releasedAt: null },
+          data: { releasedAt: new Date() },
+        });
+      }
+      await tx.orderTable.createMany({
+        data: orderedSeats(
+          targetIds,
+          input.mode === "attach" ? seats.at(-1)?.joinedAt : undefined,
+        ).map((seat) => ({ orderId, ...seat })),
+      });
     }
-    await tx.orderTable.create({ data: { orderId, tableId: target.id, joinedAt } });
     // Thu khác theo khu vực bàn (1B.2.4) áp lại theo bàn mới
     if (await syncAutoSurcharges(tx, orderId)) await recalcOrder(tx, orderId);
     const after = placeOf(order, await seatsOf(tx, orderId));
-    const ticketIds =
-      input.mode === "move" && notice
-        ? await kitchenNotice(
-            tx,
-            actor,
-            orderId,
-            await pendingParents(tx, orderId),
-            `${before} chuyển sang ${after}`,
-          )
-        : [];
+    const ticketIds = notice
+      ? await kitchenNotice(
+          tx,
+          actor,
+          orderId,
+          await pendingParents(tx, orderId),
+          `${before} chuyển sang ${after}`,
+        )
+      : [];
     await writeAudit(tx, actor, {
-      action: input.mode === "move" ? "order.move_table" : "order.attach_table",
+      action: moving ? "order.move_table" : "order.attach_table",
       entityType: "order",
       entityId: orderId,
       entityLabel: `Đơn ${order.code}`,
@@ -395,6 +429,8 @@ export async function mergeOrders(
     const target = locked.get(targetId)!;
     const sources = input.sourceOrderIds.map((s) => locked.get(s)!);
     for (const o of [target, ...sources]) assertNotApp(o, "ghép");
+    if (await tx.onlineOrder.count({ where: { branchId: actor.branchId, orderId: { in: ids } } }))
+      throw ruleViolation("Đơn online cần thanh toán và giao riêng, không thể ghép đơn");
     for (const s of sources) assertUnpaid(s, "ghép vào đơn khác");
     // Giảm giá cả đơn của đơn nguồn không đi theo món: bắt bỏ trước để thu ngân biết (KE-HOACH 5.7)
     const discounted = await tx.orderDiscount.findMany({
@@ -474,6 +510,7 @@ export async function mergeOrders(
         where: { id: s.id },
         data: { status: "MERGED", mergedIntoId: targetId },
       });
+      await closePaymentRequest(tx, s.id, "MERGED");
       await recalcOrder(tx, s.id);
     }
 

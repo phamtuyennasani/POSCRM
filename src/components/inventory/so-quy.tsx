@@ -1,4 +1,5 @@
 "use client";
+import { formatDayKey } from "@/lib/format";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty, Notice } from "@/components/ui/card";
@@ -142,6 +143,7 @@ export function CashBook({ d }: { d: Data }) {
         </div>
         {entries.length ? (
           <Grid
+            numeric={[4]}
             labels={[
               "Phiếu",
               "Ngày",
@@ -158,7 +160,7 @@ export function CashBook({ d }: { d: Data }) {
                 <td title={e.sourceId} className="font-semibold">
                   {(e.amount < 0 ? "PC-" : "PT-") + e.id.slice(-8)}
                 </td>
-                <td>{e.day}</td>
+                <td>{formatDayKey(e.day)}</td>
                 <td>{funds.find((f) => f.id === e.accountId)?.name}</td>
                 <td>{e.category}</td>
                 <td

@@ -1,0 +1,399 @@
+/* Các mẫu biểu dùng chung dấu chọn, kể cả form gửi trực tiếp bằng FormData. */
+@layer base {
+  :where(label:has(> input:is([type="checkbox"], [type="radio"]), > [role="switch"])) {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-block-size: 1.75rem;
+    cursor: pointer;
+  }
+
+  :where(
+    label:has(> :is(input, [role="switch"]):disabled),
+    input:disabled,
+    select:disabled,
+    textarea:disabled,
+    button:disabled
+  ) {
+    cursor: not-allowed;
+  }
+
+  :where(label:has(> input:is([type="checkbox"], [type="radio"]):disabled)) {
+    color: var(--color-faint);
+  }
+
+  :where(label:has(> input[type="checkbox"][aria-label]:only-child)) {
+    justify-content: center;
+    min-inline-size: 2rem;
+  }
+
+  @media (pointer: coarse) {
+    :where(label:has(> input[type="checkbox"][aria-label]:only-child)) {
+      min-inline-size: 2.75rem;
+    }
+
+    :where(label:has(> input:is([type="checkbox"], [type="radio"]), > [role="switch"])) {
+      min-block-size: 2.75rem;
+    }
+  }
+}
+
+@layer components {
+  /* .check-mark dùng trên nút bật/tắt đã có aria-pressed, không thêm ô nhập lồng trong nút. */
+  :is(input[type="checkbox"], input[type="radio"], .check-mark) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    vertical-align: middle;
+    border: 1.5px solid var(--color-control-edge);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: var(--color-surface);
+    cursor: inherit;
+    transition:
+      background-color 130ms,
+      border-color 130ms,
+      box-shadow 130ms;
+  }
+
+  input:is([type="checkbox"], [type="radio"]):enabled {
+    cursor: pointer;
+  }
+
+  :is(input[type="checkbox"], input[type="radio"], .check-mark)::before {
+    content: "";
+    background: currentColor;
+    width: 1rem;
+    height: 1rem;
+    transform: scale(0);
+    transition: transform 130ms;
+  }
+
+  :root {
+    --choice-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m4 12 5 5 11-11' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  :is(input[type="checkbox"], .check-mark)::before {
+    mask: var(--choice-tick);
+  }
+
+  input[type="radio"] {
+    border-radius: 50%;
+  }
+
+  input[type="radio"]::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+  }
+
+  input[type="checkbox"]:indeterminate::before {
+    mask: none;
+    width: 0.675rem;
+    height: 0.16rem;
+    border-radius: 2px;
+  }
+
+  @media (hover: hover) {
+    label:hover > input:is([type="checkbox"], [type="radio"]):enabled,
+    input:is([type="checkbox"], [type="radio"]):enabled:hover,
+    button:enabled:hover > .check-mark {
+      border-color: var(--color-brand-700);
+      box-shadow: 0 0 0 3px var(--color-brand-100);
+    }
+  }
+
+  :is(
+    input[type="checkbox"]:checked,
+    input[type="checkbox"]:indeterminate,
+    input[type="radio"]:checked,
+    [aria-pressed="true"] > .check-mark
+  ) {
+    border-color: var(--color-brand-700);
+    background-color: var(--color-brand-700);
+
+    &::before {
+      transform: scale(1);
+    }
+  }
+
+  input:is([type="checkbox"], [type="radio"]):disabled,
+  button:disabled > .check-mark {
+    cursor: not-allowed;
+    border-color: var(--color-line-2);
+    background-color: var(--color-sunk);
+  }
+
+  input:is([type="checkbox"], [type="radio"]):disabled:checked,
+  input[type="checkbox"]:disabled:indeterminate,
+  button:disabled[aria-pressed="true"] > .check-mark {
+    border-color: var(--color-control-edge);
+    background-color: var(--color-control-edge);
+  }
+
+  /* Cả dòng là vùng chạm cho một lựa chọn. */
+  .choice-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3rem;
+    min-width: 0;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--color-line-2);
+    border-radius: var(--radius-ctl);
+    background: var(--color-surface);
+    transition:
+      background-color 130ms,
+      border-color 130ms;
+  }
+
+  .choice-row:has(> input:enabled:not(:checked)):hover {
+    border-color: var(--color-brand-200);
+    background: var(--color-soft);
+  }
+
+  .choice-row:has(> input:checked) {
+    border-color: var(--color-brand-600);
+    background: var(--color-brand-50);
+    color: var(--color-brand-900);
+  }
+
+  .choice-row:has(> input:disabled) {
+    color: var(--color-faint);
+    border-color: var(--color-line);
+    background: var(--color-soft);
+  }
+
+  /* Cùng một công tắc ở quầy, bếp và trang quản lý. */
+  button[role="switch"] {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    width: 46px;
+    height: 26px;
+    padding: 2px;
+    border: 1px solid var(--color-control-edge);
+    border-radius: 999px;
+    background: var(--color-line-strong);
+    vertical-align: middle;
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      box-shadow 150ms;
+  }
+
+  button[role="switch"]::before {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  button[role="switch"]::after {
+    content: "";
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--color-surface);
+    box-shadow: 0 1px 3px rgb(16 58 49 / 22%);
+    transition: transform 160ms;
+  }
+
+  button[role="switch"][aria-checked="true"] {
+    background: var(--color-brand-700);
+    border-color: var(--color-brand-700);
+
+    &::after {
+      transform: translateX(20px);
+    }
+  }
+
+  button[role="switch"]:disabled {
+    opacity: 0.55;
+  }
+
+  @media (hover: hover) {
+    button[role="switch"]:enabled:hover {
+      box-shadow: 0 0 0 3px var(--color-brand-100);
+      border-color: var(--color-brand-700);
+    }
+  }
+
+  :is(input[type="checkbox"], input[type="radio"], button[role="switch"]):focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Giữ cách nhập bằng bàn phím, kiểm tra min/max và bộ chọn ngày của thiết bị. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  input:is(
+      [type="date"],
+      [type="datetime-local"],
+      [type="time"]
+    )::-webkit-calendar-picker-indicator {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0 0 0 0.25rem;
+    padding: 0;
+    cursor: pointer;
+    background: var(--color-brand-700);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M7 3v4m10-4v4M3 10h18M8 15h3'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+  }
+
+  input:disabled::-webkit-calendar-picker-indicator {
+    cursor: not-allowed;
+    background: var(--color-faint);
+  }
+
+  input[type="file"]::file-selector-button {
+    cursor: pointer;
+    margin: 4px 10px 4px -8px;
+    padding: 5px 10px;
+    background: var(--color-brand-50);
+    color: var(--color-brand-800);
+    font-weight: 600;
+    border-radius: 6px;
+  }
+
+  select:not([multiple], [size]) {
+    appearance: none;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23465b55' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 11px center;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+  }
+
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Trình duyệt hỗ trợ base-select cho phép vẽ cả danh sách mà vẫn giữ select gốc. */
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    select:not([multiple], [size]),
+    select:not([multiple], [size])::picker(select) {
+      appearance: base-select;
+    }
+
+    select:not([multiple], [size]) {
+      align-items: center;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    select::picker-icon {
+      display: none;
+    }
+
+    select::picker(select) {
+      margin-block: 5px;
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--color-line-2);
+      background: var(--color-surface);
+      color: var(--color-ink);
+      box-shadow: var(--shadow-pop);
+      max-height: min(calc(20rem + 12px), 48dvh);
+      max-width: calc(100vw - 16px);
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-line-strong) transparent;
+    }
+
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.5rem 0.75rem;
+      min-height: 2.5rem;
+      border-radius: 7px;
+      font: inherit;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+
+    select option:enabled:hover {
+      background: var(--color-sunk);
+    }
+
+    select option:checked {
+      color: var(--color-brand-800);
+      background: var(--color-brand-50);
+      font-weight: 600;
+    }
+
+    select option:checked::checkmark {
+      content: "";
+      order: 1;
+      flex: none;
+      width: 1rem;
+      height: 1rem;
+      margin-inline-start: auto;
+      background: currentColor;
+      mask: var(--choice-tick);
+    }
+
+    select option:focus-visible {
+      outline: 2px solid var(--color-brand-600);
+      outline-offset: -2px;
+    }
+
+    select option:disabled {
+      cursor: not-allowed;
+      color: var(--color-faint);
+    }
+  }
+}
+
+:is(input, select, textarea):is([aria-invalid="true"], :user-invalid):enabled {
+  border-color: var(--color-danger-700);
+  outline-color: var(--color-danger-700);
+  box-shadow: 0 0 0 2px var(--color-danger-100);
+}
+
+@media (forced-colors: active) {
+  :is(input[type="checkbox"], input[type="radio"], .check-mark, button[role="switch"]) {
+    forced-color-adjust: none;
+    --color-surface: Canvas;
+    --color-control-edge: ButtonText;
+    --color-line-strong: Canvas;
+    --color-sunk: Canvas;
+    --color-line-2: GrayText;
+    --color-brand-700: Highlight;
+    color: HighlightText;
+  }
+
+  button[role="switch"]::after {
+    background: ButtonText;
+  }
+
+  button[role="switch"][aria-checked="true"]::after {
+    background: HighlightText;
+  }
+
+  select:not([multiple], [size]) {
+    appearance: auto;
+    background-image: none;
+  }
+}

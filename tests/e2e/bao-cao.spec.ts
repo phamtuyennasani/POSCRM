@@ -5,7 +5,6 @@ import {
   call,
   cancelCurrentOrder,
   ensureShift,
-  expectNoAccess,
   freeTable,
   loginWithPassword,
   openPos,
@@ -186,6 +185,6 @@ test("T2.12 thu ngân không vào được ba trang báo cáo cả quán", async
   await openPos(page, SEED.cashier);
   for (const path of ["ban-hang", "huy-giam-hoan", "bat-thuong"]) {
     await page.goto(`/quan-ly/bao-cao/${path}`);
-    await expectNoAccess(page);
+    await expect(page).toHaveURL(/\/thu-ngan$/);
   }
 });

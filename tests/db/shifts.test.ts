@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
+import { createCustomer } from "@/modules/payments/customers";
+import { book, bookingSchema } from "@/modules/crm/reservations";
 import { findSession } from "@/modules/auth/session";
 import { actorOf } from "@/server/auth";
 import { saveProduct } from "@/modules/menu/products";
 import { createCategory } from "@/modules/menu/categories";
 import { saveArea, bulkCreateTables } from "@/modules/tables/tables";
 import { getSettings, updateSettings } from "@/modules/settings/settings";
-import { addItems, openOrder } from "@/modules/orders/orders";
+import { addItems, cancelOrder, openOrder } from "@/modules/orders/orders";
 import { collectPayment, completeOrder, voidPayment } from "@/modules/payments/payments";
 import { ensurePaymentMethods, updatePaymentMethod } from "@/modules/payments/methods";
 import {
@@ -379,7 +381,7 @@ describe("T1B.21 hủy khoản của ca trước", () => {
 });
 
 describe("1B.4.5 danh sách ca", () => {
-  it("quản lý thấy mọi ca; thu ngân chỉ thấy ca mình mở hoặc kết", async () => {
+  it("bộ lọc ca cá nhân đúng, thu ngân không truy cập danh sách ca quản lý", async () => {
     const all = await listShifts(actor.branchId, {});
     expect(all.length).toBeGreaterThanOrEqual(3);
     expect(all[0].status).toBe("OPEN");
@@ -388,7 +390,242 @@ describe("1B.4.5 danh sách ca", () => {
     expect(mine.every((s) => s.openedBy === "Mai" || s.closedBy === "Mai")).toBe(true);
     expect(mine.length).toBeLessThan(all.length);
     const res = await shiftsRoute.GET(request("/api/shifts", { token: cashierToken }), noParams);
-    const body = (await res.json()) as { shifts: { id: string }[] };
-    expect(body.shifts.map((s) => s.id).sort()).toEqual(mine.map((s) => s.id).sort());
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("Đối soát tiền cọc trên phiếu bàn giao", () => {
+  const booking = (data: unknown) => book(actor, bookingSchema.parse(data), null);
+  async function reserve(customerId: string, deposit: number, method: "CASH" | "BANK") {
+    return booking({
+      action: "book",
+      customerId,
+      tableId: tables[used++],
+      deposit,
+      method,
+      guests: 2,
+      startAt: new Date().toISOString(),
+      duration: 60,
+      items: [{ productId: ids.rice, quantity: 1 }],
+    });
+  }
+
+  async function finish(id: string, amount: number) {
+    const result = await closeShift(actor, id, {
+      expectedCash: amount,
+      countedCash: amount,
+      print: true,
+    });
+    expect(result.printError).toBeNull();
+    const job = await printJob(`print:shift:${id}:`);
+    return { summary: result.shift.summary, lines: texts(job!.doc) };
+  }
+
+  it("tách cọc nhiều ca trên cùng phiếu đặt, không cộng lại vào két, in lại giữ nguyên", async () => {
+    await closeOpen();
+    const customer = await createCustomer(actor, { name: "Khách ca A", phone: "0909556101" });
+    const a = (await openShift(actor, { openingCash: 100000 })).shift;
+    const first = await reserve(customer.id, 20000, "CASH");
+    const day1 = await finish(a.id, 120000);
+    expect(day1.summary).toMatchObject({ cashIn: 20000, cashSales: 0, revenue: 0 });
+    expect(day1.lines).toEqual(
+      expect.arrayContaining([
+        "Cọc nhận trong ca | 20.000",
+        "Cọc ca trước đã trừ | 0",
+        "Tổng cọc đang giữ | 20.000",
+        "Tiền mặt lý thuyết | 120.000",
+      ]),
+    );
+
+    const b = (await openShift(actor, { openingCash: 0 })).shift;
+    await booking({ action: "deposit", id: first.id, method: "CASH", amount: 15000 });
+    const waiting = await reserve(customer.id, 50000, "BANK");
+    expect((await getShift(actor.branchId, b.id)).summary.deposits?.held).toEqual({
+      total: 85000,
+      bookings: 2,
+    });
+    const { orderId } = await booking({ action: "arrive", id: first.id });
+    // Đã nhận bàn thì bỏ khỏi số chờ, ngay cả khi chưa thu thêm tiền.
+    expect((await getShift(actor.branchId, b.id)).summary.deposits?.held).toEqual({
+      total: 50000,
+      bookings: 1,
+    });
+    await pay(orderId!, "CASH", 60000);
+    const day2 = await finish(b.id, 75000);
+    expect(day2.summary).toMatchObject({
+      cashIn: 15000,
+      cashSales: 60000,
+      revenue: 95000,
+      expectedCash: 75000,
+      deposits: {
+        receivedCash: 15000,
+        receivedBank: 50000,
+        appliedPrevious: 20000,
+        appliedCurrent: 15000,
+      },
+    });
+    expect(day2.lines).toEqual(
+      expect.arrayContaining([
+        "Đối soát tiền cọc",
+        "Cọc nhận trong ca | 65.000",
+        "· Tiền mặt (phiếu thu) | 15.000",
+        "· Chuyển khoản | 50.000",
+        "Cọc ca trước đã trừ | 20.000",
+        "Cọc ca này đã trừ | 15.000",
+        "Tổng cọc đang giữ | 50.000",
+        "Tiền mặt lý thuyết | 75.000",
+        "Chênh lệch | 0",
+      ]),
+    );
+    expect(day2.lines).not.toContain("Cọc đặt bàn | 35.000");
+    const c = (await openShift(actor, { openingCash: 0 })).shift;
+    const next = await booking({ action: "arrive", id: waiting.id });
+    await pay(next.orderId!, "BANK", 45000);
+    const day3 = await finish(c.id, 0);
+    expect(day3.lines).toEqual(
+      expect.arrayContaining([
+        "Cọc nhận trong ca | 0",
+        "Cọc ca trước đã trừ | 50.000",
+        "Tổng cọc đang giữ | 0",
+      ]),
+    );
+    expect((await getShift(actor.branchId, b.id)).summary).toEqual(day2.summary);
+    await reprintShift(actor, b.id);
+    const reprinted = texts((await printJob(`print:shift:${b.id}:`))!.doc);
+    expect(reprinted).toContain("(IN LẠI)");
+    expect(reprinted.filter((line) => line !== "(IN LẠI)")).toEqual(day2.lines);
+    // Ca cũ không có số dư bàn giao: tránh lấy số dư hiện tại thay cho số lúc kết ca.
+    const expectedLegacy = JSON.parse(JSON.stringify(day2.summary));
+    delete expectedLegacy.deposits.held;
+    for (const hasDepositDetails of [true, false]) {
+      const legacy = structuredClone(expectedLegacy);
+      if (!hasDepositDetails) delete legacy.deposits;
+      await prisma.shift.update({ where: { id: b.id }, data: { summary: legacy } });
+      expect((await getShift(actor.branchId, b.id)).summary).toEqual(expectedLegacy);
+      await reprintShift(actor, b.id);
+      const doc = (await printJob(`print:shift:${b.id}:`))!.doc;
+      expect(texts(doc).some((l) => l.startsWith("Tổng cọc đang giữ"))).toBe(false);
+      expect((await prisma.shift.findUniqueOrThrow({ where: { id: b.id } })).summary).toEqual(
+        legacy,
+      );
+    }
+  });
+
+  it("bàn giao qua ca không có giao dịch, gồm cọc xa ngày và bỏ qua phiếu chưa cọc", async () => {
+    await closeOpen();
+    const customer = await createCustomer(actor, {
+      name: "Khách chờ nhận bàn",
+      phone: "0909556110",
+    });
+    const a = (await openShift(actor, { openingCash: 0 })).shift;
+    const first = await reserve(customer.id, 20000, "CASH");
+    await booking({ action: "deposit", id: first.id, method: "CASH", amount: 10000 });
+    const future = (deposit: number) =>
+      booking({
+        action: "book",
+        customerId: customer.id,
+        tableId: null,
+        guests: 3,
+        startAt: new Date(Date.now() + 10 * 86400000).toISOString(),
+        duration: 60,
+        deposit,
+        method: "BANK",
+      });
+    const waiting = await future(50000);
+    const noDeposit = await future(0);
+    const day1 = await finish(a.id, 30000);
+    expect(day1.summary.deposits?.held).toEqual({ total: 80000, bookings: 2 });
+
+    const b = (await openShift(actor, { openingCash: 0 })).shift;
+    const day2 = await finish(b.id, 0);
+    expect(day2.summary).toMatchObject({
+      deposits: { held: { total: 80000, bookings: 2 }, receivedCash: 0, receivedBank: 0 },
+      cashIn: 0,
+      cashSales: 0,
+      expectedCash: 0,
+      revenue: 0,
+    });
+    expect(day2.lines).toContain("Tổng cọc đang giữ | 80.000");
+    expect(day2.lines).not.toContain("Cọc nhận trong ca | 80.000");
+
+    const c = (await openShift(actor, { openingCash: 30000 })).shift;
+    const live = async () => (await getShift(actor.branchId, c.id)).summary.deposits?.held;
+    const cancel = (id: string, keep = 0) =>
+      booking({ action: "cancel", id, keep, reason: "Khách hủy" });
+    await cancel(noDeposit.id);
+    await cancel(waiting.id, 10000);
+    expect(await live()).toEqual({ total: 30000, bookings: 1 });
+    const { orderId } = await booking({ action: "arrive", id: first.id });
+    expect(await live()).toEqual({ total: 0, bookings: 0 });
+    await cancelOrder(actor, orderId!, null, "Nhận nhầm bàn", null);
+    expect(await live()).toEqual({ total: 30000, bookings: 1 });
+    await cancel(first.id);
+    const day3 = await finish(c.id, 0);
+    expect(day3.summary.deposits?.held).toEqual({ total: 0, bookings: 0 });
+    await reprintShift(actor, b.id);
+    expect(texts((await printJob(`print:shift:${b.id}:`))!.doc)).toContain(
+      "Tổng cọc đang giữ | 80.000",
+    );
+  });
+
+  it("cọc vượt tiền đơn chỉ trừ đến tổng hóa đơn, tách tiền trả lại và loại khoản giữ cọc", async () => {
+    await closeOpen();
+    const customer = await createCustomer(actor, { name: "Khách ca B", phone: "0909556102" });
+    await openShift(actor, { openingCash: 0 });
+    const first = await reserve(customer.id, 80000, "CASH");
+    await closeOpen();
+    const b = (await openShift(actor, { openingCash: 0 })).shift;
+    await booking({ action: "deposit", id: first.id, amount: 40000, method: "CASH" });
+    const { orderId } = await booking({ action: "arrive", id: first.id });
+    await completeOrder(actor, orderId!, null, { print: false });
+    const cancelled = await reserve(customer.id, 50000, "BANK");
+    await booking({ action: "cancel", id: cancelled.id, keep: 10000, reason: "Khách hủy" });
+    const result = await finish(b.id, 15000);
+    expect(result.summary).toMatchObject({
+      cashIn: 40000,
+      cashOut: 25000,
+      cashSales: 0,
+      revenue: 95000,
+    });
+    expect(result.lines).toEqual(
+      expect.arrayContaining([
+        "Cọc nhận trong ca | 90.000",
+        "Hoàn cọc tiền mặt | −25.000",
+        "Hoàn cọc chuyển khoản | −40.000",
+        "Cọc ca trước đã trừ | 80.000",
+        "Cọc ca này đã trừ | 15.000",
+      ]),
+    );
+  });
+
+  it("hủy và thu lại trong ca hoặc sang ca mới không trừ cọc trùng", async () => {
+    await closeOpen();
+    const customer = await createCustomer(actor, { name: "Khách ca C", phone: "0909556103" });
+    const a = (await openShift(actor, { openingCash: 0 })).shift;
+    const first = await reserve(customer.id, 20000, "BANK");
+    const id = (await booking({ action: "arrive", id: first.id })).orderId!;
+    const attempt = await pay(id, "CASH", 10000);
+    await voidPayment(actor, id, attempt.paymentId, null, "Nhập nhầm", null);
+    expect((await getShift(actor.branchId, a.id)).summary.deposits).toMatchObject({
+      receivedBank: 20000,
+      appliedCurrent: 0,
+      appliedPrevious: 0,
+      reversedPrevious: 0,
+    });
+    const partial = await pay(id, "CASH", 10000);
+    const original = await finish(a.id, 10000);
+    expect(original.summary.deposits?.appliedCurrent).toBe(20000);
+    const b = (await openShift(actor, { openingCash: 10000 })).shift;
+    await voidPayment(actor, id, partial.paymentId, null, "Thu lại", null);
+    await pay(id, "CASH", 75000);
+    const result = await finish(b.id, 75000);
+    expect(result.lines).toEqual(
+      expect.arrayContaining([
+        "Cọc nhận trong ca | 0",
+        "Cọc ca trước đã trừ | 20.000",
+        "Hủy trừ cọc ca trước | −20.000",
+      ]),
+    );
+    expect((await getShift(actor.branchId, a.id)).summary).toEqual(original.summary);
   });
 });

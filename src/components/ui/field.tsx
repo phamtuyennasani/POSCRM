@@ -8,7 +8,7 @@ import {
 import { cn } from "@/lib/cn";
 
 export const inputClass =
-  "h-[42px] w-full rounded-[11px] border border-line-2 bg-white px-3 text-sm text-ink placeholder:text-ghost outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-100 disabled:bg-sunk disabled:text-faint";
+  "ui-control h-10 w-full rounded-ctl border border-line-2 bg-white px-3 text-sm text-ink placeholder:text-ghost outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-100 disabled:bg-sunk disabled:text-faint";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...rest }, ref) {
@@ -23,7 +23,7 @@ export const Textarea = forwardRef<
   return (
     <textarea
       ref={ref}
-      className={cn(inputClass, "h-auto min-h-[84px] py-2.5", className)}
+      className={cn(inputClass, "h-auto min-h-[84px] py-2", className)}
       {...rest}
     />
   );
@@ -34,7 +34,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     return (
       <select
         ref={ref}
-        className={cn(inputClass, "select-arrow appearance-none pr-9", className)}
+        className={cn(inputClass, !rest.multiple && !rest.size && "pr-10", className)}
         {...rest}
       >
         {children}
@@ -64,7 +64,7 @@ export function Field({
   const Box = group ? "div" : "label";
   return (
     <Box
-      className={cn("flex min-w-0 flex-col gap-1.5", className)}
+      className={cn("ui-field flex min-w-0 flex-col gap-2", className)}
       {...(group
         ? { role: "group", "aria-label": typeof label === "string" ? label : undefined }
         : {})}
@@ -93,8 +93,8 @@ export function Switch({
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
-  label?: string; // chỉ cho trình đọc màn hình
-  text?: ReactNode; // chữ hiện bên cạnh, bấm vào chữ cũng bật tắt
+  label?: string;
+  text?: ReactNode;
 }) {
   const button = (
     <button
@@ -104,29 +104,13 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50",
-        checked ? "border-brand-700 bg-brand-700" : "border-line-strong bg-sunk-2",
-      )}
-    >
-      <span
-        className={cn(
-          "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-[22px]" : "translate-x-[3px]",
-        )}
-      />
-    </button>
+    />
   );
   if (!text) return button;
   return (
-    <label
-      className={cn(
-        "inline-flex items-center gap-2.5 text-sm font-semibold",
-        disabled ? "opacity-60" : "cursor-pointer",
-      )}
-    >
+    <label className="inline-flex text-sm font-semibold">
       {button}
-      <span>{text}</span>
+      <span className={disabled ? "text-faint" : undefined}>{text}</span>
     </label>
   );
 }
@@ -135,53 +119,33 @@ export function Checkbox({
   checked,
   onChange,
   disabled,
+  indeterminate = false,
   label,
+  "aria-label": ariaLabel,
   className,
 }: {
   checked: boolean;
   onChange?: (v: boolean) => void;
   disabled?: boolean;
+  indeterminate?: boolean;
   label?: ReactNode;
+  "aria-label"?: string;
   className?: string;
 }) {
   return (
-    <label
-      className={cn(
-        "inline-flex items-center gap-2.5 text-sm",
-        disabled ? "opacity-60" : "cursor-pointer",
-        className,
-      )}
-    >
+    <label className={cn("inline-flex align-middle text-sm", disabled && "text-faint", className)}>
       <input
         type="checkbox"
-        className="peer sr-only"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
+        ref={(input) => {
+          // Lựa chọn một phần là thuộc tính DOM, không phải thuộc tính HTML.
+          if (input) input.indeterminate = indeterminate;
+        }}
         onChange={(e) => onChange?.(e.target.checked)}
       />
-      <span
-        aria-hidden
-        className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-[1.5px] peer-focus-visible:ring-2 peer-focus-visible:ring-brand-100",
-          checked ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-white",
-        )}
-      >
-        {checked ? (
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="m5 12 5 5 9-10" />
-          </svg>
-        ) : null}
-      </span>
-      {label ? <span>{label}</span> : null}
+      {label ? <span className="min-w-0">{label}</span> : null}
     </label>
   );
 }

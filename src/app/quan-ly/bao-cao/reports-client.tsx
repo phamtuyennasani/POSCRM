@@ -1,12 +1,12 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
 import { useRemoteReport } from "@/components/reports/remote";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, FileText, Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Empty, Notice } from "@/components/ui/card";
-import { Input } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { ReportView } from "@/components/reports/report-view";
@@ -157,8 +157,7 @@ export function ReportsClient({
           >
             <ChevronLeft size={16} />
           </Button>
-          <Input
-            type="date"
+          <DateInput
             value={day}
             max={today}
             onChange={(e) => e.target.value && setDay(e.target.value)}

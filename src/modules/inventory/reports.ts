@@ -353,7 +353,7 @@ export async function financials(branchId: string, d: Dashboard) {
   const { from, to } = d;
   const { start, end } = await dayRange(branchId, from, to);
   const where = { branchId, businessDay: { gte: from, lte: to } };
-  const [orders, refunds, fees, menu] = await Promise.all([
+  const [orders, refunds, fees, menu, kept] = await Promise.all([
     prisma.order.findMany({
       where: { branchId, status: "COMPLETED", completedAt: { gte: start, lt: end } },
       select: {
@@ -394,6 +394,11 @@ export async function financials(branchId: string, d: Dashboard) {
     prisma.product.findMany({
       where: { branchId },
       select: { id: true, category: { select: { name: true } } },
+    }),
+    // Lúc nhận cọc đã vào quỹ. Chỉ phần giữ lại khi hủy mới là doanh thu.
+    prisma.reservationDeposit.aggregate({
+      where: { branchId, kind: "KEEP", createdAt: { gte: start, lt: end } },
+      _sum: { amount: true },
     }),
   ]);
   const byItem = new Map<string, Metric>(),
@@ -441,6 +446,9 @@ export async function financials(branchId: string, d: Dashboard) {
     const fee = fees.find((f) => f.refundId === r.id);
     group(byChannel, channel, channel, -r.amount, cogs, 0, fee ? fee.commission + fee.fee : 0);
   }
+  const keptDeposits = kept._sum.amount ?? 0;
+  if (keptDeposits)
+    group(byChannel, "deposit:keep", "Cọc giữ lại khi hủy đặt bàn", keptDeposits, 0, 0);
   const channels = list(byChannel);
   const revenue = channels.reduce((s, c) => s + c.revenue, 0),
     cogs = channels.reduce((s, c) => s + c.cogs, 0),
@@ -458,6 +466,7 @@ export async function financials(branchId: string, d: Dashboard) {
   const margin = revenue > 0 ? (revenue - cogs) / revenue : 0;
   return {
     revenue,
+    keptDeposits,
     cogs,
     expenses,
     other,

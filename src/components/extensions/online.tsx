@@ -31,7 +31,7 @@ export function OnlineInbox() {
     "tables.changed",
     "order.updated",
   ]);
-  const { selectOrder } = usePos();
+  const { selectOrder, kitchenScreen } = usePos();
   const [open, set] = useState(false),
     [busy, wait] = useState(false);
   const seen = useRef(new Set<string>());
@@ -67,7 +67,7 @@ export function OnlineInbox() {
         type="button"
         aria-label="Đơn online"
         title="Đơn online"
-        className="relative grid size-10 shrink-0 place-items-center rounded-xl hover:bg-white/10"
+        className="relative grid size-10 shrink-0 place-items-center rounded-ctl text-ink-2 hover:bg-sunk"
         onClick={() => {
           set(true);
           reload();
@@ -122,7 +122,7 @@ export function OnlineInbox() {
                     disabled={busy}
                     onClick={() => void act(r.id, "ACCEPTED")}
                   >
-                    Xác nhận và gửi bếp
+                    {kitchenScreen ? "Xác nhận và gửi bếp" : "Xác nhận và chốt món"}
                   </Button>
                   <Input
                     className="min-w-40 flex-1"

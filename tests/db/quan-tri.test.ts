@@ -11,12 +11,17 @@ import { createRole } from "@/modules/users/roles";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 import { MENU_COLUMNS } from "@/modules/menu/excel";
 import { writeExport } from "@/modules/system/export-all";
+import { getInvoice, listInvoices } from "@/modules/reports/invoices";
+import { shiftReport } from "@/modules/reports/sales";
+import { listShifts } from "@/modules/shifts/shifts";
 import * as invoicesRoute from "@/app/api/invoices/route";
 import * as shiftsRoute from "@/app/api/shifts/route";
+import * as shiftReportRoute from "@/app/api/reports/shift/[id]/route";
+import * as invoiceRoute from "@/app/api/invoices/[id]/route";
 import * as dayRoute from "@/app/api/reports/day/route";
 import * as dashboardRoute from "@/app/api/reports/dashboard/route";
 import * as exportRoute from "@/app/api/admin/export/route";
-import { ensureSeed, loginAs, noParams, request } from "./helpers";
+import { ensureSeed, loginAs, noParams, params, request } from "./helpers";
 
 // 1B.6 quản trị (KE-HOACH 5.6, 5.9): T1B.22 giờ được đăng nhập, T1B.23 chỉ xem của chính mình,
 // T1B.24 xuất toàn bộ dữ liệu; kèm sao chép vai trò.
@@ -272,20 +277,22 @@ describe("T1B.23 chỉ xem giao dịch và báo cáo của chính mình", () => 
     mgrToken = (await login({ userId: mgr.id, secret: "6142" })).token;
   });
 
-  it('vai trò quản lý được xem tất cả nhưng người này chỉ còn "chỉ ca của mình"', async () => {
+  it("Quản lý duyệt tại POS, không có quyền báo cáo quản trị", async () => {
     const s = (await findSession(mgrToken))!;
     expect(s.roleCode).toBe("MANAGER");
-    expect(s.grants[P.REPORT]).toBe("OWN");
+    expect(s.grants[P.REPORT]).toBeUndefined();
     // Các quyền khác của vai trò giữ nguyên
     expect(s.grants[P.VOID_DISCOUNT]).toBe("ALL");
   });
 
-  it("danh sách ca, hóa đơn chỉ có của ca mình; chủ quán thấy đủ", async () => {
+  it("chỉ Admin vào sổ ca và hóa đơn, bộ lọc theo người vẫn đúng", async () => {
     const q = `from=${OLD}&to=${OLD}`;
     const mine = await shiftsRoute.GET(request(`/api/shifts?${q}`, { token: mgrToken }), noParams);
-    expect((await mine.json()).shifts.map((s: { id: string }) => s.id)).toEqual([
-      seeded.shifts.mgr,
-    ]);
+    expect(mine.status).toBe(403);
+    const onlyUser = (await findSession(mgrToken))!.userId;
+    expect((await listShifts(branchId, { from: OLD, to: OLD, onlyUser })).map((s) => s.id)).toEqual(
+      [seeded.shifts.mgr],
+    );
     const all = await shiftsRoute.GET(request(`/api/shifts?${q}`, { token: ownerToken }), noParams);
     expect((await all.json()).shifts.length).toBe(2);
 
@@ -293,7 +300,8 @@ describe("T1B.23 chỉ xem giao dịch và báo cáo của chính mình", () => 
       request(`/api/invoices?${q}`, { token: mgrToken }),
       noParams,
     );
-    const body = await inv.json();
+    expect(inv.status).toBe(403);
+    const body = await listInvoices(branchId, { from: OLD, to: OLD }, { onlyUser });
     expect(body.rows.map((r: { code: string }) => r.code)).toEqual(["BT-A"]);
     expect(body.summary.revenue).toBe(150_000);
     const allInv = await invoicesRoute.GET(
@@ -301,6 +309,29 @@ describe("T1B.23 chỉ xem giao dịch và báo cáo của chính mình", () => 
       noParams,
     );
     expect((await allInv.json()).summary.revenue).toBe(240_000);
+  });
+
+  it("Quản lý không đọc được lịch sử ca và hóa đơn qua API quản trị", async () => {
+    const invoice = (id: string) =>
+      invoiceRoute.GET(request("/api/invoices/" + id, { token: mgrToken }), params({ id }));
+    const shift = (id: string) =>
+      shiftReportRoute.GET(
+        request("/api/reports/shift/" + id, { token: mgrToken }),
+        params({ id }),
+      );
+    for (const id of [seeded.orders.a, seeded.orders.b])
+      expect((await invoice(id)).status).toBe(403);
+    for (const id of [seeded.shifts.mgr, seeded.shifts.owner])
+      expect((await shift(id)).status).toBe(403);
+    const onlyUser = (await findSession(mgrToken))!.userId;
+    expect((await getInvoice(branchId, seeded.orders.a, onlyUser)).order.id).toBe(seeded.orders.a);
+    await expect(getInvoice(branchId, seeded.orders.b, onlyUser)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect((await shiftReport(branchId, seeded.shifts.mgr, onlyUser)).kind).toBe("shift");
+    await expect(shiftReport(branchId, seeded.shifts.owner, onlyUser)).rejects.toMatchObject({
+      status: 404,
+    });
   });
 
   it("không xem báo cáo cả ngày, Tổng quan", async () => {
@@ -321,7 +352,7 @@ describe("T1B.23 chỉ xem giao dịch và báo cáo của chính mình", () => 
       actor,
       input({ username: "bt.pv", roleId: role.WAITER, secret: "7253", ownDataOnly: true }),
     );
-    const t = (await login({ userId: w.id, secret: "7253" })).token;
+    const t = (await login({ userId: w.id, secret: "7253", client: "app" })).token;
     expect((await findSession(t))!.grants[P.REPORT]).toBeUndefined();
 
     await prisma.user.update({ where: { username: "minh" }, data: { ownDataOnly: true } });
@@ -329,9 +360,9 @@ describe("T1B.23 chỉ xem giao dịch và báo cáo của chính mình", () => 
     await prisma.user.update({ where: { username: "minh" }, data: { ownDataOnly: false } });
   });
 
-  it("tắt tùy chọn thì có hiệu lực ngay, không cần đăng nhập lại", async () => {
+  it("tắt giới hạn cá nhân không mở quyền quản trị cho Quản lý", async () => {
     await prisma.user.update({ where: { username: "bt.xem" }, data: { ownDataOnly: false } });
-    expect((await findSession(mgrToken))!.grants[P.REPORT]).toBe("ALL");
+    expect((await findSession(mgrToken))!.grants[P.REPORT]).toBeUndefined();
     await prisma.user.update({ where: { username: "bt.xem" }, data: { ownDataOnly: true } });
   });
 });

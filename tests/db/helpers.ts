@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { seedBase } from "../../prisma/seed";
 import { login } from "@/modules/auth/login";
-import { SESSION_COOKIE } from "@/modules/auth/session";
+import { SESSION_COOKIE, isAppToken } from "@/modules/auth/session";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 
 let seeded: Awaited<ReturnType<typeof seedBase>> | null = null;
@@ -16,8 +16,8 @@ export async function userId(username: string) {
 }
 
 /** Đăng nhập và trả về mã phiên. */
-export async function loginAs(username: string, secret: string) {
-  const r = await login({ userId: await userId(username), secret });
+export async function loginAs(username: string, secret: string, client: "app" | "web" = "web") {
+  const r = await login({ userId: await userId(username), secret, client });
   return r.token;
 }
 
@@ -29,7 +29,8 @@ export function request(
     "content-type": "application/json",
     ...(init.headers ?? {}),
   };
-  if (init.token) headers.cookie = `${SESSION_COOKIE}=${init.token}`;
+  if (init.token && isAppToken(init.token)) headers.authorization = `Bearer ${init.token}`;
+  else if (init.token) headers.cookie = `${SESSION_COOKIE}=${init.token}`;
   return new Request(`http://localhost${url}`, {
     method: init.method ?? (init.body ? "POST" : "GET"),
     headers,

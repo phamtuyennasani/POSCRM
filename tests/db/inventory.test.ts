@@ -11,6 +11,7 @@ import {
   openOrder,
   addItems,
   setWeight,
+  sendToKitchen,
   returnItem,
   cancelItem,
   type NewItem,
@@ -332,6 +333,22 @@ it("T4.15 báo cáo và quỹ khớp doanh thu, giá vốn, chi phí lương", a
   expect(
     d.funds.find((f) => f.id === cash)!.balance - b.funds.find((f) => f.id === cash)!.balance,
   ).toBe(order.amount - 25000);
+});
+it("hủy nước chưa giao không tính hao hụt dù POS báo sẵn sàng", async () => {
+  const x = await ingredient("KNUOC"),
+    p = await product("KNUOCP", { kitchenHidden: true });
+  await recipe(p, x);
+  await count(x, 2000);
+  const { id } = await openOrder(a, { type: "TAKEAWAY" });
+  const {
+    itemIds: [itemId],
+  } = await addItems(a, id, null, [{ productId: p, quantity: 2 }]);
+  await sendToKitchen(a, id, null);
+  expect((await prisma.orderItem.findUniqueOrThrow({ where: { id: itemId } })).status).toBe(
+    "READY",
+  );
+  await cancelItem(a, id, null, itemId, { reason: "Đổi nước" }, null);
+  expect((await stock(x)).qty).toBe(2000);
 });
 it("Kiểm đồ không nhập lại, hủy sau chế biến và chặn bán âm", async () => {
   const x = await ingredient("K16"),

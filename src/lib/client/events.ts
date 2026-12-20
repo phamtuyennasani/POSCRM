@@ -35,10 +35,15 @@ function connect() {
   setStatus("connecting");
   const es = new EventSource("/api/events");
   source = es;
-  es.addEventListener("hello", () => {
+  es.addEventListener("session-revoked", () => {
+    es.close();
+    window.location.replace("/");
+  });
+  es.addEventListener("hello", (msg) => {
     retry = 0;
     setStatus("online");
-    listeners.forEach((l) => l({ type: "connection.restored" }));
+    const data: unknown = JSON.parse(msg.data);
+    listeners.forEach((l) => l({ type: "connection.restored", data }));
   });
   es.addEventListener("message", (msg) => {
     try {

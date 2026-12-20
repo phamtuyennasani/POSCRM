@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Minus, Plus, Search, UserPlus, UserRound } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Minus, Plus, Search, UserPlus, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Button, Spinner } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { useApproval } from "@/components/auth/approval";
@@ -12,6 +12,8 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
 import { splitShares } from "@/modules/payments/split";
+import { initials } from "@/lib/text";
+import { OrderDialogTitle } from "./order-dialog-title";
 import { usePos } from "./pos-app";
 import type { OrderView } from "./types";
 
@@ -31,17 +33,52 @@ interface CustomerHit {
 const phoneText = (p: string) =>
   p.length === 10 ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p;
 
+function CustomerIdentity({ customer }: { customer: Pick<CustomerHit, "name" | "phone"> }) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800"
+      >
+        {initials(customer.name)}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[15px] font-semibold">{customer.name}</span>
+        <span className="num block text-sm text-muted">{phoneText(customer.phone)}</span>
+      </span>
+    </span>
+  );
+}
+
 export function CustomerDialog({ onClose }: { onClose: () => void }) {
   const { order, mutate } = usePos();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<CustomerHit[] | null>(null);
+  const [result, setResult] = useState<{ customers: CustomerHit[] } | { error: string } | null>(
+    null,
+  );
+  const [retry, setRetry] = useState(0);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ phone: "", name: "", note: "" });
   const [busy, setBusy] = useState(false);
+  const query = q.trim();
+  const digits = query.replace(/\D/g, "");
+  const searching = digits.length >= 3 || (query.match(/\p{L}/gu)?.length ?? 0) >= 2;
+  const helpId = useId();
+
+  function changeQuery(next: string) {
+    if (next.trim() !== query) setResult(null);
+    setQ(next);
+  }
+
+  // Khi mở, Dialog ghi nhớ nút gọi trước khi đặt tiêu điểm. Khi trở về từ
+  // biểu mẫu tạo khách, ô tìm vừa được gắn lại trong cùng một hộp thoại.
+  useEffect(() => {
+    if (!adding) searchInput.current?.focus({ preventScroll: true });
+  }, [adding]);
 
   useEffect(() => {
-    const query = q.trim();
-    if (query.replace(/\D/g, "").length < 3 && query.length < 2) return;
+    if (!searching || adding) return;
     const ctl = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -49,20 +86,21 @@ export function CustomerDialog({ onClose }: { onClose: () => void }) {
           `/api/customers?q=${encodeURIComponent(query)}`,
           { signal: ctl.signal },
         );
-        setHits(r.customers);
+        if (!ctl.signal.aborted) setResult(r);
       } catch (e) {
-        if ((e as Error).name !== "AbortError") toast.error("Không tìm được", errorMessage(e));
+        if (!ctl.signal.aborted) setResult({ error: errorMessage(e) });
       }
     }, 250);
     return () => {
       clearTimeout(t);
       ctl.abort();
     };
-  }, [q]);
+  }, [query, searching, adding, retry]);
 
   if (!order) return null;
-  const searching = q.trim().replace(/\D/g, "").length >= 3 || q.trim().length >= 2;
-  const list = searching ? hits : null;
+  const hits = result && "customers" in result ? result.customers : [];
+  const error = result && "error" in result ? result.error : null;
+  const title = adding ? "Thêm khách mới" : "Gắn khách hàng";
 
   async function attach(customerId: string | null, name?: string) {
     setBusy(true);
@@ -92,62 +130,39 @@ export function CustomerDialog({ onClose }: { onClose: () => void }) {
           : null;
       if (existing) {
         toast.info(
-          `Số này đã có: ${existing.name}`,
-          "Đã hiện khách trong danh sách để gắn vào đơn.",
+          `Số điện thoại đã đăng ký cho ${existing.name}`,
+          "Chọn khách trong danh sách để gắn vào đơn.",
         );
         setAdding(false);
-        setQ(existing.phone);
+        changeQuery(existing.phone);
         return;
       }
       toast.error("Chưa thêm được khách", errorMessage(e));
     }
   }
 
+  function addCustomer() {
+    const byPhone = digits.length >= 3;
+    setForm({
+      phone: byPhone ? digits : "",
+      name: !byPhone && /\p{L}/u.test(query) ? query : "",
+      note: "",
+    });
+    setAdding(true);
+  }
+
   return (
     <Dialog
       open
       onClose={onClose}
-      size="md"
-      title="Gắn khách hàng"
-      description="Tìm theo số điện thoại, hoặc thêm khách mới ngay tại quầy."
-    >
-      {order.customer ? (
-        <div className="mb-4 flex items-center gap-3 rounded-[14px] border border-brand-200 bg-brand-50 px-4 py-3">
-          <UserRound size={18} className="text-brand-700" />
-          <div className="min-w-0 flex-1">
-            <div className="font-semibold">{order.customer.name}</div>
-            <div className="num text-[13px] text-subtle">{phoneText(order.customer.phone)}</div>
-          </div>
-          <Button size="sm" variant="ghost" onClick={() => void attach(null)} disabled={busy}>
-            Bỏ gắn
-          </Button>
-        </div>
-      ) : null}
-
-      {adding ? (
-        <div className="flex flex-col gap-3" data-testid="them-khach">
-          <Field label="Số điện thoại" required>
-            <Input
-              inputMode="tel"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              placeholder="0903 456 789"
-              autoFocus
-            />
-          </Field>
-          <Field label="Tên khách" required>
-            <Input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Anh Tuấn"
-            />
-          </Field>
-          <Field label="Ghi chú" hint="Ví dụ: thích ngồi phòng lạnh, dị ứng tôm">
-            <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-          </Field>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="ghost" onClick={() => setAdding(false)}>
-              Quay lại tìm
+      className="max-w-[496px]"
+      label={title}
+      title={<OrderDialogTitle>{title}</OrderDialogTitle>}
+      footer={
+        adding ? (
+          <>
+            <Button disabled={busy} onClick={() => setAdding(false)}>
+              <ArrowLeft size={16} aria-hidden /> Quay lại tìm
             </Button>
             <Button
               variant="primary"
@@ -157,63 +172,174 @@ export function CustomerDialog({ onClose }: { onClose: () => void }) {
             >
               Lưu và gắn vào đơn
             </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {order.customer && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-ctl bg-brand-50 px-3 py-2">
+          <div className="min-w-0">
+            <div className="mb-1 text-xs font-semibold text-brand-800">Khách đang gắn</div>
+            <CustomerIdentity customer={order.customer} />
           </div>
+          <Button
+            className="shrink-0 px-3 text-[13px] pointer-coarse:min-h-11"
+            onClick={() => void attach(null)}
+            disabled={busy}
+          >
+            Bỏ gắn
+          </Button>
+        </div>
+      )}
+
+      {adding ? (
+        <div className="grid gap-4" data-testid="them-khach">
+          <Field label="Số điện thoại" required>
+            <Input
+              type="tel"
+              autoComplete="off"
+              className="num h-11"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              placeholder="0903 456 789"
+              autoFocus={!form.phone}
+            />
+          </Field>
+          <Field label="Tên khách" required>
+            <Input
+              autoComplete="off"
+              className="h-11"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Họ và tên"
+              autoFocus={!!form.phone}
+            />
+          </Field>
+          <Field label="Ghi chú (tùy chọn)">
+            <Input
+              className="h-11"
+              placeholder="Sở thích, dị ứng hoặc yêu cầu riêng"
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+            />
+          </Field>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <label className="flex h-11 items-center gap-2 rounded-[12px] border border-line-2 bg-white px-3 focus-within:border-brand-700">
-            <Search size={16} className="text-subtle" />
+          <div className="flex min-h-12 items-center gap-3 rounded-ctl border border-line-strong bg-white pr-1 pl-3 focus-within:border-brand-700 focus-within:ring-2 focus-within:ring-brand-100">
+            <Search size={18} className="text-brand-700" aria-hidden />
             <input
+              ref={searchInput}
               data-autofocus
-              inputMode="tel"
+              inputMode="search"
+              autoComplete="off"
+              maxLength={50}
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Số điện thoại hoặc tên khách"
-              className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+              onChange={(e) => changeQuery(e.target.value)}
+              placeholder="Tên hoặc số điện thoại"
+              className="h-11 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-ghost outline-none"
               aria-label="Tìm khách hàng"
+              aria-describedby={helpId}
             />
-          </label>
-          <div className="flex min-h-[120px] flex-col gap-1.5">
-            {list === null ? (
-              <p className="py-6 text-center text-sm text-subtle">
-                Gõ ít nhất 3 số điện thoại hoặc 2 chữ của tên.
-              </p>
-            ) : list.length === 0 ? (
-              <p className="py-6 text-center text-sm text-subtle">Chưa có khách nào khớp.</p>
-            ) : (
-              list.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void attach(c.id, c.name)}
-                  className="flex items-center gap-3 rounded-[12px] border border-line px-3.5 py-2.5 text-left hover:border-brand-600 hover:bg-brand-50"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{c.name}</div>
-                    <div className="num text-[13px] text-subtle">
-                      {phoneText(c.phone)}
-                      {c.visits ? ` · đã đến ${c.visits} lần` : " · khách mới"}
-                      {c.tier && " · " + c.tier}
-                      {c.points != null && " · " + c.points + " điểm"}{" "}
-                      {c.note ? ` · ${c.note}` : ""}
-                    </div>
-                  </div>
-                  <span className="text-sm font-semibold text-brand-700">Gắn</span>
-                </button>
-              ))
+            {q && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa"
+                className="grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-sunk pointer-coarse:size-11"
+                onClick={() => {
+                  changeQuery("");
+                  searchInput.current?.focus();
+                }}
+              >
+                <X size={16} aria-hidden />
+              </button>
             )}
           </div>
-          <Button
-            variant="soft"
-            onClick={() => {
-              const digits = q.replace(/\D/g, "");
-              setForm({ phone: digits.length >= 9 ? digits : "", name: "", note: "" });
-              setAdding(true);
-            }}
+
+          <div
+            className={cn(
+              "flex gap-3",
+              hits.length
+                ? "flex-wrap items-center justify-between"
+                : "flex-col sm:flex-row sm:items-center sm:justify-between",
+            )}
           >
-            <UserPlus size={16} /> Thêm khách mới
-          </Button>
+            <div role="status" id={helpId} className="text-[13px] leading-5 text-subtle">
+              {!searching ? (
+                "Nhập từ 2 chữ cái hoặc 3 chữ số"
+              ) : !result ? (
+                <span className="flex items-center gap-2">
+                  <Spinner /> Đang tìm khách…
+                </span>
+              ) : error ? (
+                <span className="text-danger-700">Chưa tìm được khách</span>
+              ) : hits.length === 0 ? (
+                "Không tìm thấy khách phù hợp"
+              ) : (
+                <span className="font-semibold text-ink-2">{hits.length} khách phù hợp</span>
+              )}
+            </div>
+            <Button
+              variant={hits.length || error ? "outline" : "primary"}
+              onClick={addCustomer}
+              disabled={busy}
+              className="h-11 shrink-0"
+            >
+              <UserPlus size={16} aria-hidden /> Thêm khách mới
+            </Button>
+          </div>
+          {error && (
+            <div className="flex items-center gap-3 border-t border-line pt-3 text-sm">
+              <p className="min-w-0 flex-1 text-muted">{error}</p>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setResult(null);
+                  setRetry((n) => n + 1);
+                }}
+              >
+                Thử lại
+              </Button>
+            </div>
+          )}
+          {hits.length > 0 && (
+            <ul
+              aria-label="Kết quả tìm khách"
+              className="divide-y divide-line-soft border-t border-line"
+            >
+              {hits.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void attach(c.id, c.name)}
+                    className="flex min-h-16 w-full items-center justify-between gap-3 rounded-ctl px-2 py-3 text-left hover:bg-soft focus-visible:bg-soft"
+                  >
+                    <span className="min-w-0">
+                      <CustomerIdentity customer={c} />
+                      <span className="mt-1 block pl-[52px] text-[13px] text-subtle">
+                        {[
+                          c.visits ? `${c.visits} lần đến` : "Khách mới",
+                          c.tier,
+                          c.points != null && `${formatMoney(c.points)} điểm`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      {c.note && (
+                        <span className="mt-1 block pl-[52px] text-[13px] text-muted">
+                          {c.note}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-700">
+                      Gắn <ArrowRight size={16} aria-hidden />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </Dialog>

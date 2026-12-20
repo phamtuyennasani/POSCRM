@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CloudOff, Search, X } from "lucide-react";
+import { CloudOff, Search } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty, Notice, Stat } from "@/components/ui/card";
@@ -348,22 +348,23 @@ export function EInvoiceClient({
                 </Button>
               </div>
             ) : null}
-            <div className="mt-2 overflow-x-auto px-5">
-              <table className="w-full min-w-[760px] text-sm">
+            <div className="admin-table-wrap thin-scroll mt-3 overflow-x-auto">
+              <table className="admin-table admin-select-table w-full text-sm">
                 <thead>
                   <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
                     <th className="w-8 py-2.5">
                       <Checkbox
                         checked={openRows.length > 0 && picked.length === openRows.length}
+                        indeterminate={picked.length > 0 && picked.length < openRows.length}
                         disabled={openRows.length === 0}
                         onChange={(v) => setChecked(new Set(v ? openRows.map((r) => r.id) : []))}
-                        label={<span className="sr-only">Chọn tất cả hóa đơn chưa phát hành</span>}
+                        aria-label="Chọn tất cả hóa đơn chưa phát hành"
                       />
                     </th>
                     <th className="font-semibold">Hóa đơn</th>
                     <th className="font-semibold">Giờ bán</th>
                     <th className="font-semibold">Người mua</th>
-                    <th className="text-right font-semibold">Tổng tiền</th>
+                    <th data-number>Tổng tiền</th>
                     <th className="pl-4 font-semibold">Trạng thái</th>
                     <th className="font-semibold">Ký hiệu · số</th>
                     <th className="font-semibold">Hạn gửi</th>
@@ -373,6 +374,7 @@ export function EInvoiceClient({
                   {data?.rows.map((r) => (
                     <tr
                       key={r.id}
+                      aria-selected={checked.has(r.id)}
                       onClick={() => setSelected(r.id)}
                       className={cn(
                         "cursor-pointer border-b border-line-soft align-top last:border-0 hover:bg-sunk",
@@ -389,21 +391,37 @@ export function EInvoiceClient({
                               else next.delete(r.id);
                               setChecked(next);
                             }}
-                            label={<span className="sr-only">Chọn hóa đơn {r.orderCode}</span>}
+                            aria-label={"Chọn hóa đơn " + r.orderCode}
                           />
                         ) : null}
                       </td>
-                      <td className="py-3 font-semibold whitespace-nowrap">{r.orderCode}</td>
-                      <td className="num py-3 whitespace-nowrap">
+                      <td>
+                        <button
+                          type="button"
+                          className="row-name text-brand-700"
+                          aria-label={"Xem hóa đơn " + r.orderCode}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelected(r.id);
+                          }}
+                        >
+                          {r.orderCode}
+                        </button>
+                      </td>
+                      <td data-label="Giờ bán" className="num">
                         {r.completedAt ? formatDateTime(r.completedAt) : "—"}
                       </td>
-                      <td className="max-w-[220px] truncate py-3" title={r.buyer}>
+                      <td
+                        data-label="Người mua"
+                        className="max-w-[220px] wrap-anywhere"
+                        title={r.buyer}
+                      >
                         {r.buyer}
                       </td>
-                      <td className="num py-3 text-right whitespace-nowrap">
+                      <td data-label="Tổng tiền" data-number className="num font-semibold">
                         {formatMoney(r.total)}
                       </td>
-                      <td className="py-3 pl-4">
+                      <td data-label="Trạng thái">
                         <StatusBadge
                           status={r.status}
                           label={r.statusLabel}
@@ -421,10 +439,10 @@ export function EInvoiceClient({
                           </div>
                         ) : null}
                       </td>
-                      <td className="num py-3 whitespace-nowrap">
+                      <td data-label="Ký hiệu · số" className="num">
                         {r.number ? `${r.symbol} · ${r.number}` : "—"}
                       </td>
-                      <td className="py-3">
+                      <td data-label="Hạn gửi">
                         <DeadlineText d={r.deadline} />
                       </td>
                     </tr>
@@ -441,47 +459,17 @@ export function EInvoiceClient({
 
           <OutageLog outages={data?.outages ?? []} />
           {selected ? (
-            <Drawer onClose={() => setSelected(null)}>
-              <DetailPanel
-                key={selected}
-                id={selected}
-                enabled={!!data?.enabled}
-                canCorrect={canCorrect}
-                onClose={() => setSelected(null)}
-                onChanged={reload}
-              />
-            </Drawer>
+            <DetailPanel
+              key={selected}
+              id={selected}
+              enabled={!!data?.enabled}
+              canCorrect={canCorrect}
+              onClose={() => setSelected(null)}
+              onChanged={reload}
+            />
           ) : null}
         </>
       )}
-    </div>
-  );
-}
-
-/** Ngăn chi tiết trượt ra từ bên phải; bấm nền tối hoặc phím Esc để đóng. */
-function Drawer({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Hộp thoại mở bên trên (sửa hóa đơn, PIN) tự chặn phím Esc trước khi tới đây
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="animate-fade absolute inset-0 bg-[rgba(12,32,24,0.32)]"
-        onMouseDown={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Chi tiết hóa đơn điện tử"
-        className="thin-scroll relative h-full w-[480px] max-w-full overflow-y-auto bg-white shadow-pop"
-      >
-        {children}
-      </aside>
     </div>
   );
 }
@@ -575,7 +563,20 @@ function DetailPanel({
   const [busy, setBusy] = useState(false);
   const [showPayload, setShowPayload] = useState(false);
   const [correct, setCorrect] = useState<Kind | null>(null);
-  if (!data) return <div className="p-6 text-sm text-subtle">Đang tải…</div>;
+  if (!data)
+    return (
+      <Dialog
+        open
+        placement="right"
+        className="max-w-[480px]"
+        title="Chi tiết hóa đơn điện tử"
+        onClose={onClose}
+      >
+        <p role="status" className="text-sm text-subtle">
+          Đang tải…
+        </p>
+      </Dialog>
+    );
   const open = OPEN.includes(data.status);
   const form = buyer ?? data.buyer;
   const edited = !!buyer && JSON.stringify(buyer) !== JSON.stringify(data.buyer);
@@ -622,23 +623,18 @@ function DetailPanel({
   ];
 
   return (
-    <div className="pb-6">
-      <CardHeader
-        title={`Hóa đơn ${data.order.code}`}
-        description={
-          <StatusBadge status={data.status} label={data.statusLabel} errorKind={data.errorKind} />
-        }
-        actions={
-          <button
-            onClick={onClose}
-            className="rounded-full p-1.5 text-subtle hover:bg-sunk"
-            aria-label="Đóng"
-          >
-            <X size={18} />
-          </button>
-        }
-      />
-      <div className="flex flex-col gap-4 px-5 pt-3 text-sm">
+    <Dialog
+      open
+      placement="right"
+      className="max-w-[480px]"
+      label="Chi tiết hóa đơn điện tử"
+      title={`Hóa đơn ${data.order.code}`}
+      onClose={onClose}
+      description={
+        <StatusBadge status={data.status} label={data.statusLabel} errorKind={data.errorKind} />
+      }
+    >
+      <div className="flex flex-col gap-4 text-sm">
         {data.error ? (
           <Notice tone={data.errorKind === "data" ? "red" : "gold"}>
             <b>{data.errorKind === "data" ? "Lỗi dữ liệu: " : "Chưa gửi được: "}</b>
@@ -782,7 +778,7 @@ function DetailPanel({
           }}
         />
       ) : null}
-    </div>
+    </Dialog>
   );
 }
 

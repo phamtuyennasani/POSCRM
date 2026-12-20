@@ -139,7 +139,7 @@ export function RefundDialog({
       description="Chọn món hoặc khoản thu khác khách trả lại. Số tiền do phần mềm tính theo tiền khách thực trả."
       dismissable={!busy}
       footer={
-        <div className="flex w-full flex-wrap items-center gap-3">
+        <>
           <div className="mr-auto">
             <div className="text-[13px] text-subtle">Tiền hoàn</div>
             <div className="num text-[24px] font-bold text-danger-700" data-testid="tien-hoan">
@@ -158,7 +158,7 @@ export function RefundDialog({
           >
             <RotateCcw size={16} /> Hoàn tiền{method ? ` · ${method.name}` : ""}
           </Button>
-        </div>
+        </>
       }
     >
       {!basis ? (

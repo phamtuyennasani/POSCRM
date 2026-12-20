@@ -1,17 +1,19 @@
 "use client";
 import { languages, displayText } from "@/lib/display-text";
+import { LogoMark } from "@/components/ui/logo";
 import { ClockReadout } from "@/components/extensions/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { ChevronLeft, Minus, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, Minus, Plus, Search } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
-import { matchesSearch, initials } from "@/lib/text";
+import { matchesSearch } from "@/lib/text";
 import { formatVnd as vnd } from "@/lib/format";
 import type { publicMenu } from "@/modules/guest/catalog";
 import type { requestStatus } from "@/modules/guest/requests";
-import { Input, Field } from "@/components/ui/field";
+import { Input, Field, Select } from "@/components/ui/field";
 type Menu = Awaited<ReturnType<typeof publicMenu>>;
 type Dish = Menu["items"][number];
 type Status = Awaited<ReturnType<typeof requestStatus>>;
@@ -27,8 +29,8 @@ type Line = {
 };
 const api = <T,>(body: unknown) => apiFetch<T>("/api/guest", { body });
 const primary =
-  "flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-brand-700 px-4 py-3 text-center font-semibold text-white disabled:opacity-50";
-const card = "rounded-2xl border border-line bg-white p-4";
+  "flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-700 px-4 py-3 text-center font-semibold text-white disabled:opacity-50";
+const card = "rounded-card border border-line bg-white p-4 shadow-xs";
 const foot =
   "fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-lg items-center gap-2 border-t border-line bg-white p-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] shadow-[0_-3px_14px_#001c1208]";
 const steps: Record<string, string> = {
@@ -37,10 +39,11 @@ const steps: Record<string, string> = {
   ACCEPTED: "Quán đã nhận món",
   HANDLED: "Đã xử lý yêu cầu",
   REJECTED: "Quán chưa nhận món",
-  READY: "Đã xong",
+  READY: "Chờ mang ra",
   SENT: "Đã gửi bếp",
   PREPARING: "Bếp đang làm",
   SERVED: "Đã ra món",
+  RETURNED: "Đã trả lại",
   CANCELLED: "Đã hủy",
 };
 function geolocation() {
@@ -267,7 +270,7 @@ export default function Guest() {
               ? "Yêu cầu của bạn"
               : (menu?.name ?? "PosCRM");
   return (
-    <main className="mx-auto min-h-dvh max-w-lg bg-[#f7f5f0] pb-28 text-[15px] text-ink shadow-sm">
+    <main className="mx-auto min-h-dvh max-w-lg bg-page pb-28 text-[15px] text-ink shadow-sm">
       <header className="sticky top-0 z-10 space-y-3 bg-brand-950 px-4 py-3 text-white">
         <div className="flex items-center gap-3">
           {mode === "cart" || mode === "status" ? (
@@ -282,21 +285,20 @@ export default function Guest() {
               <ChevronLeft />
             </button>
           ) : (
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#d8b36b] text-xl text-brand-950">
-              ♦
-            </span>
+            <LogoMark size={40} />
           )}
           <div className="flex-1">
             <h1 className="text-lg font-bold">{title}</h1>
             {menu && (
               <p className="text-xs text-white/80">
-                {menu.table} · {menu.area}
+                <span className="table-ticket mt-1 bg-white/15 text-white">{menu.table}</span> ·{" "}
+                {menu.area}
               </p>
             )}
           </div>
           {token && mode === "menu" && (
             <button
-              className="rounded-full border border-white/40 px-3 py-2 text-sm font-semibold"
+              className="min-h-10 shrink-0 rounded-ctl border border-white/40 px-3 py-2 text-sm font-semibold"
               onClick={() => setMode("status")}
             >
               Đơn của bạn
@@ -305,10 +307,11 @@ export default function Guest() {
         </div>
         {mode === "menu" && (
           <>
-            <label className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5">
+            <label className="flex h-11 items-center gap-2 rounded-ctl bg-white px-3 text-ink">
               <Search size={18} />
               <input
-                placeholder="Tìm món, gõ không dấu được"
+                placeholder="Tìm món"
+                aria-label="Tìm món"
                 className="min-w-0 flex-1 bg-transparent text-base outline-none"
                 value={q}
                 onChange={(e) => search(e.target.value)}
@@ -319,8 +322,9 @@ export default function Guest() {
                 <button
                   key={g}
                   onClick={() => filter(g)}
+                  aria-pressed={group === g}
                   className={
-                    "shrink-0 rounded-full border border-white/30 px-3.5 py-2 text-sm font-medium " +
+                    "min-h-10 shrink-0 rounded-ctl border border-white/30 px-3 py-2 text-sm font-medium " +
                     (group === g ? "bg-white text-brand-950" : "")
                   }
                 >
@@ -421,10 +425,10 @@ export default function Guest() {
         )}
         {menu && mode === "menu" && (
           <>
-            <select
+            <Select
               value={lang}
               aria-label="Ngôn ngữ / Language"
-              className={card + " w-full"}
+              className="h-12 text-base"
               onChange={(e) => {
                 setLang(e.target.value);
                 filter("");
@@ -436,7 +440,7 @@ export default function Guest() {
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
             <p className={card + " text-sm"}>
               {menu.auto
                 ? "Món sẽ gửi thẳng tới bếp."
@@ -447,7 +451,7 @@ export default function Guest() {
               .filter((i) => (!group || group === i.category) && matchesSearch(i.name, q))
               .map((i) => (
                 <button
-                  className={card + " flex w-full items-center gap-3 !p-2.5 text-left"}
+                  className={card + " flex w-full items-center gap-3 p-3! text-left"}
                   key={i.id}
                   onClick={() => {
                     pick(i);
@@ -461,17 +465,13 @@ export default function Guest() {
                   {i.image ? (
                     <Image
                       unoptimized
-                      width={86}
-                      height={86}
+                      width={80}
+                      height={80}
                       alt=""
                       src={i.image}
-                      className="size-[86px] rounded-xl object-cover"
+                      className="size-20 shrink-0 rounded-lg object-cover"
                     />
-                  ) : (
-                    <span className="grid size-[86px] shrink-0 place-items-center rounded-xl bg-[#fce9de] text-xl font-bold text-[#9e4016]">
-                      {initials(i.name)}
-                    </span>
-                  )}
+                  ) : null}
                   <span className="min-w-0 flex-1">
                     <b className="block text-base">{i.name}</b>
                     <span className="line-clamp-2 text-[13px] text-subtle">
@@ -482,7 +482,7 @@ export default function Guest() {
                         ? "Từ " + vnd(Math.min(...i.variants.map((v) => v.price)))
                         : vnd(i.price)}
                       {i.weight ? "/" + i.unit : ""}
-                      <span className="rounded-xl bg-brand-700 p-2 text-white">
+                      <span className="rounded-ctl bg-brand-50 p-2 text-brand-700">
                         <Plus size={18} />
                       </span>
                     </span>
@@ -549,7 +549,7 @@ export default function Guest() {
                     "Trả sau, cùng hóa đơn của bàn",
                     "Chuyển khoản cho cả bàn sau khi quán nhận món",
                   ].map((l, i) => (
-                    <label className="flex gap-3" key={i}>
+                    <label className="choice-row" key={i}>
                       <input
                         type="radio"
                         name="pay"
@@ -649,101 +649,84 @@ export default function Guest() {
         )}
       </div>
       {dish && (
-        <div
-          className="fixed inset-0 z-30 flex items-end justify-center bg-black/50"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) pick(undefined);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-label={dish.name}
-            className="max-h-[94dvh] w-full max-w-lg overflow-auto rounded-t-[26px] bg-white"
-          >
-            <div className="space-y-4 p-4">
-              <div className="flex items-center justify-between rounded-2xl bg-[#fce9de] p-3 text-xl font-bold text-[#9e4016]">
-                {dish.name}
-                <button
-                  className="rounded-full bg-white p-2"
-                  onClick={() => pick(undefined)}
-                  aria-label="Đóng"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <p>{dish.description}</p>
-              <b className="text-lg">
-                {vnd(price)}
-                {dish.weight && " mỗi " + dish.unit + " · xác nhận sau khi cân"}
-              </b>
-              {!!dish.variants.length && (
-                <div className="space-y-2">
-                  <b>Cỡ · bắt buộc</b>
-                  <div className="grid grid-cols-3 gap-2">
-                    {dish.variants.map((v) => (
-                      <button
-                        key={v.id}
-                        onClick={() => size(v.id)}
-                        className={
-                          card +
-                          " !p-2 " +
-                          (v.id === variant ? "!border-brand-700 !bg-brand-50" : "")
-                        }
-                      >
-                        {v.name}
-                        <br />
-                        {vnd(v.price)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {dish.groups.map((g, i) => (
-                <fieldset key={i} className="space-y-3">
-                  <legend className="font-bold">
-                    {g.name} · {g.min ? "từ " + g.min : "tùy chọn"}
-                    {g.max ? " đến " + g.max : ""}
-                  </legend>
-                  {g.options.map((o) => (
-                    <label key={o.id} className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        className="size-5 accent-brand-700"
-                        checked={opts.includes(o.id)}
-                        onChange={(e) =>
-                          choose(
-                            e.target.checked ? [...opts, o.id] : opts.filter((x) => x !== o.id),
-                          )
-                        }
-                      />
-                      {o.name}
-                      <span className="ml-auto">+{vnd(o.price)}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              ))}
-              <Field label="Ghi chú cho bếp">
-                <Input
-                  value={note}
-                  maxLength={180}
-                  placeholder="Ví dụ, ít cay, không hành"
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </Field>
-              {error && (
-                <p role="alert" className="text-amber-800">
-                  {error}
-                </p>
-              )}
-            </div>
-            <div className="sticky bottom-0 flex gap-2 border-t border-line bg-white p-3">
+        <Dialog
+          open
+          placement="bottom"
+          title={dish.name}
+          onClose={() => pick(undefined)}
+          footer={
+            <>
               <Counter n={qty} change={(n) => count(Math.max(1, n))} />
-              <button className={primary + " flex-1"} onClick={add}>
+              <button type="button" className={primary + " min-w-36 flex-1"} onClick={add}>
                 Thêm vào giỏ · {vnd(price * qty)}
               </button>
-            </div>
-          </section>
-        </div>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            {dish.description ? (
+              <p className="text-sm leading-relaxed text-subtle">{dish.description}</p>
+            ) : null}
+            <b className="text-lg">
+              {vnd(price)}
+              {dish.weight && " mỗi " + dish.unit + " · xác nhận sau khi cân"}
+            </b>
+            {!!dish.variants.length && (
+              <div className="space-y-2">
+                <b>Cỡ · bắt buộc</b>
+                <div className="grid grid-cols-3 gap-2">
+                  {dish.variants.map((v) => (
+                    <button
+                      key={v.id}
+                      onClick={() => size(v.id)}
+                      className={
+                        card + " !p-2 " + (v.id === variant ? "!border-brand-700 !bg-brand-50" : "")
+                      }
+                    >
+                      {v.name}
+                      <br />
+                      {vnd(v.price)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {dish.groups.map((g, i) => (
+              <fieldset key={i} className="space-y-3">
+                <legend className="font-bold">
+                  {g.name} · {g.min ? "từ " + g.min : "tùy chọn"}
+                  {g.max ? " đến " + g.max : ""}
+                </legend>
+                {g.options.map((o) => (
+                  <label key={o.id} className="choice-row">
+                    <input
+                      type="checkbox"
+                      checked={opts.includes(o.id)}
+                      onChange={(e) =>
+                        choose(e.target.checked ? [...opts, o.id] : opts.filter((x) => x !== o.id))
+                      }
+                    />
+                    {o.name}
+                    <span className="num ml-auto whitespace-nowrap">+{vnd(o.price)}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+            <Field label="Ghi chú cho bếp">
+              <Input
+                value={note}
+                maxLength={180}
+                placeholder="Ví dụ, ít cay, không hành"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </Field>
+            {error && (
+              <p role="alert" className="text-amber-800">
+                {error}
+              </p>
+            )}
+          </div>
+        </Dialog>
       )}
     </main>
   );

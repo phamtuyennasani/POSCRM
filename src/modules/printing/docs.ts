@@ -1,3 +1,10 @@
+import {
+  DEPOSIT_NOTE,
+  hasAppliedDeposit,
+  heldDepositRow,
+  shiftDepositRows,
+  type ShiftDeposits,
+} from "@/modules/shifts/deposits";
 import { foreignText } from "@/modules/extensions/currency";
 // Dựng nội dung phiếu in theo mẫu (1A.3.4, 1A.3.6): hóa đơn, tạm tính, phiếu bếp, phiếu hủy,
 // phiếu bàn giao ca. Hàm thuần: nhận dữ liệu và tùy chọn mẫu, trả về PrintDoc để dựng ảnh và in.
@@ -103,8 +110,9 @@ export interface BillData {
   taxAdded: number;
   rounding: number;
   total: number;
-  paidTotal?: number;
-  deposit?: number;
+  paidTotal?: number; // Số đã thu thêm ngoài cọc, dùng cho phiếu tạm tính.
+  deposit?: number; // Toàn bộ tiền cọc nhận khi đặt bàn.
+  depositRefund?: number;
   taxBuckets: TaxBucket[];
   tax: { method: TaxMethod; pricesIncludeTax: boolean };
   payments?: { label: string; amount: number }[];
@@ -255,21 +263,44 @@ export function billDoc(
     deduction && data.taxBuckets.some((bucket) => bucket.tax > 0)
       ? "Đã bao gồm thuế GTGT"
       : undefined;
-  const paid = data.paidTotal ?? 0;
+  // Hóa đơn thể hiện số cần thanh toán sau cọc, rồi liệt kê cách khách đã trả số đó.
+  // Phiếu tạm tính còn trừ cả những lần thu một phần tại quầy.
+  const paid = kind === "PROVISIONAL" ? (data.paidTotal ?? 0) : 0;
   const deposit = data.deposit ?? 0;
-  if (kind === "PROVISIONAL" && (paid > 0 || deposit > 0)) {
+  const due = Math.max(0, data.total - paid - deposit);
+  if (paid > 0 || deposit > 0) {
     b.push({
       type: "row",
-      left: "TỔNG TẠM TÍNH",
+      left: kind === "RECEIPT" ? "TỔNG HÓA ĐƠN" : "TỔNG TẠM TÍNH",
       right: formatMoney(data.total),
       caption: taxNote,
       size: 22,
       bold: true,
     });
-    if (paid) b.push({ type: "row", left: "Đã thanh toán", right: formatMoney(paid), size: 22 });
     if (deposit)
-      b.push({ type: "row", left: "Cọc đặt bàn", right: formatMoney(deposit), size: 22 });
-    b.push(totalRow("CÒN PHẢI TRẢ", `${formatMoney(data.total - paid - deposit)}đ`));
+      b.push({
+        type: "row",
+        left: "Đã đặt cọc",
+        right: formatMoney(deposit),
+        size: 22,
+        bold: true,
+      });
+    if (paid)
+      b.push({
+        type: "row",
+        left: deposit ? "Đã trả thêm" : "Đã thanh toán",
+        right: formatMoney(paid),
+        size: 22,
+      });
+    b.push(totalRow("CÒN PHẢI TRẢ", `${formatMoney(due)}đ`));
+    if (data.depositRefund)
+      b.push({
+        type: "row",
+        left: "Hoàn cọc thừa",
+        right: formatMoney(data.depositRefund),
+        size: 22,
+        bold: true,
+      });
   } else {
     b.push(
       totalRow(
@@ -294,6 +325,9 @@ export function billDoc(
         bold: true,
       });
   }
+
+  if (kind === "RECEIPT" && deposit)
+    b.push({ type: "text", text: "ĐÃ THANH TOÁN ĐỦ", align: "center", size: 21, bold: true });
 
   // Bảng thuế GTGT theo từng thuế suất (1A.3.6, KE-HOACH 5.3)
   if (o.showTaxTable && deduction && data.taxBuckets.length) {
@@ -345,7 +379,7 @@ export function billDoc(
       size: 208,
       caption: "Quét để nhập thông tin xuất hóa đơn · 15 phút",
     });
-  if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr && data.total > paid + deposit) {
+  if (kind === "PROVISIONAL" && o.showPaymentQr && data.paymentQr && due > 0) {
     b.push({ type: "qr", data: data.paymentQr.data, size: 264, caption: data.paymentQr.caption });
   }
   if (kind === "RECEIPT" && o.showLookupQr && data.lookup) {
@@ -396,6 +430,8 @@ export interface TicketLine {
 }
 
 export interface TicketContent {
+  screenEnabled?: boolean;
+  printEnabled?: boolean;
   orderCode: string;
   orderType: string;
   tables: string;
@@ -497,6 +533,7 @@ export function kitchenTicketDoc(
 // ───────────────────────────── Phiếu bàn giao ca ─────────────────────────────
 
 export interface ShiftData {
+  deposits?: ShiftDeposits;
   foreign?: {
     code: string;
     expected: number;
@@ -506,6 +543,7 @@ export interface ShiftData {
   }[];
   code: string; // mã ca
   cashier: string; // người mở ca
+  collectors?: string[];
   closedBy?: string | null; // người kết ca (khác người mở thì in thêm)
   openedAt: string; // ISO
   closedAt: string | null;
@@ -539,10 +577,16 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
   b.push({
     type: "row",
     left: /^(Ca |CA-)/.test(data.code) ? data.code : `Ca ${data.code}`,
-    right: o.showCashier ? data.cashier : "",
+    right: o.showCashier && !data.collectors?.length ? data.cashier : "",
     size: 22,
     bold: true,
   });
+  if (o.showCashier && data.collectors?.length) {
+    b.push({ type: "row", left: "Người mở ca", right: data.cashier, size: 20 });
+    for (const name of data.collectors) {
+      b.push({ type: "row", left: "Người thu tiền", right: name, size: 20 });
+    }
+  }
   if (o.showCashier && data.closedBy && data.closedBy !== data.cashier)
     b.push({ type: "row", left: "Người kết ca", right: data.closedBy, size: 20 });
   if (o.showTime) {
@@ -583,8 +627,12 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
       });
     }
   }
-  if (o.showPaymentMethods && data.payments.length) {
-    b.push(heading("Hình thức thanh toán", 20));
+  const appliedDeposit = hasAppliedDeposit(data.deposits);
+  if (
+    o.showPaymentMethods &&
+    (data.payments.length || data.refunds?.length || data.cards?.length)
+  ) {
+    b.push(heading(appliedDeposit ? "Thanh toán ngoài cọc" : "Hình thức thanh toán", 20));
     for (const p of data.payments)
       b.push({ type: "row", left: p.label, right: formatMoney(p.amount), size: 22 });
     for (const r of data.refunds ?? [])
@@ -602,6 +650,38 @@ export function shiftDoc(data: ShiftData, o: ShiftOptions, store: StoreInfo): Pr
               : `${formatMoney(c.slip)} · lệch ${signed(c.slip - c.amount)}`,
           size: 20,
         });
+    }
+  }
+  const deposits = shiftDepositRows(data.deposits, o.showCashTransactions, o.showPaymentMethods);
+  const held = o.showCashTransactions ? heldDepositRow(data.deposits) : null;
+  if (deposits.length || held) {
+    b.push(heading("Đối soát tiền cọc", 20));
+    for (const row of deposits) {
+      b.push({
+        type: "row",
+        left: row.label,
+        right: row.amount < 0 ? minus(-row.amount) : formatMoney(row.amount),
+        bold: row.bold,
+        size: row.bold ? 22 : 20,
+      });
+    }
+    if (o.showPaymentMethods && appliedDeposit)
+      b.push({
+        type: "text",
+        text: DEPOSIT_NOTE,
+        size: 18,
+        align: "center",
+      });
+    if (held) {
+      if (deposits.length) b.push({ type: "divider", style: "dashed" });
+      b.push({
+        type: "row",
+        left: held.label,
+        right: formatMoney(held.amount),
+        caption: held.caption,
+        bold: true,
+        size: 24,
+      });
     }
   }
   if (o.showCashTransactions && (data.cashIn.length || data.cashOut.length)) {

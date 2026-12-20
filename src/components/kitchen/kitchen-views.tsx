@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Printer } from "lucide-react";
+import { ServeButton } from "@/components/ui/serve-button";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/format";
 import { apiFetch, errorMessage } from "@/lib/client/api";
@@ -20,7 +21,7 @@ import { useKitchen } from "./context";
 // Ba cách xem và cột "Chờ mang ra" của màn bếp (2.3.1–2.3.3, 2.3.7).
 
 export const LEVEL_CLS = {
-  ok: "bg-[#0e7a57] text-white",
+  ok: "bg-brand-700 text-white",
   slow: "bg-warn-500 text-ink",
   late: "bg-danger-600 text-white",
 } as const;
@@ -97,7 +98,7 @@ export function WeightInput({ item }: { item: KitchenItem }) {
       <button
         type="submit"
         disabled={saving || !value.trim()}
-        className="h-10 shrink-0 rounded-[10px] bg-danger-700 px-3.5 text-sm font-bold text-white disabled:opacity-60"
+        className="h-10 shrink-0 rounded-[10px] bg-danger-700 px-4 text-sm font-bold text-white disabled:opacity-60"
       >
         Lưu cân
       </button>
@@ -125,7 +126,7 @@ function Toggle({ i }: { i: KitchenItem }) {
       className={cn(
         "flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border-[1.5px] text-base font-bold",
         done
-          ? "border-[#0e7a57] bg-[#0e7a57] text-white"
+          ? "border-[#0e7a57] bg-brand-700 text-white"
           : cooking
             ? "border-warn-500 bg-warn-50 text-warn-900"
             : "border-line-strong bg-white text-muted",
@@ -141,7 +142,7 @@ function ItemRow({ i }: { i: KitchenItem }) {
   const st = statusOf(i);
   const done = i.pending <= 0;
   return (
-    <div className="flex items-start gap-2.5 border-b border-line-soft py-2.5 last:border-0">
+    <div className="flex items-start gap-2.5 border-b border-line-soft py-3 last:border-0">
       <Toggle i={i} />
       <div className="min-w-0 flex-1">
         <div
@@ -158,13 +159,13 @@ function ItemRow({ i }: { i: KitchenItem }) {
         {i.pendingWeight ? <WeightInput item={i} /> : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", st.cls)}>{st.text}</span>
+        <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", st.cls)}>{st.text}</span>
         {!done && !i.byWeight && i.pending > 1 ? (
           <button
             type="button"
             disabled={busy}
             onClick={() => void act("ready", [i.id], 1)}
-            className="h-8 rounded-[9px] border border-brand-200 bg-brand-50 px-2 text-xs font-bold text-brand-700"
+            className="h-10 rounded-ctl border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-700"
           >
             Xong 1 suất
           </button>
@@ -190,21 +191,30 @@ function Clock({ seconds, big }: { seconds: number; big?: boolean }) {
 }
 
 function Card({ c }: { c: TableCard }) {
-  const { prefs, fresh, act, busy } = useKitchen();
+  const { prefs, fresh, act, busy, kitchenPrint } = useKitchen();
   const level = useLevel(c.oldest);
   const isFresh = c.sections.some((s) => s.ticketId && fresh.has(s.ticketId));
   const lastTicket = [...c.sections].reverse().find((s) => s.ticketId)?.ticketId ?? null;
   return (
     <article
       className={cn(
-        "flex flex-col overflow-hidden rounded-[16px] bg-white shadow-[0_2px_6px_rgba(21,32,27,0.05)]",
-        isFresh ? "kfresh border-2 border-gold-500" : "border border-line-2",
+        "flex min-w-0 flex-col overflow-hidden rounded-card border bg-white shadow-lift",
+        isFresh ? "border-gold-500" : "border-line-2",
       )}
     >
-      <div className={cn("flex items-center gap-2.5 px-3.5 py-2.5", LEVEL_CLS[level])}>
+      <div
+        className={cn(
+          "flex items-center gap-3 border-b border-dashed px-4 py-3",
+          level === "ok"
+            ? "border-line-strong"
+            : level === "slow"
+              ? "border-warn-500 bg-warn-50"
+              : "border-danger-600 bg-danger-50",
+        )}
+      >
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xl font-bold tracking-tight">{c.where}</div>
-          <div className="truncate text-xs font-medium">
+          <div className={cn("table-ticket text-xl", LEVEL_CLS[level])}>{c.where}</div>
+          <div className="mt-1 text-xs font-medium text-subtle">
             {[
               c.guests ? `${c.guests} khách` : null,
               c.staff,
@@ -215,26 +225,31 @@ function Card({ c }: { c: TableCard }) {
               .join(" · ")}
           </div>
         </div>
-        <div className="text-right">
+        <div
+          className={cn(
+            "shrink-0 text-right",
+            level === "ok" ? "text-ink" : level === "slow" ? "text-warn-900" : "text-danger-700",
+          )}
+        >
           <div className="num text-2xl leading-tight font-bold">{clockText(c.oldest)}</div>
-          <div className="text-[0.7rem] font-bold">{LEVEL_TEXT[level]}</div>
+          <div className="text-xs font-bold">{LEVEL_TEXT[level]}</div>
         </div>
       </div>
-      <div className="flex flex-col px-3.5">
+      <div className="flex flex-col px-4">
         {c.sections.map((s) => (
           <div key={s.key}>
-            <div className="flex flex-wrap items-center gap-1.5 pt-2.5 pb-0.5 text-xs font-semibold text-subtle">
+            <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-0.5 text-xs font-semibold text-subtle">
               <span>
                 {c.orderIds.length > 1 ? `${s.orderCode} · ` : ""}Lần {s.batch} · gửi{" "}
                 {formatTime(s.sentAt)}
               </span>
               {s.ticketId && fresh.has(s.ticketId) ? (
-                <span className="rounded-full bg-gold-500 px-2 py-0.5 text-[0.7rem] font-bold text-brand-950">
-                  MỚI
+                <span className="rounded-md bg-warn-100 px-2 py-0.5 text-xs font-semibold text-warn-900">
+                  Mới
                 </span>
               ) : null}
               {prefs.remind && s.remindedAt ? (
-                <span className="rounded-full bg-danger-50 px-2 py-0.5 text-[0.7rem] font-bold text-danger-700">
+                <span className="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-bold text-danger-700">
                   Thu ngân nhắc lúc {formatTime(s.remindedAt)}
                 </span>
               ) : null}
@@ -245,16 +260,16 @@ function Card({ c }: { c: TableCard }) {
           </div>
         ))}
       </div>
-      <div className="mt-auto flex gap-2 px-3.5 pt-2.5 pb-3.5">
+      <div className="mt-auto flex gap-2 px-4 pt-3 pb-4">
         <button
           type="button"
           disabled={busy}
           onClick={() => void act("ready", c.pendingIds)}
-          className="h-12 flex-1 rounded-[12px] bg-brand-700 text-base font-bold text-white hover:bg-brand-800 disabled:opacity-60"
+          className="h-12 flex-1 rounded-ctl border border-brand-200 bg-brand-50 text-base font-semibold text-brand-800 hover:bg-brand-100 disabled:opacity-60"
         >
           {c.sections.length > 1 ? "Xong cả bàn" : "Xong cả phiếu"}
         </button>
-        {lastTicket ? (
+        {kitchenPrint && lastTicket ? (
           <button
             type="button"
             aria-label={`In lại phiếu bếp lần gửi gần nhất của ${c.where}`}
@@ -282,7 +297,7 @@ export function TableView({ items }: { items: KitchenItem[] }) {
   const cards = tableCards(items, nowMs);
   if (!cards.length) return <Empty />;
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] items-start gap-3.5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17.5rem),1fr))] items-start gap-4">
       {cards.map((c) => (
         <Card key={c.key} c={c} />
       ))}
@@ -296,7 +311,7 @@ export function PriorityView({ items }: { items: KitchenItem[] }) {
   if (!rows.length) return <Empty />;
   return (
     <div className="overflow-hidden rounded-[16px] border border-line-2 bg-white">
-      <div className="flex items-center gap-3 border-b border-line-soft bg-soft px-4 py-2.5 text-xs font-semibold text-subtle">
+      <div className="flex items-center gap-3 border-b border-line-soft bg-soft px-4 py-3 text-xs font-semibold text-subtle">
         <span className="flex-1">
           Món chờ lâu nhất ở trên.{prefs.remind ? " Món thu ngân nhắc được đẩy lên đầu." : ""}
         </span>
@@ -311,7 +326,7 @@ export function PriorityView({ items }: { items: KitchenItem[] }) {
           <div
             key={i.id}
             className={cn(
-              "flex flex-wrap items-center gap-3.5 border-b border-line-soft px-4 py-3 last:border-0",
+              "flex flex-wrap items-center gap-4 border-b border-line-soft px-4 py-3 last:border-0",
               reminded ? "bg-[#fffbfa]" : isFresh ? "bg-[#fffcf4]" : "bg-white",
             )}
           >
@@ -328,18 +343,18 @@ export function PriorityView({ items }: { items: KitchenItem[] }) {
                   <span className="num">{qtyLabel(i)}</span> {i.name}
                 </span>
                 {reminded ? (
-                  <span className="rounded-full bg-danger-50 px-2 py-0.5 text-[0.7rem] font-bold text-danger-700">
+                  <span className="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-bold text-danger-700">
                     Thu ngân nhắc {formatTime(i.remindedAt!)}
                   </span>
                 ) : null}
                 {i.priority ? (
-                  <span className="rounded-full bg-danger-50 px-2 py-0.5 text-[0.7rem] font-bold text-danger-700">
+                  <span className="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-bold text-danger-700">
                     Ưu tiên
                   </span>
                 ) : null}
                 {isFresh ? (
-                  <span className="rounded-full bg-gold-500 px-2 py-0.5 text-[0.7rem] font-bold text-brand-950">
-                    MỚI
+                  <span className="rounded-md bg-warn-100 px-2 py-0.5 text-xs font-semibold text-warn-900">
+                    Mới
                   </span>
                 ) : null}
               </div>
@@ -352,7 +367,7 @@ export function PriorityView({ items }: { items: KitchenItem[] }) {
                 disabled={busy || (cooking && i.readyQty > 0)}
                 onClick={() => void act(cooking ? "wait" : "start", [i.id])}
                 className={cn(
-                  "h-12 rounded-[12px] border-[1.5px] px-3.5 text-sm font-bold",
+                  "h-12 rounded-[12px] border-[1.5px] px-4 text-sm font-bold",
                   cooking
                     ? "border-warn-500 bg-warn-50 text-warn-900"
                     : "border-line-2 bg-white text-ink",
@@ -365,7 +380,7 @@ export function PriorityView({ items }: { items: KitchenItem[] }) {
                   type="button"
                   disabled={busy}
                   onClick={() => void act("ready", [i.id], 1)}
-                  className="h-12 rounded-[12px] border border-brand-200 bg-brand-50 px-3.5 text-sm font-bold text-brand-700"
+                  className="h-12 rounded-[12px] border border-brand-200 bg-brand-50 px-4 text-sm font-bold text-brand-700"
                 >
                   Xong 1 suất
                 </button>
@@ -485,12 +500,9 @@ export function ReadyColumn({ items }: { items: KitchenItem[] }) {
         return (
           <div
             key={g.where}
-            className="flex items-center gap-3 rounded-[14px] border border-brand-200 bg-white p-3.5"
+            className="flex flex-wrap items-center gap-2.5 rounded-card border border-line bg-white p-3"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700">
-              <Check size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-28 flex-1 wrap-anywhere">
               <div className="text-base font-bold">{g.where}</div>
               <div className="text-sm text-muted">
                 {g.items
@@ -501,8 +513,7 @@ export function ReadyColumn({ items }: { items: KitchenItem[] }) {
                 {mins < 1 ? "Vừa xong" : `Xong ${mins} phút trước`}
               </div>
             </div>
-            <button
-              type="button"
+            <ServeButton
               disabled={busy}
               onClick={() =>
                 void act(
@@ -510,10 +521,7 @@ export function ReadyColumn({ items }: { items: KitchenItem[] }) {
                   g.items.map((i) => i.id),
                 )
               }
-              className="h-10 shrink-0 rounded-[10px] border border-line-2 bg-white px-3 text-sm font-bold text-ink hover:bg-sunk"
-            >
-              Đã mang ra
-            </button>
+            />
           </div>
         );
       })}
@@ -522,7 +530,7 @@ export function ReadyColumn({ items }: { items: KitchenItem[] }) {
           Chưa có món chờ mang ra.
         </p>
       ) : null}
-      <div className="mt-1.5 rounded-[14px] border border-line bg-white px-3.5 py-3 text-sm leading-relaxed text-muted">
+      <div className="mt-1.5 rounded-[14px] border border-line bg-white px-4 py-3 text-sm leading-relaxed text-muted">
         Bấm ô vuông bên trái món để đổi trạng thái: Chờ → Đang làm → Xong. Bấm món đã xong để trả về
         đang làm nếu bấm nhầm. Món theo cân phải nhập số cân trước khi báo xong.
       </div>

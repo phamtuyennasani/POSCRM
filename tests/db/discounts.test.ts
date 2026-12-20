@@ -228,7 +228,7 @@ describe("1B.2.3 giảm giá cả đơn", () => {
 describe("T1B.8 giảm giá vượt quyền cần PIN quản lý", () => {
   it("thu ngân: ngoài hạn mức bị từ chối nếu không có PIN; trong hạn mức làm ngay; phục vụ không được giảm", async () => {
     const cashier = await loginAs("mai", "1111");
-    const waiter = await loginAs("tuan", "3333");
+    const waiter = await loginAs("tuan", "3333", "app");
     const o = await newOrder();
     await addItems(actor, o.id, null, [{ productId: ids.beef }]);
     const line = await lineOf(o.id, ids.beef);

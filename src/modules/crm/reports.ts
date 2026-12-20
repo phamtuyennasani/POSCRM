@@ -1,4 +1,5 @@
 import "server-only";
+import { walletFeatures } from "./wallet-config";
 import { prisma } from "@/lib/db";
 import { businessDay, localParts } from "@/lib/business-day";
 import { profiles, policy } from "./profiles";
@@ -44,6 +45,7 @@ export async function overview(branchId: string) {
     ),
   );
   return {
+    wallet: walletFeatures(),
     customers,
     groups,
     tiers,

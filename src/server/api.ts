@@ -11,6 +11,8 @@ import {
   type AuthorizeResult,
   type RequestMeta,
 } from "./auth";
+import { canLeadShift, isAdmin, P } from "@/modules/auth/permissions";
+import { requireKitchenScreen } from "@/modules/kitchen/screen";
 import { findSession } from "@/modules/auth/session";
 import type { AuditActor } from "@/modules/audit/audit";
 import { forbidden, unauthorized } from "@/lib/errors";
@@ -88,7 +90,7 @@ export interface ApiArgs<P> {
 
 /** API cần đăng nhập. `permission` (nếu có) được kiểm tra trước khi chạy. */
 export function api<P = Record<string, string>>(
-  opts: { permission?: string; anyOf?: string[] },
+  opts: { permission?: string; anyOf?: string[]; shiftLead?: boolean },
   handler: (args: ApiArgs<P>) => Promise<unknown>,
 ) {
   return async (req: Request, ctx: Ctx<P>) => {
@@ -96,12 +98,24 @@ export function api<P = Record<string, string>>(
       const meta = metaFromRequest(req);
       const user = await findSession(meta.token);
       if (!user) throw unauthorized();
+      if (opts.shiftLead && !canLeadShift(user.roleCode)) throw forbidden();
+      // Một số API quản trị dùng chung quyền gọi món hoặc chỉ yêu cầu đăng nhập.
+      if (
+        !isAdmin(user.roleCode) &&
+        /^\/api\/(admin|reports)(?:\/|$)/.test(new URL(req.url).pathname)
+      )
+        throw forbidden();
       let auth: AuthorizeResult | null = null;
       if (opts.permission) {
         auth = await authorize(user, opts.permission, approvalFromHeaders(req), meta);
       }
       // Chỉ cần một trong các quyền (ví dụ báo hết món: thu ngân, bếp hoặc quản lý thực đơn).
-      if (opts.anyOf && !opts.anyOf.some((p) => user.grants[p])) throw forbidden();
+      if (opts.anyOf) {
+        const allowed = opts.anyOf.filter((p) => user.grants[p]);
+        if (!allowed.length) throw forbidden();
+        // Khi tắt màn bếp, thu ngân vẫn nhập cân, giao món và in lại bằng quyền gọi món.
+        if (allowed.every((p) => p === P.KITCHEN)) await requireKitchenScreen(user.branchId);
+      }
       const params = (await ctx?.params) ?? ({} as P);
       const actor = actorOf(user, meta);
       const result = await handler({ req, user, params, auth, meta, actor });

@@ -2,15 +2,19 @@
 import { ServiceControls } from "@/components/extensions/controls";
 
 import { useMemo, useState } from "react";
-import { CustomerDialog } from "./payment-dialogs";
+import { LineActions } from "./item-actions";
+import { ServeButton } from "@/components/ui/serve-button";
 import {
   ArrowRightLeft,
   BadgePercent,
+  ChevronRight,
+  CupSoda,
+  ChefHat,
   Info,
   Minus,
-  MoreHorizontal,
   Pencil,
   Plus,
+  ReceiptText,
   Scale,
   Send,
   Split,
@@ -23,9 +27,10 @@ import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney, formatQty } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { adjustmentText } from "@/modules/orders/adjustment-text";
+import { awayOrderName } from "@/modules/orders/label";
 import { P } from "@/modules/auth/permissions";
 import { TaxBlock } from "./tax-block";
-import { needsOptions, useOrderTitle, usePos } from "./pos-app";
+import { needsOptions, usePos } from "./pos-app";
 import { usePosPrefs } from "./prefs";
 import type { OrderLine } from "./types";
 
@@ -41,10 +46,31 @@ export const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 
 /** Trạng thái món theo bếp (2.3.3): "Đang làm · xong 1/2", "Xong · đã ra 1/3". */
 export function lineStatus(
-  line: Pick<OrderLine, "status" | "quantity" | "readyQty" | "servedQty" | "byWeight">,
+  line: Pick<
+    OrderLine,
+    | "status"
+    | "quantity"
+    | "readyQty"
+    | "servedQty"
+    | "byWeight"
+    | "directServe"
+    | "manualServe"
+    | "returnedQty"
+  >,
 ) {
   const st = STATUS_LABEL[line.status] ?? STATUS_LABEL.SENT;
   const part = (n: number) => `${qtyOf(n)}/${qtyOf(line.quantity)}`;
+  if (line.returnedQty >= line.quantity)
+    return { text: "Đã trả hết", cls: STATUS_LABEL.SERVED.cls };
+  if (line.directServe && line.status === "READY")
+    return {
+      text: line.servedQty > 0 ? `Đã ra ${part(line.servedQty)}` : "Chờ mang ra",
+      cls: st.cls,
+    };
+  if (line.manualServe && (line.status === "SENT" || line.status === "PREPARING")) {
+    const text = line.servedQty > 0 ? `Đã ra ${part(line.servedQty)}` : "Chờ phục vụ";
+    return { text, cls: STATUS_LABEL.SENT.cls };
+  }
   if (line.byWeight) return st;
   if ((line.status === "PREPARING" || line.status === "SENT") && line.readyQty > 0)
     return { text: `Đang làm · xong ${part(line.readyQty)}`, cls: st.cls };
@@ -61,7 +87,7 @@ export function modifierText(line: Pick<OrderLine, "modifiers">) {
 
 const qtyOf = (n: number) => formatQty(Math.round(n * 1000));
 
-// Vùng đơn hiện tại (1A.5.9, 1A.5.11, 1A.5.13): món chưa gửi sửa được ngay, món đã gửi qua nút Thao tác.
+// Vùng đơn hiện tại (1A.5.9, 1A.5.11, 1A.5.13): món chưa gửi sửa được ngay, món đã gửi có tác vụ riêng theo trạng thái.
 export function OrderPanel() {
   const {
     order,
@@ -70,8 +96,12 @@ export function OrderPanel() {
     clearConflict,
     setDialog,
     sendKitchen,
+    kitchenScreen,
     openPayment,
     printProvisional,
+    canChangeCustomer,
+    canPrint,
+    shortcuts,
     can,
     selectedLineId,
     setSelectedLineId,
@@ -81,31 +111,45 @@ export function OrderPanel() {
     priceInfo,
   } = usePos();
   const [prefs] = usePosPrefs();
-  const [customerDialog, setCustomerDialog] = useState(false);
-  const title = useOrderTitle();
   const now = useNow();
 
   const groups = useMemo(() => {
     const items = order?.items ?? [];
+    const confirmed = items.filter(
+      (i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status),
+    );
     return {
       drafts: items.filter((i) => i.status === "DRAFT"),
-      sent: items.filter((i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status)),
+      direct: confirmed
+        .filter((i) => i.directServe)
+        .sort((a, b) => Number(a.status === "SERVED") - Number(b.status === "SERVED")),
+      sent: confirmed.filter((i) => !i.directServe),
       cancelled: items.filter((i) => i.status === "CANCELLED"),
     };
   }, [order]);
 
   if (!order) {
     return (
-      <aside className="flex w-[340px] shrink-0 flex-col items-center justify-center gap-3 border-l border-line bg-white px-8 text-center lg:w-[390px] xl:w-[420px]">
-        <div className="text-lg font-bold">Chưa chọn đơn</div>
+      <aside className="flex w-[340px] shrink-0 flex-col items-center justify-center gap-3 border-l border-line bg-white px-8 text-center lg:w-[376px] xl:w-[416px] 2xl:w-[440px]">
+        <ReceiptText size={36} className="mb-1 text-brand-700" />
+        <div className="text-xl font-semibold">Chưa chọn đơn</div>
         <p className="text-sm text-subtle">
-          Chạm một bàn ở Phòng bàn để mở bàn hoặc xem đơn. Khách mua mang về thì bấm Bán mang về
-          (F2){catalog.apps.length ? ", đơn từ app giao đồ ăn thì bấm Đơn từ app (F8)" : ""}.
+          Chọn bàn để xem hoặc mở đơn.
+          {shortcuts.takeaway && (
+            <>
+              {" "}
+              Bán mang về dùng <b>{shortcuts.takeaway}</b>.
+            </>
+          )}
+          {!!catalog.apps.length && shortcuts.app && (
+            <>
+              {" "}
+              Đơn từ app dùng <b>{shortcuts.app}</b>.
+            </>
+          )}
         </p>
         {floor.orders.length ? (
-          <p className="text-xs text-faint">
-            Đang có {floor.orders.length} đơn mở, xem ở nút danh sách đơn trên thanh trên cùng.
-          </p>
+          <p className="text-xs text-faint">{floor.orders.length} đơn đang mở trên thanh công cụ</p>
         ) : null}
       </aside>
     );
@@ -128,36 +172,36 @@ export function OrderPanel() {
     void patchItem(l, { note: next.join(", ") || null });
   };
   const t = order.totals;
-  const area = order.tables[0]?.area;
+  const primaryTable = order.tables[0];
   const canPay =
     can(P.PAYMENT) && !blockers.length && order.items.some((i) => i.status !== "CANCELLED");
 
   return (
     <aside
-      className="flex w-[340px] shrink-0 flex-col border-l border-line bg-white lg:w-[390px] xl:w-[420px]"
+      className="thin-scroll flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-line bg-white lg:w-[376px] xl:w-[416px] 2xl:w-[440px]"
       data-testid="vung-don"
     >
-      <div className="border-b border-line-soft px-4 pt-4 pb-3 lg:px-5">
+      <div className="border-b border-line px-4 pt-4 pb-2 xl:px-5 [@media(max-height:790px)]:pt-2.5 [@media(max-height:790px)]:pb-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {/* Mã đơn app phải đọc được đủ để đối chiếu với app, nên xuống dòng chứ không cắt */}
               <h2
                 className={cn(
-                  "max-w-full text-[24px] leading-tight font-bold",
-                  order.appOrderCode ? "break-words" : "truncate",
+                  "table-ticket bg-brand-700 text-lg text-white",
+                  order.appOrderCode && "wrap-anywhere",
                 )}
               >
-                {title}
+                {primaryTable?.name ?? awayOrderName(order)}
               </h2>
-              <span className="shrink-0 rounded-[7px] bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
+              <span className="shrink-0 text-xs font-medium text-subtle">
                 {order.appOrderCode ? "Đơn app" : order.type === "DINE_IN" ? "Tại bàn" : "Mang về"}
               </span>
               {/* Quán chưa khai báo bảng giá nào thì không hiện (2.6.4) */}
               {priceInfo?.lists.length ? (
                 <button
                   type="button"
-                  className="flex h-7 max-w-[120px] items-center xl:max-w-[150px] gap-1 rounded-[7px] border border-line-2 px-2 text-xs font-semibold text-brand-700 hover:bg-sunk"
+                  className="flex h-8 max-w-[136px] items-center xl:max-w-[148px] gap-1 rounded-lg px-2 text-xs font-medium text-brand-700 hover:bg-sunk"
                   onClick={() => setDialog({ kind: "price-list" })}
                   title="Đổi bảng giá cho đơn"
                   data-testid="nut-bang-gia"
@@ -171,7 +215,7 @@ export function OrderPanel() {
               {[
                 order.type === "DINE_IN" ? `${order.guestCount} khách` : null,
                 `vào ${new Date(order.openedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · ${formatDuration(minutes)}`,
-                area,
+                primaryTable?.area,
                 order.staff ? `NV: ${order.staff}` : null,
               ]
                 .filter(Boolean)
@@ -180,6 +224,16 @@ export function OrderPanel() {
           </div>
           <span className="shrink-0 text-xs text-subtle">{order.code}</span>
         </div>
+        {order.paymentRequest && (
+          <button
+            type="button"
+            onClick={openPayment}
+            className="mt-2 flex min-h-9 w-full items-center justify-between rounded-ctl border border-red-200 bg-red-50 px-3 text-sm font-semibold text-red-800"
+          >
+            <span>Gọi thanh toán</span>
+            <span>{order.paymentRequest.status === "ACCEPTED" ? "Đã nhận" : "Mở thanh toán"}</span>
+          </button>
+        )}
         {order.customer && (
           <p className="mt-1 text-sm text-ink-2">
             <strong>{order.customer.name}</strong> · {order.customer.tier ?? "Thành viên"} ·{" "}
@@ -191,13 +245,14 @@ export function OrderPanel() {
             )}
           </p>
         )}
-        {customerDialog && <CustomerDialog onClose={() => setCustomerDialog(false)} />}
-        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
-          {can(P.ORDER) && !order.reservationId && !t.paidTotal && !order.appOrderCode && (
+        <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[13px] font-medium [&>button]:min-h-9">
+          {canChangeCustomer && (
             <button
               type="button"
               className="text-brand-700 hover:underline"
-              onClick={() => setCustomerDialog(true)}
+              onClick={() => setDialog({ kind: "customer" })}
+              title={shortcuts.customer || undefined}
+              aria-keyshortcuts={shortcuts.customer || undefined}
             >
               {order.customer ? "Đổi khách" : "Chọn khách"}
             </button>
@@ -206,15 +261,18 @@ export function OrderPanel() {
             type="button"
             className="text-brand-700 hover:underline"
             onClick={() => setDialog({ kind: "history" })}
+            title={shortcuts.history || undefined}
+            aria-keyshortcuts={shortcuts.history || undefined}
           >
-            Lịch sử gửi bếp
+            {kitchenScreen ? "Lịch sử gửi bếp" : "Lịch sử chốt món"}
           </button>
           <button
             type="button"
             className="text-brand-700 hover:underline disabled:text-ghost disabled:no-underline"
             onClick={() => void printProvisional()}
-            disabled={!!blockers.length || order.items.length === 0}
-            title={blockers.length ? blockers.join(", ") : undefined}
+            disabled={!canPrint}
+            aria-keyshortcuts={shortcuts.print || undefined}
+            title={blockers.length ? blockers.join(", ") : shortcuts.print || undefined}
             data-testid="nut-tam-tinh"
           >
             In tạm tính{order.provisionalCount ? ` (${order.provisionalCount})` : ""}
@@ -263,10 +321,17 @@ export function OrderPanel() {
         </div>
       ) : null}
 
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3 lg:px-5">
+      <div className="thin-scroll min-h-32 flex-1 overflow-y-auto px-4 py-3 lg:px-5 [@media(max-height:790px)]:py-1.5">
         {order.items.length === 0 ? (
           <div className="py-10 text-center text-sm text-subtle">
-            Đơn chưa có món. Chọn món ở Thực đơn
+            Đơn chưa có món.{" "}
+            {shortcuts.menu ? (
+              <>
+                Nhấn <b>{shortcuts.menu}</b> để tìm món.
+              </>
+            ) : (
+              "Tìm món theo tên hoặc mã."
+            )}
             {order.note ? (
               <div className="mt-2 text-gold-900">Ghi chú đơn: {order.note}</div>
             ) : null}
@@ -280,8 +345,8 @@ export function OrderPanel() {
           ))}
         {groups.drafts.length ? (
           <div className="mb-3">
-            <div className="mb-2 text-[11px] font-bold tracking-wide text-warn-900 uppercase">
-              Chưa gửi bếp · {groups.drafts.length}
+            <div className="mb-2 text-sm font-semibold text-warn-900">
+              {kitchenScreen ? "Chưa gửi bếp" : "Chưa chốt"} · {groups.drafts.length}
             </div>
             <div className="flex flex-col gap-2">
               {groups.drafts.map((l) => (
@@ -297,11 +362,33 @@ export function OrderPanel() {
           </div>
         ) : null}
 
+        {groups.direct.length ? (
+          <section aria-label="Lấy trực tiếp" className="mb-2">
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-brand-700">
+              <CupSoda size={16} />
+              Lấy trực tiếp
+              <span className="h-px grow bg-line-soft" />
+            </h3>
+            {groups.direct.map((l) => (
+              <SentLine key={l.id} line={l} showParts={prefs.showComboParts} />
+            ))}
+          </section>
+        ) : null}
+
         {groups.sent.length ? (
           <div className="mb-3">
-            <div className="mb-1 text-[11px] font-bold tracking-wide text-subtle uppercase">
-              Đã gửi bếp
-            </div>
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-muted">
+              {kitchenScreen && !groups.sent.some((l) => l.manualServe) ? (
+                <>
+                  <ChefHat size={16} /> Đã gửi bếp
+                </>
+              ) : (
+                <>
+                  <ReceiptText size={16} /> Món đã chốt
+                </>
+              )}
+              <span className="h-px grow bg-line-soft" />
+            </h3>
             {groups.sent.map((l) => (
               <SentLine key={l.id} line={l} showParts={prefs.showComboParts} />
             ))}
@@ -340,7 +427,7 @@ export function OrderPanel() {
                   aria-pressed={on}
                   onClick={() => toggleNote(selected, n)}
                   className={cn(
-                    "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                    "min-h-9 rounded-lg border px-3 text-[13px] font-medium",
                     on
                       ? "border-brand-700 bg-brand-700 text-white"
                       : "border-line-2 bg-white hover:bg-sunk",
@@ -355,7 +442,7 @@ export function OrderPanel() {
               aria-pressed={selected.takeaway}
               onClick={() => void patchItem(selected, { takeaway: !selected.takeaway })}
               className={cn(
-                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                "min-h-9 rounded-lg border px-3 text-[13px] font-medium",
                 selected.takeaway
                   ? "border-brand-700 bg-brand-700 text-white"
                   : "border-line-2 bg-white hover:bg-sunk",
@@ -368,7 +455,7 @@ export function OrderPanel() {
               aria-pressed={selected.priority}
               onClick={() => void patchItem(selected, { priority: !selected.priority })}
               className={cn(
-                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                "min-h-9 rounded-lg border px-3 text-[13px] font-medium",
                 selected.priority
                   ? "border-brand-700 bg-brand-700 text-white"
                   : "border-line-2 bg-white hover:bg-sunk",
@@ -381,7 +468,7 @@ export function OrderPanel() {
               aria-pressed={!!selected.discount}
               onClick={() => setDialog({ kind: "item-discount", line: selected })}
               className={cn(
-                "h-9 rounded-full border px-3 text-[13px] font-semibold",
+                "min-h-9 rounded-lg border px-3 text-[13px] font-medium",
                 selected.discount
                   ? "border-danger-600 bg-danger-50 text-danger-700"
                   : "border-line-2 bg-white hover:bg-sunk",
@@ -394,7 +481,7 @@ export function OrderPanel() {
         </div>
       ) : null}
 
-      <div className="border-t border-line-soft px-4 pt-3 pb-4 lg:px-5">
+      <div className="shrink-0 border-t border-dashed border-line-strong bg-soft px-4 pt-3 pb-4 xl:px-5 [@media(max-height:790px)]:py-2">
         <dl className="flex flex-col gap-1 text-sm text-ink-2">
           <Row label="Tiền hàng" value={formatMoney(t.itemsTotal)} />
           {t.orderDiscount ? (
@@ -427,7 +514,7 @@ export function OrderPanel() {
             />
           ) : null}
         </dl>
-        <div className="mt-2 flex items-end justify-between">
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
           <span className="text-[15px] font-semibold">
             Tổng thanh toán
             {order.appOrderCode ? (
@@ -437,30 +524,51 @@ export function OrderPanel() {
             ) : null}
           </span>
           <span
-            className="num text-[28px] leading-none font-bold text-brand-700"
+            className="num text-[28px] leading-tight font-semibold text-ink"
             data-testid="tong-tien"
           >
             {formatMoney(t.total)}đ
           </span>
         </div>
         <TaxBlock totals={t} />
-        {t.paidTotal ? (
+        {order.depositInfo.received > 0 ? (
+          <div className="mt-2 grid gap-1 rounded-ctl border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800">
+            <div className="flex justify-between">
+              <span>Đã đặt cọc</span>
+              <span className="num">{formatMoney(order.depositInfo.received)}đ</span>
+            </div>
+            {order.depositInfo.paidOther > 0 && (
+              <div className="flex justify-between">
+                <span>Đã trả thêm</span>
+                <span className="num">{formatMoney(order.depositInfo.paidOther)}đ</span>
+              </div>
+            )}
+            <div className="flex justify-between font-bold">
+              <span>Còn phải trả</span>
+              <span className="num">{formatMoney(order.depositInfo.due)}đ</span>
+            </div>
+          </div>
+        ) : t.paidTotal ? (
           <div className="mt-2 flex justify-between rounded-[10px] bg-gold-50 px-3 py-1.5 text-sm font-semibold text-gold-900">
             <span>
               Đã thu {formatMoney(t.paidTotal)}
               {order.payments.length > 1 ? ` · ${order.payments.length} lần` : ""}
             </span>
-            <span className="num">Còn {formatMoney(Math.max(0, t.total - t.paidTotal))}đ</span>
+            <span className="num">Còn {formatMoney(order.depositInfo.due)}đ</span>
           </div>
         ) : null}
         {/* Đơn từ app là một đơn riêng: không chuyển, ghép, tách (2.7.1) */}
-        <div className={cn("mt-3 grid gap-2", !order.appOrderCode && "grid-cols-3")}>
+        <div
+          className={cn("mt-3 grid gap-2", !order.appOrderCode && "grid-cols-[1.25fr_0.75fr_1fr]")}
+        >
           {order.appOrderCode ? null : (
             <>
               <button
                 type="button"
                 onClick={() => setDialog({ kind: "table-ops", tab: "move" })}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
+                title={shortcuts.move || undefined}
+                aria-keyshortcuts={shortcuts.move || undefined}
+                className="flex min-h-11 items-center justify-center gap-1 rounded-ctl border border-line-2 bg-white text-[13px] font-medium whitespace-nowrap hover:bg-sunk"
                 data-testid="nut-chuyen-ghep"
               >
                 <ArrowRightLeft size={16} /> Chuyển · Ghép
@@ -468,7 +576,9 @@ export function OrderPanel() {
               <button
                 type="button"
                 onClick={() => setDialog({ kind: "table-ops", tab: "split" })}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-[13px] border border-line-2 bg-white text-[14px] font-semibold whitespace-nowrap hover:bg-sunk"
+                title={shortcuts.split || undefined}
+                aria-keyshortcuts={shortcuts.split || undefined}
+                className="flex min-h-11 items-center justify-center gap-1 rounded-ctl border border-line-2 bg-white text-[13px] font-medium whitespace-nowrap hover:bg-sunk"
                 data-testid="nut-tach"
               >
                 <Split size={16} /> Tách
@@ -478,8 +588,10 @@ export function OrderPanel() {
           <button
             type="button"
             onClick={() => setDialog({ kind: "discount" })}
+            title={shortcuts.discount || undefined}
+            aria-keyshortcuts={shortcuts.discount || undefined}
             className={cn(
-              "flex h-12 items-center justify-center gap-1.5 rounded-[13px] border text-[14px] font-semibold whitespace-nowrap",
+              "flex min-h-11 items-center justify-center gap-1 rounded-ctl border text-[13px] font-medium whitespace-nowrap",
               order.discount || order.surcharges.some((x) => x.active)
                 ? "border-danger-600 bg-danger-50 text-danger-700"
                 : "border-line-2 bg-white hover:bg-sunk",
@@ -489,37 +601,44 @@ export function OrderPanel() {
             <BadgePercent size={16} /> Giảm giá
           </button>
         </div>
-        <div className="mt-2.5 grid grid-cols-[1fr_1.4fr] gap-2.5">
+        <div className="mt-2 grid grid-cols-[1fr_1.4fr] gap-2">
           <button
             type="button"
             onClick={() => void sendKitchen()}
+            aria-keyshortcuts={shortcuts.kitchen || undefined}
             disabled={order.counts.draft === 0}
-            className="flex h-14 items-center justify-center gap-2 rounded-[14px] border-2 border-gold-500 bg-gold-50 text-[17px] font-bold text-gold-900 hover:bg-[#f5ecd9] disabled:border-line disabled:bg-sunk disabled:text-ghost"
+            className="flex h-14 flex-col items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-base leading-tight font-semibold text-brand-800 hover:bg-brand-100 disabled:border-line disabled:bg-sunk disabled:text-ghost"
           >
-            <Send size={18} /> Gửi bếp
-            {order.counts.draft ? (
-              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-gold-600 px-1.5 text-sm text-white">
-                {order.counts.draft}
-              </span>
-            ) : null}
+            <span className="inline-flex items-center gap-1.5">
+              <Send size={18} /> {kitchenScreen ? "Gửi bếp" : "Chốt món"}
+              {order.counts.draft ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-lg bg-brand-700 px-1.5 text-sm text-white">
+                  {order.counts.draft}
+                </span>
+              ) : null}
+            </span>
+            {shortcuts.kitchen && <span className="text-xs font-medium">{shortcuts.kitchen}</span>}
           </button>
           <button
             type="button"
             onClick={openPayment}
+            aria-keyshortcuts={shortcuts.payment || undefined}
             disabled={!canPay}
             title={blockers.length ? blockers.join(", ") : undefined}
-            className="flex h-14 flex-col items-center justify-center rounded-[14px] bg-brand-700 text-[17px] leading-tight font-bold text-white hover:bg-brand-800 disabled:bg-sunk-2 disabled:text-faint"
+            className="flex h-14 flex-col items-center justify-center rounded-xl bg-brand-700 text-base leading-tight font-semibold text-white hover:bg-brand-800 disabled:bg-sunk-2 disabled:text-faint"
             data-testid="nut-thanh-toan"
           >
             Thanh toán
-            <span className="text-[11px] font-semibold opacity-80">
+            <span className="text-xs font-medium opacity-90">
               {blockers.length
                 ? "Còn món chờ cân"
                 : !can(P.PAYMENT)
                   ? "Không có quyền thu tiền"
-                  : t.paidTotal
-                    ? `Còn ${formatMoney(Math.max(0, t.total - t.paidTotal))} · F9`
-                    : "F9"}
+                  : t.paidTotal || order.depositInfo.received
+                    ? [`Còn ${formatMoney(order.depositInfo.due)}`, shortcuts.payment]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : shortcuts.payment}
             </span>
           </button>
         </div>
@@ -585,6 +704,42 @@ function Flags({ line }: { line: OrderLine }) {
   );
 }
 
+type ServeLine = Pick<
+  OrderLine,
+  | "id"
+  | "name"
+  | "directServe"
+  | "manualServe"
+  | "status"
+  | "pendingWeight"
+  | "quantity"
+  | "returnedQty"
+>;
+
+export function DirectServeButton({ line, className }: { line: ServeLine; className?: string }) {
+  const { serveItem } = usePos();
+  const [busy, setBusy] = useState(false);
+  const canServe =
+    (line.directServe && line.status === "READY") ||
+    (line.manualServe && ["SENT", "PREPARING", "READY"].includes(line.status));
+  if (!canServe || line.pendingWeight || line.returnedQty >= line.quantity) return null;
+  return (
+    <ServeButton
+      className={className}
+      aria-label={`Đã mang ra ${line.name}`}
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await serveItem(line.id);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    />
+  );
+}
+
 function ComboParts({ line }: { line: OrderLine }) {
   if (!line.children.length) return null;
   return (
@@ -592,6 +747,12 @@ function ComboParts({ line }: { line: OrderLine }) {
       {line.children.map((c) => (
         <li key={c.id}>
           · {qtyOf(c.quantity)} × {c.name}
+          {(c.directServe || c.manualServe) && c.status !== "DRAFT" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{lineStatus(c).text}</span>
+              <DirectServeButton line={c} />
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -643,6 +804,9 @@ function DraftLine({
               </span>
             ) : null}
           </div>
+          {line.directServe ? (
+            <span className="mt-0.5 block text-xs font-semibold text-brand-700">Lấy trực tiếp</span>
+          ) : null}
           <Flags line={line} />
           {showParts ? <ComboParts line={line} /> : null}
         </div>
@@ -651,7 +815,7 @@ function DraftLine({
           {formatMoney(line.amount)}
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
         {line.byWeight ? (
           <>
             <button
@@ -742,68 +906,72 @@ function DraftLine({
 function SentLine({ line, showParts }: { line: OrderLine; showParts: boolean }) {
   const { setDialog } = usePos();
   const st = lineStatus(line);
+  const count = qtyOf(line.quantity - line.returnedQty);
+  const returned = line.returnedQty >= line.quantity;
   return (
-    <div
-      className={cn(
-        "flex gap-3 border-b border-line-soft py-2.5 last:border-0",
-        line.pendingWeight && "-mx-2 rounded-[12px] border-danger-100 bg-danger-50/60 px-2",
-      )}
-    >
-      <span className="num flex h-9 min-w-9 shrink-0 items-center justify-center rounded-[10px] bg-sunk px-1.5 text-sm font-bold">
-        {qtyOf(line.quantity - line.returnedQty)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="font-semibold">
-          {line.name}
-          {line.byWeight ? <span className="font-normal text-subtle"> · {line.unit}</span> : null}
-        </div>
+    <div className="border-b border-line-soft py-2.5 last:border-0 [@media(max-height:790px)]:py-1.5">
+      <button
+        type="button"
+        className="group flex w-full items-start gap-2.5 rounded-lg text-left hover:bg-soft"
+        aria-label={`Thao tác ${line.name}`}
+        aria-haspopup="dialog"
+        title="Xem chi tiết thao tác"
+        onClick={() => setDialog({ kind: "actions", line })}
+      >
+        <span
+          className={cn(
+            "num mt-0.5 grid min-h-9 min-w-9 place-items-center rounded-ctl px-1.5 text-sm font-semibold",
+            line.pendingWeight
+              ? "bg-danger-50 text-danger-700"
+              : line.status === "READY" && !returned
+                ? "bg-brand-50 text-brand-700"
+                : "bg-sunk text-ink-2",
+          )}
+        >
+          {count}
+        </span>
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <span className="flex items-center gap-1 font-semibold">
+            <span>
+              {line.name}
+              {line.byWeight ? (
+                <span className="font-normal text-subtle"> · {line.unit}</span>
+              ) : null}
+            </span>
+            <ChevronRight size={14} className="text-subtle group-hover:text-brand-700" />
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 font-medium",
+                line.pendingWeight ? "text-danger-700" : st.cls,
+                "bg-transparent",
+              )}
+            >
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+              {line.pendingWeight ? "Chờ cân" : st.text}
+            </span>
+            {line.returnedQty > 0 && !returned ? (
+              <span className="text-muted">Đã trả {qtyOf(line.returnedQty)}</span>
+            ) : null}
+          </span>
+        </span>
+        <span className="num shrink-0 text-right">
+          <span className="block font-semibold">
+            {line.pendingWeight ? "≈ " : ""}
+            {formatMoney(line.amount)}
+          </span>
+          <span className="mt-0.5 block text-xs text-subtle">
+            {formatMoney(line.unitPrice + line.modifierTotal)}{" "}
+            {line.byWeight ? `/ ${line.unit}` : `× ${count}`}
+          </span>
+        </span>
+      </button>
+      <div className="wrap-anywhere pl-11">
         <Flags line={line} />
         {showParts ? <ComboParts line={line} /> : null}
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {line.pendingWeight ? (
-            <span className="rounded-[7px] bg-danger-50 px-2 py-0.5 text-xs font-semibold text-danger-700">
-              Chờ cân
-            </span>
-          ) : (
-            <span className={cn("rounded-[7px] px-2 py-0.5 text-xs font-semibold", st.cls)}>
-              {st.text}
-            </span>
-          )}
-          {line.returnedQty ? (
-            <span className="rounded-[7px] bg-sunk-2 px-2 py-0.5 text-xs font-semibold text-muted">
-              trả lại {qtyOf(line.returnedQty)}
-            </span>
-          ) : null}
-          <span className="num text-xs text-subtle">
-            {formatMoney(line.unitPrice + line.modifierTotal)}{" "}
-            {line.byWeight ? `/ ${line.unit}` : `× ${qtyOf(line.quantity - line.returnedQty)}`}
-          </span>
-        </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <span className="num font-semibold">
-          {line.pendingWeight ? "≈ " : ""}
-          {formatMoney(line.amount)}
-        </span>
-        {line.pendingWeight ? (
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "weight", line })}
-            className="flex h-8 items-center gap-1 rounded-[9px] border border-danger-600 px-2 text-xs font-semibold text-danger-700"
-          >
-            <Scale size={13} /> Nhập cân
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setDialog({ kind: "actions", line })}
-            className="flex h-8 items-center gap-1 rounded-[9px] border border-line-2 px-2 text-xs font-semibold hover:bg-sunk"
-            aria-label={`Thao tác ${line.name}`}
-          >
-            Thao tác <MoreHorizontal size={13} />
-          </button>
-        )}
-      </div>
+      <LineActions line={line} />
     </div>
   );
 }

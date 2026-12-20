@@ -18,6 +18,15 @@ export interface Approval {
   pin: string;
 }
 
+// Khi đang rời phiên, phản hồi 401 từ yêu cầu cũ không được ghi đè đích khóa / đổi người.
+let leavingSession = false;
+export const isLeavingSession = () => leavingSession;
+export function beginSessionExit() {
+  if (leavingSession) return false;
+  leavingSession = true;
+  return true;
+}
+
 export async function apiFetch<T = unknown>(
   url: string,
   opts: {
@@ -63,9 +72,11 @@ export async function apiFetch<T = unknown>(
       ?.error;
     if (
       res.status === 401 &&
+      !leavingSession &&
       !opts.approval &&
       typeof window !== "undefined" &&
-      !url.startsWith("/api/auth/")
+      !url.startsWith("/api/auth/") &&
+      url !== "/api/clock"
     ) {
       window.location.replace("/dang-nhap?het-phien=1");
     }

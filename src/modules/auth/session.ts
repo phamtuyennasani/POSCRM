@@ -1,10 +1,11 @@
+import { workplace } from "@/modules/auth/branch-access";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/modules/audit/audit";
 import { getSetting } from "@/modules/settings/settings";
 import { outsideLoginHours } from "./hours";
-import { P, type Grants, type Scope } from "./permissions";
+import { P, effectivePermissions, type Grants, type Scope } from "./permissions";
 
 // Phiên đăng nhập lưu trong MySQL (0.3.2). Trình duyệt giữ mã phiên trong cookie chỉ máy chủ
 // đọc được; ứng dụng phục vụ (GĐ7) gửi mã phiên qua tiêu đề Authorization: Bearer (0.3.10).
@@ -12,6 +13,12 @@ import { P, type Grants, type Scope } from "./permissions";
 
 export const SESSION_COOKIE = "poscrm_sid";
 export const DEVICE_COOKIE = "poscrm_device";
+
+// Tiền tố là một phần của mã được băm trong CSDL. Phiên app không thể đổi thành cookie web.
+const APP_PREFIX = "app.";
+export function isAppToken(token: string | null | undefined) {
+  return token?.startsWith(APP_PREFIX) ?? false;
+}
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");
@@ -23,6 +30,7 @@ export function hashToken(token: string): string {
 
 export interface SessionUser {
   sessionId: string;
+  dutyManager?: { id: string; name: string };
   userId: string;
   username: string;
   displayName: string;
@@ -43,11 +51,12 @@ export async function createSession(opts: {
   userId: string;
   branchId: string;
   hours: number;
+  client?: "app" | "web";
   deviceName?: string | null;
   userAgent?: string | null;
   ip?: string | null;
 }) {
-  const token = newToken();
+  const token = (opts.client === "app" ? APP_PREFIX : "") + newToken();
   const expiresAt = new Date(Date.now() + opts.hours * 3600_000);
   const session = await prisma.session.create({
     data: {
@@ -63,67 +72,99 @@ export async function createSession(opts: {
   return { token, session };
 }
 
-/** Tra phiên theo mã; hết hạn, bị thu hồi, người dùng ngừng hoặc đang bị khóa thì trả null. */
-export async function findSession(token: string | null | undefined): Promise<SessionUser | null> {
+/** Phiên đã khóa chỉ được tra để hiện màn khóa và xác minh người mở lại. */
+export function findSession(token: string | null | undefined) {
+  return resolveSession(token, false);
+}
+
+export const DUTY_LOCK_PREFIX = "duty.";
+export function findLockedDuty(token: string | null | undefined) {
+  return resolveSession(token?.startsWith(DUTY_LOCK_PREFIX) ? token : null, true);
+}
+
+export function hasCounterAccess(role: { permissions: { permission: string; scope: string }[] }) {
+  return [P.ORDER, P.PAYMENT].every((key) =>
+    role.permissions.some((p) => p.permission === key && p.scope === "ALL"),
+  );
+}
+
+async function resolveSession(
+  token: string | null | undefined,
+  locked: boolean,
+): Promise<SessionUser | null> {
   if (!token) return null;
   const s = await prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: {
-      user: true,
-      branch: true,
+    include: { branch: true },
+  });
+  const at = new Date();
+  if (!s || s.revokedAt || s.expiresAt <= at || !!s.dutyLockedAt !== locked) return null;
+  if (!s.branch.active || s.branch.deletedAt || (locked && !s.dutyCashierId)) return null;
+  const ids = s.dutyCashierId ? [s.userId, s.dutyCashierId] : [s.userId];
+  const accounts = await prisma.userBranchRole.findMany({
+    where: {
+      userId: { in: ids },
+      ...workplace(s.branchId),
+      user: { active: true, deletedAt: null },
+      role: { deletedAt: null, branchId: s.branchId },
     },
+    include: { user: true, role: { include: { permissions: true } } },
   });
-  if (!s || s.revokedAt || s.expiresAt <= new Date()) return null;
-  if (!s.branch.active || s.branch.deletedAt || !s.user.active || s.user.deletedAt) return null;
-  const ubr = await prisma.userBranchRole.findUnique({
-    where: { userId_branchId: { userId: s.userId, branchId: s.branchId } },
-    include: { role: { include: { permissions: true } } },
-  });
-  if (!ubr || ubr.role.deletedAt || ubr.role.branchId !== s.branchId) return null;
-
-  // Hết giờ được đăng nhập (1B.6.1): kết thúc phiên ngay ở thao tác kế tiếp.
+  const owner = accounts.find((a) => a.userId === s.userId);
+  const ubr = accounts.find((a) => a.userId === (s.dutyCashierId ?? s.userId));
+  if (!owner || !ubr || (ubr.role.code === "WAITER") !== isAppToken(token)) return null;
+  // Không bao giờ tự trả quyền quản lý khi mất quyền, ngừng tài khoản hoặc đổi vai trò.
   if (
-    s.user.loginFrom &&
-    s.user.loginTo &&
-    outsideLoginHours(
-      s.user,
-      ubr.role.code,
-      new Date(),
-      await getSetting(s.branchId, "day.timezone"),
+    s.dutyCashierId &&
+    (owner.role.code !== "MANAGER" ||
+      owner.user.loginMethod !== "PIN" ||
+      ubr.role.code !== "CASHIER" ||
+      !hasCounterAccess(ubr.role) ||
+      !hasCounterAccess(owner.role) ||
+      (ubr.user.lockedUntil && ubr.user.lockedUntil > at))
+  )
+    return null;
+
+  for (const { user, role } of accounts) {
+    if (
+      !user.loginFrom ||
+      !user.loginTo ||
+      !outsideLoginHours(user, role.code, at, await getSetting(s.branchId, "day.timezone"))
     )
-  ) {
-    await prisma.session.update({ where: { id: s.id }, data: { revokedAt: new Date() } });
+      continue;
+    await revokeSession(s.id);
     await writeAudit(
       prisma,
       {
         branchId: s.branchId,
-        userId: s.userId,
-        userName: s.user.displayName,
+        userId: user.id,
+        userName: user.displayName,
         deviceName: s.deviceName,
         ip: null,
       },
       {
         action: "auth.logout",
         entityType: "user",
-        entityId: s.userId,
-        entityLabel: ubr.role.name,
-        reason: `Hết giờ được đăng nhập (${s.user.loginFrom} đến ${s.user.loginTo})`,
+        entityId: user.id,
+        entityLabel: role.name,
+        reason: `Hết giờ được đăng nhập (${user.loginFrom} đến ${user.loginTo})`,
       },
     );
     return null;
   }
 
+  const { user } = ubr;
   const grants: Grants = {};
-  for (const p of ubr.role.permissions) grants[p.permission] = p.scope as Scope;
+  for (const p of effectivePermissions(ubr.role)) grants[p.permission] = p.scope as Scope;
   // "Chỉ xem giao dịch và báo cáo của chính mình" (1B.6.2): hạ quyền xem báo cáo xuống
   // "chỉ ca của mình"; không cấp thêm quyền, không áp dụng cho chủ quán.
-  if (s.user.ownDataOnly && ubr.role.code !== "OWNER" && grants[P.REPORT] === "ALL") {
+  if (user.ownDataOnly && ubr.role.code !== "OWNER" && grants[P.REPORT] === "ALL") {
     grants[P.REPORT] = "OWN";
   }
 
   // Gia hạn phiên trượt: cập nhật tối đa 5 phút một lần để không ghi liên tục.
   const now = Date.now();
-  if (now - s.lastSeenAt.getTime() > 5 * 60_000) {
+  if (!locked && now - s.lastSeenAt.getTime() > 5 * 60_000) {
     const lifetime = s.expiresAt.getTime() - s.createdAt.getTime();
     await prisma.session.update({
       where: { id: s.id },
@@ -133,11 +174,12 @@ export async function findSession(token: string | null | undefined): Promise<Ses
 
   return {
     sessionId: s.id,
-    userId: s.userId,
-    username: s.user.username,
-    displayName: s.user.displayName,
-    loginMethod: s.user.loginMethod,
-    ownDataOnly: s.user.ownDataOnly,
+    userId: user.id,
+    dutyManager: s.dutyCashierId ? { id: owner.userId, name: owner.user.displayName } : undefined,
+    username: user.username,
+    displayName: user.displayName,
+    loginMethod: user.loginMethod,
+    ownDataOnly: user.ownDataOnly,
     branchId: s.branchId,
     branchCode: s.branch.code,
     branchName: s.branch.name,
@@ -156,7 +198,7 @@ export async function revokeSession(sessionId: string) {
 
 export async function revokeUserSessions(userId: string) {
   await prisma.session.updateMany({
-    where: { userId, revokedAt: null },
+    where: { OR: [{ userId }, { dutyCashierId: userId }], revokedAt: null },
     data: { revokedAt: new Date() },
   });
 }

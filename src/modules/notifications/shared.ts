@@ -7,6 +7,7 @@ export type NoticeKind = "KITCHEN_READY" | "SOLD_OUT" | "BACK_ON_SALE";
 export type NoticeStatus =
   | "waiting" // chờ mang ra
   | "served" // đã mang ra
+  | "returned" // khách đã trả hết
   | "undone" // bếp sửa bấm nhầm, trả về đang làm
   | "cancelled" // món đã hủy
   | "closed" // đơn tại bàn đã thanh toán
@@ -48,6 +49,7 @@ export interface ReadyNoticeData {
 export const NOTICE_STATUS_LABEL: Record<NoticeStatus, string> = {
   waiting: "Chờ mang ra",
   served: "Đã mang ra",
+  returned: "Khách đã trả hết",
   undone: "Bếp trả về đang làm",
   cancelled: "Món đã hủy",
   closed: "Đơn đã thanh toán",

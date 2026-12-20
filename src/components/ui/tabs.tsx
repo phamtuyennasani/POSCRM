@@ -26,7 +26,7 @@ export function Tabs<T extends string>({
       {items.map((it) => {
         const active = it.value === value;
         const cls = cn(
-          "-mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[15px] font-semibold whitespace-nowrap",
+          "-mb-px flex items-center gap-2 border-b-2 px-3 py-3 text-[15px] font-semibold whitespace-nowrap",
           active
             ? "border-brand-700 text-brand-700"
             : "border-transparent text-subtle hover:text-ink",
@@ -59,7 +59,7 @@ export function Tabs<T extends string>({
   );
 }
 
-/** Nút lọc dạng viên thuốc (Tất cả, Đang dùng, Đã ngừng...). */
+/** Nút lọc theo trạng thái (Tất cả, Đang dùng, Đã ngừng...). */
 export function Pills<T extends string>({
   value,
   onChange,
@@ -74,7 +74,7 @@ export function Pills<T extends string>({
   size?: "md" | "lg";
 }) {
   return (
-    <div className={cn("flex flex-wrap gap-2", className)}>
+    <div className={cn("ui-pills flex flex-wrap gap-2", className)}>
       {items.map((it) => {
         const active = it.value === value;
         return (
@@ -84,16 +84,21 @@ export function Pills<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(it.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap transition-colors",
-              size === "lg" ? "h-11 px-4 text-[15px]" : "h-9 px-3.5 text-[13px]",
+              "inline-flex items-center gap-2 rounded-ctl border font-medium whitespace-nowrap transition-colors",
+              size === "lg" ? "h-11 px-4 text-[15px]" : "h-9 px-3 text-[13px]",
               active
-                ? "border-brand-950 bg-brand-950 text-white"
+                ? "border-brand-700 bg-brand-700 text-white"
                 : "border-line-2 bg-white text-ink hover:bg-sunk",
             )}
           >
             {it.label}
             {it.count != null ? (
-              <span className={cn("num", active ? "text-white/75" : "text-subtle")}>
+              <span
+                className={cn(
+                  "num rounded px-1.5 text-xs font-medium",
+                  active ? "bg-white/15 text-white" : "bg-sunk text-subtle",
+                )}
+              >
                 {it.count}
               </span>
             ) : null}

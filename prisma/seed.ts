@@ -11,12 +11,12 @@ import "dotenv/config";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { hash } from "@node-rs/argon2";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { mariadbConfig } from "../src/lib/db-config";
+import { databaseUrl, mariadbConfig } from "../src/lib/db-config";
 import { DEFAULT_ROLES, type RoleCode } from "../src/modules/auth/permissions";
 import { seedDemo, seedDemoPrices } from "./seed-demo";
 
 function connect() {
-  return new PrismaClient({ adapter: new PrismaMariaDb(mariadbConfig(process.env.DATABASE_URL!)) });
+  return new PrismaClient({ adapter: new PrismaMariaDb(mariadbConfig(databaseUrl())) });
 }
 
 const argon = {

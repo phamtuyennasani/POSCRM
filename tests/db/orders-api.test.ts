@@ -19,7 +19,7 @@ beforeAll(async () => {
   await ensureSeed();
   for (const u of ["mai", "tuan", "long", "hoa"]) await resetUser(u);
   cashier = await loginAs("mai", "1111");
-  waiter = await loginAs("tuan", "3333");
+  waiter = await loginAs("tuan", "3333", "app");
   kitchen = await loginAs("long", "4444");
   const branch = await prisma.branch.findFirstOrThrow();
   const station = await prisma.station.findFirstOrThrow({

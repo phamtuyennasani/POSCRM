@@ -1,11 +1,12 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { payPeriod, paidWork } from "./pay-labels";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
 import {
   Grid,
   Stats,
@@ -105,6 +106,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
       />
       <Card className="p-4">
         <Grid
+          numeric={[2, 3, 4, 5, 6, 7, 8, 9]}
           labels={[
             "Nhân viên",
             "Cách tính",
@@ -221,8 +223,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
             }}
           >
             <Field label="Áp dụng từ ngày">
-              <Input
-                type="date"
+              <DateInput
                 name="effective"
                 defaultValue={terms?.effective ?? (person.joined > start ? person.joined : start)}
                 required
@@ -255,7 +256,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
               value={(terms?.bonusBp ?? 0) / 100}
             />
             {[...targets, null].map((t, i) => (
-              <div key={i} className="col-span-2 grid grid-cols-2 gap-3">
+              <div key={i} className="grid gap-3 md:col-span-2 sm:grid-cols-2">
                 <Field label="Hoa hồng theo món hoặc nhóm">
                   <Select name="target" defaultValue={t ? t.kind + ":" + t.id : ""}>
                     <option value="">Không áp dụng</option>
@@ -279,7 +280,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
                 />
               </div>
             ))}
-            <div className="col-span-full flex items-center justify-between">
+            <div className="col-span-full flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
               <p className="text-sm text-subtle">
                 Làm thêm theo ngày quy đổi 8 giờ, lương cố định quy đổi 26 ngày mỗi kỳ. Kiểm tra quy
                 ước trước khi chốt.
@@ -299,6 +300,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
         <Card className="space-y-4 p-5">
           <h2 className="font-semibold">Báo cáo nhân viên</h2>
           <Grid
+            numeric={[1, 2, 3, 4, 5, 6, 7, 8]}
             labels={[
               "Nhân viên",
               "Ngày công",
@@ -387,7 +389,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
             <>
               {["start", "end"].map((k, i) => (
                 <Field key={k} label={i ? "Đến ngày" : "Từ ngày"}>
-                  <Input type="date" name={k} defaultValue={i ? today : start} required />
+                  <DateInput name={k} defaultValue={i ? today : start} required />
                 </Field>
               ))}
             </>

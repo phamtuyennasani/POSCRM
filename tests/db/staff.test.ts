@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { newId } from "@/lib/id";
 import { currentDay } from "@/modules/inventory/ledger";
@@ -134,7 +134,13 @@ it("T5.5 không đọc lương qua API khi chỉ có quyền thu ngân", async (
   expect(await res.text()).not.toContain("net");
 });
 
-it("T5.1 chỉ người được xếp ca mới chấm được trong khung giờ cho phép", async () => {
+it("T5.1 chỉ người được xếp ca mới chấm được trong khung giờ cho phép", async ({
+  onTestFinished,
+}) => {
+  vi.stubEnv("POS_QR_ATTENDANCE_ENABLED", "true");
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   const day = addDays(today, 3),
     uid = await userId("mai");
   const employeeId = await run({
@@ -152,23 +158,37 @@ it("T5.1 chỉ người được xếp ca mới chấm được trong khung gi�
     window: 15,
   });
   const id = await run({ op: "assign", day, employeeId, shiftId });
+  const fingerprint = "a".repeat(64);
+  await prisma.clockDevice.create({
+    data: { branchId, employeeId, fingerprint, state: "APPROVED" },
+  });
   const clock = (action: "IN" | "OUT", time: string, userId = uid) =>
     updateStaff(
       { ...actor(), userId },
-      { op: "clock", id, source: "PIN", action },
+      { op: "clock", id, source: "QR", action },
       newId(),
       {},
       new Date(day + "T" + time + ":00+07:00"),
+      {
+        fingerprint,
+        qrSlot: action === "IN" ? 1 : 2,
+        expiresAt: Date.parse(day + "T20:00:00+07:00"),
+        jpeg: Buffer.from(action),
+        photoHash: action.padEnd(64, "0"),
+      },
     );
   await expect(clock("IN", "07:44")).rejects.toThrow("khung giờ");
   await expect(clock("IN", "08:00", admin)).rejects.toThrow("quyền");
   await clock("IN", "08:05");
   await expect(clock("IN", "08:06")).rejects.toThrow("đã chấm");
+  vi.stubEnv("POS_QR_ATTENDANCE_ENABLED", "false");
+  await expect(clock("OUT", "16:05")).rejects.toThrow("đang tắt");
+  vi.stubEnv("POS_QR_ATTENDANCE_ENABLED", "true");
   await clock("OUT", "16:05");
   expect(await prisma.timesheet.findUnique({ where: { scheduleId: id } })).toMatchObject({
     arrived: 485,
     departed: 965,
-    source: "PIN",
+    source: "QR",
     recordedBy: uid,
   });
 });

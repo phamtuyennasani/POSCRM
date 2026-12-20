@@ -21,7 +21,7 @@ import { markNoticesSeen, usePosPrefs, type PosPrefs } from "./prefs";
 
 // Rời đơn còn món chưa gửi bếp (1A.5.13)
 export function LeaveDialog({ next, onClose }: { next: () => void; onClose: () => void }) {
-  const { order, sendKitchen, removeItem } = usePos();
+  const { order, sendKitchen, removeItem, kitchenScreen } = usePos();
   const title = useOrderTitle();
   const [busy, setBusy] = useState<"" | "drop" | "send">("");
   if (!order) return null;
@@ -35,7 +35,7 @@ export function LeaveDialog({ next, onClose }: { next: () => void; onClose: () =
       open
       onClose={onClose}
       size="md"
-      title={`${title} còn ${drafts.length} món chưa gửi bếp`}
+      title={`${title} còn ${drafts.length} món chưa ${kitchenScreen ? "gửi bếp" : "chốt"}`}
       footer={
         <>
           <Button size="lg" onClick={onClose}>
@@ -66,52 +66,15 @@ export function LeaveDialog({ next, onClose }: { next: () => void; onClose: () =
             }}
             data-testid="gui-bep-roi-di"
           >
-            Gửi bếp và rời đi
+            {kitchenScreen ? "Gửi bếp và rời đi" : "Chốt món và rời đi"}
           </Button>
         </>
       }
     >
       <p className="text-[15px] text-ink-2">
         {drafts.map((d) => `${formatQty(Math.round(d.quantity * 1000))} ${d.name}`).join(", ")} đang
-        ở trạng thái nháp, bếp chưa nhận. Gửi bếp trước khi chuyển sang đơn khác?
+        ở trạng thái nháp. {kitchenScreen ? "Gửi bếp" : "Chốt món"} trước khi chuyển sang đơn khác?
       </p>
-    </Dialog>
-  );
-}
-
-const KEYS: [string[], string][] = [
-  [["F2"], "Bán mang về"],
-  [["F3"], "Tìm món"],
-  [["F4"], "Tìm bàn"],
-  [["F8"], "Đơn từ app giao đồ ăn"],
-  [["F10"], "Gửi bếp"],
-  [["F9"], "Thanh toán"],
-  [["+", "−"], "Tăng giảm số lượng món đang chọn"],
-  [["Enter"], "Ở ô tìm: thêm món duy nhất tìm được, hoặc món có đúng mã vừa quét"],
-  [["Ctrl", "L"], "Khóa màn hình"],
-  [["?"], "Bảng phím tắt này"],
-];
-
-export function HelpDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog open onClose={onClose} size="md" title="Phím tắt thu ngân">
-      <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-        {KEYS.map(([keys, text]) => (
-          <div key={text} className="flex items-center gap-2.5 text-sm">
-            <span className="flex gap-1">
-              {keys.map((k) => (
-                <kbd
-                  key={k}
-                  className="min-w-8 rounded-[7px] border border-line-2 bg-sunk px-2 py-1 text-center text-xs font-bold"
-                >
-                  {k}
-                </kbd>
-              ))}
-            </span>
-            {text}
-          </div>
-        ))}
-      </div>
     </Dialog>
   );
 }
@@ -148,7 +111,7 @@ function Seg<T extends string>({
 // Tùy chọn hiển thị riêng máy này (1A.5.18)
 export function PrefsDialog({ onClose }: { onClose: () => void }) {
   const [prefs, set] = usePosPrefs();
-  const { setup } = usePos();
+  const { setup, kitchenScreen } = usePos();
   return (
     <Dialog
       open
@@ -192,7 +155,11 @@ export function PrefsDialog({ onClose }: { onClose: () => void }) {
         <Switch
           checked={prefs.noticeBell}
           onChange={(v) => set({ noticeBell: v })}
-          text="Kêu chuông khi bếp báo món xong, hết món"
+          text={
+            kitchenScreen
+              ? "Kêu chuông khi bếp báo món xong, hết món"
+              : "Kêu chuông khi cần lấy món trực tiếp hoặc khi hết món"
+          }
         />
         <p className="text-[13px] text-subtle">
           Món mới thêm vào đơn đang hiện ở {setup.settings.newItemsFirst ? "đầu" : "cuối"} danh sách
@@ -223,7 +190,7 @@ export function SoldOutDialog({ onClose }: { onClose: () => void }) {
       <label className="mb-3 flex h-11 items-center gap-2 rounded-[11px] border border-line-2 px-3">
         <Search size={16} className="text-subtle" />
         <input
-          autoFocus
+          data-autofocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Tìm món"
@@ -366,7 +333,7 @@ export function CustomItemDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col gap-4">
         <Field label="Tên món" required>
           <Input
-            autoFocus
+            data-autofocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ví dụ: Cua rang me"
@@ -392,7 +359,7 @@ export function CustomItemDialog({ onClose }: { onClose: () => void }) {
                 {s.name}
               </option>
             ))}
-            <option value="">Không in phiếu bếp</option>
+            <option value="">Không gán khu chế biến</option>
           </Select>
         </Field>
         {can(P.MENU) ? (
@@ -414,7 +381,7 @@ export function CustomItemDialog({ onClose }: { onClose: () => void }) {
 
 // Máy in lỗi (1A.6.4): hiện ngay trên thu ngân
 export function PrintersDialog({ onClose }: { onClose: () => void }) {
-  const { printers, can, setDialog, order } = usePos();
+  const { printers, can, setDialog, order, kitchenScreen, kitchenPrint } = usePos();
   return (
     <Dialog open onClose={onClose} size="md" title="Máy in">
       <div className="flex flex-col gap-2">
@@ -438,13 +405,19 @@ export function PrintersDialog({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         <p className="mt-2 text-[13px] text-subtle">
-          Phiếu chưa in được nằm chờ trong hàng đợi và tự in khi máy in chạy lại; khu chế biến có
-          máy dự phòng thì tự chuyển sang máy đó. In lại phiếu ở Lịch sử gửi bếp của từng đơn.
+          {kitchenPrint ? (
+            <>
+              Khi máy chính gặp lỗi, hệ thống tự thử lại trên máy dự phòng nếu có. In lại phiếu ở{" "}
+              {kitchenScreen ? "Lịch sử gửi bếp" : "Lịch sử chốt món"} của từng đơn.
+            </>
+          ) : (
+            "Quán đang tắt in phiếu bếp ở tất cả các khu. Máy in hóa đơn và tạm tính vẫn hoạt động theo cấu hình riêng."
+          )}
         </p>
         <div className="flex gap-2">
           {order ? (
             <Button onClick={() => setDialog({ kind: "history" })} variant="outline">
-              Lịch sử gửi bếp đơn này
+              {kitchenScreen ? "Lịch sử gửi bếp đơn này" : "Lịch sử chốt món đơn này"}
             </Button>
           ) : null}
           {can(P.SYSTEM) ? (

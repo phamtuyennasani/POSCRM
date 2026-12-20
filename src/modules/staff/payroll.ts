@@ -2,6 +2,7 @@ import "server-only";
 import { type Tx } from "@/lib/db";
 import { badRequest, ruleViolation } from "@/lib/errors";
 import { toMilli } from "@/lib/quantity";
+import { dayRange } from "@/modules/reports/sales";
 import { addDays } from "@/modules/reports/shared";
 import { salaryVoucher, header, currentDay, amount } from "@/modules/inventory/ledger";
 import { type AuditActor } from "@/modules/audit/audit";
@@ -41,8 +42,9 @@ async function calculate(tx: Tx, branchId: string, start: string, end: string) {
     orderBy: { id: "asc" },
   });
   const advances = await tx.wageAdvance.findMany({ where: { branchId, day: span } });
+  const period = await dayRange(branchId, start, end);
   const sales = await tx.order.findMany({
-    where: { branchId, businessDay: span, status: "COMPLETED" },
+    where: { branchId, completedAt: { gte: period.start, lt: period.end }, status: "COMPLETED" },
     select: {
       staffId: true,
       total: true,

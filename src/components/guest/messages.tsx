@@ -1,9 +1,10 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Field, Select } from "@/components/ui/field";
+import { Input, Field, Select, Textarea } from "@/components/ui/field";
 import { Tabs, Grid, useCommand, field } from "@/components/inventory/common";
 import { names, samples, ownerEvent } from "@/modules/messages/shared";
 import type { messageView } from "@/modules/messages/service";
@@ -18,6 +19,7 @@ const label: Record<string, string> = {
   DONE: "Đã gửi",
 };
 export function Messages({ d }: { d: Data }) {
+  const ask = useConfirm();
   const [tab, set] = useState(0),
     [channel, via] = useState("EMAIL"),
     [group, choose] = useState("");
@@ -85,8 +87,8 @@ export function Messages({ d }: { d: Data }) {
                           );
                         }}
                       >
-                        <textarea
-                          className="min-h-20 w-full rounded-xl border border-line p-3"
+                        <Textarea
+                          className="min-h-20"
                           aria-label={names[event]}
                           name="body"
                           defaultValue={t?.body ?? samples[event]}
@@ -106,15 +108,16 @@ export function Messages({ d }: { d: Data }) {
                       </form>
                     </td>
                     <td>
-                      <input
-                        type="checkbox"
-                        className="size-5 accent-brand-700"
-                        form={form}
-                        defaultChecked={!!t?.enabled}
-                        disabled={!d.ready && !t?.enabled}
-                        name="enabled"
-                        aria-label={"Bật " + names[event]}
-                      />
+                      <label>
+                        <input
+                          type="checkbox"
+                          form={form}
+                          defaultChecked={!!t?.enabled}
+                          disabled={!d.ready && !t?.enabled}
+                          name="enabled"
+                          aria-label={"Bật " + names[event]}
+                        />
+                      </label>
                     </td>
                     <td>
                       <Button type="submit" form={form} disabled={busy}>
@@ -141,7 +144,13 @@ export function Messages({ d }: { d: Data }) {
                 await save({ op: "template", event: "BULK", body, channel, enabled: false }, url);
                 return;
               }
-              if (confirm("Gửi " + channel + " đến các khách đã chọn qua dịch vụ đã cấu hình?"))
+              if (
+                await ask({
+                  title: "Gửi tin nhắn cho khách?",
+                  message: `Gửi qua ${channel} đến các khách đã chọn bằng dịch vụ đã cấu hình.`,
+                  action: "Gửi tin",
+                })
+              )
                 await save(
                   {
                     op: "send",
@@ -176,9 +185,12 @@ export function Messages({ d }: { d: Data }) {
               </Field>
             </div>
             {!group && (
-              <div className="grid max-h-52 grid-cols-2 gap-2 overflow-y-auto">
+              <div className="grid max-h-52 grid-cols-1 gap-2 overflow-y-auto p-1.5 sm:grid-cols-2">
                 {d.customers.map((c) => (
-                  <label key={c.id} className="flex items-center gap-2 text-sm">
+                  <label
+                    key={c.id}
+                    className="flex min-w-0 items-center gap-2 text-sm wrap-anywhere"
+                  >
                     <input
                       type="checkbox"
                       name="customer"
@@ -191,13 +203,13 @@ export function Messages({ d }: { d: Data }) {
               </div>
             )}
             <Field label="Mẫu tin">
-              <textarea
+              <Textarea
                 name="body"
                 key={channel}
                 defaultValue={manual?.body ?? samples.BULK}
                 required
                 maxLength={1500}
-                className="min-h-32 w-full rounded-xl border border-line p-3"
+                className="min-h-32"
               />
             </Field>
             <div className="flex gap-3">

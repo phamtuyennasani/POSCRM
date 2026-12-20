@@ -2,6 +2,7 @@ import { api } from "@/server/api";
 import { P } from "@/modules/auth/permissions";
 import { prisma } from "@/lib/db";
 import { businessDayRange, businessDay } from "@/lib/business-day";
+import { kitchenPrintSkipped } from "@/modules/printing/kitchen-print";
 import { getSettings } from "@/modules/settings/settings";
 import type { JobStatus } from "@/generated/prisma/client";
 
@@ -49,6 +50,7 @@ export const GET = api({ permission: P.SYSTEM }, async ({ req, user }) => {
       status: j.status,
       attempts: j.attempts,
       maxAttempts: j.maxAttempts,
+      skipped: kitchenPrintSkipped(j),
       lastError: j.lastError,
       createdAt: j.createdAt,
       runAt: j.runAt,

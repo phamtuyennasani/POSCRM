@@ -64,24 +64,7 @@ export function ExcelImport({ promotion }: { promotion?: string }) {
     </>
   );
 }
-export function Grid({ labels, children }: { labels: string[]; children: ReactNode }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm [&_td]:px-2.5 [&_td]:py-3 [&_tr]:border-b [&_tr]:border-line-soft [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-soft">
-        <thead className="text-[13px] text-muted">
-          <tr>
-            {labels.map((x, i) => (
-              <th key={i} className="px-2.5 py-2 font-semibold whitespace-nowrap">
-                {x}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  );
-}
+export { Grid } from "@/components/admin/data-table";
 export function Chip({
   active,
   onClick,
@@ -97,9 +80,9 @@ export function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "rounded-full border px-3 py-2 text-[13px]! font-semibold",
+        "min-h-10 rounded-ctl border px-3 py-2 text-[13px] font-medium",
         active
-          ? "border-brand-950 bg-brand-950 text-white"
+          ? "border-brand-700 bg-brand-700 text-white"
           : "border-line-2 bg-white hover:bg-sunk",
       )}
     >
@@ -111,7 +94,7 @@ export function Tag({ children, dark = false }: { children: ReactNode; dark?: bo
   return (
     <span
       className={cn(
-        "inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+        "inline-block rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap",
         dark ? "bg-brand-100 text-brand-800" : "bg-sunk text-muted",
       )}
     >
@@ -121,11 +104,15 @@ export function Tag({ children, dark = false }: { children: ReactNode; dark?: bo
 }
 export function Find({ q, set, hint }: { q: string; set: (v: string) => void; hint: string }) {
   return (
-    <label className="relative block">
-      <Search className="absolute top-3.5 left-3 text-muted" size={15} />
+    <label className="admin-search relative block min-w-0 max-w-full">
+      <Search
+        className="absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+        size={16}
+        aria-hidden
+      />
       <Input
         aria-label={hint}
-        className="w-60 pl-9"
+        className="w-60 max-w-full pl-9"
         value={q}
         placeholder={hint}
         onChange={(e) => set(e.target.value)}

@@ -189,7 +189,7 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
             <Link href="/quan-ly/mau-in" className="font-semibold text-brand-700 hover:underline">
               Mẫu in → Tạm tính
             </Link>
-            ; tự gửi bếp khi thu tiền ở thẻ “Gọi món, bếp”.
+            . Đổi cách tự chốt món khi thu tiền ở thẻ “Gọi món, bếp”.
           </p>
         </div>
       </Card>

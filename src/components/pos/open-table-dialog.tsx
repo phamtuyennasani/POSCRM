@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { ChevronDown, Link2, Minus, Plus } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/field";
-import { Switch } from "@/components/ui/field";
+import { Input, Switch } from "@/components/ui/field";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { usePos } from "./pos-app";
 import { usePosPrefs } from "./prefs";
+import { FreeTablePicker, useTableGroup } from "./free-table-picker";
 
 // Mở bàn (1A.5.6): số khách, nhân viên phụ trách, ghi chú, món tự thêm, chuyển sang thực đơn.
 export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose: () => void }) {
@@ -23,15 +23,21 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
   const [note, setNote] = useState("");
   const [skip, setSkip] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const group = useTableGroup([tableId]);
+  const grouped = group.extraIds.length > 0;
+  const expanded = picking || group.invalid;
   if (!table) return null;
+  const taken = table.orderIds.length > 0;
   const defaults = setup.defaultItems.filter((d) => d.orderTypes.includes("DINE_IN"));
 
   async function submit() {
+    if (busy || taken || group.invalid) return;
     setBusy(true);
     const ok = await openOrder(
       {
         type: "DINE_IN",
-        tableIds: [tableId],
+        tableIds: group.all,
         guestCount: guests,
         note: note.trim() || null,
         staffId,
@@ -48,8 +54,14 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
       open
       onClose={onClose}
       size="lg"
-      title={`Mở ${table.name}`}
-      description={[area?.name, `${table.seats} ghế`, "đang trống"].filter(Boolean).join(" · ")}
+      title={grouped ? `Mở chung ${group.all.length} bàn` : `Mở ${table.name}`}
+      description={
+        grouped
+          ? [`${table.name} là bàn chính`, area?.name].filter(Boolean).join(" · ")
+          : [area?.name, `${table.seats} ghế`, taken ? "đã có khách" : "đang trống"]
+              .filter(Boolean)
+              .join(" · ")
+      }
       footer={
         <>
           <button
@@ -69,24 +81,27 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
             size="lg"
             variant="primary"
             loading={busy}
+            disabled={taken || group.invalid}
             onClick={() => void submit()}
             data-testid="mo-ban"
           >
-            Mở bàn · {guests} khách
+            {grouped ? `Mở ${group.all.length} bàn` : "Mở bàn"} · {guests} khách
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <div>
-          <div className="mb-2 text-sm font-semibold">Số khách</div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex h-14 items-center rounded-[14px] border-2 border-brand-700 bg-brand-50">
+          <div className="mb-2 text-sm font-semibold">
+            {grouped ? "Số khách cả nhóm" : "Số khách"}
+          </div>
+          <div className="grid items-center gap-3 min-[720px]:grid-cols-[172px_1fr]">
+            <div className="flex h-12 items-center justify-between rounded-ctl border border-line-2 focus-within:border-brand-700 focus-within:ring-2 focus-within:ring-brand-100">
               <button
                 type="button"
                 aria-label="Bớt khách"
                 onClick={() => setGuests((g) => Math.max(1, g - 1))}
-                className="flex h-full w-14 items-center justify-center"
+                className="flex h-full w-12 items-center justify-center rounded-ctl text-brand-700 hover:bg-brand-50"
               >
                 <Minus size={18} />
               </button>
@@ -98,7 +113,7 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
                     Math.max(1, Math.min(500, Number(e.target.value.replace(/\D/g, "")) || 1)),
                   )
                 }
-                className="num h-full w-14 bg-transparent text-center text-[28px] font-bold outline-none"
+                className="num h-full w-16 bg-transparent text-center text-xl font-semibold outline-none"
                 aria-label="Số khách"
                 data-autofocus
               />
@@ -106,21 +121,22 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
                 type="button"
                 aria-label="Thêm khách"
                 onClick={() => setGuests((g) => Math.min(500, g + 1))}
-                className="flex h-full w-14 items-center justify-center"
+                className="flex h-full w-12 items-center justify-center rounded-ctl text-brand-700 hover:bg-brand-50"
               >
                 <Plus size={18} />
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full grid-cols-4 gap-2 min-[530px]:grid-cols-8">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <button
                   key={n}
                   type="button"
+                  aria-pressed={guests === n}
                   onClick={() => setGuests(n)}
                   className={cn(
-                    "num h-12 w-12 rounded-[12px] border text-[17px] font-semibold",
+                    "num h-12 rounded-ctl border text-base font-semibold",
                     guests === n
-                      ? "border-brand-950 bg-brand-950 text-white"
+                      ? "border-brand-700 bg-brand-700 text-white"
                       : "border-line-2 bg-white hover:bg-sunk",
                   )}
                 >
@@ -130,10 +146,43 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
             </div>
           </div>
         </div>
+        {taken && !busy ? (
+          <p role="alert" className="text-sm font-medium text-danger-700">
+            {table.name} vừa có khách. Vui lòng chọn bàn khác.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <button
+              type="button"
+              className="flex min-h-11 w-full items-center gap-2 rounded-ctl border border-brand-200 bg-brand-50 px-3 py-2 text-left text-sm font-semibold text-brand-800 hover:bg-brand-100"
+              aria-label="Ghép bàn trống"
+              aria-expanded={expanded}
+              onClick={() => setPicking(!expanded)}
+            >
+              <Link2 size={18} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">
+                {grouped
+                  ? expanded
+                    ? "Ghép bàn trống"
+                    : group.all.map(group.name).join(" + ")
+                  : "Ghép bàn trống"}
+              </span>
+              {!expanded && !grouped && (
+                <span className="hidden font-normal sm:block">Một nhóm ngồi nhiều bàn</span>
+              )}
+              <ChevronDown
+                size={17}
+                className={cn("shrink-0", expanded && "rotate-180")}
+                aria-hidden
+              />
+            </button>
+            {expanded && <FreeTablePicker group={group} />}
+          </div>
+        )}
         {setup.staff.length ? (
           <div>
             <div className="mb-2 text-sm font-semibold">Nhân viên phục vụ</div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(116px,1fr))] gap-2">
               {[
                 ...setup.staff.map((s) => ({ id: s.id as string | null, name: s.name })),
                 { id: null, name: "Chưa chọn" },
@@ -141,9 +190,10 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
                 <button
                   key={s.id ?? "none"}
                   type="button"
+                  aria-pressed={staffId === s.id}
                   onClick={() => setStaffId(s.id)}
                   className={cn(
-                    "h-11 rounded-full border px-4 text-[15px] font-semibold",
+                    "min-h-11 rounded-ctl border px-2 py-2 text-sm font-semibold",
                     staffId === s.id
                       ? "border-brand-700 bg-brand-50 text-brand-700"
                       : "border-line-2 bg-white hover:bg-sunk",
@@ -197,7 +247,6 @@ export function OpenTableDialog({ tableId, onClose }: { tableId: string; onClose
             type="checkbox"
             checked={prefs.jumpToMenu}
             onChange={(e) => setPrefs({ jumpToMenu: e.target.checked })}
-            className="h-5 w-5 accent-[var(--color-brand-700)]"
           />
           Mở xong chuyển sang thực đơn để gọi món
         </label>

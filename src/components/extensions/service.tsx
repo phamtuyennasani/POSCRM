@@ -1,4 +1,6 @@
 "use client";
+import { formatDayKey } from "@/lib/format";
+import { Grid } from "@/components/admin/data-table";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -95,38 +97,28 @@ export function ServiceDesk({ groups, products, sales }: Desk) {
             {!sales.length ? (
               "Chưa có vé đã thu tiền."
             ) : (
-              <table className="w-full whitespace-nowrap text-left text-sm">
-                <thead>
-                  <tr>
-                    {["Ngày · Đơn", "Vé", "Khách", "Suất", "Suất/khách", "Tiền vé", "Lãi gộp"].map(
-                      (h) => (
-                        <th className="p-2" key={h}>
-                          {h}
-                        </th>
-                      ),
-                    )}
+              <Grid
+                labels={["Ngày · Đơn", "Vé", "Khách", "Suất", "Suất/khách", "Tiền vé", "Lãi gộp"]}
+                numeric={[2, 3, 4, 5, 6]}
+              >
+                {sales.map((r) => (
+                  <tr key={r.id} className="border-t border-line">
+                    {[
+                      formatDayKey(r.day) + " · " + r.code,
+                      r.name,
+                      r.seats,
+                      r.portions,
+                      (r.portions / r.seats).toFixed(1),
+                      vnd(r.sale),
+                      r.profit == null ? "Chưa có giá vốn" : vnd(r.profit),
+                    ].map((v, i) => (
+                      <td key={i} className="p-2 tabular-nums">
+                        {v}
+                      </td>
+                    ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {sales.map((r) => (
-                    <tr key={r.id} className="border-t border-line">
-                      {[
-                        r.day + " · " + r.code,
-                        r.name,
-                        r.seats,
-                        r.portions,
-                        (r.portions / r.seats).toFixed(1),
-                        vnd(r.sale),
-                        r.profit == null ? "Chưa có giá vốn" : vnd(r.profit),
-                      ].map((v, i) => (
-                        <td key={i} className="p-2 tabular-nums">
-                          {v}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </Grid>
             )}
           </div>
         </Card>

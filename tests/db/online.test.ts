@@ -1,3 +1,5 @@
+import { openOrder } from "@/modules/orders/orders";
+import { mergeOrders } from "@/modules/orders/table-ops";
 import { it, expect } from "vitest";
 import { prisma } from "@/lib/db";
 import { newToken } from "@/modules/auth/session";
@@ -60,6 +62,16 @@ it("T6F.1–3 Đơn nội bộ cần mã xác nhận, gửi bếp một lần, k
       else {
         expect(result.tickets.length).toBeGreaterThan(0);
         expect(status.total).toBe(90000);
+        const other = await openOrder(a, { type: "TAKEAWAY" });
+        for (const [target, source] of [
+          [other.id, result.orderId!],
+          [result.orderId!, other.id],
+        ]) {
+          await expect(mergeOrders(a, target, null, { sourceOrderIds: [source] })).rejects.toThrow(
+            /online/,
+          );
+        }
+        expect(await track(auth)).toMatchObject({ status: "ACCEPTED", paid: false, total: 90000 });
       }
     }
     await saveShop(a, { ...config, pause: true }, newId());

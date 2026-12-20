@@ -30,16 +30,16 @@ export function TaxBlock({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="ml-auto flex items-center gap-1 hover:text-ink"
+        className="ml-auto flex min-h-8 items-center gap-1 text-right hover:text-ink"
       >
         {added ? "Thuế GTGT cộng thêm" : "Đã gồm thuế GTGT"} {formatMoney(totals.taxTotal)} ({rates}
         )
-        <ChevronDown size={13} className={cn("transition-transform", open && "rotate-180")} />
+        <ChevronDown size={16} className={cn("transition-transform", open && "rotate-180")} />
       </button>
       {open ? (
         <table className="num mt-1.5 w-full text-right">
           <thead>
-            <tr className="text-[11px] font-semibold">
+            <tr className="text-xs font-medium">
               <th className="py-0.5 text-left">Thuế suất</th>
               <th className="py-0.5">Giá chưa thuế</th>
               <th className="py-0.5">Tiền thuế</th>

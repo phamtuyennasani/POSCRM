@@ -19,6 +19,7 @@ const cols = [
   "Điểm",
   "Công nợ",
   "Lần cuối",
+  "Điểm chờ thu hồi",
 ];
 export async function workbook(branchId: string) {
   const wb = new ExcelJS.Workbook(),
@@ -42,6 +43,7 @@ export async function workbook(branchId: string) {
       c.points,
       c.debt,
       c.last,
+      c.pointsToRecover,
     ]);
   return wb.xlsx.writeBuffer();
 }

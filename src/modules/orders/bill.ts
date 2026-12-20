@@ -59,7 +59,9 @@ export function billDataFromView(
     taxAdded: o.totals.taxAdded,
     rounding: o.totals.rounding,
     total: o.totals.total,
-    paidTotal: o.totals.paidTotal,
+    paidTotal: o.depositInfo.paidOther,
+    deposit: o.depositInfo.received,
+    depositRefund: o.depositInfo.excess,
     taxBuckets: o.totals.taxBuckets,
     tax: o.totals.tax,
   };

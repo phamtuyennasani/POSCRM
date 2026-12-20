@@ -1,4 +1,6 @@
 "use client";
+import { formatDayKey } from "@/lib/format";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -36,7 +38,7 @@ export function Exchange({ day, rates, payments }: Data) {
               className="flex w-full flex-wrap justify-between gap-2 py-3 text-left"
             >
               <strong>
-                {r.code} · {r.day}
+                {r.code} · {formatDayKey(r.day)}
               </strong>
               <span>
                 {Number(r.rate).toLocaleString("vi-VN", { maximumFractionDigits: 6 })} đ{" "}
@@ -56,7 +58,7 @@ export function Exchange({ day, rates, payments }: Data) {
           {payments.map((p) => (
             <div key={p.id} className="flex flex-wrap justify-between gap-3 py-3 tabular-nums">
               <span>
-                {p.day} · {p.order}
+                {formatDayKey(p.day)} · {p.order}
                 <br />
                 {foreignText(p.original, p.code)} × {p.rate}
               </span>
@@ -90,7 +92,7 @@ export function Exchange({ day, rates, payments }: Data) {
             <Input name="code" maxLength={3} required placeholder="USD" defaultValue={entry.code} />
           </Field>
           <Field label="Ngày kinh doanh">
-            <Input type="date" name="day" defaultValue={day} required />
+            <DateInput name="day" defaultValue={day} required />
           </Field>
           <Field label="Tỷ giá (đ)">
             <Input required inputMode="decimal" name="rate" defaultValue={entry.rate} />

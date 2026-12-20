@@ -1,4 +1,6 @@
+import { qrAttendanceEnabled } from "@/modules/staff/clock-config";
 import "server-only";
+import { walletFeatures } from "@/modules/crm/wallet-config";
 import { prisma } from "@/lib/db";
 import { P } from "@/modules/auth/permissions";
 import { approversFor } from "@/server/auth";
@@ -31,6 +33,8 @@ export async function getPosSetup(branchId: string) {
     include: { variants: true },
   });
   return {
+    qrAttendanceEnabled: qrAttendanceEnabled(),
+    wallet: walletFeatures(),
     staff: staff.map((s) => ({ id: s.userId, name: s.name, roleName: s.roleName })),
     defaultItems: defaults.flatMap((d) => {
       const p = products.find((x) => x.id === d.productId);
@@ -50,6 +54,8 @@ export async function getPosSetup(branchId: string) {
     cancelReasons: reasons.map((r) => ({ id: r.id, kind: r.kind, text: r.text })),
     settings: {
       newItemsFirst: settings["order.newItemsFirst"],
+      kitchenPrintEnabled: settings["kitchen.printEnabled"],
+      kitchenScreenEnabled: settings["kitchen.screenEnabled"],
       remindMinutes: settings["kitchen.remindMinutes"],
       tableNotice: settings["kitchen.tableNotice"],
       storeName: settings["store.name"],

@@ -1,7 +1,8 @@
 "use client";
 import { converted, minorUnits } from "@/modules/extensions/currency";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useModalFocus } from "@/components/ui/dialog";
 import QRCode from "qrcode";
 import {
   ArrowLeft,
@@ -37,6 +38,7 @@ import { CustomerDialog, SplitEvenDialog, VoidPaymentDialog } from "./payment-di
 import { Wallet, Deals, type Credit } from "./crm-dialogs";
 import { usePos } from "./pos-app";
 import type { OrderView } from "./types";
+import type { Buyer } from "@/modules/einvoice/buyer";
 
 // Màn thanh toán (1B.3.3 đến 1B.3.15), theo màn "Thanh toán" của bộ giao diện: cột hóa đơn,
 // cột nhập tiền theo hình thức, cột các khoản đã thu. Mỗi lần thu lưu ngay; thu đủ thì đơn hoàn tất,
@@ -117,14 +119,11 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const [confirmed, setConfirmed] = useState(false);
   const [print, setPrint] = useState(setup.payment.autoPrint);
   const [drawer, setDrawer] = useState(setup.payment.openDrawerOnCash);
-  const [invoiceOn, setInvoiceOn] = useState(false);
-  const [buyer, setBuyer] = useState({
-    taxCode: "",
-    company: "",
-    address: "",
-    email: "",
-    buyerName: "",
-  });
+  const [invoiceEdit, editInvoice] = useState<{
+    id: string;
+    enabled: boolean;
+    value: Buyer;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sub, setSub] = useState<Sub>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -137,6 +136,30 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     return () => clearTimeout(t);
   }, [loading]);
   const o = done?.order ?? (loading ? null : order);
+  const edit = invoiceEdit && invoiceEdit.id === o?.id ? invoiceEdit : null;
+  const requested = o?.paymentRequest;
+  const requestId = requested?.status === "PENDING" && !done ? requested.id : null;
+  const ticketId = o?.id;
+  useEffect(() => {
+    if (!requestId || !ticketId) return;
+    void apiFetch("/api/pos/payment-requests", {
+      method: "POST",
+      body: { action: "accept", orderId: ticketId, id: requestId },
+      idempotencyKey: newKey("accept"),
+    }).catch(() => toast.error("Không nhận được yêu cầu. Kiểm tra lại thông tin với phục vụ."));
+  }, [requestId, ticketId]);
+  const invoiceOn = edit?.enabled ?? (!!o?.buyerDraft || !!requested?.invoice);
+  const buyer = edit?.value ??
+    o?.buyerDraft ?? {
+      taxCode: "",
+      company: "",
+      address: "",
+      email: "",
+      buyerName: "",
+    };
+  function setBuyer(value: Buyer) {
+    if (o) editInvoice({ id: o.id, enabled: true, value });
+  }
   // "App đối soát" chỉ dùng cho đơn từ app và đứng đầu ở đơn đó (2.7.2)
   const isApp = !!o?.appOrderCode;
   const methods = isApp
@@ -144,6 +167,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     : setup.payment.methods.filter((m) => m.kind !== "APP");
   const kind: Kind =
     pickedKind ??
+    (methods.find((m) => m.kind === requested?.method)?.kind as Kind | undefined) ??
     ((isApp
       ? methods[0]
       : (methods.find((m) => m.kind === setup.payment.defaultMethod) ?? methods[0])
@@ -152,22 +176,18 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const method = methods.find((m) => m.kind === kind) ?? null;
   const total = o?.totals.total ?? 0;
   const paid = o?.totals.paidTotal ?? 0;
-  const remaining = Math.max(0, total - paid);
-  const pendingDeposit = Math.min(o?.deposit ?? 0, remaining);
-  const due = remaining - pendingDeposit;
+  const remaining = o?.depositInfo.due ?? 0;
+  const payments = o?.payments.filter((p) => p.kind !== "DEPOSIT") ?? [];
 
   // Chia đều (1B.3.7): đọc lại từ các khoản đã thu để mở lại màn vẫn đúng người đã trả
   const splitPaid = o?.payments.filter((p) => p.splitCount) ?? [];
   const count = splitPaid[0]?.splitCount ?? splitCount;
-  const splitBase =
-    total -
-    pendingDeposit -
-    (o?.payments.filter((p) => !p.splitCount).reduce((s, p) => s + p.amount, 0) ?? 0);
+  const splitBase = remaining + splitPaid.reduce((s, p) => s + p.amount, 0);
   const shares = count ? splitShares(Math.max(0, splitBase), count) : [];
   const paidIdx = new Set(splitPaid.map((p) => p.splitIndex));
   const firstUnpaid = shares.findIndex((_, i) => !paidIdx.has(i + 1)) + 1 || null;
   const pick = count ? (splitPick && !paidIdx.has(splitPick) ? splitPick : firstUnpaid) : null;
-  const target = pick ? Math.min(shares[pick - 1] ?? 0, due) : due;
+  const target = pick ? Math.min(shares[pick - 1] ?? 0, remaining) : remaining;
 
   const defaultEntry =
     kind === "CASH" && setup.payment.defaultAmount === "empty" && !pick ? 0 : target;
@@ -181,9 +201,8 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const change = kind === "CASH" ? Math.max(0, shown - target) : 0;
 
   const bank = kind === "BANK" ? (method?.bank ?? null) : null;
-  const qrData = o?.deposit
-    ? null
-    : bank && amount > 0 && amount <= remaining && o
+  const qrData =
+    bank && amount > 0 && amount <= remaining && o
       ? buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content: o.code })
       : null;
   const qrImg = useQrImage(qrData);
@@ -203,7 +222,6 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   // Lý do chưa bấm được nút thu
   let blocked: string | null = null;
   if (!method) blocked = "Chưa có hình thức thanh toán nào đang dùng";
-  else if (o?.deposit && remaining > 0) blocked = "Trừ tiền cọc trước khi nhận thêm tiền";
   else if (remaining <= 0) blocked = "Đã thu đủ";
   else if (amount <= 0) blocked = kind === "CASH" ? "Nhập tiền khách đưa" : "Nhập số tiền";
   else if (amount > remaining)
@@ -230,6 +248,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         : `Ghi nhận ${kind === "APP" ? "" : `${method.name.toLowerCase()} · `}${formatMoney(amount)}${completing ? " · hoàn tất" : ""}`;
 
   function resetEntry() {
+    editInvoice(null);
     currencySet("VND");
     originalSet("");
     setEntry(null);
@@ -254,8 +273,18 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
       const r = await apiFetch<
         { found: true; name: string; address: string } | { found: false; message: string }
       >(`/api/einvoices/tax-code?code=${encodeURIComponent(buyer.taxCode.trim())}`);
-      if (r.found) setBuyer((b) => ({ ...b, company: r.name, address: r.address }));
-      else toast.error(r.message);
+      if (r.found) {
+        editInvoice((current) => {
+          if (!o || (current && (current.id !== o.id || !current.enabled))) return current;
+          const value = current?.value ?? o.buyerDraft;
+          if (!value || value.taxCode !== buyer.taxCode) return current;
+          return {
+            id: o.id,
+            enabled: true,
+            value: { ...value, company: r.name, address: r.address },
+          };
+        });
+      } else toast.error(r.message);
     } catch {
       toast.error("Không tra cứu được, nhập tay");
     } finally {
@@ -263,16 +292,9 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     }
   }
 
-  const buyerBody = () =>
-    invoiceOn
-      ? {
-          taxCode: buyer.taxCode.trim(),
-          company: buyer.company.trim(),
-          address: buyer.address.trim(),
-          email: buyer.email.trim(),
-          buyerName: buyer.buyerName.trim(),
-        }
-      : null;
+  const buyerFields = invoiceOn
+    ? { buyer }
+    : { clearBuyerDraft: !!o?.buyerDraft && edit?.enabled === false };
 
   /** Thu đủ: lấy lại đơn đã hoàn tất để hiện màn "Đã thu đủ" (đơn không còn trong danh sách đang mở). */
   async function finishWith(r: PayResult, cur: OrderView) {
@@ -294,7 +316,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     setBusy(true);
     const r = await mutate(async (cur) => {
       const res = await apiFetch<PayResult>("/api/orders/" + cur.id + "/payments", {
-        body: { version: cur.version, amount, crm, buyer: buyerBody(), print, openDrawer: false },
+        body: { version: cur.version, amount, crm, ...buyerFields, print, openDrawer: false },
         idempotencyKey: newKey("credit"),
       });
       if (res.completed) await finishWith(res, cur);
@@ -319,7 +341,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
       cardLast4: kind === "CARD" ? last4 || null : null,
       terminal: kind === "CARD" ? terminal || null : null,
       split: pick && count ? { index: pick, count } : null,
-      buyer: buyerBody(),
+      ...buyerFields,
       print,
       openDrawer: drawer,
     };
@@ -351,7 +373,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     setBusy(true);
     await mutate(async (cur) => {
       const res = await apiFetch<PayResult>(`/api/orders/${cur.id}/complete`, {
-        body: { version: cur.version, buyer: buyerBody(), print, openDrawer: drawer },
+        body: { version: cur.version, ...buyerFields, print, openDrawer: drawer },
         idempotencyKey: newKey("done"),
       });
       await finishWith({ ...res, change: 0, remaining: 0 }, cur);
@@ -381,7 +403,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const primary = done ? finish : remaining <= 0 ? completeZero : collect;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (sub) return;
+      if (sub || document.querySelector('[aria-modal="true"]:not([data-pay-root])')) return;
       const el = e.target as HTMLElement | null;
       const typing = !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
       if (e.key === "Escape") {
@@ -408,7 +430,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         void primary();
         return;
       }
-      if (typing || done || fx) return;
+      if (typing || done || fx || remaining <= 0) return;
       if (/^\d$/.test(e.key)) {
         e.preventDefault();
         typeDigits(e.key);
@@ -455,24 +477,24 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const where = o.tables.length ? o.tables.map((t) => t.name).join(" + ") : awayOrderName(o);
 
   const header = (
-    <header className="flex flex-wrap items-center gap-3 bg-brand-950 px-4 py-2.5 text-white lg:px-5">
+    <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-2 lg:px-6">
       {!done ? (
         <button
           type="button"
           onClick={onClose}
-          className="flex h-9 items-center gap-1.5 rounded-[10px] bg-white/10 px-3 text-sm font-semibold hover:bg-white/15"
+          className="flex h-11 items-center gap-2 rounded-ctl border border-line-2 px-3 text-sm font-medium hover:bg-soft"
         >
           <ArrowLeft size={16} /> Quay lại đơn
         </button>
       ) : null}
-      <h1 className="text-[18px] font-bold">Thanh toán · {where}</h1>
-      <span className="text-[13px] text-white/70">
+      <h1 className="flex flex-wrap items-center gap-3 text-xl font-semibold">
+        Thanh toán <span className="table-ticket bg-brand-700 text-base text-white">{where}</span>
+      </h1>
+      <span className="text-sm text-subtle">
         {o.code} · {o.guestCount} khách · mở lúc {formatTime(o.openedAt)}
         {o.staff ? ` · ${o.staff}` : ""}
       </span>
-      <span className="ml-auto rounded-full bg-white/10 px-3 py-1.5 text-[13px]">
-        Thu ngân: {me.name}
-      </span>
+      <span className="ml-auto text-sm font-medium text-ink-2">Thu ngân: {me.name}</span>
     </header>
   );
 
@@ -491,10 +513,13 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   return (
     <Overlay>
       {header}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(300px,1fr)_minmax(400px,1.3fr)_minmax(300px,1fr)] lg:overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(288px,1fr)_minmax(396px,1.34fr)_minmax(272px,0.93fr)] lg:gap-4 lg:overflow-hidden lg:p-4 xl:gap-5 xl:p-5 lg:short:py-3">
         {/* Cột 1: hóa đơn */}
-        <section className="thin-scroll flex min-h-0 flex-col gap-4 overflow-y-auto border-line bg-white px-5 py-4 lg:border-r">
-          <div className="flex flex-col divide-y divide-line-soft" data-testid="tt-mon">
+        <section className="thin-scroll flex min-w-0 flex-col gap-4 border-line bg-white p-4 lg:min-h-0 lg:overflow-y-auto lg:rounded-card lg:border lg:shadow-lift xl:p-5">
+          <h2 className="flex items-center justify-between text-base font-semibold">
+            Chi tiết đơn <span className="num text-xs font-medium text-subtle">{o.code}</span>
+          </h2>
+          <div className="-mt-2 flex flex-col divide-y divide-line-soft" data-testid="tt-mon">
             {lines.map((l) => (
               <div key={l.id} className="flex items-start gap-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
@@ -540,10 +565,12 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             ) : null}
           </dl>
           <div>
-            <div className="flex items-end justify-between">
-              <span className="text-[15px] font-semibold">Khách cần trả</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-1 border-t border-dashed border-line-strong pt-3">
+              <span className="text-sm font-medium">
+                {o.depositInfo.received ? "Tổng hóa đơn" : "Khách cần trả"}
+              </span>
               <span
-                className="num text-[30px] leading-none font-bold text-brand-700"
+                className="num text-2xl leading-tight font-semibold text-ink"
                 data-testid="tt-tong"
               >
                 {formatMoney(total)}đ
@@ -555,6 +582,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             {isApp ? null : (
               <SideButton
                 icon={<Users size={16} />}
+                disabled={remaining <= 0}
                 onClick={() => setSub("split")}
                 active={!!count}
               >
@@ -584,20 +612,6 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
           </div>
 
           <div className="grid gap-2">
-            {o.deposit > 0 && remaining > 0 && (
-              <Button
-                variant="gold"
-                loading={busy}
-                onClick={() => crmPay({ kind: "DEPOSIT" }, Math.min(o.deposit, remaining))}
-              >
-                Trừ tiền cọc · {formatMoney(Math.min(o.deposit, remaining))}đ
-              </Button>
-            )}
-            {o.deposit > remaining && (
-              <p className="text-sm font-bold text-danger-700">
-                Hoàn cọc thừa cho khách {formatMoney(o.deposit - remaining)}đ
-              </p>
-            )}
             <Button disabled={!!paid} onClick={() => setSub("deals")}>
               Khuyến mại, mã giảm giá
             </Button>
@@ -613,12 +627,12 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
               </div>
             ) : null}
             {o.customer && !isApp && (
-              <Button
-                variant="soft"
-                disabled={!!o.deposit || remaining <= 0}
-                onClick={() => setSub("wallet")}
-              >
-                Điểm, thẻ trả trước, ghi nợ
+              <Button variant="soft" disabled={remaining <= 0} onClick={() => setSub("wallet")}>
+                {setup.wallet.debt || setup.wallet.prepaid
+                  ? ["Điểm", setup.wallet.prepaid && "thẻ trả trước", setup.wallet.debt && "ghi nợ"]
+                      .filter(Boolean)
+                      .join(", ")
+                  : "Dùng điểm"}
               </Button>
             )}
           </div>
@@ -654,8 +668,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             <Switch
               checked={invoiceOn}
               onChange={(v) => {
-                setInvoiceOn(v);
-                if (v && o.customer?.taxCode)
+                if (v && !buyer.taxCode && o.customer?.taxCode)
                   setBuyer({
                     company: o.customer.company,
                     taxCode: o.customer.taxCode,
@@ -663,6 +676,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                     email: o.customer.email,
                     buyerName: o.customer.name,
                   });
+                else editInvoice({ id: o.id, enabled: v, value: buyer });
               }}
               text="Xuất hóa đơn công ty"
             />
@@ -728,290 +742,325 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
         </section>
 
         {/* Cột 2: nhập tiền */}
-        <section className="thin-scroll flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
-          <div
-            role="tablist"
-            aria-label="Hình thức thanh toán"
-            data-enter="pay"
-            className="grid gap-2"
-            style={{
-              gridTemplateColumns: `repeat(${Math.max(methods.length, 1)}, minmax(0, 1fr))`,
-            }}
-          >
-            {methods.map((m) => {
-              const Icon = KIND_ICON[m.kind as Kind];
-              const on = m.kind === kind;
-              return (
-                <button
-                  key={m.id}
-                  role="tab"
-                  aria-selected={on}
-                  type="button"
-                  onClick={() => chooseKind(m.kind as Kind)}
-                  className={cn(
-                    "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[14px] border-2 px-1 py-1 text-center text-[13px] leading-tight font-semibold xl:text-[14px]",
-                    on
-                      ? "border-brand-700 bg-brand-700 text-white"
-                      : "border-line-2 bg-white text-ink hover:bg-sunk",
-                  )}
-                >
-                  <Icon size={18} />
-                  {m.name}
-                </button>
-              );
-            })}
-          </div>
-
-          {count ? (
-            <div className="flex flex-col gap-2 rounded-[14px] border border-brand-200 bg-brand-50 px-3.5 py-3">
-              <div className="flex items-center justify-between text-[13px] font-semibold text-brand-800">
-                <span>
-                  Chia đều {count} người · đã trả {paidIdx.size}/{count}
-                </span>
-                <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white">
-                  <div
-                    className="h-full bg-brand-700"
-                    style={{ width: `${(paidIdx.size / count) * 100}%` }}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {shares.map((s, i) => {
-                  const idx = i + 1;
-                  const isPaid = paidIdx.has(idx);
+        <section className="flex min-w-0 flex-col gap-3 p-4 lg:min-h-0 lg:p-0 lg:short:gap-2">
+          {remaining <= 0 ? (
+            <div className="my-auto flex flex-col items-center gap-3 rounded-[16px] border border-brand-200 bg-brand-50 px-5 py-7 text-center">
+              <CheckCircle2 size={32} className="text-brand-700" />
+              <h2 className="text-lg font-bold text-brand-800">
+                {o.depositInfo.received ? "Tiền cọc đã đủ thanh toán" : "Không cần thu thêm"}
+              </h2>
+              {o.depositInfo.excess > 0 && (
+                <p className="text-base font-semibold text-gold-900">
+                  Hoàn cọc thừa cho khách {formatMoney(o.depositInfo.excess)}đ
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="thin-scroll flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:short:gap-2">
+              <div
+                role="tablist"
+                aria-label="Hình thức thanh toán"
+                data-enter="pay"
+                className="grid shrink-0 divide-x divide-line overflow-hidden rounded-ctl border border-line-2 bg-white"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.max(methods.length, 1)}, minmax(0, 1fr))`,
+                }}
+              >
+                {methods.map((m) => {
+                  const Icon = KIND_ICON[m.kind as Kind];
+                  const on = m.kind === kind;
                   return (
                     <button
-                      key={idx}
+                      key={m.id}
+                      role="tab"
+                      aria-selected={on}
                       type="button"
-                      disabled={isPaid}
-                      onClick={() => (setSplitPick(idx), setEntry(null))}
+                      onClick={() => chooseKind(m.kind as Kind)}
                       className={cn(
-                        "num flex h-10 items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold",
-                        isPaid
-                          ? "border-transparent bg-white/60 text-subtle line-through"
-                          : pick === idx
-                            ? "border-brand-700 bg-white text-brand-800 ring-2 ring-brand-200"
-                            : "border-brand-200 bg-white",
+                        "flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 px-1 py-2 text-center text-[13px] leading-tight font-semibold wrap-anywhere focus-visible:-outline-offset-3 xl:gap-x-2 xl:text-sm",
+                        on
+                          ? "bg-brand-50 text-brand-800 shadow-[inset_0_-3px_var(--color-brand-700)]"
+                          : "text-ink-2 hover:bg-soft",
                       )}
                     >
-                      {isPaid ? <CheckCircle2 size={14} className="text-brand-700" /> : null}
-                      Người {idx} · {formatMoney(s)}
+                      <Icon size={18} aria-hidden />
+                      <span>{m.name}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          ) : null}
 
-          {kind === "CASH" ? (
-            <div className="flex flex-col gap-3">
-              {!!o.exchange.length && (
-                <div className="flex gap-2">
-                  <Select
-                    aria-label="Loại tiền nhận"
-                    value={currency}
-                    onChange={(e) => {
-                      currencySet(e.target.value);
-                      originalSet("");
-                      setEntry(null);
-                    }}
-                  >
-                    <option value="VND">VND</option>
-                    {o.exchange.map((r) => (
-                      <option key={r.code} value={r.code}>
-                        {r.code} × {Number(r.rate)}
-                      </option>
-                    ))}
-                  </Select>
-                  {fx && (
-                    <Input
-                      aria-label="Số ngoại tệ"
-                      placeholder={fx.code}
-                      inputMode="decimal"
-                      value={original}
-                      onChange={(e) => originalSet(e.target.value)}
-                    />
+              {count ? (
+                <div className="flex flex-col gap-2 rounded-[14px] border border-brand-200 bg-brand-50 px-3.5 py-3">
+                  <div className="flex items-center justify-between text-[13px] font-semibold text-brand-800">
+                    <span>
+                      Chia đều {count} người · đã trả {paidIdx.size}/{count}
+                    </span>
+                    <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white">
+                      <div
+                        className="h-full bg-brand-700"
+                        style={{ width: `${(paidIdx.size / count) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {shares.map((s, i) => {
+                      const idx = i + 1;
+                      const isPaid = paidIdx.has(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={isPaid}
+                          onClick={() => (setSplitPick(idx), setEntry(null))}
+                          className={cn(
+                            "num flex h-10 items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold",
+                            isPaid
+                              ? "border-transparent bg-white/60 text-subtle line-through"
+                              : pick === idx
+                                ? "border-brand-700 bg-white text-brand-800 ring-2 ring-brand-200"
+                                : "border-brand-200 bg-white",
+                          )}
+                        >
+                          {isPaid ? <CheckCircle2 size={14} className="text-brand-700" /> : null}
+                          Người {idx} · {formatMoney(s)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {kind === "CASH" ? (
+                <div className="flex flex-col gap-3">
+                  {!!o.exchange.length && (
+                    <div className="flex gap-2">
+                      <Select
+                        aria-label="Loại tiền nhận"
+                        value={currency}
+                        onChange={(e) => {
+                          currencySet(e.target.value);
+                          originalSet("");
+                          setEntry(null);
+                        }}
+                      >
+                        <option value="VND">VND</option>
+                        {o.exchange.map((r) => (
+                          <option key={r.code} value={r.code}>
+                            {r.code} × {Number(r.rate)}
+                          </option>
+                        ))}
+                      </Select>
+                      {fx && (
+                        <Input
+                          aria-label="Số ngoại tệ"
+                          placeholder={fx.code}
+                          inputMode="decimal"
+                          value={original}
+                          onChange={(e) => originalSet(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {fx && original && minor === null && <p>Kiểm tra số chữ số thập phân.</p>}
+                  <AmountBox
+                    label={pick ? `Người ${pick} đưa` : "Khách đưa"}
+                    value={shown}
+                    sub={
+                      shown >= target ? (
+                        <span className="flex flex-col gap-1">
+                          Tiền thừa trả khách{" "}
+                          <b
+                            className="num text-2xl leading-tight font-semibold text-brand-800 xl:text-3xl"
+                            data-testid="tien-thua"
+                          >
+                            {formatMoney(change)}đ
+                          </b>
+                        </span>
+                      ) : shown > 0 ? (
+                        <span className="text-warn-900">
+                          Thu trước {formatMoney(shown)}đ, còn {formatMoney(target - shown)}đ
+                        </span>
+                      ) : (
+                        <span>Cần thu {formatMoney(target)}đ</span>
+                      )
+                    }
+                  />
+                  {!fx && (
+                    <div className="flex flex-wrap gap-1 xl:gap-2" data-enter="pay">
+                      {cashSuggestions(target).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setEntry(v)}
+                          className={cn(
+                            "num min-h-11 min-w-max flex-[1_0_4rem] rounded-ctl border px-1 text-xs font-semibold xl:text-sm",
+                            shown === v
+                              ? "border-brand-700 bg-brand-50 text-brand-800"
+                              : "border-line-2 bg-white hover:bg-sunk",
+                          )}
+                        >
+                          {formatMoney(v)}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-              )}
-              {fx && original && minor === null && <p>Kiểm tra số chữ số thập phân.</p>}
-              <AmountBox
-                label={pick ? `Người ${pick} đưa` : "Khách đưa"}
-                value={shown}
-                sub={
-                  shown >= target ? (
-                    <span>
-                      Tiền thừa trả khách{" "}
-                      <b className="num text-[22px] text-gold-700" data-testid="tien-thua">
-                        {formatMoney(change)}đ
-                      </b>
-                    </span>
-                  ) : shown > 0 ? (
-                    <span className="text-warn-900">
-                      Thu trước {formatMoney(shown)}đ, còn {formatMoney(target - shown)}đ
-                    </span>
-                  ) : (
-                    <span>Cần thu {formatMoney(target)}đ</span>
-                  )
-                }
-              />
-              {!fx && (
-                <div className="grid grid-cols-5 gap-2" data-enter="pay">
-                  {cashSuggestions(target).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setEntry(v)}
-                      className={cn(
-                        "num h-11 rounded-[11px] border px-1 text-[15px] font-semibold",
-                        shown === v
-                          ? "border-brand-700 bg-brand-50 text-brand-800"
-                          : "border-line-2 bg-white hover:bg-sunk",
-                      )}
-                    >
-                      {formatMoney(v)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {kind === "BANK" ? (
-            <div className="flex flex-col gap-3">
-              <AmountBox
-                label={pick ? `Người ${pick} chuyển` : "Số tiền chuyển khoản"}
-                value={amount}
-                sub={<span>Nội dung: {transferContent(o.code)}</span>}
-              />
-              {bank ? (
-                <div className="flex items-center gap-4 rounded-[16px] border border-line bg-white p-3">
-                  <div className="flex h-[200px] w-[200px] shrink-0 items-center justify-center rounded-[12px] bg-white">
-                    {qrImg ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={qrImg}
-                        alt="Mã VietQR chuyển khoản"
-                        className="h-full w-full"
-                        data-testid="ma-vietqr"
-                      />
-                    ) : (
-                      <span className="px-3 text-center text-xs text-subtle">
-                        {qrData ? "Đang tạo mã…" : "Nhập số tiền hợp lệ để tạo mã"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-1 text-sm">
-                    <span className="text-xs font-semibold text-subtle uppercase">
-                      Tài khoản nhận
-                    </span>
-                    <span className="font-semibold">{bank.bankName}</span>
-                    <span className="num text-[17px] font-bold">{bank.accountNo}</span>
-                    <span className="text-ink-2">{bank.accountName}</span>
-                    <span className="mt-2 text-xs text-subtle">
-                      Khách quét bằng app ngân hàng bất kỳ, số tiền và nội dung đã điền sẵn.
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <p className="rounded-[12px] bg-warn-100 px-3.5 py-2.5 text-[13px] text-warn-900">
-                  Chưa cài tài khoản nhận chuyển khoản nên chưa hiện được mã QR. Chủ quán vào Quản
-                  lý → Cài đặt chung → Thanh toán để thêm. Vẫn ghi nhận được khi khách chuyển theo
-                  cách khác.
-                </p>
-              )}
-              <Checkbox
-                checked={confirmed}
-                onChange={setConfirmed}
-                label={
-                  <span className="font-semibold">Tôi đã thấy tiền về tài khoản của quán</span>
-                }
-              />
-            </div>
-          ) : null}
-
-          {kind === "CARD" && method ? (
-            <div className="flex flex-col gap-3">
-              <AmountBox
-                label={pick ? `Người ${pick} quẹt thẻ` : "Số tiền quẹt thẻ"}
-                value={amount}
-              />
-              {method.terminals.length ? (
-                <ChoiceRow label="Máy POS">
-                  {method.terminals.map((x) => (
-                    <Choice key={x} on={terminal === x} onClick={() => setTerminal(x)}>
-                      {x}
-                    </Choice>
-                  ))}
-                </ChoiceRow>
               ) : null}
-              <ChoiceRow label="Loại thẻ">
-                {CARD_TYPES.map((x) => (
-                  <Choice key={x} on={cardType === x} onClick={() => setCardType(x)}>
-                    {x}
-                  </Choice>
-                ))}
-              </ChoiceRow>
-              <div className="grid grid-cols-2 gap-2.5">
-                <Field label="Mã chuẩn chi" required hint="In trên phiếu máy POS">
-                  <Input
-                    value={approvalCode}
-                    onChange={(e) =>
-                      setApprovalCode(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 12))
+
+              {kind === "BANK" ? (
+                <div className="flex shrink-0 flex-col divide-y divide-line rounded-card border border-line bg-white px-3 xl:px-4">
+                  <AmountBox
+                    label={pick ? `Người ${pick} chuyển` : "Số tiền chuyển khoản"}
+                    value={amount}
+                  />
+                  {bank ? (
+                    <div className="flex items-center gap-3 py-2 xl:gap-4">
+                      <div className="flex aspect-square w-[44%] max-w-[min(22dvh,184px)] shrink-0 items-center justify-center bg-white">
+                        {qrImg ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={qrImg}
+                            alt="Mã VietQR chuyển khoản"
+                            className="h-full w-full"
+                            data-testid="ma-vietqr"
+                          />
+                        ) : (
+                          <span className="px-3 text-center text-xs text-subtle">
+                            {qrData ? "Đang tạo mã…" : "Nhập số tiền hợp lệ để tạo mã"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere">
+                        <span className="text-xs font-medium text-subtle">Tài khoản nhận</span>
+                        <span className="font-semibold">{bank.bankName}</span>
+                        <span className="num text-[17px] font-bold">{bank.accountNo}</span>
+                        <span className="text-ink-2">{bank.accountName}</span>
+                        <span className="mt-1 text-xs font-medium text-subtle">
+                          Nội dung chuyển khoản
+                        </span>
+                        <span className="num font-semibold">{transferContent(o.code)}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2 py-3 text-sm">
+                      <p>
+                        Nội dung chuyển khoản <b className="num">{transferContent(o.code)}</b>
+                      </p>
+                      <p className="text-[13px] text-warn-900">
+                        Chưa có tài khoản để tạo mã QR. Chủ quán có thể thêm tài khoản ở Quản lý →
+                        Cài đặt chung → Thanh toán.
+                      </p>
+                    </div>
+                  )}
+                  <Checkbox
+                    checked={confirmed}
+                    className="min-h-11 py-2"
+                    onChange={setConfirmed}
+                    label={
+                      <span className="font-semibold">Tôi đã thấy tiền về tài khoản của quán</span>
                     }
-                    className="num uppercase"
-                    data-enter="pay"
                   />
-                </Field>
-                <Field label="4 số cuối thẻ" hint="Không bắt buộc. Không nhập số thẻ đầy đủ">
-                  <Input
-                    inputMode="numeric"
-                    value={last4}
-                    onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    className="num"
-                    data-enter="pay"
+                </div>
+              ) : null}
+
+              {kind === "CARD" && method ? (
+                <div className="flex shrink-0 flex-col divide-y divide-line rounded-card border border-line bg-white px-3 xl:px-4">
+                  <AmountBox
+                    label={pick ? `Người ${pick} quẹt thẻ` : "Số tiền quẹt thẻ"}
+                    value={amount}
                   />
-                </Field>
-              </div>
-              <Checkbox
-                checked={confirmed}
-                onChange={setConfirmed}
-                label={
-                  <span className="font-semibold">Máy POS đã in phiếu giao dịch thành công</span>
-                }
-              />
-              <p className="text-xs text-subtle">
-                Thẻ bị từ chối thì không ghi nhận gì, đơn vẫn còn phải thu. Thử lại, đổi thẻ khác
-                hoặc chuyển khoản.
-              </p>
+                  <div className="flex flex-col gap-2 py-2">
+                    {method.terminals.length ? (
+                      <ChoiceRow label="Máy POS">
+                        {method.terminals.map((x) => (
+                          <Choice key={x} on={terminal === x} onClick={() => setTerminal(x)}>
+                            {x}
+                          </Choice>
+                        ))}
+                      </ChoiceRow>
+                    ) : null}
+                    <ChoiceRow label="Loại thẻ">
+                      {CARD_TYPES.map((x) => (
+                        <Choice key={x} on={cardType === x} onClick={() => setCardType(x)}>
+                          {x}
+                        </Choice>
+                      ))}
+                    </ChoiceRow>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field
+                        className="gap-1"
+                        label="Mã chuẩn chi"
+                        required
+                        hint="Trên phiếu máy POS"
+                      >
+                        <Input
+                          value={approvalCode}
+                          onChange={(e) =>
+                            setApprovalCode(
+                              e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 12),
+                            )
+                          }
+                          className="num uppercase"
+                          data-enter="pay"
+                        />
+                      </Field>
+                      <Field
+                        className="gap-1"
+                        label="4 số cuối thẻ (tùy chọn)"
+                        hint="Không nhập cả số thẻ"
+                      >
+                        <Input
+                          inputMode="numeric"
+                          value={last4}
+                          onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                          className="num"
+                          data-enter="pay"
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                  <Checkbox
+                    checked={confirmed}
+                    className="min-h-11 py-2"
+                    onChange={setConfirmed}
+                    label={
+                      <span className="font-semibold">
+                        Máy POS đã in phiếu giao dịch thành công
+                      </span>
+                    }
+                  />
+                </div>
+              ) : null}
+
+              {kind === "APP" ? (
+                <div className="flex flex-col gap-3">
+                  <AmountBox label={`Khách trả qua ${o.channelName}`} value={amount} />
+                  <p className="text-[13px] leading-relaxed text-subtle">
+                    Mã đơn <b className="text-ink">{o.appOrderCode}</b>. Khoản này không vào két,
+                    nằm ở phần phải nhận từ app cho tới khi quản lý đánh dấu đã nhận. Tài xế trả
+                    tiền tại quầy thì chọn Tiền mặt hoặc Chuyển khoản.
+                  </p>
+                </div>
+              ) : null}
+
+              {!fx && (kind === "CASH" || !pick) ? (
+                <Keypad
+                  onDigits={typeDigits}
+                  onBack={() => setEntry((v) => Math.floor((v ?? shown) / 10))}
+                  onClear={() => setEntry(0)}
+                  onAdd={(n) => setEntry((v) => (v ?? shown) + n)}
+                />
+              ) : null}
             </div>
-          ) : null}
-
-          {kind === "APP" ? (
-            <div className="flex flex-col gap-3">
-              <AmountBox label={`Khách trả qua ${o.channelName}`} value={amount} />
-              <p className="text-[13px] leading-relaxed text-subtle">
-                Mã đơn <b className="text-ink">{o.appOrderCode}</b>. Khoản này không vào két, nằm ở
-                phần phải nhận từ app cho tới khi quản lý đánh dấu đã nhận. Tài xế trả tiền tại quầy
-                thì chọn Tiền mặt hoặc Chuyển khoản.
-              </p>
-            </div>
-          ) : null}
-
-          {!fx && (kind === "CASH" || !pick) ? (
-            <Keypad
-              onDigits={typeDigits}
-              onBack={() => setEntry((v) => Math.floor((v ?? shown) / 10))}
-              onClear={() => setEntry(0)}
-              onAdd={(n) => setEntry((v) => (v ?? shown) + n)}
-            />
-          ) : null}
-
-          <div className="mt-auto flex flex-col gap-1.5 pt-1">
+          )}
+          {/* Giữ thao tác thu tiền ngoài vùng cuộn của phương thức và bàn phím. */}
+          <div className="mt-auto flex shrink-0 flex-col [&>button]:h-auto [&>button]:min-h-14 [&>button]:px-3 [&>button]:py-1 [&>button]:whitespace-normal">
             {remaining <= 0 ? (
               <Button
                 variant="primary"
                 size="xl"
+                data-testid="nut-thu-tien"
                 onClick={() => void completeZero()}
                 loading={busy}
               >
@@ -1023,29 +1072,34 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                 size="xl"
                 onClick={() => void collect()}
                 disabled={!!blocked}
+                className="disabled:text-ink-2"
                 loading={busy}
                 data-testid="nut-thu-tien"
               >
-                {primaryLabel} (Enter)
+                <span className="flex flex-col gap-0.5">
+                  <span>
+                    {primaryLabel}
+                    {!blocked && " (Enter)"}
+                  </span>
+                  {blocked && <span className="text-[13px] font-medium text-ink-2">{blocked}</span>}
+                </span>
               </Button>
             )}
-            {blocked && remaining > 0 ? (
-              <span className="text-center text-[13px] text-subtle">{blocked}</span>
-            ) : null}
           </div>
         </section>
 
         {/* Cột 3: các khoản đã thu */}
-        <section className="thin-scroll flex min-h-0 flex-col gap-3 overflow-y-auto border-line bg-white px-5 py-4 lg:border-l">
-          <h2 className="text-[13px] font-bold tracking-wide text-subtle uppercase">Thu tiền</h2>
+        <section className="thin-scroll flex min-w-0 flex-col gap-4 border-line bg-white p-4 lg:min-h-0 lg:overflow-y-auto lg:rounded-card lg:border lg:shadow-lift xl:p-5">
+          <h2 className="text-base font-semibold">Thu tiền</h2>
           <div className="flex flex-col gap-2" data-testid="cac-khoan-thu">
-            {o.payments.length === 0 ? (
-              <p className="rounded-[12px] bg-sunk px-3.5 py-3 text-sm text-subtle">
-                Chưa thu khoản nào. Có thể trả bằng nhiều hình thức: thu từng phần, mỗi lần bấm ghi
-                nhận là lưu ngay.
-              </p>
+            {payments.length === 0 ? (
+              o.depositInfo.received ? null : (
+                <p className="text-[13px] leading-5 text-subtle">
+                  Chưa có khoản thu. Khi khách trả nhiều lần, từng khoản được lưu ngay khi xác nhận.
+                </p>
+              )
             ) : (
-              o.payments.map((p) => (
+              payments.map((p) => (
                 <div
                   key={p.id}
                   className="flex items-center gap-3 rounded-[12px] border border-line px-3 py-2.5"
@@ -1077,33 +1131,45 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
               ))
             )}
           </div>
-          <dl className="flex flex-col gap-1 border-t border-line-soft pt-3 text-sm">
-            <Line label="Khách cần trả" value={formatMoney(total)} />
-            <Line label="Đã thu" value={formatMoney(paid)} />
-            {pendingDeposit > 0 && (
-              <Line label="Tiền cọc chờ trừ" value={formatMoney(pendingDeposit)} />
+          <dl className="flex flex-col gap-3 border-t border-line pt-4 text-sm">
+            <Line
+              label={o.depositInfo.received ? "Tổng hóa đơn" : "Khách cần trả"}
+              value={formatMoney(total) + "đ"}
+            />
+            {o.depositInfo.received > 0 && (
+              <Line label="Đã đặt cọc" value={formatMoney(o.depositInfo.received) + "đ"} />
+            )}
+            {(!o.depositInfo.received || o.depositInfo.paidOther > 0) && (
+              <Line
+                label={o.depositInfo.received ? "Đã trả thêm" : "Đã thu"}
+                value={formatMoney(o.depositInfo.paidOther) + "đ"}
+              />
             )}
           </dl>
           <div
             className={cn(
-              "flex items-end justify-between rounded-[14px] px-4 py-3",
-              remaining > 0 ? "bg-gold-50" : "bg-brand-50",
+              "flex flex-col gap-2 rounded-xl border border-brand-200 px-4 py-4 text-brand-800",
+              remaining > 0 ? "bg-brand-50" : "bg-soft",
             )}
           >
             <span className="text-[15px] font-semibold">
-              {pendingDeposit ? "Còn lại sau cọc" : remaining > 0 ? "Còn phải thu" : "Đã thu đủ"}
+              {o.depositInfo.received
+                ? "Còn phải trả"
+                : remaining > 0
+                  ? "Còn phải thu"
+                  : "Đã thu đủ"}
             </span>
             <span
               className={cn(
-                "num text-[26px] leading-none font-bold",
-                remaining > 0 ? "text-gold-900" : "text-brand-700",
+                "num text-[clamp(1.5rem,2.25vw,2rem)] leading-tight font-semibold",
+                remaining > 0 ? "text-brand-800" : "text-brand-700",
               )}
               data-testid="con-phai-thu"
             >
-              {formatMoney(due)}đ
+              {formatMoney(remaining)}đ
             </span>
           </div>
-          <div className="mt-1 flex flex-col gap-2.5">
+          <div className="mt-1 flex flex-col gap-4 border-t border-line pt-4">
             <Checkbox
               checked={print}
               onChange={setPrint}
@@ -1125,8 +1191,15 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
               <p className="text-xs text-subtle">Máy in hóa đơn: {receiptPrinter.name}</p>
             )}
           </div>
+          {kind === "CARD" && remaining > 0 && !confirmed && (
+            <p className="text-[13px] text-subtle">
+              Nếu máy báo từ chối, hãy thử thẻ khác hoặc đổi cách thanh toán. Đơn vẫn còn phải thu.
+            </p>
+          )}
           <p className="mt-auto text-xs text-faint">
-            Enter: ghi nhận · Esc: quay lại đơn · gõ số để nhập tiền
+            {remaining > 0
+              ? "Enter: ghi nhận · Esc: quay lại đơn · gõ số để nhập tiền"
+              : "Enter: hoàn tất · Esc: quay lại đơn"}
           </p>
         </section>
       </div>
@@ -1161,10 +1234,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
  * nút của màn gọi món phía sau (ví dụ thêm lại món vừa chạm).
  */
 function Overlay({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
+  const ref = useModalFocus(true);
   return (
     <div
       ref={ref}
@@ -1194,9 +1264,9 @@ function DoneView({
 }) {
   const o = done.order;
   return (
-    <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+    <div className="flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto p-3 sm:p-6">
       <div
-        className="flex w-full max-w-[520px] flex-col gap-4 rounded-[22px] bg-white p-6 shadow-pop"
+        className="flex w-full max-w-[520px] flex-col gap-4 rounded-2xl bg-white p-4 shadow-pop sm:p-6"
         data-testid="da-thu-du"
       >
         <div className="flex items-center gap-3">
@@ -1217,12 +1287,26 @@ function DoneView({
           </div>
         ) : null}
         <div className="flex flex-col gap-1.5 text-sm">
-          {o.payments.map((p) => (
-            <div key={p.id} className="flex justify-between">
-              <span>{p.label}</span>
-              <span className="num font-semibold">{formatMoney(p.amount)}</span>
+          {o.depositInfo.received > 0 && (
+            <div className="flex justify-between">
+              <span>Đã đặt cọc</span>
+              <span className="num font-semibold">{formatMoney(o.depositInfo.received)}đ</span>
             </div>
-          ))}
+          )}
+          {o.depositInfo.excess > 0 && (
+            <div className="flex justify-between rounded-[12px] bg-gold-50 px-3 py-2 font-semibold text-gold-900">
+              <span>Hoàn cọc thừa cho khách</span>
+              <span className="num">{formatMoney(o.depositInfo.excess)}đ</span>
+            </div>
+          )}
+          {o.payments
+            .filter((p) => p.kind !== "DEPOSIT")
+            .map((p) => (
+              <div key={p.id} className="flex justify-between">
+                <span>{p.label}</span>
+                <span className="num font-semibold">{formatMoney(p.amount)}</span>
+              </div>
+            ))}
           {o.invoice?.company ? (
             <div className="mt-1 text-xs text-subtle">
               Hóa đơn công ty: {o.invoice.company} · MST {o.invoice.taxCode} · chờ gửi
@@ -1236,7 +1320,7 @@ function DoneView({
             Chưa in được hóa đơn: {done.printError}
           </p>
         ) : null}
-        <div className="grid grid-cols-[1fr_1.4fr] gap-2.5">
+        <div className="grid gap-2.5 sm:grid-cols-[1fr_1.4fr]">
           <Button size="lg" onClick={onReprint}>
             <Printer size={16} /> In lại hóa đơn
           </Button>
@@ -1251,13 +1335,35 @@ function DoneView({
 
 function AmountBox({ label, value, sub }: { label: string; value: number; sub?: ReactNode }) {
   return (
-    <div className="rounded-[16px] border border-line bg-white px-4 py-3">
-      <div className="text-[13px] font-semibold text-subtle">{label}</div>
-      <div className="num text-[40px] leading-tight font-bold" data-testid="so-tien-nhap">
-        {formatMoney(value)}
-        <span className="text-[22px] text-subtle">đ</span>
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
+        sub ? "rounded-card border border-line bg-white px-4 py-4 xl:px-5" : "py-1.5 xl:py-2",
+      )}
+    >
+      <div
+        className={cn(
+          "flex min-w-0",
+          sub ? "flex-col gap-1" : "w-full flex-wrap items-center justify-between gap-x-2",
+        )}
+      >
+        <span className="text-[13px] font-semibold text-subtle">{label}</span>
+        <div
+          className={cn(
+            "num leading-tight font-semibold wrap-anywhere",
+            sub ? "text-3xl xl:text-4xl" : "text-2xl xl:text-3xl",
+          )}
+          data-testid="so-tien-nhap"
+        >
+          {formatMoney(value)}
+          <span className="text-[0.7em]">đ</span>
+        </div>
       </div>
-      {sub ? <div className="text-sm text-ink-2">{sub}</div> : null}
+      {sub ? (
+        <div className="ml-auto min-w-0 text-right text-[13px] font-medium text-subtle wrap-anywhere">
+          {sub}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1274,9 +1380,13 @@ function Keypad({
   onAdd: (n: number) => void;
 }) {
   const key =
-    "num flex h-[52px] items-center justify-center rounded-[12px] border border-line-2 bg-white text-[20px] font-semibold hover:bg-sunk active:bg-sunk-2";
+    "num flex min-h-11 items-center justify-center rounded-ctl border border-line-2 bg-white text-xl font-medium shadow-xs hover:border-brand-200 hover:bg-brand-50 active:bg-brand-100 focus-visible:-outline-offset-3";
   return (
-    <div className="grid grid-cols-4 gap-2" aria-label="Bàn phím số" data-enter="pay">
+    <div
+      className="grid grow grid-cols-4 auto-rows-fr gap-1.5 lg:max-h-[27rem] xl:gap-2"
+      aria-label="Bàn phím số"
+      data-enter="pay"
+    >
       {["1", "2", "3"].map((d) => (
         <button key={d} type="button" className={key} onClick={() => onDigits(d)}>
           {d}
@@ -1348,7 +1458,7 @@ function SideButton({
       disabled={disabled}
       title={title}
       className={cn(
-        "flex h-11 items-center justify-center gap-1.5 rounded-[12px] border text-[13px] font-semibold disabled:text-ghost",
+        "flex min-h-11 items-center justify-center gap-2 rounded-ctl border px-2 py-1 text-[13px] leading-tight font-medium hover:text-brand-800 disabled:text-ghost",
         active
           ? "border-brand-600 bg-brand-50 text-brand-800"
           : "border-line-2 bg-white hover:bg-sunk",
@@ -1362,9 +1472,9 @@ function SideButton({
 
 function ChoiceRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-semibold text-ink-2">{label}</span>
-      <div className="flex flex-wrap gap-2" data-enter="pay">
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="w-15 text-[13px] font-semibold text-ink-2">{label}</span>
+      <div className="flex flex-wrap gap-1 xl:gap-1.5" data-enter="pay">
         {children}
       </div>
     </div>
@@ -1386,8 +1496,10 @@ function Choice({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "h-10 rounded-[10px] border px-3.5 text-[14px] font-semibold",
-        on ? "border-brand-700 bg-brand-700 text-white" : "border-line-2 bg-white hover:bg-sunk",
+        "min-h-10 max-w-full rounded-ctl border px-2 text-[13px] font-semibold wrap-anywhere xl:px-2.5 xl:text-sm",
+        on
+          ? "border-brand-700 bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-700"
+          : "border-line-2 bg-white hover:bg-sunk",
       )}
     >
       {children}

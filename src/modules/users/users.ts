@@ -4,6 +4,8 @@ import { prisma, transaction } from "@/lib/db";
 import { badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { hashSecret, isValidPassword, isValidPin } from "@/modules/auth/password";
+import { requireBranchAdmin } from "@/modules/auth/branch-access";
+import { isAdmin } from "@/modules/auth/permissions";
 import { PIN_LENGTH } from "@/modules/auth/pin";
 import { revokeUserSessions } from "@/modules/auth/session";
 
@@ -137,15 +139,34 @@ export async function createUser(actor: AuditActor, input: UserInput) {
   });
 }
 
+// Mật khẩu, trạng thái và khóa đăng nhập được lưu chung cho mọi cơ sở.
+async function requireAccountScope(actor: AuditActor, roles: { branchId: string }[]) {
+  if (roles.length > 1)
+    await requireBranchAdmin(
+      prisma,
+      actor.userId,
+      roles.map((r) => r.branchId),
+    );
+}
+
 export async function updateUser(actor: AuditActor, id: string, input: UserInput) {
   const existing = await prisma.user.findFirst({
-    where: { id, deletedAt: null },
-    include: { branchRoles: { where: { branchId: actor.branchId }, include: { role: true } } },
+    where: { id, deletedAt: null, branchRoles: { some: { branchId: actor.branchId } } },
+    include: { branchRoles: { include: { role: true } } },
   });
   if (!existing) throw notFound("Không tìm thấy người dùng");
+  await requireAccountScope(actor, existing.branchRoles);
   checkHours(input);
   const role = await roleInBranch(actor.branchId, input.roleId);
-  const oldRole = existing.branchRoles[0]?.role;
+  const oldRole = existing.branchRoles.find((r) => r.branchId === actor.branchId)?.role;
+  if (existing.branchRoles.length > 1 && !existing.branchRoles.every((r) => isAdmin(r.role.code)))
+    throw ruleViolation(
+      "Hãy chọn một nơi làm việc trong mục Chuyển nhân viên trước khi sửa tài khoản.",
+    );
+  if (existing.branchRoles.length > 1 && !isAdmin(role.code))
+    throw ruleViolation(
+      "Tài khoản quản trị nhiều chi nhánh không thể đổi thành nhân viên tại một cơ sở.",
+    );
   if (oldRole?.code === "OWNER" && role.code !== "OWNER")
     await assertAnotherOwner(actor.branchId, id);
   if (
@@ -176,10 +197,9 @@ export async function updateUser(actor: AuditActor, id: string, input: UserInput
         ownDataOnly: input.ownDataOnly,
       },
     });
-    await tx.userBranchRole.upsert({
+    await tx.userBranchRole.update({
       where: { userId_branchId: { userId: id, branchId: actor.branchId } },
-      create: { userId: id, branchId: actor.branchId, roleId: role.id },
-      update: { roleId: role.id },
+      data: { roleId: role.id },
     });
     const before = snapshot(existing, oldRole?.name);
     const after = snapshot(user, role.name);
@@ -212,16 +232,20 @@ async function assertAnotherOwner(branchId: string, exceptUserId: string) {
 
 export async function setUserActive(actor: AuditActor, id: string, active: boolean) {
   const user = await prisma.user.findFirst({
-    where: { id, deletedAt: null },
+    where: { id, deletedAt: null, branchRoles: { some: { branchId: actor.branchId } } },
     include: { branchRoles: { include: { role: true } } },
   });
   if (!user) throw notFound("Không tìm thấy người dùng");
+  await requireAccountScope(actor, user.branchRoles);
   if (!active) {
     if (id === actor.userId) throw ruleViolation("Không tự ngừng tài khoản của chính mình");
-    if (user.branchRoles.some((r) => r.role.code === "OWNER"))
-      await assertAnotherOwner(actor.branchId, id);
+    for (const r of user.branchRoles)
+      if (isAdmin(r.role.code)) await assertAnotherOwner(r.branchId, id);
   }
-  await prisma.user.update({ where: { id }, data: { active } });
+  await prisma.user.update({
+    where: { id, branchRoles: { some: { branchId: actor.branchId } } },
+    data: { active },
+  });
   if (!active) await revokeUserSessions(id);
   await writeAudit(prisma, actor, {
     action: active ? "user.activate" : "user.deactivate",
@@ -234,9 +258,16 @@ export async function setUserActive(actor: AuditActor, id: string, active: boole
 }
 
 export async function unlockUser(actor: AuditActor, id: string) {
-  const user = await prisma.user.findFirst({ where: { id, deletedAt: null } });
+  const user = await prisma.user.findFirst({
+    where: { id, deletedAt: null, branchRoles: { some: { branchId: actor.branchId } } },
+    select: { displayName: true, lockedUntil: true, branchRoles: { select: { branchId: true } } },
+  });
   if (!user) throw notFound("Không tìm thấy người dùng");
-  await prisma.user.update({ where: { id }, data: { lockedUntil: null, failedAttempts: 0 } });
+  await requireAccountScope(actor, user.branchRoles);
+  await prisma.user.update({
+    where: { id, branchRoles: { some: { branchId: actor.branchId } } },
+    data: { lockedUntil: null, failedAttempts: 0 },
+  });
   await writeAudit(prisma, actor, {
     action: "user.unlock",
     entityType: "user",

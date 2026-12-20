@@ -1,284 +1,362 @@
 "use client";
 
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import {
+  BellRing,
+  Check,
+  CircleAlert,
+  Clock3,
+  ListChecks,
+  Printer,
+  PrinterX,
+  RefreshCw,
+  Send,
+  Star,
+} from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
+import { Button, Spinner } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useApi } from "@/lib/client/use-api";
 import { formatQty, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { modifierText, STATUS_LABEL } from "./order-panel";
-import { useOrderTitle, usePos } from "./pos-app";
+import type { listKitchenTickets } from "@/modules/orders/kitchen";
+import { DirectServeButton, lineStatus, modifierText } from "./order-panel";
+import { OrderDialogTitle } from "./order-dialog-title";
+import { usePos } from "./pos-app";
+import type { OrderLine } from "./types";
 
-interface TicketView {
-  id: string;
-  kind: "ORDER" | "CANCEL" | "REMIND" | "NOTICE";
-  batch: number;
-  group: string;
-  fromOrder: string | null; // phiếu của đơn đã ghép vào đơn này
-  tables: string;
-  station: string;
-  createdAt: string;
-  staff: string | null;
-  reason: string | null;
-  items: {
-    name: string;
-    quantity: number;
-    unit: string;
-    modifiers: string[];
-    note: string | null;
-    priority: boolean;
-  }[];
-  print: { status: string; error: string | null } | null;
-}
+type TicketView = Awaited<ReturnType<typeof listKitchenTickets>>[number];
 
 const PRINT: Record<string, { text: string; cls: string }> = {
-  DONE: { text: "✓ Đã in", cls: "text-brand-700" },
+  SKIPPED: { text: "Đã dừng in theo cài đặt", cls: "text-subtle" },
+  DONE: { text: "Đã in", cls: "text-brand-700" },
   PENDING: { text: "Đang chờ in", cls: "text-subtle" },
   RUNNING: { text: "Đang in", cls: "text-subtle" },
-  RETRYING: { text: "⚠ Máy in chưa phản hồi · đang thử lại", cls: "text-warn-900" },
-  FAILED: { text: "⚠ In lỗi", cls: "text-danger-700" },
+  RETRYING: { text: "Máy in chưa phản hồi · đang thử lại", cls: "text-warn-900" },
+  FAILED: { text: "In lỗi", cls: "text-danger-700" },
 };
-const KIND: Record<TicketView["kind"], string> = {
+const KIND = {
   ORDER: "Gửi bếp",
   CANCEL: "Phiếu hủy",
   REMIND: "Nhắc bếp",
   NOTICE: "Thông báo",
 };
+const qty = (n: number) => formatQty(Math.round(n * 1000));
 
-// Lịch sử gửi bếp của đơn (1A.5.14): phiếu theo từng lần gửi, trạng thái in, in lại (1A.6.4)
-export function HistoryDrawer({ onClose }: { onClose: () => void }) {
-  const { order, sendKitchen, mutate } = usePos();
-  const title = useOrderTitle();
-  const { data, reload } = useApi<{ tickets: TicketView[] }>(
-    order ? `/api/orders/${order.id}/tickets` : null,
-    ["queue.changed", "kitchen.tickets", "order.updated"],
-  );
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
-  if (!order || typeof document === "undefined") return null;
-  const tickets = data?.tickets ?? [];
-  const batches = [...new Set(tickets.map((t) => t.group))];
-  const drafts = order.items.filter((i) => i.status === "DRAFT");
-  const sent = order.items.filter(
-    (i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status),
-  );
-
-  const reprint = async (id: string) => {
+function TicketRow({ ticket, reload }: { ticket: TicketView; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const { kitchenPrint } = usePos();
+  const status = ticket.print?.status;
+  const print = status ? (PRINT[status] ?? PRINT.PENDING) : null;
+  const failed = status === "FAILED" || status === "RETRYING";
+  async function reprint() {
+    setBusy(true);
     try {
-      await apiFetch(`/api/kitchen-tickets/${id}/reprint`, { body: {} });
+      await apiFetch(`/api/kitchen-tickets/${ticket.id}/reprint`, { body: {} });
       toast.success("Đã gửi lệnh in lại");
       reload();
     } catch (e) {
       toast.error("Không in lại được", errorMessage(e));
+    } finally {
+      setBusy(false);
     }
-  };
-
-  return createPortal(
-    <div
-      className="animate-fade fixed inset-0 z-[90] flex justify-end bg-[rgba(12,32,24,0.42)]"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Lịch sử gửi bếp"
-        className="flex h-full w-full max-w-[560px] flex-col bg-white shadow-pop"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-line-soft px-5 py-4">
-          <div>
-            <h2 className="text-[20px] font-bold">Lịch sử gửi bếp · {title}</h2>
-            <p className="text-[13px] text-subtle">
-              {order.code} · {tickets.filter((t) => t.kind === "ORDER").length} phiếu chế biến ·{" "}
-              {tickets.filter((t) => t.kind === "REMIND").length} lần nhắc ·{" "}
-              {tickets.filter((t) => t.kind === "CANCEL").length} phiếu hủy
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="Đóng"
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-sunk"
-          >
-            <X size={17} />
-          </button>
+  }
+  return (
+    <li className="flex min-h-16 items-center justify-between gap-3 py-2 sm:min-h-[76px] sm:py-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+          <span className="font-semibold text-muted">{ticket.station}</span>
+          {print ? (
+            <span className={cn("inline-flex items-center gap-1 font-medium", print.cls)}>
+              {status === "DONE" ? (
+                <Check size={16} aria-hidden />
+              ) : failed ? (
+                <CircleAlert size={16} className="shrink-0" aria-hidden />
+              ) : null}
+              {print.text}
+            </span>
+          ) : (
+            <span className="text-subtle">
+              {ticket.printEnabled ? "Chưa gắn máy in" : "Không in theo cài đặt"}
+            </span>
+          )}
         </div>
-        <div className="thin-scroll flex-1 overflow-y-auto px-5 py-4">
-          {drafts.length ? (
-            <div className="mb-4 flex items-center gap-3 rounded-[14px] border border-dashed border-gold-500 bg-gold-50 px-4 py-3">
-              <div className="flex-1 text-sm">
-                <b>Chưa gửi:</b>{" "}
-                {drafts
-                  .map((d) => `${formatQty(Math.round(d.quantity * 1000))} ${d.name}`)
-                  .join(", ")}
-              </div>
-              <Button variant="gold" onClick={() => void sendKitchen().then(() => reload())}>
-                Gửi bếp ngay
-              </Button>
-            </div>
-          ) : null}
-          {tickets.length === 0 ? (
-            <p className="py-6 text-center text-sm text-subtle">Đơn chưa gửi bếp lần nào</p>
-          ) : null}
-          <ol className="flex flex-col gap-4">
-            {batches.map((b) => {
-              const group = tickets.filter((t) => t.group === b);
-              const first = group[0];
-              return (
-                <li key={b} className="relative pl-6">
-                  <span
-                    className={cn(
-                      "absolute top-1.5 left-0 h-3 w-3 rounded-full",
-                      first.kind === "ORDER"
-                        ? "bg-brand-700"
-                        : first.kind === "CANCEL"
-                          ? "bg-danger-600"
-                          : "bg-warn-500",
-                    )}
+        {failed && ticket.print?.error && (
+          <p className="text-[13px] text-warn-900">{ticket.print.error}</p>
+        )}
+        <ul className="space-y-2">
+          {ticket.items.map((it, i) => (
+            <li key={i} className="text-[15px]">
+              <div className="flex items-start gap-2 font-semibold">
+                <span className="num shrink-0 text-brand-800">{qty(it.quantity)} ×</span>
+                <span>{it.name}</span>
+                {it.priority && (
+                  <Star
+                    className="mt-1 shrink-0 fill-gold-100 text-gold-900"
+                    size={16}
+                    aria-label="Ưu tiên"
                   />
-                  <div className="mb-2 flex items-baseline justify-between">
-                    <span className="font-bold">
-                      {KIND[first.kind]}
-                      {first.kind === "ORDER" ? ` lần ${first.batch}` : ""}
-                      {first.fromOrder ? (
-                        <span className="ml-1.5 text-[13px] font-semibold text-subtle">
-                          · từ {first.tables || "mang về"} ({first.fromOrder}, đã ghép)
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="text-[13px] text-subtle">
-                      {formatTime(first.createdAt)}
-                      {first.staff ? ` · ${first.staff}` : ""}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {group.map((t) => {
-                      const pr = t.print ? (PRINT[t.print.status] ?? PRINT.PENDING) : null;
-                      const bad = t.print && ["FAILED", "RETRYING"].includes(t.print.status);
-                      return (
-                        <div
-                          key={t.id}
-                          className={cn(
-                            "rounded-[14px] border px-3.5 py-3",
-                            bad
-                              ? "border-warn-500/50 bg-warn-50"
-                              : t.kind === "CANCEL"
-                                ? "border-danger-100 bg-danger-50/40"
-                                : "border-line",
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex flex-wrap items-center gap-2 text-[13px]">
-                              <span className="rounded-[7px] bg-danger-50 px-2 py-0.5 font-semibold text-danger-700">
-                                {t.station}
-                              </span>
-                              {pr ? (
-                                <span className={cn("font-semibold", pr.cls)}>{pr.text}</span>
-                              ) : (
-                                <span className="text-subtle">Khu chưa gắn máy in</span>
-                              )}
-                            </span>
-                            {t.print ? (
-                              <Button size="sm" onClick={() => void reprint(t.id)}>
-                                In lại
-                              </Button>
-                            ) : null}
-                          </div>
-                          {bad && t.print?.error ? (
-                            <p className="mt-1 text-xs text-warn-900">{t.print.error}</p>
-                          ) : null}
-                          <ul className="mt-2 flex flex-col gap-0.5 text-[15px]">
-                            {t.items.map((it, i) => (
-                              <li key={i}>
-                                {formatQty(Math.round(it.quantity * 1000))} × {it.name}
-                                {it.priority ? (
-                                  <span className="font-semibold text-gold-600"> ★</span>
-                                ) : null}
-                                {it.modifiers.length ? (
-                                  <span className="text-subtle"> · {it.modifiers.join(", ")}</span>
-                                ) : null}
-                                {it.note ? (
-                                  <span className="font-semibold text-danger-700">
-                                    {" "}
-                                    · {it.note}
-                                  </span>
-                                ) : null}
-                              </li>
-                            ))}
-                          </ul>
-                          {t.reason ? (
-                            <p
-                              className={cn(
-                                "mt-1 text-[13px] font-semibold",
-                                t.kind === "NOTICE" ? "text-info-700" : "text-danger-700",
-                              )}
-                            >
-                              {t.kind === "NOTICE" ? t.reason : `Lý do: ${t.reason}`}
-                            </p>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-          {sent.length ? (
-            <div className="mt-6 border-t border-line-soft pt-4">
-              <h3 className="mb-2 font-bold">Trạng thái món ở bếp</h3>
-              {sent.map((l) => {
-                const st = STATUS_LABEL[l.status] ?? STATUS_LABEL.SENT;
+                )}
+              </div>
+              {(it.combo || it.takeaway || it.modifiers.length > 0) && (
+                <p className="text-[13px] text-muted">
+                  {[it.combo, it.takeaway && "Mang về", ...it.modifiers]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+              {it.note && <p className="text-[13px] font-medium text-danger-700">{it.note}</p>}
+            </li>
+          ))}
+        </ul>
+        {ticket.reason && (
+          <p
+            className={cn(
+              "text-[13px] font-medium",
+              ticket.kind === "NOTICE" ? "text-info-700" : "text-danger-700",
+            )}
+          >
+            {ticket.kind === "NOTICE" ? ticket.reason : `Lý do · ${ticket.reason}`}
+          </p>
+        )}
+      </div>
+      {kitchenPrint && ticket.hasPrinter && (
+        <Button
+          className="min-h-10 shrink-0 self-center gap-2 px-3 text-[13px] pointer-coarse:min-h-11"
+          loading={busy}
+          aria-label={`In lại phiếu ${ticket.station}`}
+          onClick={() => void reprint()}
+        >
+          {!busy && <Printer size={16} aria-hidden />} In lại
+        </Button>
+      )}
+    </li>
+  );
+}
+
+function StatusRow({ line, reload }: { line: OrderLine; reload: () => void }) {
+  const { mutate } = usePos();
+  const [busy, setBusy] = useState(false);
+  const status = lineStatus(line);
+  async function remind() {
+    setBusy(true);
+    try {
+      await mutate(
+        (o) =>
+          apiFetch(`/api/orders/${o.id}/remind`, {
+            body: { itemIds: [line.id, ...line.children.map((c) => c.id)] },
+          }),
+        { ok: "Đã nhắc bếp" },
+      );
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <li className="flex min-h-16 items-center justify-between gap-3 py-2 sm:min-h-[76px] sm:py-3">
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <div className="flex items-start gap-2 text-[15px] font-semibold">
+          <span className="num shrink-0 text-muted">{qty(line.quantity)} ×</span>
+          <span>{line.name}</span>
+        </div>
+        {line.modifiers.length > 0 && (
+          <p className="text-[13px] text-muted">{modifierText(line)}</p>
+        )}
+        {line.note && <p className="text-[13px] text-muted">{line.note}</p>}
+        <span
+          className={cn(
+            "inline-block rounded-md px-2 py-0.5 text-xs font-semibold",
+            line.pendingWeight ? "bg-danger-50 text-danger-700" : status.cls,
+          )}
+        >
+          {line.pendingWeight ? "Chờ cân" : status.text}
+        </span>
+      </div>
+      {!line.manualServe && ["SENT", "PREPARING"].includes(line.status) ? (
+        <Button
+          aria-label={`Nhắc bếp ${line.name}`}
+          loading={busy}
+          className="w-[120px] shrink-0 gap-2 px-2 text-[13px] pointer-coarse:min-h-11"
+          onClick={() => void remind()}
+        >
+          {!busy && <BellRing size={16} aria-hidden />} Nhắc bếp
+        </Button>
+      ) : (
+        <DirectServeButton line={line} className="min-h-10 w-[120px] px-2" />
+      )}
+    </li>
+  );
+}
+
+// Phiếu lưu nội dung tại thời điểm gửi. Tình trạng hiện tại lấy từ đơn, kể cả sau khi tách, ghép.
+export function HistoryDialog({ onClose }: { onClose: () => void }) {
+  const { order, sendKitchen, kitchenScreen, kitchenPrint } = usePos();
+  const title = kitchenScreen ? "Lịch sử gửi bếp" : "Lịch sử chốt món";
+  const { data, error, reload } = useApi<{ tickets: TicketView[] }>(
+    order ? `/api/orders/${order.id}/tickets` : null,
+    ["queue.changed", "kitchen.tickets", "order.updated"],
+  );
+  const [sending, setSending] = useState(false);
+  if (!order) return null;
+  const tickets = data?.tickets ?? [];
+  const batches = new Map<string, TicketView[]>();
+  for (const ticket of tickets) {
+    const batch = batches.get(ticket.group);
+    if (batch) batch.push(ticket);
+    else batches.set(ticket.group, [ticket]);
+  }
+  const drafts = order.items.filter((i) => i.status === "DRAFT");
+  const sent = order.items.filter(
+    (i) => !["DRAFT", "CANCELLED", "PENDING_CONFIRM"].includes(i.status),
+  );
+  const count = (kind: TicketView["kind"], title: string) => {
+    const n = tickets.filter((t) => t.kind === kind).length;
+    return n ? n + " " + title : null;
+  };
+  const summary = [
+    order.code,
+    count("ORDER", "phiếu chế biến"),
+    count("REMIND", "lần nhắc"),
+    count("CANCEL", "phiếu hủy"),
+    count("NOTICE", "thông báo"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const showHistory = !!(tickets.length || drafts.length || !sent.length || !data || error);
+  const split = showHistory && sent.length > 0;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      label={title}
+      title={<OrderDialogTitle>{title}</OrderDialogTitle>}
+      description={summary}
+      className={split ? "max-w-[928px]" : "max-w-[560px]"}
+    >
+      {!kitchenPrint && (
+        <div
+          className="mb-4 flex items-center gap-2 rounded-ctl bg-sunk px-3 py-2 text-sm font-medium text-muted"
+          role="status"
+        >
+          <PrinterX size={16} className="shrink-0" aria-hidden />
+          Đang tắt in phiếu bếp toàn quán
+        </div>
+      )}
+      <div className={cn("grid min-w-0 gap-3", split && "md:grid-cols-2 md:gap-5")}>
+        {showHistory && (
+          <section aria-label="Phiếu bếp" className="min-w-0 space-y-4">
+            {drafts.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-ctl bg-gold-50 px-3 py-3 text-sm text-gold-900">
+                <div className="min-w-0 flex-[1_1_156px]">
+                  <h3 className="font-semibold">{kitchenScreen ? "Chưa gửi bếp" : "Chưa chốt"}</h3>
+                  <p className="mt-1">
+                    {drafts.map((d) => `${qty(d.quantity)} × ${d.name}`).join(", ")}
+                  </p>
+                </div>
+                <Button
+                  variant="gold"
+                  loading={sending}
+                  onClick={async () => {
+                    setSending(true);
+                    try {
+                      if (await sendKitchen()) reload();
+                    } finally {
+                      setSending(false);
+                    }
+                  }}
+                >
+                  {kitchenScreen ? "Gửi bếp ngay" : "Chốt món"}
+                </Button>
+              </div>
+            )}
+            {error ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 text-sm text-danger-700"
+              >
+                <span>Chưa tải được lịch sử phiếu</span>
+                <Button onClick={reload}>
+                  <RefreshCw size={16} aria-hidden />
+                  Thử lại
+                </Button>
+              </div>
+            ) : !data ? (
+              <div role="status" className="flex items-center gap-2 py-2 text-sm text-subtle">
+                <Spinner /> Đang tải phiếu bếp…
+              </div>
+            ) : !tickets.length && !drafts.length && !sent.length ? (
+              <p className="py-2 text-sm text-subtle">Đơn chưa có phiếu</p>
+            ) : null}
+            <ol className="space-y-4">
+              {Array.from(batches, ([id, batch]) => {
+                const first = batch[0];
+                const Icon =
+                  first.kind === "ORDER" ? Send : first.kind === "REMIND" ? BellRing : CircleAlert;
                 return (
-                  <div
-                    key={l.id}
-                    className="flex items-center gap-2 border-b border-line-soft py-2.5 last:border-0"
-                  >
-                    <span className="flex-1 text-[15px]">
-                      {formatQty(Math.round(l.quantity * 1000))} × {l.name}
-                      {l.modifiers.length ? (
-                        <span className="text-xs text-subtle"> · {modifierText(l)}</span>
-                      ) : null}
-                    </span>
-                    <span
+                  <li key={id}>
+                    <div
                       className={cn(
-                        "rounded-[7px] px-2 py-0.5 text-xs font-semibold",
-                        l.pendingWeight ? "bg-danger-50 text-danger-700" : st.cls,
+                        "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-ctl px-3 py-2",
+                        first.kind === "CANCEL"
+                          ? "bg-danger-50 text-danger-700"
+                          : first.kind === "REMIND"
+                            ? "bg-gold-50 text-gold-900"
+                            : "bg-brand-50 text-brand-800",
                       )}
                     >
-                      {l.pendingWeight ? "Chờ cân" : st.text}
-                    </span>
-                    {["SENT", "PREPARING"].includes(l.status) ? (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          void mutate(
-                            (o) =>
-                              apiFetch(`/api/orders/${o.id}/remind`, {
-                                body: { itemIds: [l.id, ...l.children.map((c) => c.id)] },
-                              }),
-                            {
-                              ok: "Đã gửi phiếu nhắc bếp",
-                            },
-                          ).then(() => reload())
-                        }
-                      >
-                        Nhắc lại
-                      </Button>
-                    ) : null}
-                  </div>
+                      <h3 className="flex items-center gap-2 text-sm font-semibold">
+                        <Icon size={16} aria-hidden />
+                        {!first.screenEnabled && first.kind === "ORDER"
+                          ? "Chốt món"
+                          : KIND[first.kind]}
+                        {first.kind === "ORDER" ? ` lần ${first.batch}` : ""}
+                      </h3>
+                      <span className="flex min-w-0 items-center gap-1 text-[13px] text-muted">
+                        <Clock3 size={16} className="shrink-0" aria-hidden />
+                        <time className="num" dateTime={first.createdAt}>
+                          {formatTime(first.createdAt)}
+                        </time>
+                        {first.staff && <span>· {first.staff}</span>}
+                      </span>
+                    </div>
+                    {first.fromOrder && (
+                      <p className="mt-2 text-[13px] text-muted">
+                        Ghép từ {first.tables || "đơn mang về"} · {first.fromOrder}
+                      </p>
+                    )}
+                    <ul className="divide-y divide-line-soft px-1">
+                      {batch.map((ticket) => (
+                        <TicketRow key={ticket.id} ticket={ticket} reload={reload} />
+                      ))}
+                    </ul>
+                  </li>
                 );
               })}
-            </div>
-          ) : null}
-        </div>
+            </ol>
+          </section>
+        )}
+        {sent.length > 0 && (
+          <section
+            aria-label="Trạng thái món"
+            className={cn(
+              "min-w-0",
+              split && "border-t border-line pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-5",
+            )}
+          >
+            <h3 className="flex min-h-9 items-center gap-2 rounded-ctl bg-sunk px-3 py-2 text-sm font-semibold text-ink-2">
+              <ListChecks size={16} aria-hidden />
+              Trạng thái món
+            </h3>
+            <ul className="divide-y divide-line-soft px-1">
+              {sent.map((line) => (
+                <StatusRow key={line.id} line={line} reload={reload} />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

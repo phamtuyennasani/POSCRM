@@ -2,7 +2,7 @@ import { formatDayKey, formatMoney } from "@/lib/format";
 import { WEEKDAY_SHORT, weekdayOf } from "@/modules/reports/ops-shared";
 import { BarChart } from "./bar-chart";
 
-// Doanh thu 14 ngày bán hàng (1B.5.4), hôm nay là cột nhạt vì còn đang bán.
+// Doanh thu 14 ngày bán hàng (1B.5.4), hôm nay là cột xanh vì còn đang bán.
 
 export function RevenueBars({
   data,
@@ -23,25 +23,27 @@ export function RevenueBars({
         }))}
       />
       {/* Bảng số liệu cho trình đọc màn hình và khi in */}
-      <table className="sr-only">
-        <caption>Doanh thu 14 ngày bán hàng gần nhất</caption>
-        <thead>
-          <tr>
-            <th>Ngày</th>
-            <th>Doanh thu</th>
-            <th>Hóa đơn</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.day}>
-              <td>{formatDayKey(d.day)}</td>
-              <td>{formatMoney(d.revenue)}</td>
-              <td>{d.receipts}</td>
+      <div className="sr-only">
+        <table>
+          <caption>Doanh thu 14 ngày bán hàng gần nhất</caption>
+          <thead>
+            <tr>
+              <th>Ngày</th>
+              <th>Doanh thu</th>
+              <th>Hóa đơn</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.map((d) => (
+              <tr key={d.day}>
+                <td>{formatDayKey(d.day)}</td>
+                <td>{formatMoney(d.revenue)}</td>
+                <td>{d.receipts}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

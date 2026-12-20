@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, Search, X } from "lucide-react";
+import { ChevronLeft, Search, X } from "lucide-react";
+import { Input, Switch } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { matchesSearch } from "@/lib/text";
 import { apiFetch, errorMessage } from "@/lib/client/api";
@@ -26,23 +27,23 @@ import {
 
 type Station = { id: string; name: string };
 
-export function KitchenSettings({ stations }: { stations: Station[] }) {
-  const { prefs, loaded } = useKitchenPrefs();
+export function KitchenSettings({ stations, branchId }: { stations: Station[]; branchId: string }) {
+  const { prefs, loaded } = useKitchenPrefs(branchId);
   return (
-    <div className="flex min-h-screen flex-col bg-[#f2f0ea] text-ink">
-      <header className="flex flex-wrap items-center gap-3.5 bg-brand-950 px-5 py-2.5 text-white">
+    <div className="flex min-h-screen flex-col bg-page text-ink">
+      <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-line bg-white px-5 py-3">
         <Link
           href="/bep"
-          className="flex h-10 items-center gap-2 rounded-[10px] bg-white/10 pr-3.5 pl-2.5 text-sm font-semibold"
+          className="flex h-10 items-center gap-2 rounded-ctl border border-line-2 pr-3 pl-2 hover:bg-soft text-sm font-semibold"
         >
           <ChevronLeft size={16} /> Màn hình bếp
         </Link>
         <h1 className="text-lg font-bold">Cài đặt màn hình bếp</h1>
-        <span className="ml-auto rounded-full bg-white/10 px-3 py-1.5 text-sm text-[#dcebe3]">
+        <span className="ml-auto rounded-lg bg-soft px-3 py-2 text-sm text-muted">
           Thiết bị: {prefs.name || "Chưa đặt tên"}
         </span>
       </header>
-      {loaded ? <Form initial={prefs} stations={stations} /> : null}
+      {loaded ? <Form initial={prefs} stations={stations} branchId={branchId} /> : null}
     </div>
   );
 }
@@ -81,32 +82,6 @@ function Row({ label, hint, children }: { label: ReactNode; hint?: string; child
       </div>
       {children}
     </div>
-  );
-}
-
-function Switch({
-  on,
-  label,
-  onChange,
-}: {
-  on: boolean;
-  label: string;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={cn(
-        "flex h-[30px] w-[52px] rounded-full p-[3px]",
-        on ? "justify-end bg-brand-700" : "justify-start bg-line-strong",
-      )}
-    >
-      <span className="h-6 w-6 rounded-full bg-white shadow" />
-    </button>
   );
 }
 
@@ -184,7 +159,15 @@ function Stepper({
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[] }) {
+function Form({
+  initial,
+  stations,
+  branchId,
+}: {
+  initial: KitchenPrefs;
+  stations: Station[];
+  branchId: string;
+}) {
   const [d, setD] = useState<KitchenPrefs>(initial);
   const [saved, setSaved] = useState("");
   const set = (patch: Partial<KitchenPrefs>) => {
@@ -205,7 +188,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
   function save() {
     if (noZone) return;
     const all = stations.every((st) => picked.includes(st.id));
-    saveKitchenPrefs({
+    saveKitchenPrefs(branchId, {
       ...d,
       zones: all ? [] : stations.filter((st) => picked.includes(st.id)).map((st) => st.id),
     });
@@ -218,12 +201,13 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
         <div className="flex min-w-0 flex-[1_1_30rem] flex-col gap-4.5">
           <Card title="Thiết bị này">
             <Row label="Tên màn hình" hint="Hiện ở đầu màn bếp, để biết màn nào đặt ở khu nào">
-              <input
+              <Input
+                aria-label="Tên màn hình"
                 value={d.name}
                 maxLength={40}
                 placeholder="Ví dụ: Màn bếp nóng 1"
                 onChange={(e) => set({ name: e.target.value })}
-                className="h-11 flex-[1_1_14rem] rounded-[12px] border border-line-2 px-3 text-base"
+                className="h-11 w-auto min-w-0 flex-[1_1_14rem] text-base"
               />
             </Row>
             <Row
@@ -252,7 +236,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               hint="Không tự tắt trong cả ca (trình duyệt cần hỗ trợ)"
             >
               <Switch
-                on={d.awake}
+                checked={d.awake}
                 label="Giữ màn hình luôn sáng"
                 onChange={(awake) => set({ awake })}
               />
@@ -264,32 +248,16 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
             note="Món thuộc khu không chọn sẽ không hiện ở màn này. Chọn tất cả thì khu mới thêm sau cũng hiện."
           >
             <div className="flex flex-col gap-2">
-              {stations.map((s) => {
-                const on = picked.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => flipZone(s.id)}
-                    className={cn(
-                      "flex items-center gap-3 rounded-[14px] border-[1.5px] px-3.5 py-3 text-left",
-                      on ? "border-brand-700 bg-brand-50" : "border-line-2 bg-white",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-6 w-6 items-center justify-center rounded-[7px] border-2 text-white",
-                        on ? "border-brand-700 bg-brand-700" : "border-line-strong bg-white",
-                      )}
-                    >
-                      {on ? <Check size={14} /> : null}
-                    </span>
-                    <span className="text-base font-semibold">{s.name}</span>
-                  </button>
-                );
-              })}
+              {stations.map((s) => (
+                <label className="choice-row text-base font-semibold" key={s.id}>
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(s.id)}
+                    onChange={() => flipZone(s.id)}
+                  />
+                  {s.name}
+                </label>
+              ))}
               {stations.length === 0 ? (
                 <p className="text-sm text-subtle">
                   Quán chưa có khu chế biến. Thêm ở Quản lý → Khu chế biến.
@@ -341,7 +309,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               />
             </Row>
             <div className="flex overflow-hidden rounded-[12px] text-sm font-bold">
-              <span className="num flex-1 bg-[#0e7a57] px-3 py-2.5 text-white">
+              <span className="num flex-1 bg-brand-700 px-3 py-2.5 text-white">
                 00:00 – {pad(d.yellow - 1)}:59 · Đúng giờ
               </span>
               <span className="num flex-1 bg-warn-500 px-3 py-2.5">
@@ -361,7 +329,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               hint="Thẻ phiếu mới viền vàng tới khi bấm xem"
             >
               <Switch
-                on={d.bell}
+                checked={d.bell}
                 label="Chuông khi có phiếu mới"
                 onChange={(bell) => set({ bell })}
               />
@@ -407,7 +375,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               hint="Ví dụ “Bàn 10 ghép vào Bàn 9”, món đang làm giữ nguyên"
             >
               <Switch
-                on={d.notices}
+                checked={d.notices}
                 label="Báo chuyển bàn, ghép bàn"
                 onChange={(notices) => set({ notices })}
               />
@@ -417,7 +385,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               hint="Món được nhắc đẩy lên đầu khi xem theo ưu tiên"
             >
               <Switch
-                on={d.remind}
+                checked={d.remind}
                 label="Báo khi thu ngân nhắc món"
                 onChange={(remind) => set({ remind })}
               />
@@ -444,7 +412,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
               hint="Tắt nếu bếp không theo dõi món đã xong chờ mang ra"
             >
               <Switch
-                on={d.ready}
+                checked={d.ready}
                 label="Hiện cột Chờ mang ra"
                 onChange={(ready) => set({ ready })}
               />
@@ -476,7 +444,7 @@ function Form({ initial, stations }: { initial: KitchenPrefs; stations: Station[
           type="button"
           onClick={save}
           disabled={noZone}
-          className="h-12 rounded-[12px] bg-brand-700 px-5.5 text-base font-bold text-white disabled:opacity-45"
+          className="h-12 rounded-[12px] bg-brand-700 px-5 text-base font-bold text-white disabled:opacity-45"
         >
           Lưu cài đặt
         </button>
@@ -526,7 +494,7 @@ function HiddenItems() {
   return (
     <Card
       title="Ẩn món khỏi màn bếp"
-      note="Món không cần chế biến như bia lon, nước suối, khăn lạnh. Vẫn tính tiền, vẫn in phiếu nếu gán khu chế biến, chỉ không hiện trên màn bếp."
+      note="Dùng cho nước đóng chai, bia lon, khăn lạnh. Khi gửi món, thu ngân thấy “Chờ mang ra” trong mục “Lấy trực tiếp”. Món vẫn tính tiền. Phiếu chỉ in khi quán bật in phiếu bếp và khu đã gán máy in."
       badge={
         <span className="rounded-full bg-gold-50 px-2.5 py-1 text-xs font-semibold text-gold-900">
           Cần PIN quản lý · áp dụng mọi màn

@@ -11,6 +11,7 @@ export interface KitchenCtx {
   /** Phiếu mới chưa bấm xem */
   fresh: Set<string>;
   busy: boolean;
+  kitchenPrint: boolean;
   act: (action: KitchenAction, itemIds: string[], quantity?: number) => Promise<void>;
   weigh: (item: KitchenItem, value: string) => Promise<boolean>;
   stationName: (id: string) => string;

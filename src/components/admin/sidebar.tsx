@@ -1,4 +1,5 @@
 "use client";
+import { useKitchenScreen } from "@/components/kitchen/use-kitchen-screen";
 import { BranchPicker } from "@/components/extensions/switcher";
 
 import Link from "next/link";
@@ -14,6 +15,8 @@ import {
   Wallet,
   UserRound,
   BarChart3,
+  ChefHat,
+  Monitor,
   Settings,
   ChevronRight,
   LogOut,
@@ -26,8 +29,8 @@ import { LogoMark } from "@/components/ui/logo";
 import { cn } from "@/lib/cn";
 import { initials } from "@/lib/text";
 import { apiFetch } from "@/lib/client/api";
-import { lockScreen } from "@/components/auth/idle-lock";
-import { P } from "@/modules/auth/permissions";
+import { lockScreen, signOut } from "@/components/auth/idle-lock";
+import { isAdmin, P } from "@/modules/auth/permissions";
 
 const ICONS: Record<NavGroup["icon"], typeof LayoutGrid> = {
   dashboard: LayoutGrid,
@@ -46,11 +49,14 @@ export function AdminSidebar({
   user,
   grants,
   canPos,
+  kitchenScreenEnabled,
 }: {
   user: { name: string; roleName: string; roleCode?: string | null };
   grants: Record<string, string>;
   canPos: boolean;
+  kitchenScreenEnabled: boolean;
 }) {
+  const screenEnabled = useKitchenScreen(kitchenScreenEnabled);
   const path = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   // Mục khớp dài nhất: /quan-ly/bao-cao/ban-hang chỉ sáng "Bán hàng theo kỳ", không sáng mục cha
@@ -64,16 +70,15 @@ export function AdminSidebar({
   );
 
   async function logout() {
-    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    window.location.replace("/dang-nhap"); // tải lại hẳn trang để xóa dữ liệu của người trước
+    await signOut(); // tải lại hẳn trang để xóa dữ liệu của người trước
   }
 
   const nav = (
     <nav
       aria-label="Menu quản lý"
-      className="flex h-full flex-col gap-0.5 overflow-y-auto px-3 py-[18px] [&>*]:shrink-0"
+      className="flex thin-scroll h-full flex-col gap-1 overflow-y-auto px-3 py-4 [&>*]:shrink-0"
     >
-      <div className="flex items-center gap-2.5 px-2 pb-3.5">
+      <div className="flex items-center gap-3 px-2 pb-4 mb-2 border-b border-line">
         <LogoMark dark />
         <div className="leading-tight">
           <div className="text-base font-bold">PosCRM</div>
@@ -88,13 +93,13 @@ export function AdminSidebar({
           return disabled ? (
             <div
               key={g.key}
-              className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[15px] text-ghost"
+              className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-ghost"
               title={g.phase ? `Làm ở ${g.phase}` : undefined}
             >
               <Icon size={18} strokeWidth={1.8} />
               {g.label}
               {g.phase ? (
-                <span className="ml-auto rounded-[6px] bg-sunk-2 px-1.5 text-[11px] font-semibold text-faint">
+                <span className="ml-auto rounded-[6px] bg-sunk-2 px-1.5 text-xs font-semibold text-faint">
                   {g.phase}
                 </span>
               ) : null}
@@ -103,10 +108,11 @@ export function AdminSidebar({
             <Link
               key={g.key}
               href={g.href!}
+              aria-current={active ? "page" : undefined}
               onClick={() => setMobileOpen(false)}
               className={cn(
-                "flex h-10 items-center gap-3 rounded-[10px] px-3 text-[15px] font-medium",
-                active ? "bg-brand-950 text-white" : "text-ink hover:bg-sunk",
+                "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium",
+                active ? "bg-brand-100 font-semibold text-brand-800" : "text-ink-2 hover:bg-sunk",
               )}
             >
               <Icon size={18} strokeWidth={1.8} />
@@ -122,7 +128,7 @@ export function AdminSidebar({
               onClick={() => setOpen((o) => ({ ...o, [g.key]: !isOpen }))}
               aria-expanded={isOpen}
               className={cn(
-                "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] font-medium hover:bg-sunk",
+                "flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium hover:bg-sunk",
                 groupActive ? "font-semibold text-brand-950" : "text-ink",
               )}
             >
@@ -135,11 +141,11 @@ export function AdminSidebar({
               />
             </button>
             {isOpen ? (
-              <div className="my-1 ml-[22px] flex flex-col gap-0.5 border-l border-line pl-2">
+              <div className="my-1 ml-5 flex flex-col gap-0.5 border-l border-line pl-2">
                 {g.children.map((c) => {
                   const allowed =
                     c.ready &&
-                    (!c.owner || user.roleCode === "OWNER") &&
+                    (!c.owner || isAdmin(user.roleCode ?? null)) &&
                     (!c.finance || grants[P.REPORT] === "ALL") &&
                     (!c.full || grants[c.permission] === "ALL") &&
                     (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));
@@ -148,11 +154,12 @@ export function AdminSidebar({
                     <Link
                       key={c.href}
                       href={c.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setMobileOpen(false)}
                       className={cn(
-                        "flex min-h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-sm leading-tight",
+                        "flex min-h-9 items-center gap-2 rounded-lg px-3 py-1 text-sm leading-tight",
                         active
-                          ? "bg-brand-950 font-semibold text-white"
+                          ? "bg-brand-100 font-semibold text-brand-800"
                           : "text-ink-2 hover:bg-sunk",
                       )}
                     >
@@ -162,11 +169,11 @@ export function AdminSidebar({
                   ) : (
                     <div
                       key={c.href}
-                      className="flex min-h-[34px] items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-sm leading-tight text-ghost"
+                      className="flex min-h-9 items-center gap-2 rounded-lg px-3 py-1 text-sm leading-tight text-ghost"
                     >
                       {c.label}
                       {c.phase ? (
-                        <span className="ml-auto rounded-[6px] bg-sunk-2 px-1.5 text-[11px] font-semibold text-faint">
+                        <span className="ml-auto rounded-[6px] bg-sunk-2 px-1.5 text-xs font-semibold text-faint">
                           {c.phase}
                         </span>
                       ) : null}
@@ -178,26 +185,26 @@ export function AdminSidebar({
           </div>
         );
       })}
-      <div className="mt-auto flex flex-col gap-3 pt-6">
-        <BranchPicker />
+      <div className="mt-auto flex flex-col gap-2 pt-6">
+        {isAdmin(user.roleCode ?? null) && <BranchPicker />}
         {canPos ? (
           <Link
             href="/thu-ngan"
-            className="flex h-[42px] items-center justify-center rounded-[12px] border border-gold-100 bg-gold-50 text-sm font-bold text-gold-900"
+            className="flex h-11 items-center justify-center gap-2 rounded-ctl border border-brand-700 bg-brand-700 text-sm font-semibold text-white hover:bg-brand-800"
           >
-            Mở màn thu ngân
+            <Monitor size={16} /> Mở màn thu ngân
           </Link>
         ) : null}
-        {grants[P.KITCHEN] ? (
+        {grants[P.KITCHEN] && screenEnabled ? (
           <Link
             href="/bep"
-            className="flex h-[42px] items-center justify-center rounded-[12px] border border-line-2 bg-white text-sm font-bold text-ink hover:bg-sunk"
+            className="flex h-11 items-center justify-center gap-2 rounded-ctl border border-line-2 bg-white text-sm font-bold text-ink hover:bg-sunk"
           >
-            Mở màn bếp
+            <ChefHat size={16} /> Mở màn bếp
           </Link>
         ) : null}
-        <div className="flex items-center gap-2.5 px-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-600 text-sm font-bold text-white">
+        <div className="flex items-center gap-2 mt-2 border-t border-line px-1 pt-4">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sunk-2 text-sm font-semibold text-ink-2">
             {initials(user.name, 1)}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
@@ -227,10 +234,10 @@ export function AdminSidebar({
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-line bg-white lg:block print:hidden">
+      <aside className="sticky top-0 hidden h-dvh w-[240px] xl:w-[252px] shrink-0 border-r border-line bg-white lg:block print:hidden">
         {nav}
       </aside>
-      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-2.5 lg:hidden print:hidden">
+      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-2 lg:hidden print:hidden">
         <button
           aria-label="Mở menu"
           onClick={() => setMobileOpen(true)}
@@ -280,7 +287,7 @@ function NavBadge({ url, path }: { url: string; path: string }) {
   if (!count) return null;
   return (
     <span
-      className="num ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-50 px-1.5 text-[11px] font-bold text-danger-700"
+      className="num ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-50 px-1.5 text-xs font-bold text-danger-700"
       title="Số sự việc của hôm nay"
     >
       {count > 99 ? "99+" : count}

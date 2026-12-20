@@ -13,7 +13,7 @@ export interface Bar {
   value: number;
   note: ReactNode; // dòng phụ trong khung chú thích
   label: string; // đọc cho trình đọc màn hình
-  partial?: boolean; // chưa xong (hôm nay đang bán): cột nhạt
+  partial?: boolean; // chưa xong (hôm nay đang bán): cột xanh
 }
 
 /** Bước lưới tròn số: 1, 2, 5 × 10^n. */
@@ -39,10 +39,11 @@ export function BarChart({ data }: { data: Bar[] }) {
   const peak = data.reduce((best, d, i) => (d.value > data[best].value ? i : best), 0);
   // Nhiều cột thì cách vài cột mới ghi nhãn, luôn giữ nhãn cột cuối
   const every = Math.ceil(data.length / 16);
-  const PLOT = 180;
+  const PLOT = 224;
+  const current = data.findIndex((d) => d.partial);
 
   return (
-    <div className="relative" style={{ height: PLOT + 28 }}>
+    <div className="relative" style={{ height: PLOT + 32 }}>
       {/* Lưới ngang mảnh, nhãn trục bên trái */}
       <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: PLOT }}>
         {ticks.map((t) => (
@@ -51,7 +52,7 @@ export function BarChart({ data }: { data: Bar[] }) {
             className="absolute inset-x-0 flex items-center gap-2"
             style={{ top: PLOT - (t / top) * PLOT }}
           >
-            <span className="num w-9 -translate-y-1/2 text-right text-[11px] text-subtle">
+            <span className="num w-11 -translate-y-1/2 text-right text-xs text-subtle">
               {short(t)}
             </span>
             <span
@@ -60,7 +61,7 @@ export function BarChart({ data }: { data: Bar[] }) {
           </div>
         ))}
       </div>
-      <div className="absolute inset-y-0 right-0 left-11 flex gap-[2px]">
+      <div className="absolute inset-y-0 right-0 left-13 flex gap-0.5">
         {data.map((d, i) => {
           const h = d.value ? Math.max(2, Math.round((d.value / top) * PLOT)) : 0;
           const on = hover === i;
@@ -69,7 +70,7 @@ export function BarChart({ data }: { data: Bar[] }) {
             <button
               key={d.key}
               type="button"
-              className="group relative flex min-w-0 flex-1 flex-col items-center outline-none"
+              className="group relative flex min-w-0 flex-1 flex-col items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(i)}
@@ -98,7 +99,10 @@ export function BarChart({ data }: { data: Bar[] }) {
                 ) : null}
                 {(i === peak || d.partial) && !on && d.value ? (
                   <span
-                    className="num absolute text-[11px] font-semibold text-ink"
+                    className={cn(
+                      "num absolute text-xs font-semibold whitespace-nowrap text-ink",
+                      i === data.length - 1 && "max-md:right-0",
+                    )}
                     style={{ bottom: h + 4 }}
                   >
                     {short(d.value)}
@@ -106,20 +110,21 @@ export function BarChart({ data }: { data: Bar[] }) {
                 ) : null}
                 <div
                   className={cn(
-                    "absolute bottom-0 w-full max-w-[24px] rounded-t-[4px] transition-colors",
-                    d.partial
-                      ? "bg-brand-600/35"
-                      : on
-                        ? "bg-brand-800"
-                        : "bg-brand-600 group-focus-visible:bg-brand-800",
+                    "absolute bottom-0 w-[72%] max-w-9 rounded-t-[4px] transition-colors",
+                    on
+                      ? "bg-brand-800"
+                      : (current >= 0 ? d.partial : i === peak)
+                        ? "bg-brand-700"
+                        : "bg-line-strong",
                   )}
                   style={{ height: h }}
                 />
               </div>
               <span
                 className={cn(
-                  "num mt-1.5 text-[11px] whitespace-nowrap",
-                  d.partial ? "font-semibold text-ink" : "text-subtle",
+                  "num mt-2 text-xs whitespace-nowrap",
+                  i === data.length - 1 && "max-md:self-end",
+                  d.partial ? "font-semibold text-brand-800" : "text-subtle",
                   // Màn hẹp thưa thêm một nửa để chữ không chồng nhau
                   fromEnd % every !== 0
                     ? "invisible"

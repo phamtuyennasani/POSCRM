@@ -45,8 +45,11 @@ const KEY = "poscrm_kitchen_prefs";
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; value: KitchenPrefs } | null = null;
 
-function read(): KitchenPrefs {
-  const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(KEY);
+function read(branchId: string): KitchenPrefs {
+  const raw =
+    typeof localStorage === "undefined"
+      ? null
+      : (localStorage.getItem(KEY + ":" + branchId) ?? localStorage.getItem(KEY));
   if (cache && cache.raw === raw) return cache.value;
   let value = KITCHEN_DEFAULTS;
   try {
@@ -67,14 +70,18 @@ function subscribe(cb: () => void) {
   };
 }
 
-export function saveKitchenPrefs(next: KitchenPrefs) {
-  localStorage.setItem(KEY, JSON.stringify(next));
+export function saveKitchenPrefs(branchId: string, next: KitchenPrefs) {
+  localStorage.setItem(KEY + ":" + branchId, JSON.stringify(next));
   listeners.forEach((l) => l());
 }
 
 /** Đọc cài đặt; `ready` false khi đang dựng trên máy chủ (chưa đọc được trình duyệt). */
-export function useKitchenPrefs(): { prefs: KitchenPrefs; loaded: boolean } {
-  const value = useSyncExternalStore(subscribe, read, () => null);
+export function useKitchenPrefs(branchId: string): { prefs: KitchenPrefs; loaded: boolean } {
+  const value = useSyncExternalStore(
+    subscribe,
+    () => read(branchId),
+    () => null,
+  );
   return { prefs: value ?? KITCHEN_DEFAULTS, loaded: value !== null };
 }
 

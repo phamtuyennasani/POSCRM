@@ -27,7 +27,7 @@ async function loadShift(branchId: string, canPay: boolean) {
 
 // Màn thu ngân (1A.5): dựng sẵn thực đơn, sơ đồ bàn; sau đó mọi thao tác đi qua API.
 export default async function PosPage() {
-  const me = await pageUserWith(P.ORDER);
+  const me = await pageUserWith(P.ORDER, "pos");
   const [catalog, floor, setup, idle, shift] = await Promise.all([
     getCatalog(me.branchId),
     getFloor(me.branchId),
@@ -39,7 +39,15 @@ export default async function PosPage() {
     <ApprovalProvider>
       <IdleLock minutes={idle} />
       <PosApp
-        me={{ id: me.userId, name: me.displayName, roleName: me.roleName, grants: me.grants }}
+        me={{
+          id: me.userId,
+          name: me.displayName,
+          branchName: me.branchName,
+          roleName: me.roleName,
+          dutyManager: me.dutyManager,
+          roleCode: me.roleCode,
+          grants: me.grants,
+        }}
         catalog={catalog}
         floor={floor}
         setup={setup}

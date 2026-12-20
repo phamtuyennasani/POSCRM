@@ -4,6 +4,7 @@
 // Lệnh tự kiểm tra file trọn vẹn, tự tạo cơ sở dữ liệu nếu chưa có, và nếu ghi đè cơ sở dữ liệu
 // chính thì tự sao lưu dữ liệu đang có trước.
 import "dotenv/config";
+import { databaseUrl } from "../src/lib/db-config";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { dbParts, listBackups, restoreFromBackup } from "../src/modules/system/backup-core";
@@ -13,8 +14,7 @@ function kb(bytes: number) {
 }
 
 async function main() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("Thiếu DATABASE_URL trong .env");
+  const url = databaseUrl();
   const backupDir = path.resolve(process.env.BACKUP_DIR ?? "./backups");
   const args = process.argv.slice(2).filter((a) => a !== "--");
   const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--db");

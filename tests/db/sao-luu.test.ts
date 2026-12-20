@@ -166,6 +166,31 @@ describe("T1B.25 sao lưu tự động", () => {
     expect(s.lastOkFile).toBe(result.file);
   });
 
+  it("chạy lại đúng việc bị thiếu mysqldump sau khi sửa MYSQL_BIN_DIR", async () => {
+    const job = await newBackupJob("dem");
+    vi.stubEnv("MYSQL_BIN_DIR", path.join(root, "thieu-mysqldump"));
+    try {
+      const failed = await drain(job.id);
+      expect(failed).toMatchObject({ status: "FAILED", attempts: job.maxAttempts });
+      expect(failed.lastError).toMatch(/Không tìm thấy mysqldump.*MYSQL_BIN_DIR/);
+      expect((await readdir(localDir)).some((name) => name.endsWith(".tmp.gz"))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    await retryJob(job.id);
+    const done = await drain(job.id);
+    expect(done).toMatchObject({
+      id: job.id,
+      status: "DONE",
+      attempts: job.maxAttempts + 1,
+      lastError: null,
+    });
+    const { file } = done.result as { file: string };
+    await verifyBackup(path.join(localDir, file));
+    expect((await backupStatus(branchId)).alerts).toEqual([]);
+  });
+
   it("chép ra ổ cứng ngoài và giữ đúng số bản ở đó", async () => {
     await saveBackupSettings(actor, { externalDir: extDir, keep: 7, afterShiftClose: true });
     const job = await drain((await newBackupJob("thu-cong")).id);

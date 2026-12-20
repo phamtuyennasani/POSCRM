@@ -1,5 +1,6 @@
 import { automatic, header } from "@/modules/inventory/ledger";
 import "server-only";
+import { walletFeatures, requireWalletAction } from "./wallet-config";
 import { METHOD_KIND_LABEL } from "@/modules/reports/shared";
 import { z } from "zod";
 import { prisma, type Tx } from "@/lib/db";
@@ -11,7 +12,7 @@ import { formatDocCode, nextSequence } from "@/modules/sequences/sequences";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { runIdempotent } from "@/modules/system/idempotency";
 import type { Order, Payment } from "@/generated/prisma/client";
-import { lockCustomer, member, policy, id, money } from "./profiles";
+import { lockCustomer, member, policy, id, money, walletCards } from "./profiles";
 
 export const adjustSchema = z.object({
   kind: z.enum(["POINTS", "DEBT"]),
@@ -76,31 +77,25 @@ export async function voucher(
 }
 export async function accountInfo(branchId: string, customerId: string) {
   const c = await member(prisma, branchId, customerId);
+  const features = walletFeatures();
   const [p, cards] = await Promise.all([
     policy(prisma, branchId),
-    prisma.prepaidCard.findMany({
-      where: c.walletId
-        ? { customer: { walletId: c.walletId, deletedAt: null } }
-        : { branchId, customerId },
-      include: { movements: { select: { amount: true } } },
-    }),
+    features.prepaid ? walletCards(c) : [],
   ]);
   return {
     name: c.name,
     points: c.points,
-    debt: c.debt,
+    pointsToRecover: c.pointsToRecover,
+    debt: features.debt ? c.debt : 0,
     limit: p.debtEnabled ? c.debtLimit : 0,
     tier: c.tier,
     policy: p,
-    cards: cards.map((card) => ({
-      id: card.id,
-      code: card.code,
-      balance: card.movements.reduce((s, m) => s + m.amount, 0),
-    })),
+    cards,
   };
 }
 export function adjust(actor: AuditActor, input: z.infer<typeof adjustSchema>, key: string | null) {
   return runIdempotent(key, actor, "crm.adjust", input, async (tx) => {
+    requireWalletAction(input.kind);
     const { branchId } = actor,
       { customerId, amount, reason, kind } = input;
     await lockCustomer(tx, branchId, customerId);
@@ -132,6 +127,7 @@ export function cashMovement(
   key: string | null,
 ) {
   return runIdempotent(key, actor, "crm.cash", input, async (tx) => {
+    requireWalletAction(input.kind);
     const { branchId } = actor,
       { customerId, kind, amount, code } = input;
     const shift = await requireShift(tx, branchId);
@@ -190,6 +186,7 @@ export function cashMovement(
   });
 }
 export async function tenderMethod(tx: Tx, order: Order, input: Tender) {
+  requireWalletAction(input.kind);
   if (!order.customerId || order.appOrderCode)
     throw ruleViolation("Cần gắn khách vào đơn tại quán hoặc mang về");
   const { kind } = input,

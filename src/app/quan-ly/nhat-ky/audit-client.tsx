@@ -1,5 +1,6 @@
 "use client";
 
+import { Grid } from "@/components/admin/data-table";
 import { useCallback, useEffect, useState } from "react";
 import { Search, Download } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
@@ -160,48 +161,47 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
             Chỉ thao tác nhạy cảm
           </button>
         </div>
-        <div className="mt-3 overflow-x-auto px-5 pb-5">
-          <table className="w-full min-w-[960px] text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
-                <th className="py-2.5 font-semibold">Giờ</th>
-                <th className="font-semibold">Người</th>
-                <th className="font-semibold">Thiết bị</th>
-                <th className="font-semibold">Thao tác</th>
-                <th className="font-semibold">Đối tượng</th>
-                <th className="font-semibold">Trước</th>
-                <th className="font-semibold">Sau</th>
-                <th className="font-semibold">Lý do, người duyệt</th>
+        <div className="mt-3 min-w-0 pb-4">
+          <Grid
+            labels={[
+              "Giờ",
+              "Người",
+              "Thiết bị",
+              "Thao tác",
+              "Đối tượng",
+              "Trước",
+              "Sau",
+              "Lý do, người duyệt",
+            ]}
+          >
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line-soft align-top last:border-0">
+                <td className="num py-3 whitespace-nowrap">
+                  {formatTime(r.createdAt)}
+                  {range !== "today" ? (
+                    <span className="block text-xs text-subtle">
+                      {formatShortDate(r.createdAt)}
+                    </span>
+                  ) : null}
+                </td>
+                <td className="py-3 font-semibold">{r.userName ?? "—"}</td>
+                <td className="py-3 text-subtle">{r.deviceName ?? "—"}</td>
+                <td className={cn("py-3", r.sensitive && "font-medium text-danger-700")}>
+                  {actionLabel(r.action)}
+                </td>
+                <td className="py-3">{r.entityLabel ?? r.entityId ?? "—"}</td>
+                <td className="sm:max-w-[220px] wrap-anywhere py-3 text-subtle">
+                  {describeValue(r.before)}
+                </td>
+                <td className="sm:max-w-[220px] wrap-anywhere py-3">{describeValue(r.after)}</td>
+                <td className="py-3 text-subtle">
+                  {[r.reason, r.approvedByName ? `${r.approvedByName} duyệt bằng PIN` : null]
+                    .filter(Boolean)
+                    .join(" · ") || ""}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-line-soft align-top last:border-0">
-                  <td className="num py-3 whitespace-nowrap">
-                    {formatTime(r.createdAt)}
-                    {range !== "today" ? (
-                      <span className="block text-xs text-subtle">
-                        {formatShortDate(r.createdAt)}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-3 font-semibold">{r.userName ?? "—"}</td>
-                  <td className="py-3 text-subtle">{r.deviceName ?? "—"}</td>
-                  <td className={cn("py-3", r.sensitive && "font-medium text-danger-700")}>
-                    {actionLabel(r.action)}
-                  </td>
-                  <td className="py-3">{r.entityLabel ?? r.entityId ?? "—"}</td>
-                  <td className="max-w-[220px] py-3 text-subtle">{describeValue(r.before)}</td>
-                  <td className="max-w-[220px] py-3">{describeValue(r.after)}</td>
-                  <td className="py-3 text-subtle">
-                    {[r.reason, r.approvedByName ? `${r.approvedByName} duyệt bằng PIN` : null]
-                      .filter(Boolean)
-                      .join(" · ") || ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Grid>
           {!loading && rows.length === 0 ? (
             <Empty title="Không có thao tác nào trong khoảng này" />
           ) : null}

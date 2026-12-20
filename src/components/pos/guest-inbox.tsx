@@ -1,7 +1,8 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 import { BranchPicker } from "@/components/extensions/switcher";
 import { OnlineInbox } from "@/components/extensions/online";
-import { P } from "@/modules/auth/permissions";
+import { isAdmin, P } from "@/modules/auth/permissions";
 import { useEffect, useRef, useState } from "react";
 import { QrCode } from "lucide-react";
 import { useApi } from "@/lib/client/use-api";
@@ -16,7 +17,8 @@ import { usePos } from "./pos-app";
 import type { desk } from "@/modules/guest/desk";
 const url = "/api/guest-desk";
 export function GuestInbox() {
-  const { floor, can } = usePos();
+  const ask = useConfirm();
+  const { floor, can, kitchenScreen, me } = usePos();
   const { data, reload, error } = useApi<Awaited<ReturnType<typeof desk>>>(url, [
     "tables.changed",
     "credit.changed",
@@ -75,7 +77,7 @@ export function GuestInbox() {
   }
   return (
     <>
-      <BranchPicker compact />
+      {isAdmin(me.roleCode) && <BranchPicker compact />}
       {can(P.ORDER) && <OnlineInbox />}
       <button
         type="button"
@@ -84,7 +86,7 @@ export function GuestInbox() {
           set(true);
           reload();
         }}
-        className="relative flex size-10 shrink-0 items-center justify-center rounded-xl hover:bg-white/10"
+        className="relative flex size-10 shrink-0 items-center justify-center rounded-ctl text-ink-2 hover:bg-sunk"
       >
         <QrCode size={21} />
         {!!count && (
@@ -145,7 +147,11 @@ export function GuestInbox() {
                   </div>
                 ))}
                 <Button type="submit" variant="primary" disabled={busy}>
-                  {r.kind === "ORDER" ? "Xác nhận và gửi bếp" : "Đã xử lý"}
+                  {r.kind === "ORDER"
+                    ? kitchenScreen
+                      ? "Xác nhận và gửi bếp"
+                      : "Xác nhận và chốt món"
+                    : "Đã xử lý"}
                 </Button>
               </form>
             ))}
@@ -182,8 +188,15 @@ export function GuestInbox() {
                   </Button>
                   <Button
                     variant="danger"
-                    onClick={() => {
-                      if (confirm("Từ chối yêu cầu đặt bàn?"))
+                    onClick={async () => {
+                      if (
+                        await ask({
+                          title: "Từ chối đặt bàn?",
+                          message: `${b.name} · ${b.guests} người · ${new Date(b.startAt).toLocaleString("vi-VN")}`,
+                          action: "Từ chối",
+                          danger: true,
+                        })
+                      )
                         void send({ op: "booking", id: b.id, tableId: null });
                     }}
                   >
@@ -199,10 +212,16 @@ export function GuestInbox() {
               <form
                 key={c.id}
                 className="space-y-2 rounded-xl border border-line p-4"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   const orderId = new FormData(e.currentTarget).get("order");
-                  if (confirm("Ghi thu " + formatVnd(c.amount) + " và hoàn tất đơn đã chọn?"))
+                  if (
+                    await ask({
+                      title: "Xác nhận ghi thu?",
+                      message: `Ghi thu ${formatVnd(c.amount)} và hoàn tất đơn ${floor.orders.find((o) => o.id === orderId)?.code ?? "đã chọn"}.`,
+                      action: "Xác nhận thu",
+                    })
+                  )
                     void send({ op: "credit", id: c.id, orderId });
                 }}
               >
@@ -224,7 +243,7 @@ export function GuestInbox() {
                     >
                       <option value="">Chọn đơn đúng số tiền</option>
                       {floor.orders
-                        .filter((o) => !o.appOrderCode && o.total - o.paidTotal === c.amount)
+                        .filter((o) => !o.appOrderCode && o.amountDue === c.amount)
                         .map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.code} · {formatVnd(c.amount)}

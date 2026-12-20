@@ -168,7 +168,12 @@ model Session {
   user   User   @relation(fields: [userId], references: [id])
   branch Branch @relation(fields: [branchId], references: [id])
 
+  // userId vẫn là Quản lý đã đăng nhập. Không tự gỡ người trực khi tài khoản bị xóa.
+  dutyCashierId String?   @map("duty_cashier_id") @db.Char(26)
+  dutyLockedAt  DateTime? @map("duty_locked_at")
+
   @@index([userId])
+  @@index([dutyCashierId])
   @@map("sessions")
 }
 
@@ -706,7 +711,29 @@ enum ItemSource {
   QR
 }
 
+// Một yêu cầu đang chờ hoặc đã nhận trên mỗi đơn. Giữ lịch sử khi kết thúc.
+model PaymentRequest {
+  id            String    @id @default(ulid()) @db.Char(26)
+  branchId      String    @map("branch_id") @db.Char(26)
+  orderId       String    @map("order_id") @db.Char(26)
+  activeOrderId String?   @unique @map("active_order_id") @db.Char(26)
+  requestedBy   String    @map("requested_by") @db.Char(26)
+  method        String    @db.VarChar(10)
+  invoice       Boolean   @default(false)
+  status        String    @default("PENDING") @db.VarChar(16)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  acceptedAt    DateTime? @map("accepted_at")
+  acceptedBy    String?   @map("accepted_by") @db.Char(26)
+  closedAt      DateTime? @map("closed_at")
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, requestedBy, createdAt])
+  @@index([orderId])
+  @@map("payment_requests")
+}
+
 model Order {
+  paymentRequests PaymentRequest[]
   reservation     Reservation?
   usages          PromotionUsage[]
   benefits        Json?
@@ -2122,6 +2149,7 @@ model Employee {
   joined      String        @db.Char(10)
   leftOn      String?       @map("left_on") @db.Char(10)
   shifts      Schedule[]
+  devices     ClockDevice[]
   commissions Commission[]
   items       PayrollItem[]
 
@@ -2153,10 +2181,49 @@ model Schedule {
   staff      Employee   @relation(fields: [employeeId], references: [id])
   shift      WorkShift  @relation(fields: [shiftId], references: [id])
   sheet      Timesheet?
+  proofs     ClockProof[]
 
   @@unique([employeeId, day, shiftId])
   @@index([branchId, day])
   @@map("schedules")
+}
+
+// Mỗi trình duyệt có một khóa ký riêng. Ảnh nằm ngoài bảng công để không tải vào báo cáo.
+model ClockDevice {
+  id          String       @id @default(ulid()) @db.Char(26)
+  branchId    String       @map("branch_id") @db.Char(26)
+  employeeId  String       @map("employee_id") @db.Char(26)
+  employee    Employee     @relation(fields: [employeeId], references: [id])
+  fingerprint String       @db.Char(64)
+  state       String       @default("PENDING") @db.VarChar(12)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  proofs      ClockProof[]
+
+  @@unique([branchId, fingerprint])
+  @@index([branchId, employeeId, state])
+  @@map("clock_devices")
+}
+
+model ClockProof {
+  id         String      @id @default(ulid()) @db.Char(26)
+  branchId   String      @map("branch_id") @db.Char(26)
+  scheduleId String      @map("schedule_id") @db.Char(26)
+  schedule   Schedule    @relation(fields: [scheduleId], references: [id])
+  deviceId   String      @map("device_id") @db.Char(26)
+  device     ClockDevice @relation(fields: [deviceId], references: [id])
+  action     String      @db.VarChar(3)
+  qrSlot     Int         @map("qr_slot")
+  capturedAt DateTime    @default(now()) @map("captured_at")
+  expiresAt  DateTime    @map("expires_at")
+  photoHash  String?     @map("photo_hash") @db.Char(64)
+  photo      Bytes?      @db.MediumBlob
+
+  @@unique([scheduleId, action])
+  @@unique([deviceId, qrSlot])
+  @@unique([branchId, photoHash])
+  @@index([expiresAt])
+  @@map("clock_proofs")
 }
 
 model Timesheet {

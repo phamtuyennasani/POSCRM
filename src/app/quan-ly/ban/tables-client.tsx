@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Download, Upload, Users } from "lucide-react";
@@ -33,6 +34,7 @@ interface Table {
 
 // Khu vực và bàn (1A.2.2 đến 1A.2.4). Sơ đồ ở thu ngân là dạng lưới theo thứ tự ở đây.
 export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
+  const ask = useConfirm();
   const [areas, setAreas] = useState(props.areas);
   const [tables, setTables] = useState(props.tables);
   const [areaId, setAreaId] = useState(props.areas[0]?.id ?? "");
@@ -279,7 +281,7 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
           <div className="flex flex-col gap-4">
             <Field label="Tên khu vực" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={area.name}
                 onChange={(e) => setArea({ ...area, name: e.target.value })}
                 placeholder="Ví dụ: Tầng 1"
@@ -306,9 +308,12 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
                 onClick={async () => {
                   if (
                     !table?.id ||
-                    !window.confirm(
-                      `Xóa ${table.name}? Bàn đã có đơn hàng thì chỉ ngừng dùng được.`,
-                    )
+                    !(await ask({
+                      title: "Xóa bàn?",
+                      message: `Bạn đang xóa ${table.name}. Bàn đã có đơn hàng chỉ có thể ngừng sử dụng.`,
+                      action: "Xóa bàn",
+                      danger: true,
+                    }))
                   )
                     return;
                   if (
@@ -355,7 +360,7 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
             <div className="grid grid-cols-[1fr_120px] gap-3">
               <Field label="Tên bàn" required>
                 <Input
-                  autoFocus
+                  data-autofocus
                   value={table.name}
                   onChange={(e) => setTable({ ...table, name: e.target.value })}
                   placeholder="Ví dụ: Bàn 5"

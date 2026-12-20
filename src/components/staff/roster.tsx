@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty } from "@/components/ui/card";
@@ -17,7 +18,8 @@ import {
 import type { roster } from "@/modules/staff/service";
 import { hhmm, attendance } from "@/modules/staff/pay";
 import { addDays } from "@/modules/reports/shared";
-import { QrLink } from "./qr-link";
+import { ScheduleFields, submitSchedule } from "./schedule-fields";
+import { ClockBoard, DevicePanel, ProofButton } from "./clock-admin";
 type Roster = Awaited<ReturnType<typeof roster>>;
 const actions: Record<string, string> = {
   employee: "Hồ sơ nhân viên",
@@ -35,8 +37,18 @@ const status: Record<string, string> = {
 };
 const fmt = (d: string) => d.split("-").reverse().join("/");
 const week = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-export function RosterView({ d, time, today }: { d: Roster; time: boolean; today: string }) {
-  const { start, end, staff, shifts, rows } = d;
+export function RosterView({
+  d,
+  time,
+  today,
+  origin,
+}: {
+  d: Roster;
+  time: boolean;
+  today: string;
+  origin: string;
+}) {
+  const { start, end, staff, shifts, rows, qrAttendanceEnabled } = d;
   const [modal, set] = useState(""),
     [person, choose] = useState(""),
     [date, onDate] = useState(start),
@@ -95,6 +107,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
         <>
           <Card className="p-4">
             <Grid
+              matrix
               labels={["Nhân viên", ...days.map((day, i) => week[i] + " " + fmt(day).slice(0, 5))]}
             >
               {staff.map((e) => (
@@ -149,10 +162,10 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
               </Empty>
             )}
           </Card>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card className="space-y-3 p-5">
               <h2 className="font-bold">Ca làm việc</h2>
-              <Grid labels={["Ca", "Giờ làm", "Được chấm công", "Nghỉ giữa ca"]}>
+              <Grid numeric={[3]} labels={["Ca", "Giờ làm", "Được chấm công", "Nghỉ giữa ca"]}>
                 {shifts.map((s) => (
                   <tr key={s.id}>
                     <td>{s.name}</td>
@@ -206,6 +219,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
           <div className="grid items-start gap-4 xl:grid-cols-[1fr_280px]">
             <Card className="min-w-0 p-3">
               <Grid
+                numeric={[5, 6, 7]}
                 labels={[
                   "",
                   "Nhân viên",
@@ -216,6 +230,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
                   "Về sớm",
                   "Thêm",
                   "Trạng thái",
+                  ...(qrAttendanceEnabled ? ["Đối chiếu"] : []),
                 ]}
               >
                 {visible.map((r) => {
@@ -223,18 +238,20 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
                   return (
                     <tr key={r.id}>
                       <td>
-                        <input
-                          type="checkbox"
-                          aria-label={"Chọn " + name(r.employeeId)}
-                          checked={selected.includes(r.id)}
-                          onChange={(ev) =>
-                            select(
-                              ev.currentTarget.checked
-                                ? [...selected, r.id]
-                                : selected.filter((x) => x !== r.id),
-                            )
-                          }
-                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={"Chọn " + name(r.employeeId)}
+                            checked={selected.includes(r.id)}
+                            onChange={(ev) =>
+                              select(
+                                ev.currentTarget.checked
+                                  ? [...selected, r.id]
+                                  : selected.filter((x) => x !== r.id),
+                              )
+                            }
+                          />
+                        </label>
                       </td>
                       <td className="font-semibold">{name(r.employeeId)}</td>
                       <td>{r.shift.name}</td>
@@ -256,6 +273,15 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
                             : "Chấm công"}
                         </Button>
                       </td>
+                      {qrAttendanceEnabled && (
+                        <td>
+                          <ProofButton
+                            proofs={r.proofs}
+                            name={(name(r.employeeId) ?? "Nhân viên") + " · " + r.shift.name}
+                            manual={r.sheet?.source === "MANUAL"}
+                          />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -269,17 +295,16 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
               )}
             </Card>
             <div className="space-y-4">
-              <Card className="space-y-3 p-5">
-                <h2 className="font-bold">Chấm công bằng QR</h2>
-                <QrLink path="/cham-ca?qr=1" title="Mã chấm công" />
-                <p className="text-sm text-subtle">
-                  Mở trang quản lý bằng địa chỉ mạng của quán trước khi in mã. Nhân viên dùng PIN cá
-                  nhân để xác nhận.
-                </p>
-                <a className="font-semibold text-brand-700" href="/cham-ca">
-                  Chấm công tại quầy →
-                </a>
-              </Card>
+              {qrAttendanceEnabled && (
+                <>
+                  <Card className="space-y-3 p-5">
+                    <ClockBoard origin={origin} />
+                  </Card>
+                  <Card className="space-y-3 p-5">
+                    <DevicePanel />
+                  </Card>
+                </>
+              )}
               <Card className="space-y-3 p-5">
                 <h2 className="font-bold">Vi phạm và tiền phạt</h2>
                 {visible
@@ -312,28 +337,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
                 userId: get("user") || null,
               });
             if (modal === "leave") return run({ op: modal, id: person });
-            if (modal === "shift")
-              return run({
-                op: modal,
-                name: get("name"),
-                start: get("start"),
-                end: get("end"),
-                window: n("window"),
-                breakMin: n("breakMin"),
-              });
-            if (modal === "copy") return run({ op: modal, start });
-            if (modal === "assign")
-              return run({
-                op: modal,
-                day: date,
-                employeeId: person,
-                shiftId: get("shift"),
-                weeks: n("weeks"),
-              });
-            if (modal === "change") {
-              const [kind, value] = get("target").split(":");
-              return run({ op: modal, id, ...(value ? { [kind]: value } : {}) });
-            }
+            if (modal !== "mark") return submitSchedule(f, { modal, person, date, id, start }, run);
             const ok = await run({
               op: "mark",
               ids: id
@@ -356,7 +360,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
               <Text label="Họ tên" name="name" />
               <Text label="Chức danh" name="title" />
               <Field label="Ngày vào làm">
-                <Input name="joined" type="date" required defaultValue={today} />
+                <DateInput name="joined" required defaultValue={today} />
               </Field>
               <Field label="Tài khoản đăng nhập">
                 <Select name="user">
@@ -375,74 +379,7 @@ export function RosterView({ d, time, today }: { d: Roster; time: boolean; today
           {modal === "leave" && (
             <p>Cho {name(person)} nghỉ việc từ hôm nay và khóa đăng nhập tại chi nhánh?</p>
           )}
-          {modal === "shift" && (
-            <>
-              <Text label="Tên ca" name="name" />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Giờ bắt đầu">
-                  <Input type="time" name="start" defaultValue="08:00" required />
-                </Field>
-                <Field label="Giờ kết thúc">
-                  <Input type="time" name="end" defaultValue="17:00" required />
-                </Field>
-              </div>
-              <Text name="breakMin" label="Nghỉ giữa ca (phút)" numeric="money" value={60} />
-              <Text
-                name="window"
-                label="Cho chấm trước và sau ca (phút)"
-                numeric="money"
-                value={60}
-              />
-            </>
-          )}
-          {modal === "copy" && (
-            <p>
-              Chép toàn bộ lịch làm tuần trước sang tuần bắt đầu {fmt(start)}? Lịch có ca trùng sẽ
-              được giữ nguyên.
-            </p>
-          )}
-          {modal === "assign" && (
-            <>
-              <p>
-                {name(person)} · {fmt(date)}
-              </p>
-              <Choice label="Ca" name="shift" items={shifts} />
-              <Text
-                label="Số tuần lặp lại, tính cả tuần này"
-                name="weeks"
-                numeric="money"
-                value={1}
-                max={52}
-              />
-            </>
-          )}
-          {modal === "change" && (
-            <>
-              <p>
-                {name(person)} · {current?.shift.name} · {fmt(date)}
-              </p>
-              <Field label="Thay đổi">
-                <Select required name="target" defaultValue="">
-                  <option value="">Chọn người làm thay hoặc ca cần đổi</option>
-                  {active
-                    .filter((e) => e.id !== person)
-                    .map((e) => (
-                      <option key={e.id} value={"replace:" + e.id}>
-                        {e.name} làm thay
-                      </option>
-                    ))}
-                  {rows
-                    .filter((r) => !r.sheet && r.employeeId !== person)
-                    .map((r) => (
-                      <option key={r.id} value={"swap:" + r.id}>
-                        Đổi với {name(r.employeeId)} · {r.shift.name} · {fmt(r.day)}
-                      </option>
-                    ))}
-                  <option value="remove">Bỏ ca</option>
-                </Select>
-              </Field>
-            </>
-          )}
+          <ScheduleFields {...{ modal, person, date, id, start, active, shifts, rows, name }} />
           {modal === "mark" && (
             <>
               <p>

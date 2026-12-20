@@ -7,6 +7,7 @@ import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { ring, useBellUnlocked } from "@/lib/client/bell";
 import { useServerEvents } from "@/lib/client/events";
+import { ServeButton } from "@/components/ui/serve-button";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/format";
 import {
@@ -15,6 +16,7 @@ import {
   type NoticeStatus,
   type NoticeView,
 } from "@/modules/notifications/shared";
+import { PaymentCallList, usePaymentCalls } from "./payment-requests";
 import { usePos } from "./pos-app";
 import { isNoticeSeen, markNoticesSeen, usePosPrefs, useSeenNotices } from "./prefs";
 
@@ -35,6 +37,7 @@ const FLASH_MS = 6_000;
 const TONES: Record<NoticeStatus, Tone> = {
   waiting: "amber",
   served: "green",
+  returned: "gray",
   undone: "gray",
   cancelled: "red",
   closed: "gray",
@@ -49,11 +52,24 @@ const KINDS = {
   BACK_ON_SALE: { icon: RotateCcw, cls: "bg-brand-100 text-brand-700" },
 } as const;
 
+type SyncState = "loading" | "ready" | "error";
+
 export function NoticeBell() {
   const [list, setList] = useState<NoticeView[]>([]);
   const [open, setOpen] = useState(false);
-  // Dòng nhắc nằm dưới chuông, không nằm góc dưới màn hình: chỗ đó là nút Gửi bếp, Thanh toán
-  const [flash, setFlash] = useState<{ title: string; body: string | null } | null>(null);
+  // Giữ lời nhắc cạnh chuông để không che đơn và nút thu tiền.
+  const [sync, setSync] = useState<SyncState>("loading");
+  const [flashIds, setFlashIds] = useState<string[]>([]);
+  const active = list.filter((n) => flashIds.includes(n.id) && needsAttention(n));
+  const flash =
+    active.length === 0
+      ? null
+      : active.length === 1
+        ? active[0]
+        : {
+            title: `${active.length} thông báo mới từ bếp`,
+            body: active.map((n) => n.title).join(", "),
+          };
   const [prefs] = usePosPrefs();
   const seen = useSeenNotices();
   const ref = useRef<HTMLDivElement>(null);
@@ -81,23 +97,17 @@ export function NoticeBell() {
         : [];
       if (fresh.length) {
         if (!live.current.open) {
-          setFlash(
-            fresh.length === 1
-              ? { title: fresh[0].title, body: fresh[0].body }
-              : {
-                  title: `${fresh.length} thông báo mới từ bếp`,
-                  body: fresh.map((n) => n.title).join("; "),
-                },
-          );
+          setFlashIds(fresh.map((n) => n.id));
           window.clearTimeout(flashTimer.current);
-          flashTimer.current = window.setTimeout(() => setFlash(null), FLASH_MS);
+          flashTimer.current = window.setTimeout(() => setFlashIds([]), FLASH_MS);
         }
         if (live.current.bell) ring("one");
       }
       setList(notices);
+      setSync("ready");
       if (live.current.open) markNoticesSeen(notices.map((n) => n.id));
     } catch {
-      /* mạng chập chờn: lần sau tải lại */
+      if (my === seq.current) setSync("error");
     }
   }, []);
 
@@ -129,14 +139,21 @@ export function NoticeBell() {
 
   function show() {
     markNoticesSeen(list.map((n) => n.id));
-    setFlash(null);
+    setFlashIds([]);
     setOpen(true);
+    // Hai lượt cùng món có thể đến nhanh hơn nhịp gộp sự kiện (300 ms).
+    // Khi mở chuông, chỉ cho thao tác trên danh sách vừa đọc từ máy chủ.
+    window.clearTimeout(timer.current);
+    setSync("loading");
+    void load();
   }
 
-  const unread = list.filter((n) => needsAttention(n) && !seen.includes(n.id)).length;
+  const unread =
+    usePaymentCalls().filter((r) => r.status === "PENDING").length +
+    list.filter((n) => needsAttention(n) && !seen.includes(n.id)).length;
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative flex items-center gap-2" ref={ref}>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -145,7 +162,7 @@ export function NoticeBell() {
         onClick={() => (open ? setOpen(false) : show())}
         className={cn(
           "relative flex h-11 w-11 items-center justify-center rounded-[12px]",
-          open ? "bg-white/25" : "bg-white/10 hover:bg-white/15",
+          open ? "bg-brand-100 text-brand-800" : "text-ink-2 hover:bg-sunk",
         )}
       >
         <Bell size={19} />
@@ -158,36 +175,47 @@ export function NoticeBell() {
           </span>
         ) : null}
       </button>
-      <div aria-live="polite">
+      <div aria-live="polite" className="order-first empty:hidden">
         {flash && !open ? (
           <button
             type="button"
             onClick={show}
-            className="animate-pop absolute top-[54px] right-0 flex w-[340px] max-w-[calc(100vw-24px)] items-start gap-3 rounded-[14px] border border-line bg-white px-4 py-3 text-left text-ink shadow-pop"
+            className="pos-flash animate-fade flex h-12 w-[clamp(172px,18vw,300px)] flex-col justify-center rounded-ctl bg-brand-50 px-3 text-left text-brand-800 hover:bg-brand-100"
           >
-            <Bell size={18} className="mt-0.5 shrink-0 text-brand-700" />
-            <span className="min-w-0">
-              <span className="block text-sm font-bold">{flash.title}</span>
+            <span className="min-w-0 w-full">
+              <span className="block truncate text-[13px] font-semibold" title={flash.title}>
+                {flash.title}
+              </span>
               {flash.body ? (
-                <span className="mt-0.5 line-clamp-2 block text-[13px] text-subtle">
-                  {flash.body}
-                </span>
+                <span className="block truncate text-xs text-subtle">{flash.body}</span>
               ) : null}
             </span>
           </button>
         ) : null}
       </div>
-      {open ? <NoticePanel list={list} reload={load} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <NoticePanel
+          list={list}
+          sync={sync}
+          retry={show}
+          reload={load}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
 
 function NoticePanel({
   list,
+  sync,
+  retry,
   reload,
   onClose,
 }: {
   list: NoticeView[];
+  sync: SyncState;
+  retry: () => void;
   reload: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -196,23 +224,39 @@ function NoticePanel({
     <section
       role="dialog"
       aria-label="Thông báo"
-      className="absolute top-[54px] right-0 flex max-h-[calc(100vh-90px)] w-[420px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[18px] border border-line bg-white text-ink shadow-pop"
+      className="pos-popover top-[54px] right-0 flex w-[420px] flex-col overflow-hidden"
     >
-      <div className="flex items-center gap-2.5 border-b border-line-soft px-4 py-3.5">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-2">
         <h2 className="flex-1 text-base font-bold">Thông báo</h2>
-        {waiting ? (
+        {sync === "ready" && waiting ? (
           <span className="text-xs text-subtle">{waiting} thông báo chờ mang ra</span>
         ) : null}
         <button
           type="button"
           aria-label="Đóng thông báo"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-sunk text-muted"
+          className="grid size-10 shrink-0 place-items-center rounded-ctl text-muted hover:bg-sunk"
         >
           <X size={16} />
         </button>
       </div>
-      {list.length ? (
+      <PaymentCallList close={onClose} />
+      {sync === "loading" ? (
+        <p role="status" className="p-5 text-sm text-subtle">
+          Đang cập nhật thông báo…
+        </p>
+      ) : sync === "error" ? (
+        <div className="flex items-center justify-between gap-4 p-4 text-sm">
+          <span role="alert">Chưa tải được thông báo mới</span>
+          <button
+            type="button"
+            onClick={retry}
+            className="min-h-10 rounded-ctl border border-line-2 px-3 font-semibold hover:bg-sunk"
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : list.length ? (
         <ul className="thin-scroll min-h-0 flex-1 overflow-y-auto p-2">
           {list.map((n) => (
             <NoticeRow key={n.id} notice={n} reload={reload} onClose={onClose} />
@@ -223,7 +267,7 @@ function NoticePanel({
           Chưa có thông báo nào trong ngày.
         </p>
       )}
-      <p className="border-t border-line-soft bg-soft px-4 py-2.5 text-xs text-subtle">
+      <p className="shrink-0 border-t border-line-soft bg-soft px-4 py-2.5 text-xs text-subtle">
         Bếp báo món xong, hết món thì hiện ở đây. Tắt tiếng chuông ở Tùy chọn hiển thị.
       </p>
     </section>
@@ -257,7 +301,7 @@ function NoticeRow({
   }
 
   return (
-    <li className="flex gap-3 border-t border-line-soft p-3 first:border-0">
+    <li className="flex gap-3 wrap-anywhere border-t border-line-soft p-3 first:border-0">
       <span
         aria-hidden
         className={cn(
@@ -280,15 +324,8 @@ function NoticeRow({
           </div>
         ) : null}
         {n.status === "waiting" ? (
-          <div className="mt-2.5 flex gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void served()}
-              className="h-10 rounded-[10px] bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-            >
-              Đã mang ra
-            </button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <ServeButton disabled={busy} onClick={() => void served()} />
             {n.orderOpen && n.orderId ? (
               <button
                 type="button"
@@ -296,7 +333,7 @@ function NoticeRow({
                   selectOrder(n.orderId);
                   onClose();
                 }}
-                className="h-10 rounded-[10px] border border-line-2 px-4 text-sm font-semibold hover:bg-sunk"
+                className="min-h-9 rounded-ctl border border-line-2 px-3 text-[13px] font-medium hover:bg-sunk pointer-coarse:min-h-11"
               >
                 Mở đơn
               </button>

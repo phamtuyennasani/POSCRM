@@ -22,7 +22,11 @@ async function finishMysql(child: ChildProcess, tool: MysqlTool, stream?: Promis
     child.once("error", (e) => {
       child.stdin?.destroy();
       child.stdout?.destroy();
-      reject(new Error(`Không chạy được ${tool}. Kiểm tra MYSQL_BIN_DIR hoặc PATH. ${e.message}`));
+      const missing = (e as NodeJS.ErrnoException).code === "ENOENT";
+      const message = missing
+        ? `Không tìm thấy ${tool} (ENOENT). Đặt MYSQL_BIN_DIR trong .env trỏ đến thư mục bin chứa ${tool} của MySQL, sau đó khởi động lại PosCRM và thử lại.`
+        : `Không chạy được ${tool}. Kiểm tra MYSQL_BIN_DIR hoặc PATH. ${e.message}`;
+      reject(new Error(message, { cause: e }));
     });
     child.once("close", (code) => resolve(code ?? 1));
   });
@@ -35,7 +39,7 @@ async function finishMysql(child: ChildProcess, tool: MysqlTool, stream?: Promis
 export function dbParts(url: string) {
   const u = new URL(url);
   return {
-    host: u.hostname,
+    host: u.hostname.replace(/^\[|\]$/g, ""),
     port: u.port || "3306",
     user: decodeURIComponent(u.username),
     password: decodeURIComponent(u.password),
@@ -79,14 +83,11 @@ export async function backupDatabase(
   const child = spawn(
     mysqlTool("mysqldump"),
     [
-      `--host=${db.host}`,
-      `--port=${db.port}`,
-      `--user=${db.user}`,
+      ...mysqlArgs(db),
       "--single-transaction", // bản sao nhất quán, không khóa bảng khi đang bán
       "--routines",
       "--triggers",
       "--no-tablespaces",
-      "--default-character-set=utf8mb4",
       "--set-gtid-purged=OFF",
       db.database,
     ],
@@ -194,8 +195,11 @@ export async function syncBackups(localDir: string, externalDir: string, keep: n
 // ── Lệnh mysql cho khôi phục ──
 
 function mysqlArgs(db: ReturnType<typeof dbParts>) {
+  // Trên Windows, localhost thường thử IPv6 trước trong khi MySQL của quán chỉ nghe IPv4.
+  const host = process.platform === "win32" && db.host === "localhost" ? "127.0.0.1" : db.host;
   return [
-    `--host=${db.host}`,
+    "--protocol=TCP",
+    `--host=${host}`,
     `--port=${db.port}`,
     `--user=${db.user}`,
     "--default-character-set=utf8mb4",
@@ -231,7 +235,8 @@ export async function mysqlQuery(url: string, sql: string, useDatabase = true): 
 }
 
 function quoteIdent(name: string) {
-  if (!/^[A-Za-z0-9_]+$/.test(name)) throw new Error(`Tên cơ sở dữ liệu không hợp lệ: ${name}`);
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/.test(name))
+    throw new Error(`Tên cơ sở dữ liệu không hợp lệ: ${name}`);
   return `\`${name}\``;
 }
 
@@ -262,7 +267,7 @@ export async function dataSummary(url: string) {
 }
 
 export interface RestoreInput {
-  /** DATABASE_URL của phần mềm (cơ sở dữ liệu chính). */
+  /** Chuỗi kết nối cơ sở dữ liệu chính. */
   url: string;
   /** Tên cơ sở dữ liệu đích. */
   target: string;

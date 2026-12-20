@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ export function QrAdmin({
   base: string;
   credit: boolean;
 }) {
+  const ask = useConfirm();
   const { save, busy } = useCommand();
   const [search, set] = useState("");
   return (
@@ -76,9 +78,12 @@ export function QrAdmin({
             };
             if (
               d.rotate &&
-              !confirm(
-                "Đổi mã sẽ vô hiệu hóa mã bàn, đường dẫn đặt bàn cũ và hủy yêu cầu đang chờ. Tiếp tục?",
-              )
+              !(await ask({
+                title: "Đổi mã QR của quán?",
+                message: `Mã bàn và đường dẫn đặt bàn cũ sẽ hết hiệu lực. Các yêu cầu đang chờ sẽ bị hủy.`,
+                action: "Đổi mã",
+                danger: true,
+              }))
             )
               return;
             if (await save({ op: "settings", d }, "/api/guest-desk")) {
@@ -96,7 +101,6 @@ export function QrAdmin({
               >
                 {settings[k]}
                 <input
-                  className="size-5 shrink-0 accent-brand-700"
                   type="checkbox"
                   name={k}
                   disabled={(k === "autoPay" && !credit) || (k === "invoice" && !base)}
@@ -134,7 +138,7 @@ export function QrAdmin({
           <Card className="space-y-3 p-5">
             <h2 className="font-bold">Ẩn món trên thực đơn QR</h2>
             <Input placeholder="Tìm món" value={search} onChange={(e) => set(e.target.value)} />
-            <div className="max-h-64 space-y-2 overflow-auto">
+            <div className="max-h-64 space-y-2 overflow-auto p-1.5">
               {items.map((i) => (
                 <label
                   key={i.id}

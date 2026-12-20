@@ -14,6 +14,7 @@ export function Income({ d, p, period }: { d: Data; p: Profit; period: number })
   const metrics = tab === 1 ? p.items : tab === 2 ? p.groups : p.channels;
   const rows: [string, number, boolean?][] = [
     ["Doanh thu sau hoàn", p.revenue, true],
+    ...(p.keptDeposits ? [["Trong đó có cọc giữ lại", p.keptDeposits] as [string, number]] : []),
     ["Giá vốn hàng bán", -p.cogs],
     ["Lãi gộp", p.revenue - p.cogs, true],
     ["Chiết khấu, phí app", -p.app],
@@ -86,7 +87,7 @@ export function Income({ d, p, period }: { d: Data; p: Profit; period: number })
         <Period d={d} />
         {tab === 0 ? (
           <>
-            <Grid labels={["Khoản mục", "Giá trị (đ)", "Tỷ lệ doanh thu"]}>
+            <Grid numeric={[1, 2]} labels={["Khoản mục", "Giá trị (đ)", "Tỷ lệ doanh thu"]}>
               {rows.map(([name, value, b], k) => (
                 <tr key={k} className={b ? "font-bold" : ""}>
                   <td>{name}</td>
@@ -112,6 +113,7 @@ export function Income({ d, p, period }: { d: Data; p: Profit; period: number })
           </>
         ) : metrics.length ? (
           <Grid
+            numeric={tab === 3 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]}
             labels={[
               ["", "Món", "Nhóm", "Kênh"][tab],
               tab === 3 ? "Số đơn" : "Số lượng",

@@ -6,15 +6,60 @@ import { SEED, loginWithPassword, loginWithPin, expectNoAccess } from "./helpers
 test("thu ngân đăng nhập bằng PIN vào màn thu ngân, không thấy menu quản trị", async ({ page }) => {
   await loginWithPin(page, SEED.cashier.name, SEED.cashier.pin);
   await expect(page).toHaveURL(/\/thu-ngan/);
-  // Thu ngân chỉ được xem báo cáo của mình: trang quản lý không có mục người dùng, vai trò, cài đặt.
-  await page.goto("/quan-ly");
-  const nav = page.locator("aside");
-  await expect(nav.getByText("Tổng quan")).toBeVisible();
-  await expect(nav.getByText("Người dùng")).toHaveCount(0);
-  await expect(nav.getByText("Vai trò, quyền")).toHaveCount(0);
-  await expect(nav.getByText("Cài đặt chung")).toHaveCount(0);
-  await page.goto("/quan-ly/nguoi-dung");
-  await expectNoAccess(page);
+  await expect(page.locator("[data-ready='1']")).toBeVisible();
+  await page.locator(".pos-bar").getByRole("button", { name: /Mai/ }).click();
+  await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+  await expect(page.locator('a[href^="/quan-ly"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/phieu-luong"]')).toHaveCount(0);
+  for (const path of [
+    "/quan-ly",
+    "/quan-ly/dat-ban",
+    "/quan-ly/hoa-don?tab=ca",
+    "/quan-ly/nguoi-dung",
+    "/bep",
+    "/phieu-luong",
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/thu-ngan$/);
+    await expect(page.getByRole("tab", { name: "Phòng bàn" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Menu quản lý" })).toHaveCount(0);
+  }
+  for (const path of ["/api/admin/tables", "/api/reports/shifts", "/api/invoices", "/api/shifts"]) {
+    expect((await page.request.get(path)).status(), path).toBe(403);
+  }
+  expect((await page.request.get("/api/pos/floor")).status()).toBe(200);
+  expect((await page.request.get("/api/shifts/current")).status()).toBe(200);
+});
+
+test("Quản lý vào POS, có lịch hẹn và điều hành ca, không vào trang quản trị", async ({ page }) => {
+  await loginWithPin(page, SEED.manager.name, SEED.manager.pin);
+  await expect(page).toHaveURL(/\/thu-ngan$/);
+  await expect(page.getByRole("button", { name: "Điều hành ca" })).toBeVisible();
+  await page.locator("[data-ready='1']").waitFor();
+  await page.getByRole("button", { name: "Lịch hẹn", exact: true }).click();
+  await page.getByRole("button", { name: "+ Tạo lịch hẹn" }).click();
+  await expect(page.getByRole("dialog", { name: "Tạo lịch hẹn", exact: true })).toBeVisible();
+  for (const path of [
+    "/quan-ly/dat-ban",
+    "/quan-ly",
+    "/quan-ly/lich-lam-viec",
+    "/quan-ly/bao-cao",
+    "/bep",
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/thu-ngan$/);
+  }
+  await page.locator("[data-ready='1']").waitFor();
+  await page.locator(".pos-bar").getByRole("button", { name: /Hòa/ }).click();
+  await expect(page.locator('a[href^="/quan-ly"]')).toHaveCount(0);
+  for (const path of [
+    "/api/reports/shifts",
+    "/api/admin/staff",
+    "/api/admin/settings",
+    "/api/admin/tables",
+    "/api/invoices",
+  ])
+    expect((await page.request.get(path)).status()).toBe(403);
 });
 
 test("bếp đăng nhập không vào được trang quản lý", async ({ page }) => {
@@ -34,31 +79,92 @@ test("bếp gọi thẳng API quản trị bị chặn", async ({ page }) => {
   expect(body.error.code).toBe("FORBIDDEN");
 });
 
+test("Web ẩn tài khoản Phục vụ và không cho dùng phiên của app ở quầy", async ({ page }) => {
+  await page.goto("/dang-nhap");
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Mai/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: new RegExp(SEED.waiter.name) })).toHaveCount(0);
+  const data = { username: "tuan", secret: SEED.waiter.pin };
+  const web = await page.request.post("/api/auth/login", { data });
+  expect(web.status()).toBe(403);
+  const inBrowser = await page.evaluate(
+    async (body) =>
+      (
+        await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-client": "app" },
+          body: JSON.stringify(body),
+        })
+      ).status,
+    data,
+  );
+  expect(inBrowser).toBe(403);
+
+  // Mô phỏng Flutter không dùng cookie. Lệnh API của app không đăng nhập trang web dùng chung trình duyệt.
+  const app = await page.request.post("/api/auth/login", { data, headers: { "x-client": "app" } });
+  expect(app.status()).toBe(200);
+  expect(app.headers()["set-cookie"]).toBeUndefined();
+  const { token, home } = await app.json();
+  expect(home).toBe("/phuc-vu");
+  const headers = { authorization: "Bearer " + token };
+  expect((await page.request.get("/api/pos/floor", { headers })).status()).toBe(200);
+  await page.goto("/thu-ngan");
+  await expect(page).toHaveURL(/\/dang-nhap/);
+  await page.context().addCookies([{ url: page.url(), name: "poscrm_sid", value: token }]);
+  await page.goto("/thu-ngan");
+  await expect(page).toHaveURL(/\/dang-nhap/);
+  expect((await page.request.post("/api/auth/logout", { headers })).status()).toBe(200);
+});
+
 test("sai PIN báo lỗi và vẫn ở màn đăng nhập", async ({ page }) => {
   await page.goto("/dang-nhap");
-  await page
-    .getByRole("button", { name: new RegExp(SEED.waiter.name) })
-    .first()
-    .click();
-  for (const d of "9999") await page.getByRole("button", { name: d, exact: true }).click();
+  await page.getByLabel("Tên đăng nhập").fill("mai");
+  await page.getByLabel("Mật khẩu hoặc mã PIN").fill("9999");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page.getByText(/PIN không đúng|không đúng/i).first()).toBeVisible();
   await expect(page).toHaveURL(/\/dang-nhap/);
   // Đăng nhập đúng ngay sau đó để xóa đếm sai.
-  await loginWithPin(page, SEED.waiter.name, SEED.waiter.pin);
+  await loginWithPin(page, SEED.cashier.name, SEED.cashier.pin);
 });
 
-test("mã PIN chỉ nhận 4 số, đủ 4 số thì tự đăng nhập", async ({ page }) => {
-  await page.goto("/dang-nhap");
-  await page
-    .getByRole("button", { name: new RegExp(SEED.manager.name) })
-    .first()
-    .click();
-  // Ba số đầu: bốn chấm, ba chấm tô; số thứ tư đúng PIN thì vào luôn, không có chỗ cho số thứ năm.
-  for (const d of SEED.manager.pin.slice(0, 3))
+test("Màn khóa chỉ sau khi đăng nhập, thu hồi phiên cũ, đổi người và vào đúng màn", async ({
+  page,
+}) => {
+  await page.goto("/khoa-man-hinh");
+  await expect(page).toHaveURL(/\/dang-nhap$/);
+  await loginWithPin(page, SEED.cashier.name, SEED.cashier.pin);
+  await page.locator("[data-ready='1']").waitFor();
+  const oldCookie = (await page.context().cookies()).find((c) => c.name === "poscrm_sid")!;
+  const second = await page.context().newPage();
+  await second.goto("/thu-ngan");
+  await second.locator("[data-ready='1']").waitFor();
+  await page.locator(".pos-bar").getByRole("button", { name: /Mai/ }).click();
+  await page.getByRole("button", { name: /Khóa màn hình/ }).click();
+  await expect(page).toHaveURL(/\/khoa-man-hinh$/);
+  await expect(second).toHaveURL(/\/khoa-man-hinh$/);
+  await second.close();
+  await expect(page.getByRole("heading", { name: "Màn hình đã khóa" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Mai/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Tuấn/ })).toHaveCount(0);
+  expect(
+    (
+      await page.request.get("/api/auth/me", {
+        headers: { authorization: "Bearer " + oldCookie.value },
+      })
+    ).status(),
+  ).toBe(401);
+  await page.getByRole("button", { name: /Long/ }).click();
+  for (const d of SEED.kitchen.pin.slice(0, 3))
     await page.getByRole("button", { name: d, exact: true }).click();
-  await expect(page).toHaveURL(/\/dang-nhap/);
-  await page.getByRole("button", { name: SEED.manager.pin[3], exact: true }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/dang-nhap"));
+  await expect(page).toHaveURL(/\/khoa-man-hinh$/);
+  await page.getByRole("button", { name: SEED.kitchen.pin[3], exact: true }).click();
+  await expect(page).toHaveURL(/\/bep$/);
+  await page.getByRole("button", { name: "Khóa màn hình" }).click();
+  await expect(page.getByRole("button", { name: /Long/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Minh/ }).click();
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(SEED.owner.password);
+  await page.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(page).toHaveURL(/\/quan-ly$/);
 });
 
 test("chủ quán đăng nhập bằng mật khẩu, mở được các trang quản lý", async ({ page }) => {
@@ -86,4 +192,30 @@ test("chủ quán đăng nhập bằng mật khẩu, mở được các trang qu
       });
     }
   }
+});
+
+test("Phản hồi hết phiên từ bếp không chuyển hướng khi đang khóa màn hình", async ({ page }) => {
+  let release!: () => void;
+  const closing = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const load = page.waitForRequest("**/api/kitchen");
+  await page.route("**/api/kitchen", async (route) => {
+    await closing;
+    await route.fulfill({
+      status: 401,
+      json: { error: { code: "UNAUTHORIZED", message: "Đã khóa" } },
+    });
+  });
+  await page.route("**/api/auth/logout?lock=1", async (route) => {
+    const sent = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/api/kitchen"));
+    release();
+    await sent;
+    await route.continue();
+  });
+  await loginWithPin(page, SEED.kitchen.name, SEED.kitchen.pin);
+  await load;
+  await page.getByRole("button", { name: "Khóa màn hình" }).click();
+  await expect(page).toHaveURL(/\/khoa-man-hinh$/);
+  await expect(page.getByRole("button", { name: /Long/ })).toHaveAttribute("aria-pressed", "true");
 });

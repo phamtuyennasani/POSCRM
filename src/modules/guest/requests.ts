@@ -1,3 +1,4 @@
+import { depositRelations, depositSummary } from "@/modules/payments/deposit";
 import type { Timer, Span } from "@/modules/extensions/time";
 import "server-only";
 import { z } from "zod";
@@ -18,6 +19,7 @@ import {
   notify,
 } from "@/modules/orders/orders";
 import { queueKitchenPrint } from "@/modules/orders/kitchen";
+import { serviceLines } from "@/modules/kitchen/direct";
 import { publish } from "@/modules/realtime/bus";
 import { geo, verify, near, menuData, tableContext } from "./catalog";
 import { transferQr } from "@/modules/payments/payments";
@@ -134,8 +136,16 @@ async function accept(tx: Tx, a: AuditActor, r: QrOrderRequest, lines: GuestLine
   const p = await tx.guestPolicy.findUniqueOrThrow({ where: { branchId } });
   await tx.$queryRaw`SELECT id FROM tables WHERE id=${r.tableId} FOR UPDATE`;
   const { orderId: active } = await tableContext(tx, p, r.tableId);
-  if (r.orderId && r.orderId !== active)
-    throw ruleViolation("Bàn đã đổi đơn. Hãy bỏ yêu cầu và báo khách.");
+  // Khi khách quét lúc bàn trống, yêu cầu chỉ có thể thuộc lượt đầu sau lúc quét.
+  if (
+    r.orderId
+      ? r.orderId !== active
+      : await tx.orderTable.findFirst({
+          where: { tableId: r.tableId, releasedAt: { gte: r.createdAt } },
+          select: { id: true },
+        })
+  )
+    return null;
   const orderId =
     active ??
     (
@@ -194,8 +204,9 @@ export async function resolveRequest(a: AuditActor, d: z.infer<typeof decide>, a
       if (d.reasons[i]) l.reason = d.reasons[i]!;
     });
     const kept = lines.some((l) => !l.reason);
-    const status = row.kind !== "ORDER" ? "HANDLED" : kept ? "ACCEPTED" : "REJECTED";
     const sent = kept ? await accept(tx, a, row, lines) : null;
+    const status =
+      row.kind !== "ORDER" ? "HANDLED" : !kept ? "REJECTED" : sent ? "ACCEPTED" : "EXPIRED";
     await tx.qrOrderRequest.update({
       where: { id: row.id },
       data: { status, orderId: sent?.orderId ?? row.orderId, resolvedBy: a.userId, lines },
@@ -230,13 +241,18 @@ export async function requestStatus(token: string) {
             total: true,
             paidTotal: true,
             status: true,
-            reservation: { select: { deposits: { select: { amount: true } } } },
-            payments: { where: { kind: "DEPOSIT", voidedAt: null }, select: { amount: true } },
+            ...depositRelations,
             items: {
               where: { status: { not: "CANCELLED" } },
               select: {
                 id: true,
                 status: true,
+                stationId: true,
+                kitchenTicketId: true,
+                parentId: true,
+                productId: true,
+                quantity: true,
+                returnedQty: true,
                 pendingWeight: true,
                 name: true,
                 timeSession: { select: { spans: true, policy: true, running: true } },
@@ -245,13 +261,16 @@ export async function requestStatus(token: string) {
           },
         })
       : null;
-  const deposit = order?.reservation
-    ? Math.max(
-        0,
-        order.reservation.deposits.reduce((n, i) => n + i.amount, 0) -
-          order.payments.reduce((n, i) => n + i.amount, 0),
-      )
-    : 0;
+  const service = order
+    ? await serviceLines(prisma, r.branchId, order.items, order.status === "OPEN")
+    : [];
+  const statusById = new Map(
+    service.map((i) => {
+      const manual = i.manualServe && (i.status === "SENT" || i.status === "PREPARING");
+      const status = manual ? "ACCEPTED" : i.status;
+      return [i.id, Number(i.returnedQty) >= Number(i.quantity) ? "RETURNED" : status] as const;
+    }),
+  );
   const pending = order?.items.some(
     (i) =>
       i.timeSession?.running ||
@@ -259,7 +278,7 @@ export async function requestStatus(token: string) {
       i.status === "DRAFT" ||
       i.status === "PENDING_CONFIRM",
   );
-  const due = order ? Math.max(0, order.total - order.paidTotal - deposit) : 0;
+  const due = order ? depositSummary(order).due : 0;
   const qr =
     r.prepaid && order?.status === "OPEN" && !pending && due > 0
       ? await transferQr(r.branchId, due, order.code)
@@ -303,10 +322,7 @@ export async function requestStatus(token: string) {
       price: l.price,
       weight: l.weight,
       reason: l.reason,
-      status:
-        l.itemId && order
-          ? (order.items.find((i) => i.id === l.itemId)?.status ?? "CANCELLED")
-          : undefined,
+      status: l.itemId && order ? (statusById.get(l.itemId) ?? "CANCELLED") : undefined,
     })),
   };
 }

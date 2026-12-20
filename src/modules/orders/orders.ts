@@ -1,3 +1,5 @@
+import { closePaymentRequest } from "@/modules/payments/request-state";
+import { workplace } from "@/modules/auth/branch-access";
 import { startService, stopCancelled, isService } from "@/modules/extensions/session";
 import { serviceConfig } from "@/modules/extensions/time";
 import { eventMessage } from "@/modules/messages/service";
@@ -24,10 +26,13 @@ import { priceInput, type PricingSnapshot } from "./price-input";
 import { syncAutoSurcharges } from "./surcharges";
 import { createKitchenTickets, queueKitchenPrint } from "./kitchen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
+import { manualServiceIds } from "@/modules/kitchen/screen";
+import { directItems, readyForPickup } from "@/modules/kitchen/direct";
 import { priceLookup } from "@/modules/price-lists/order-pricing";
 import { appOrderFields } from "@/modules/app-orders/fields";
 import { appCodeSchema } from "@/modules/app-orders/shared";
 import { appOrderName } from "./label";
+import { MAX_ORDER_TABLES, orderedSeats } from "./seating";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
 // Mọi lệnh sửa đơn mang số phiên bản (1A.4.11); lệnh tạo đơn và thêm món có mã chống trùng (1A.4.12).
@@ -49,7 +54,7 @@ export const openOrderSchema = z.object({
   // Đơn từ app giao đồ ăn (2.7.1): app nào, mã đơn trên app
   channelId: id.nullable().optional(),
   appOrderCode: appCodeSchema.nullable().optional(),
-  tableIds: z.array(id).max(20).default([]),
+  tableIds: z.array(id).max(MAX_ORDER_TABLES).default([]),
   guestCount: z.number().int().min(1).max(500).default(1),
   note: z.string().max(500).optional().nullable(),
   // Bàn đang có đơn: tạo thêm một hóa đơn ở cùng bàn (tách hóa đơn, 1B.1.6)
@@ -93,7 +98,7 @@ export const updateItemSchema = z.object({
 
 const OPEN_STATUSES = ["PENDING_CONFIRM", "DRAFT", "SENT", "PREPARING", "READY", "SERVED"] as const;
 
-function versionConflict() {
+export function versionConflict() {
   return new AppError(
     "VERSION_CONFLICT",
     "Đơn vừa được sửa ở máy khác. Đã tải lại đơn, kiểm tra rồi làm lại.",
@@ -287,9 +292,21 @@ export async function openInTx(
   }
   if (input.staffId) {
     const staff = await tx.userBranchRole.findFirst({
-      where: { userId: input.staffId, branchId, user: { active: true, deletedAt: null } },
+      where: {
+        ...workplace(branchId),
+        userId: input.staffId,
+        role: { branchId, deletedAt: null },
+        user: { active: true, deletedAt: null },
+      },
+      select: { userId: true },
     });
-    if (!staff) throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
+    if (
+      !staff ||
+      (await tx.employee.count({
+        where: { branchId, userId: input.staffId, leftOn: { not: null } },
+      }))
+    )
+      throw badRequest("Nhân viên phụ trách không thuộc chi nhánh");
   }
   const app =
     channelId && appOrderCode
@@ -311,7 +328,7 @@ export async function openInTx(
       staffId: input.staffId ?? actor.userId,
       createdBy: actor.userId,
       ...app,
-      tables: { create: input.tableIds.map((tableId) => ({ tableId })) },
+      tables: { create: orderedSeats(input.tableIds) },
     },
   });
   // Thu khác tự áp dụng theo loại đơn, khu vực bàn (1B.2.4)
@@ -354,7 +371,10 @@ export async function openInTx(
     entityId: order.id,
     entityLabel: `Đơn ${order.code}`,
     after: {
-      ban: tables.map((t) => t.name).join(", ") || (app && appOrderName(app)) || "Mang về",
+      ban:
+        input.tableIds.map((id) => tables.find((t) => t.id === id)?.name).join(", ") ||
+        (app && appOrderName(app)) ||
+        "Mang về",
       so_khach: input.guestCount,
     },
   });
@@ -891,10 +911,13 @@ export async function setWeight(
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
     if (!item || !item.byWeight) throw badRequest("Món này không bán theo cân");
     if (item.status === "CANCELLED") throw ruleViolation("Món đã hủy");
-    await tx.orderItem.update({
+    const weighed = await tx.orderItem.update({
       where: { id: itemId },
       data: { quantity: milliToDecimalString(weight), pendingWeight: false },
     });
+    if (weighed.status === "SENT" || weighed.status === "PREPARING") {
+      await readyForPickup(tx, actor, await directItems(tx, actor.branchId, [weighed]));
+    }
     await checkOrderStock(tx, actor.branchId, orderId);
     await writeAudit(tx, actor, {
       action: "order.weigh",
@@ -913,7 +936,7 @@ export async function setWeight(
 
 // ───────────────────────────── Gửi bếp ─────────────────────────────
 
-/** Gửi bếp (1A.4.13): dòng nháp sang "đã gửi", mỗi khu chế biến có món một phiếu. */
+/** Gửi món (1A.4.13): món lấy trực tiếp chờ mang ra ngay, mỗi khu có món vẫn nhận phiếu. */
 export async function sendToKitchen(
   actor: AuditActor,
   orderId: string,
@@ -946,12 +969,14 @@ export async function sendDraftsInTx(
     },
     orderBy: { sortOrder: "asc" },
   });
-  if (drafts.length === 0) return { sent: 0, ticketIds: [] as string[] };
+  if (drafts.length === 0) return { sent: 0, direct: 0, ticketIds: [] as string[] };
   const now = new Date();
   await tx.orderItem.updateMany({
     where: { id: { in: drafts.map((d) => d.id) } },
     data: { status: "SENT", sentAt: now },
   });
+  const direct = await directItems(tx, actor.branchId, drafts);
+  await readyForPickup(tx, actor, direct);
   const ticketIds = await createKitchenTickets(
     tx,
     actor,
@@ -971,7 +996,11 @@ export async function sendDraftsInTx(
         .join(", "),
     },
   });
-  return { sent: drafts.filter((d) => !d.parentId).length, ticketIds };
+  return {
+    sent: drafts.filter((d) => !d.parentId).length,
+    direct: direct.filter((d) => !d.parentId).length,
+    ticketIds,
+  };
 }
 
 // ───────────────────────────── Hủy món, hủy đơn ─────────────────────────────
@@ -996,112 +1025,227 @@ export async function cancelItem(
   const input = cancelItemSchema.parse(raw);
   const result = await transaction(async (tx) => {
     const order = await lockOrder(tx, actor.branchId, orderId, version);
-    const item = await tx.orderItem.findFirst({
-      where: { id: itemId, orderId, parentId: null },
-      include: { children: true },
-    });
-    if (!item) throw notFound("Không tìm thấy dòng món");
-    if (item.status === "CANCELLED") throw ruleViolation("Món đã hủy");
-    if (item.status === "DRAFT") throw ruleViolation("Món chưa gửi bếp, xóa trực tiếp được");
-    const total = toMilli(item.quantity) - toMilli(item.returnedQty);
-    const qty = input.quantity ?? total;
-    if (qty !== total && (await isService(tx, itemId)))
-      throw ruleViolation("Chỉ hủy được cả dòng dịch vụ");
-    await stopCancelled(tx, orderId, itemId);
-    if (qty > total) throw badRequest("Số lượng hủy lớn hơn số đang có");
-    if ((item.byWeight || item.children.length) && qty !== total)
-      throw ruleViolation("Món theo cân và combo chỉ hủy được cả dòng");
-    await wasteForOrder(tx, actor, order, "CANCEL", input.reason, [{ id: item.id, qty }]);
-    let cancelledId = item.id;
-    const cancelData = {
-      status: "CANCELLED" as const,
-      cancelReason: input.reason,
-      cancelledBy: actor.userId,
-      cancelApprovedBy: approvedBy?.id ?? null,
-      cancelledAt: new Date(),
-    };
-    if (qty < total) {
-      // Tách phần hủy thành dòng riêng, dòng gốc giữ phần còn lại; phần bếp đã xong không quá số còn lại
-      const left = toMilli(item.quantity) - qty;
-      const ready = Math.min(
-        left,
-        readyOf({
-          status: item.status,
-          quantity: toMilli(item.quantity),
-          readyQty: toMilli(item.readyQty),
-          servedQty: toMilli(item.servedQty),
-        }),
-      );
-      await tx.orderItem.update({
-        where: { id: item.id },
-        data: {
-          quantity: milliToDecimalString(left),
-          readyQty: milliToDecimalString(ready),
-          status: flowStatus(item.status, left, ready, Math.min(left, toMilli(item.servedQty))),
-        },
-      });
-      const copy = await tx.orderItem.create({
-        data: {
-          orderId,
-          productId: item.productId,
-          variantId: item.variantId,
-          splitFromId: item.id,
-          name: item.name,
-          unit: item.unit,
-          unitPrice: item.unitPrice,
-          quantity: milliToDecimalString(qty),
-          modifierTotal: item.modifierTotal,
-          taxRateCode: item.taxRateCode,
-          taxRateBp: item.taxRateBp,
-          stationId: item.stationId,
-          note: item.note,
-          sentAt: item.sentAt,
-          sortOrder: item.sortOrder,
-          createdBy: item.createdBy,
-          ...cancelData,
-        },
-      });
-      const mods = await tx.orderItemModifier.findMany({ where: { itemId: item.id } });
-      if (mods.length)
-        await tx.orderItemModifier.createMany({
-          data: mods.map((m) => ({
-            modifierId: m.modifierId,
-            groupName: m.groupName,
-            name: m.name,
-            price: m.price,
-            quantity: m.quantity,
-            itemId: copy.id,
-          })),
-        });
-      cancelledId = copy.id;
-    } else {
-      await tx.orderItem.update({ where: { id: item.id }, data: cancelData });
-      await tx.orderItem.updateMany({ where: { parentId: item.id }, data: cancelData });
-    }
-    const ticketIds = await createKitchenTickets(
-      tx,
-      actor,
-      orderId,
-      item.children.length ? item.children.map((c) => c.id) : [cancelledId],
-      "CANCEL",
-      input.reason,
-    );
-    await writeAudit(tx, actor, {
-      action: "order.item_void",
-      entityType: "order",
-      entityId: orderId,
-      entityLabel: `Đơn ${order.code} · ${item.name}`,
-      before: { so_luong: total / 1000 },
-      after: { so_luong: (total - qty) / 1000, huy: qty / 1000 },
-      reason: input.reason,
-      approvedBy,
-      sensitive: true,
-    });
+    const ticketIds = await voidLine(tx, actor, order, itemId, input, approvedBy, false);
     await recalcOrder(tx, orderId);
     return { version: order.version, ticketIds };
   });
   if (result.ticketIds.length) await queueKitchenPrint(actor.branchId, result.ticketIds);
   notify(actor.branchId, orderId, result.version);
+  return { version: result.version };
+}
+
+async function voidLine(
+  tx: Tx,
+  actor: AuditActor,
+  order: Awaited<ReturnType<typeof lockOrder>>,
+  itemId: string,
+  input: z.output<typeof cancelItemSchema>,
+  approvedBy: { id: string; name: string } | null,
+  soldOut: boolean,
+) {
+  const orderId = order.id;
+  const item = await tx.orderItem.findFirst({
+    where: { id: itemId, orderId, parentId: null },
+    include: { children: true },
+  });
+  if (!item) throw notFound("Không tìm thấy dòng món");
+  if (item.status === "CANCELLED") throw ruleViolation("Món đã hủy");
+  if (item.status === "DRAFT") throw ruleViolation("Món chưa gửi bếp, xóa trực tiếp được");
+  const total = toMilli(item.quantity) - toMilli(item.returnedQty);
+  const qty = input.quantity ?? total;
+  if (qty !== total && (await isService(tx, itemId)))
+    throw ruleViolation("Chỉ hủy được cả dòng dịch vụ");
+  await stopCancelled(tx, orderId, itemId);
+  if (qty > total) throw badRequest("Số lượng hủy lớn hơn số đang có");
+  if ((item.byWeight || item.children.length) && qty !== total)
+    throw ruleViolation("Món theo cân và combo chỉ hủy được cả dòng");
+  if (!soldOut)
+    await wasteForOrder(tx, actor, order, "CANCEL", input.reason, [{ id: item.id, qty }]);
+  let cancelledId = item.id;
+  const cancelData = {
+    status: "CANCELLED" as const,
+    cancelReason: input.reason,
+    cancelledBy: actor.userId,
+    cancelApprovedBy: approvedBy?.id ?? null,
+    cancelledAt: new Date(),
+  };
+  if (qty < total) {
+    // Tách phần hủy thành dòng riêng, dòng gốc giữ phần còn lại; phần bếp đã xong không quá số còn lại
+    const left = toMilli(item.quantity) - qty;
+    const ready = Math.min(
+      left,
+      readyOf({
+        status: item.status,
+        quantity: toMilli(item.quantity),
+        readyQty: toMilli(item.readyQty),
+        servedQty: toMilli(item.servedQty),
+      }),
+    );
+    await tx.orderItem.update({
+      where: { id: item.id },
+      data: {
+        quantity: milliToDecimalString(left),
+        readyQty: milliToDecimalString(ready),
+        status: flowStatus(item.status, left, ready, Math.min(left, toMilli(item.servedQty))),
+      },
+    });
+    const copy = await tx.orderItem.create({
+      data: {
+        orderId,
+        productId: item.productId,
+        variantId: item.variantId,
+        splitFromId: item.id,
+        name: item.name,
+        unit: item.unit,
+        unitPrice: item.unitPrice,
+        quantity: milliToDecimalString(qty),
+        modifierTotal: item.modifierTotal,
+        taxRateCode: item.taxRateCode,
+        taxRateBp: item.taxRateBp,
+        stationId: item.stationId,
+        note: item.note,
+        kitchenTicketId: item.kitchenTicketId,
+        sentAt: item.sentAt,
+        sortOrder: item.sortOrder,
+        createdBy: item.createdBy,
+        ...cancelData,
+      },
+    });
+    const mods = await tx.orderItemModifier.findMany({ where: { itemId: item.id } });
+    if (mods.length)
+      await tx.orderItemModifier.createMany({
+        data: mods.map((m) => ({
+          modifierId: m.modifierId,
+          groupName: m.groupName,
+          name: m.name,
+          price: m.price,
+          quantity: m.quantity,
+          itemId: copy.id,
+        })),
+      });
+    cancelledId = copy.id;
+  } else {
+    await tx.orderItem.update({ where: { id: item.id }, data: cancelData });
+    await tx.orderItem.updateMany({ where: { parentId: item.id }, data: cancelData });
+  }
+  const ticketIds = await createKitchenTickets(
+    tx,
+    actor,
+    orderId,
+    item.children.length ? item.children.map((c) => c.id) : [cancelledId],
+    "CANCEL",
+    input.reason,
+  );
+  await writeAudit(tx, actor, {
+    action: "order.item_void",
+    entityType: "order",
+    entityId: orderId,
+    entityLabel: `Đơn ${order.code} · ${item.name}`,
+    before: { so_luong: total / 1000 },
+    after: { so_luong: (total - qty) / 1000, huy: qty / 1000 },
+    reason: input.reason,
+    approvedBy,
+    sensitive: true,
+  });
+
+  return ticketIds;
+}
+
+export const waiterEdit = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("note"),
+    orderId: id,
+    version: z.number().int().nonnegative(),
+    note: z.string().trim().max(500),
+  }),
+  z.object({
+    action: z.literal("replace"),
+    orderId: id,
+    version: z.number().int().nonnegative(),
+    itemId: id,
+    item: newItemSchema,
+  }),
+]);
+/** Bỏ dòng cũ và ghi món nháp mới trong cùng giao dịch, không trừ kho món bếp báo hết. */
+export async function editWaiterOrder(
+  actor: AuditActor,
+  cmd: z.output<typeof waiterEdit>,
+  key: string,
+  approvedBy: { id: string; name: string } | null,
+) {
+  const { branchId } = actor,
+    { orderId, version } = cmd;
+  const result = await runIdempotent(key, actor, "order.waiter_edit", cmd, async (tx) => {
+    const order = await lockOrder(tx, branchId, orderId, version);
+    let ticketIds: string[] = [];
+    if (cmd.action === "note") {
+      await tx.order.update({ where: { id: orderId }, data: { note: cmd.note || null } });
+      await writeAudit(tx, actor, {
+        action: "order.note",
+        entityType: "order",
+        entityId: orderId,
+        before: { note: order.note },
+        after: { note: cmd.note },
+      });
+    } else {
+      const line = await tx.orderItem.findFirst({
+        where: { orderId, id: cmd.itemId, parentId: null },
+        include: { children: true },
+      });
+      if (
+        !line ||
+        !["SENT", "PREPARING", "DRAFT"].includes(line.status) ||
+        [line, ...line.children].some(
+          (i) =>
+            Number(i.servedQty) ||
+            Number(i.returnedQty) ||
+            Number(i.readyQty) ||
+            i.status === "READY",
+        ) ||
+        (await isService(tx, cmd.itemId))
+      )
+        throw ruleViolation("Chỉ đổi món chưa làm xong và chưa mang ra.");
+      const missing = await tx.product.findFirst({
+        where: {
+          branchId,
+          id: { in: [line, ...line.children].flatMap((i) => i.productId ?? []) },
+          soldOutUntil: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+      if (!missing || cmd.item.productId === line.productId)
+        throw ruleViolation("Chọn món khác cho dòng bếp đang báo hết.");
+      if (line.status === "DRAFT") {
+        await tx.orderItem.deleteMany({ where: { parentId: line.id } });
+        await tx.orderItem.delete({ where: { id: line.id } });
+      } else {
+        if (!approvedBy) throw ruleViolation("Cần quản lý duyệt đổi món đã gửi bếp.");
+        ticketIds = await voidLine(
+          tx,
+          actor,
+          order,
+          line.id,
+          { reason: "Đổi món do bếp báo hết" },
+          approvedBy,
+          true,
+        );
+      }
+      const ids = await insertItems(tx, actor, orderId, order.businessDay, [cmd.item]);
+      await recalcOrder(tx, orderId);
+      await checkOrderStock(tx, branchId, orderId);
+      await writeAudit(tx, actor, {
+        action: "order.replace_sold_out",
+        entityType: "order",
+        entityId: orderId,
+        before: { itemId: line.id, name: line.name },
+        after: { ids, productId: cmd.item.productId },
+        approvedBy,
+      });
+    }
+    return { version: order.version, ticketIds };
+  });
+  if (result.ticketIds.length) await queueKitchenPrint(branchId, result.ticketIds);
+  notify(branchId, orderId, result.version);
   return { version: result.version };
 }
 
@@ -1185,6 +1329,7 @@ export async function cancelOrder(
       where: { orderId, releasedAt: null },
       data: { releasedAt: now },
     });
+    await closePaymentRequest(tx, order.id, "CANCELLED");
     await eventMessage(tx, actor.branchId, "VOID", order.id, { mã: order.code });
     await writeAudit(tx, actor, {
       action: "order.cancel",
@@ -1220,7 +1365,9 @@ export async function serveItem(
     if (!item) throw notFound("Không tìm thấy dòng món");
     if (!["SENT", "PREPARING", "READY", "SERVED"].includes(item.status))
       throw ruleViolation("Món chưa gửi bếp hoặc đã hủy");
+    if (item.pendingWeight) throw ruleViolation("Cần nhập cân trước khi mang món ra");
     const total = toMilli(item.quantity);
+    if (toMilli(item.returnedQty) >= total) throw ruleViolation("Khách đã trả hết món này");
     const served = Math.min(
       total,
       toMilli(item.servedQty) + (qtyRaw === undefined ? total : toMilli(qtyRaw)),
@@ -1312,9 +1459,17 @@ export async function returnItem(
 /** Nhắc bếp món làm lâu (1A.4.21): in phiếu nhắc cho khu có món. */
 export async function remindKitchen(actor: AuditActor, orderId: string, itemIds: string[]) {
   const ticketIds = await transaction(async (tx) => {
-    const items = await tx.orderItem.findMany({
-      where: { id: { in: itemIds }, orderId, status: { in: ["SENT", "PREPARING"] } },
+    const pending = await tx.orderItem.findMany({
+      where: {
+        id: { in: itemIds },
+        orderId,
+        order: { branchId: actor.branchId },
+        status: { in: ["SENT", "PREPARING"] },
+      },
     });
+    const direct = new Set((await directItems(tx, actor.branchId, pending)).map((i) => i.id));
+    const manual = await manualServiceIds(tx, actor.branchId, pending);
+    const items = pending.filter((i) => !direct.has(i.id) && !manual.has(i.id));
     if (items.length === 0) throw ruleViolation("Không có món đang chờ bếp để nhắc");
     // Màn bếp đưa món được nhắc lên đầu khi xem theo ưu tiên (2.3.2)
     await tx.orderItem.updateMany({

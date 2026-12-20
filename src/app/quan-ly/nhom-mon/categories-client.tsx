@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select, Switch } from "@/components/ui/field";
+import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
 import { Chips, MultiChips } from "@/components/ui/chips";
 import { toast } from "@/components/ui/toast";
 import { categoryOptions, type CategoryRow, type Option } from "@/components/menu/types";
@@ -254,7 +254,7 @@ export function CategoriesClient(props: {
           <div className="flex flex-col gap-4">
             <Field label="Tên nhóm" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={cat.name}
                 onChange={(e) => setCat({ ...cat, name: e.target.value })}
               />
@@ -311,15 +311,15 @@ export function CategoriesClient(props: {
           <div className="flex flex-col gap-4">
             <Field label="Tên nhóm ghi chú" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={note.name}
                 onChange={(e) => setNote({ ...note, name: e.target.value })}
                 placeholder="Ví dụ: Độ cay"
               />
             </Field>
             <Field label="Các ghi chú" hint="Mỗi dòng một ghi chú">
-              <textarea
-                className="min-h-[120px] w-full rounded-[11px] border border-line-2 px-3 py-2.5 text-sm outline-none focus:border-brand-700"
+              <Textarea
+                className="min-h-[120px]"
                 value={note.notesText}
                 onChange={(e) => setNote({ ...note, notesText: e.target.value })}
                 placeholder={"Không cay\nÍt cay\nCay vừa"}

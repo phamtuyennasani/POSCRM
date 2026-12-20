@@ -1,4 +1,6 @@
 "use client";
+import { Grid } from "@/components/admin/data-table";
+import { useConfirm } from "@/components/ui/confirm";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,7 @@ export function ChannelsCard({
   channels: ChannelView[];
   onSaved: () => Promise<void>;
 }) {
+  const ask = useConfirm();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -75,37 +78,26 @@ export function ChannelsCard({
         }
       />
       <div className="mt-2 px-5">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-line-soft text-left text-xs text-subtle">
-              <th className="py-2 pr-2 font-semibold">Kênh</th>
-              <th className="py-2 pr-2 text-right font-semibold">Chiết khấu</th>
-              <th className="py-2 text-right font-semibold">Phí mỗi đơn</th>
+        <Grid labels={["Kênh", "Chiết khấu", "Phí mỗi đơn"]} numeric={[1, 2]}>
+          {channels.map((c) => (
+            <tr key={c.id} className="border-b border-line-soft last:border-0">
+              <td>
+                <button
+                  type="button"
+                  className="text-left font-semibold text-brand-700 hover:underline"
+                  onClick={() => setDraft({ ...c })}
+                >
+                  {c.name}
+                </button>
+                {!c.active ? <Badge className="ml-1.5">Ngừng</Badge> : null}
+              </td>
+              <td className="num text-right">{c.kind === "APP" ? pct(c.commissionBp) : "–"}</td>
+              <td className="num py-2.5 text-right">
+                {c.kind === "APP" && c.feePerOrder ? `${formatMoney(c.feePerOrder)}đ` : "–"}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {channels.map((c) => (
-              <tr key={c.id} className="border-b border-line-soft last:border-0">
-                <td className="py-2.5 pr-2">
-                  <button
-                    type="button"
-                    className="text-left font-semibold text-brand-700 hover:underline"
-                    onClick={() => setDraft({ ...c })}
-                  >
-                    {c.name}
-                  </button>
-                  {!c.active ? <Badge className="ml-1.5">Ngừng</Badge> : null}
-                </td>
-                <td className="num py-2.5 pr-2 text-right">
-                  {c.kind === "APP" ? pct(c.commissionBp) : "–"}
-                </td>
-                <td className="num py-2.5 text-right">
-                  {c.kind === "APP" && c.feePerOrder ? `${formatMoney(c.feePerOrder)}đ` : "–"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </Grid>
       </div>
       <Dialog
         open={!!draft}
@@ -123,8 +115,15 @@ export function ChannelsCard({
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm(`Xóa kênh "${draft.name}"?`))
+                onClick={async () => {
+                  if (
+                    await ask({
+                      title: "Xóa kênh bán?",
+                      message: `Xóa kênh “${draft.name}” khỏi danh sách kênh bán.`,
+                      action: "Xóa kênh",
+                      danger: true,
+                    })
+                  )
                     void run(
                       () => apiFetch(`/api/admin/channels/${draft.id}`, { method: "DELETE" }),
                       "Đã xóa kênh bán",
@@ -150,7 +149,7 @@ export function ChannelsCard({
           <div className="flex flex-col gap-4">
             <Field label="Tên kênh" required>
               <Input
-                autoFocus
+                data-autofocus
                 value={draft.name}
                 maxLength={100}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}

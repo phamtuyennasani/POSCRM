@@ -1,4 +1,5 @@
 import "server-only";
+import { walletFeatures } from "./wallet-config";
 import { z } from "zod";
 import { prisma, transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
@@ -63,7 +64,8 @@ export const groupSchema = z.object({
 });
 type Db = typeof prisma | Tx;
 export async function policy(db: Db, branchId: string) {
-  return policySchema.parse((await db.crmPolicy.findUnique({ where: { branchId } })) ?? {});
+  const rules = policySchema.parse((await db.crmPolicy.findUnique({ where: { branchId } })) ?? {});
+  return walletFeatures().debt ? rules : { ...rules, debtEnabled: false };
 }
 export function matchesGroup(
   c: { spend: number; days: number | null; points: number; debt: number; birthday: string | null },
@@ -169,6 +171,9 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
     const wallet = c.walletId ? shared.filter((r) => r.walletId === c.walletId) : [c];
     const combined = (idx: number) =>
       wallet.reduce((sum, r) => sum + (balances[idx].get(r.id) ?? 0), 0);
+    // Sổ vẫn lưu đủ phần phải thu hồi khi khách đã tiêu điểm trước lúc hoàn.
+    // Điểm tích sau đó bù phần thiếu trước khi có thể dùng lại.
+    const netPoints = combined(0);
     const record = {
       ...c,
       ...summary,
@@ -176,7 +181,8 @@ export async function profiles(db: Db, branchId: string, ids?: string[], now = n
       updatedAt: c.updatedAt.toISOString(),
       deletedAt: null,
       tier,
-      points: combined(0),
+      points: Math.max(0, netPoints),
+      pointsToRecover: Math.max(0, -netPoints),
       debt: balances[1].get(c.id) ?? 0,
       prepaid: combined(2),
     };
@@ -202,7 +208,9 @@ export async function saveCustomer(
   input: z.output<typeof profileSchema>,
   customerId?: string,
 ) {
-  const { groupIds, ...data } = input;
+  const { groupIds, debtLimit, ...profile } = input;
+  // Khi tắt công nợ, lưu hồ sơ không được ghi đè hạn mức đã cấu hình.
+  const data = walletFeatures().debt ? { ...profile, debtLimit } : profile;
   const { branchId } = actor;
   if (customerId) await lockCustomer(tx, branchId, customerId);
   if (
@@ -254,12 +262,17 @@ export function saveSetup(actor: AuditActor, cmd: z.output<typeof setupSchema>) 
       await tx.customerGroup.create({
         data: { branchId, name: cmd.data.name, conditions: cmd.data.conditions ?? Prisma.DbNull },
       });
-    if (cmd.action === "policy")
+    if (cmd.action === "policy") {
+      const { debtEnabled, ...points } = cmd.data;
+      const data = walletFeatures().debt ? { ...points, debtEnabled } : points;
       await tx.crmPolicy.upsert({
         where: { branchId },
-        create: { branchId, ...cmd.data },
-        update: cmd.data,
+        create: { branchId, ...data },
+        update: data,
       });
+      await writeAudit(tx, actor, { action: "crm.policy", after: data });
+      return { ok: true };
+    }
     if (cmd.action === "tier") {
       const { id, ...data } = cmd.data;
       if (id) {
@@ -271,6 +284,22 @@ export function saveSetup(actor: AuditActor, cmd: z.output<typeof setupSchema>) 
     return { ok: true };
   });
 }
+/** Số dư thẻ theo ví chung. Chi tiết giao dịch vẫn thuộc chi nhánh phát sinh. */
+export async function walletCards(c: Pick<Profile, "walletId" | "branchId" | "id">) {
+  const cards = await prisma.prepaidCard.findMany({
+    where: c.walletId
+      ? { customer: { walletId: c.walletId, deletedAt: null } }
+      : { branchId: c.branchId, customerId: c.id },
+    select: { id: true, code: true, movements: { select: { amount: true } } },
+    orderBy: { id: "asc" },
+  });
+  return cards.map(({ id, code, movements }) => ({
+    id,
+    code,
+    balance: movements.reduce((sum, row) => sum + row.amount, 0),
+  }));
+}
+
 export async function detail(branchId: string, customerId: string) {
   const where = { branchId, customerId };
   const c = await member(prisma, branchId, customerId);
@@ -294,7 +323,7 @@ export async function detail(branchId: string, customerId: string) {
     }),
     prisma.pointTransaction.findMany({ where, orderBy }),
     prisma.customerDebt.findMany({ where, orderBy }),
-    prisma.prepaidCard.findMany({ where }),
+    walletCards(c),
     prisma.prepaidTransaction.findMany({ where, orderBy }),
   ]);
   const food = new Map<string, number>();
@@ -312,15 +341,13 @@ export async function detail(branchId: string, customerId: string) {
     };
   });
   return {
+    wallet: walletFeatures(),
     customer: c,
     history,
     points,
     debts,
     prepaid,
-    cards: cards.map((card) => ({
-      ...card,
-      balance: prepaid.filter((p) => p.cardId === card.id).reduce((s, p) => s + p.amount, 0),
-    })),
+    cards,
     favorites: [...food].sort((a, b) => b[1] - a[1]).slice(0, 8),
   };
 }

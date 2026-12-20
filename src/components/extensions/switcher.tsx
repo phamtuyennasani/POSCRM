@@ -1,4 +1,6 @@
 "use client";
+import { enterWorkspace } from "@/components/auth/idle-lock";
+
 import { useState } from "react";
 import { Store } from "lucide-react";
 import { useApi } from "@/lib/client/use-api";
@@ -6,32 +8,54 @@ import { apiFetch } from "@/lib/client/api";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal } from "@/components/inventory/common";
 import type { memberships } from "@/modules/extensions/branches";
-export function BranchPicker({ compact = false }: { compact?: boolean }) {
+export function BranchPicker({
+  compact = false,
+  preferred,
+}: {
+  compact?: boolean;
+  preferred?: string;
+}) {
   const { data } = useApi<{
     active: string;
     userId: string;
     branches: Awaited<ReturnType<typeof memberships>>;
-  }>("/api/branches");
+  }>("/api/branches", ["branches.changed"]);
   const [open, set] = useState(false),
     [busy, wait] = useState(false);
-  if (!data || data.branches.length < 2) return null;
+  if (
+    !data ||
+    data.branches.length < 2 ||
+    !data.branches.some((b) => b.id === data.active && b.owner)
+  )
+    return null;
   const current = data.branches.find((b) => b.id === data.active)?.name;
   return (
     <>
       <button
         type="button"
         title={current + " · Đổi chi nhánh"}
-        aria-label="Đổi chi nhánh"
-        className="flex items-center gap-2 rounded-xl p-2 text-sm font-semibold"
+        aria-label={preferred ? "Đổi nơi làm việc" : "Đổi chi nhánh"}
+        className="flex min-w-0 items-center gap-2 rounded-ctl border border-line bg-white p-2 text-sm font-semibold text-brand-800 hover:bg-brand-50"
         onClick={() => set(true)}
       >
-        <Store size={20} />
-        {!compact && current}
+        <Store className="shrink-0" size={18} />
+        {!compact && (
+          <>
+            {preferred ? (
+              "Đổi nơi làm việc"
+            ) : (
+              <>
+                <span className="truncate">{current}</span>
+                <span className="ml-auto text-xs">Đổi</span>
+              </>
+            )}
+          </>
+        )}
       </button>
       {open && (
         <Modal
           title="Đổi chi nhánh"
-          hint="Lưu xong các thao tác tại quầy này rồi đăng nhập vào chi nhánh khác."
+          hint="Lưu công việc tại chi nhánh hiện tại trước khi chuyển. Các thẻ đang mở cũng sẽ đổi chi nhánh."
           busy={busy}
           label="Đổi chi nhánh"
           close={() => set(false)}
@@ -41,7 +65,7 @@ export function BranchPicker({ compact = false }: { compact?: boolean }) {
               const r = await apiFetch<{ home: string }>("/api/auth/login", {
                 body: { userId: data.userId, secret: f.get("secret"), branchId: f.get("dest") },
               });
-              location.assign(r.home);
+              enterWorkspace(r.home);
               return true;
             } finally {
               wait(false);
@@ -49,7 +73,15 @@ export function BranchPicker({ compact = false }: { compact?: boolean }) {
           }}
         >
           <Field label="Nơi làm việc">
-            <Select name="dest">
+            <Select
+              key={preferred}
+              name="dest"
+              defaultValue={
+                preferred !== data.active && data.branches.some((b) => b.id === preferred)
+                  ? preferred
+                  : undefined
+              }
+            >
               {data.branches
                 .filter((b) => b.id !== data.active)
                 .map((b) => (

@@ -3,7 +3,7 @@
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { useCommand } from "@/components/inventory/common";
 import type { shopDesk } from "@/modules/extensions/shop";
 export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>) {
@@ -40,12 +40,7 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           }}
         >
           <Field label="Giới thiệu quán">
-            <textarea
-              className="w-full rounded-xl border border-line p-3"
-              name="intro"
-              maxLength={500}
-              defaultValue={config.intro}
-            />
+            <Textarea name="intro" maxLength={500} defaultValue={config.intro} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Mở nhận đơn">
@@ -58,11 +53,11 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           <p className="text-sm text-subtle">
             Đặt hai mốc bằng nhau để nhận cả ngày. Giá chưa tính phí giao hàng.
           </p>
-          <label className="block">
+          <label>
             <input type="checkbox" name="enabled" defaultChecked={config.enabled} /> Mở trang đặt
             món trong mạng nội bộ
           </label>
-          <label className="block">
+          <label>
             <input type="checkbox" name="pause" defaultChecked={config.pause} /> Tạm ngưng nhận đơn
             mới
           </label>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ interface Job {
   status: "PENDING" | "RUNNING" | "RETRYING" | "DONE" | "FAILED";
   attempts: number;
   maxAttempts: number;
+  skipped: string | null;
   lastError: string | null;
   createdAt: string;
   runAt: string;
@@ -139,48 +141,48 @@ function QueueTab() {
             ]}
           />
         </div>
-        <div className="mt-3 overflow-x-auto px-5 pb-5">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
-                <th className="py-2.5 font-semibold">Loại việc</th>
-                <th className="font-semibold">Đối tượng</th>
-                <th className="font-semibold">Tạo lúc</th>
-                <th className="font-semibold">Số lần thử</th>
-                <th className="font-semibold">Trạng thái</th>
-                <th className="font-semibold">Lỗi gần nhất</th>
-                <th />
+        <div className="mt-3 min-w-0 pb-4">
+          <Grid
+            labels={[
+              "Loại việc",
+              "Đối tượng",
+              "Tạo lúc",
+              "Số lần thử",
+              "Trạng thái",
+              "Lỗi gần nhất",
+              "",
+            ]}
+            numeric={[3]}
+          >
+            {data?.jobs.map((j) => (
+              <tr key={j.id} className="border-b border-line-soft last:border-0">
+                <td className="py-3 font-semibold">{TYPE_LABEL[j.type] ?? j.type}</td>
+                <td>{j.label ?? "—"}</td>
+                <td className="num">{formatTime(j.createdAt)}</td>
+                <td className="num">{j.attempts}</td>
+                <td>
+                  <Badge tone={j.skipped ? "gray" : STATUS[j.status].tone}>
+                    {j.skipped ? "Đã bỏ qua" : STATUS[j.status].label}
+                  </Badge>
+                  {j.status === "RETRYING" ? (
+                    <span className="ml-2 text-xs text-subtle">
+                      thử lại lúc {formatTime(j.runAt)}
+                    </span>
+                  ) : null}
+                </td>
+                <td className="max-w-[360px] py-3 text-subtle">
+                  {j.status === "DONE" ? j.skipped : (j.lastError ?? "")}
+                </td>
+                <td className="text-right">
+                  {j.status === "FAILED" || j.status === "RETRYING" ? (
+                    <Button size="sm" onClick={() => retry(j.id)}>
+                      Chạy lại
+                    </Button>
+                  ) : null}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {data?.jobs.map((j) => (
-                <tr key={j.id} className="border-b border-line-soft last:border-0">
-                  <td className="py-3 font-semibold">{TYPE_LABEL[j.type] ?? j.type}</td>
-                  <td>{j.label ?? "—"}</td>
-                  <td className="num">{formatTime(j.createdAt)}</td>
-                  <td className="num">{j.attempts}</td>
-                  <td>
-                    <Badge tone={STATUS[j.status].tone}>{STATUS[j.status].label}</Badge>
-                    {j.status === "RETRYING" ? (
-                      <span className="ml-2 text-xs text-subtle">
-                        thử lại lúc {formatTime(j.runAt)}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="max-w-[360px] py-3 text-subtle">
-                    {j.status === "DONE" ? "" : (j.lastError ?? "")}
-                  </td>
-                  <td className="text-right">
-                    {j.status === "FAILED" || j.status === "RETRYING" ? (
-                      <Button size="sm" onClick={() => retry(j.id)}>
-                        Chạy lại
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Grid>
           {data && data.jobs.length === 0 ? <Empty title="Chưa có việc nào" /> : null}
           <Notice tone="gold" className="mt-4">
             Việc lỗi mạng tự thử lại với khoảng chờ tăng dần. Việc lỗi dữ liệu dừng lại để người xử

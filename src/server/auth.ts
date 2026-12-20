@@ -1,3 +1,4 @@
+import { workplace } from "@/modules/auth/branch-access";
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -5,12 +6,19 @@ import { prisma } from "@/lib/db";
 import { AppError, forbidden, unauthorized } from "@/lib/errors";
 import {
   findSession,
+  isAppToken,
   SESSION_COOKIE,
   DEVICE_COOKIE,
   type SessionUser,
 } from "@/modules/auth/session";
 import { checkCredentials } from "@/modules/auth/login";
-import { type Scope } from "@/modules/auth/permissions";
+import {
+  isAdmin,
+  isPosOnly,
+  P,
+  roleAllowsPermission,
+  type Scope,
+} from "@/modules/auth/permissions";
 import type { AuditActor } from "@/modules/audit/audit";
 
 // Kiểm tra đăng nhập và quyền phía máy chủ (0.3.6). Mọi thao tác đều đi qua đây;
@@ -21,7 +29,17 @@ export function tokenFrom(
   cookieValue: string | undefined,
 ): string | null {
   if (authorization?.startsWith("Bearer ")) return authorization.slice(7).trim() || null;
-  return cookieValue ?? null;
+  return isAppToken(cookieValue) ? null : (cookieValue ?? null);
+}
+
+// Flutter dùng X-Client: app khi lấy danh sách/đăng nhập và Bearer cho các yêu cầu sau.
+// Trình duyệt gửi Origin hoặc Sec-Fetch-Mode cả khi tự thêm X-Client.
+function fromBrowser(headers: Headers) {
+  return headers.has("origin") || headers.has("sec-fetch-mode") || headers.has("sec-fetch-site");
+}
+
+export function isAppRequest(req: Request) {
+  return req.headers.get("x-client") === "app" && !fromBrowser(req.headers);
 }
 
 export interface RequestMeta {
@@ -39,6 +57,10 @@ function parseCookies(header: string | null): Record<string, string> {
     if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
   }
   return out;
+}
+
+export function requestCookie(req: Request, key: string) {
+  return parseCookies(req.headers.get("cookie"))[key];
 }
 
 function buildMeta(
@@ -65,10 +87,12 @@ function buildMeta(
 /** Thông tin thiết bị và mã phiên từ một yêu cầu API (dùng được cả trong kiểm thử). */
 export function metaFromRequest(req: Request): RequestMeta {
   const cookies = parseCookies(req.headers.get("cookie"));
-  return buildMeta(
+  const meta = buildMeta(
     (n) => req.headers.get(n),
     (n) => cookies[n],
   );
+  if (isAppToken(meta.token) && fromBrowser(req.headers)) meta.token = null;
+  return meta;
 }
 
 /** Thông tin thiết bị và mã phiên khi đang dựng trang. */
@@ -84,7 +108,7 @@ export async function readRequestMeta(): Promise<RequestMeta> {
 /** Người dùng hiện tại, hoặc null. Dùng trong trang và trong API. */
 export async function currentUser(): Promise<SessionUser | null> {
   const meta = await readRequestMeta();
-  return findSession(meta.token);
+  return isAppToken(meta.token) ? null : findSession(meta.token);
 }
 
 export async function requireUser(): Promise<SessionUser> {
@@ -94,15 +118,21 @@ export async function requireUser(): Promise<SessionUser> {
 }
 
 /** Dùng trong trang: chưa đăng nhập thì chuyển về màn đăng nhập. */
-export async function pageUser(): Promise<SessionUser> {
+export async function pageUser(area: "pos" | "admin" | "other" = "admin"): Promise<SessionUser> {
   const u = await currentUser();
   if (!u) redirect("/dang-nhap");
+  // Kiểm tra tại từng trang vì Next có thể giữ lại layout khi điều hướng.
+  if (area !== "pos" && isPosOnly(u.roleCode)) redirect("/thu-ngan");
+  if (area === "admin" && !isAdmin(u.roleCode)) redirect("/khong-co-quyen");
   return u;
 }
 
 /** Dùng trong trang: thiếu quyền thì hiện trang báo không có quyền. */
-export async function pageUserWith(permission: string): Promise<SessionUser> {
-  const u = await pageUser();
+export async function pageUserWith(
+  permission: string,
+  area?: "pos" | "other",
+): Promise<SessionUser> {
+  const u = await pageUser(area);
   if (!u.grants[permission]) redirect("/khong-co-quyen");
   return u;
 }
@@ -149,6 +179,24 @@ export async function authorize(
   return { scope, approvedBy: approver };
 }
 
+// Duyệt PIN để sửa giá tại quầy hoặc ẩn món tại bếp không cấp quyền quản trị thực đơn.
+// Cùng quy tắc cho danh sách chọn người duyệt và lúc xác nhận PIN.
+function canApprove(
+  role: {
+    code: string | null;
+    deletedAt: Date | null;
+    permissions: { permission: string; scope: string }[];
+  },
+  permission: string,
+) {
+  const required = role.code === "MANAGER" && permission === P.MENU ? P.PRICE_EDIT : permission;
+  return (
+    !role.deletedAt &&
+    roleAllowsPermission(role.code, required) &&
+    role.permissions.some((p) => p.permission === required && p.scope === "ALL")
+  );
+}
+
 export async function verifyApprover(
   branchId: string,
   permission: string,
@@ -163,8 +211,7 @@ export async function verifyApprover(
     where: { userId_branchId: { userId: user.id, branchId } },
     include: { role: { include: { permissions: true } } },
   });
-  const grant = ubr?.role.permissions.find((p) => p.permission === permission);
-  if (!grant || grant.scope !== "ALL") {
+  if (!ubr || !canApprove(ubr.role, permission)) {
     throw forbidden(`${user.displayName} không có quyền duyệt thao tác này`);
   }
   return { id: user.id, name: user.displayName };
@@ -174,17 +221,31 @@ export async function verifyApprover(
 export async function approversFor(branchId: string, permission: string) {
   const rows = await prisma.userBranchRole.findMany({
     where: {
-      branchId,
+      ...workplace(branchId),
       user: { active: true, deletedAt: null },
-      role: { deletedAt: null, permissions: { some: { permission, scope: "ALL" } } },
+      role: {
+        branchId,
+        deletedAt: null,
+        permissions: {
+          some: {
+            permission: { in: permission === P.MENU ? [P.MENU, P.PRICE_EDIT] : [permission] },
+            scope: "ALL",
+          },
+        },
+      },
     },
-    include: { user: true, role: true },
+    include: {
+      user: { select: { displayName: true, loginMethod: true } },
+      role: { include: { permissions: true } },
+    },
     orderBy: { createdAt: "asc" },
   });
-  return rows.map((r) => ({
-    userId: r.userId,
-    name: r.user.displayName,
-    roleName: r.role.name,
-    loginMethod: r.user.loginMethod,
-  }));
+  return rows
+    .filter((r) => canApprove(r.role, permission))
+    .map((r) => ({
+      userId: r.userId,
+      name: r.user.displayName,
+      roleName: r.role.name,
+      loginMethod: r.user.loginMethod,
+    }));
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Download, Printer, RotateCcw, Search, X } from "lucide-react";
+import { DateInput } from "@/components/admin/date-input";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Download, Printer, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Notice } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { cn } from "@/lib/cn";
@@ -65,6 +66,8 @@ export function InvoiceBrowser({
   const [staffId, setStaffId] = useState("");
   const [method, setMethod] = useState("");
   const [status, setStatus] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const applied = [shiftId, tableId, staffId, method, status].filter(Boolean).length;
   const [data, setData] = useState<InvoiceList | null>(null);
   const [more, setMore] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -153,49 +156,68 @@ export function InvoiceBrowser({
   const exportHref = `/api/invoices?${new URLSearchParams([...params, ["export", "xlsx"]])}`;
   const chip = (active: boolean) =>
     cn(
-      "h-9 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active ? "border-brand-950 bg-brand-950 text-white" : "border-line-2 bg-white hover:bg-sunk",
+      "h-10 rounded-lg border px-2 text-xs font-medium whitespace-nowrap sm:px-3 sm:text-[13px]",
+      active ? "border-brand-700 bg-brand-700 text-white" : "border-line-2 bg-white hover:bg-sunk",
     );
 
   return (
     <div className="flex flex-wrap items-start gap-4">
       <Card className="min-w-0 flex-[2_1_620px] overflow-hidden">
-        <div className="flex flex-col gap-3 px-5 pt-5">
+        <div className="flex flex-col gap-3 px-3 pt-4 sm:px-5 sm:pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-[11px] border border-line-2 px-3 sm:max-w-[260px]">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl border border-line-2 px-3 focus-within:border-brand-700 sm:min-w-[188px]">
               <Search size={15} className="text-subtle" />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Mã hóa đơn, bàn, khách"
+                placeholder="Mã đơn, bàn, khách"
                 aria-label="Tìm hóa đơn"
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none"
               />
             </label>
-            {(
-              [
-                ["today", "Hôm nay"],
-                ["yesterday", "Hôm qua"],
-                ["7d", "7 ngày"],
-                ["custom", "Chọn ngày"],
-              ] as const
-            ).map(([p, label]) => (
-              <button key={p} type="button" className={chip(preset === p)} onClick={() => pick(p)}>
-                {label}
-              </button>
-            ))}
+            <div className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto [&>button]:grow">
+              {" "}
+              {(
+                [
+                  ["today", "Hôm nay"],
+                  ["yesterday", "Hôm qua"],
+                  ["7d", "7 ngày"],
+                  ["custom", "Chọn ngày"],
+                ] as const
+              ).map(([p, label]) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={preset === p}
+                  className={chip(preset === p)}
+                  onClick={() => pick(p)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="flex h-10 items-center gap-1 rounded-ctl border border-line-2 px-3 text-[13px] font-medium sm:hidden"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((v) => !v)}
+            >
+              <SlidersHorizontal size={16} /> Lọc
+              {applied > 0 && <span className="num text-brand-700"> ({applied})</span>}
+            </button>
             <a
+              aria-label="Xuất Excel"
+              title="Xuất Excel"
               href={exportHref}
               className="ml-auto inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
             >
-              <Download size={16} /> Xuất Excel
+              <Download size={16} /> <span className="hidden sm:inline">Xuất Excel</span>
             </a>
           </div>
           {preset === "custom" && range ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-subtle">Ngày bán hàng từ</span>
-              <Input
-                type="date"
+              <DateInput
                 value={range.from}
                 max={today ?? undefined}
                 onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })}
@@ -203,8 +225,7 @@ export function InvoiceBrowser({
                 aria-label="Từ ngày"
               />
               <span className="text-subtle">đến</span>
-              <Input
-                type="date"
+              <DateInput
                 value={range.to}
                 max={today ?? undefined}
                 onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })}
@@ -213,7 +234,12 @@ export function InvoiceBrowser({
               />
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-2">
+          <div
+            className={cn(
+              "flex-wrap gap-2 sm:flex [&>select]:max-w-full [&>select]:grow",
+              showFilters ? "flex" : "hidden",
+            )}
+          >
             <Select
               value={shiftId}
               onChange={(e) => setShiftId(e.target.value)}
@@ -285,7 +311,7 @@ export function InvoiceBrowser({
             ) : null}
           </div>
           {data ? (
-            <div className="num flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13px] text-subtle">
+            <div className="num flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-subtle">
               <span>
                 <b className="text-base text-ink" data-testid="so-hoa-don">
                   {data.summary.receipts}
@@ -329,9 +355,9 @@ export function InvoiceBrowser({
           </Empty>
         ) : (
           <div className="thin-scroll mt-3 overflow-x-auto">
-            <table className="w-full min-w-[660px] text-sm">
+            <table className="invoice-list w-full text-sm sm:min-w-[660px]">
               <thead>
-                <tr className="border-y border-line-soft bg-[#faf9f6] text-left text-xs whitespace-nowrap text-subtle">
+                <tr className="border-y border-line-soft bg-soft text-left text-xs whitespace-nowrap text-subtle">
                   <th className="px-5 py-2.5 font-semibold">Mã</th>
                   <th className="px-3 py-2.5 font-semibold">Giờ</th>
                   <th className="px-3 py-2.5 font-semibold">Bàn · loại</th>
@@ -351,7 +377,7 @@ export function InvoiceBrowser({
                       aria-selected={selected === r.id}
                       className={cn(
                         "cursor-pointer border-b border-line-soft last:border-0",
-                        selected === r.id ? "bg-brand-50" : "hover:bg-[#fbfaf7]",
+                        selected === r.id ? "bg-brand-50" : "hover:bg-soft",
                       )}
                     >
                       <td
@@ -360,7 +386,16 @@ export function InvoiceBrowser({
                           !done && "text-subtle",
                         )}
                       >
-                        {r.code}
+                        <button
+                          type="button"
+                          className="rounded text-brand-800 hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelected(r.id);
+                          }}
+                        >
+                          {r.code}
+                        </button>
                       </td>
                       <td className="num px-3 py-3 whitespace-nowrap">
                         {multiDay ? `${formatShortDate(r.closedAt)} ` : ""}
@@ -451,6 +486,7 @@ function InvoicePanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [d, setD] = useState<InvoiceDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [refunding, setRefunding] = useState(false);
@@ -466,6 +502,13 @@ function InvoicePanel({
       alive = false;
     };
   }, [id, version]);
+
+  useEffect(() => {
+    if (id && d?.order.id === id && window.matchMedia("(max-width: 1279px)").matches) {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [id, d?.order.id]);
 
   async function reprintRefund(refundId: string, code: string) {
     try {
@@ -495,7 +538,7 @@ function InvoicePanel({
 
   if (!id)
     return (
-      <Card className="min-w-0 flex-[1_1_340px] self-start">
+      <Card className="hidden min-w-0 flex-[1_1_340px] self-start xl:block">
         <Empty title="Chọn một hóa đơn">Bấm vào một dòng để xem món, khoản thu và in lại.</Empty>
       </Card>
     );
@@ -520,11 +563,13 @@ function InvoicePanel({
   const cashier = o.payments.at(-1)?.by ?? null;
 
   return (
-    <Card className="sticky top-4 flex min-w-0 flex-[1_1_340px] flex-col gap-3.5 self-start p-5">
+    <Card className="flex min-w-0 flex-[1_1_340px] flex-col gap-4 self-start p-4 max-xl:order-first xl:sticky xl:top-4 xl:p-5">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[21px] font-bold">{o.code}</h2>
+            <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-xl font-semibold">
+              {o.code}
+            </h2>
             {status !== "OPEN" ? (
               <Badge tone={STATUS_TONE[status]}>{INVOICE_STATUS_LABEL[status]}</Badge>
             ) : (

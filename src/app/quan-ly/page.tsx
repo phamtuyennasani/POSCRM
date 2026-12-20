@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Stat, Notice } from "@/components/ui/card";
 import { listenerCount } from "@/modules/realtime/bus";
 import { formatDateTime } from "@/lib/format";
-import { P } from "@/modules/auth/permissions";
+import { isAdmin, P } from "@/modules/auth/permissions";
 import { dashboard } from "@/modules/reports/dashboard";
 import { DASHBOARD_RANGES, type DashboardRange } from "@/modules/reports/shared";
 import { backupStatus } from "@/modules/system/alerts";
@@ -47,7 +47,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/quan-l
     <div className="flex flex-col gap-5">
       {sales ? (
         <>
-          <SalesDashboard d={sales} />
+          <SalesDashboard
+            d={sales}
+            branchName={isAdmin(me.roleCode) && me.grants[P.SYSTEM] ? me.branchName : undefined}
+          />
           <h2 className="mt-3 text-[17px] font-bold">Hệ thống</h2>
         </>
       ) : (

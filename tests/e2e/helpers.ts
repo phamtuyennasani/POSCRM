@@ -19,39 +19,23 @@ export async function ensureShift(page: Page) {
 
 // Tài khoản mẫu lấy từ prisma/seed.ts (chỉ dùng trên máy lập trình).
 export const SEED = {
-  owner: { name: "Minh", password: "chuquan123" },
-  manager: { name: "Hòa", pin: "2222" },
-  cashier: { name: "Mai", pin: "1111" },
-  waiter: { name: "Tuấn", pin: "3333" },
-  kitchen: { name: "Long", pin: "4444" },
+  owner: { name: "Minh", username: "minh", password: "chuquan123" },
+  manager: { name: "Hòa", username: "hoa", pin: "2222" },
+  cashier: { name: "Mai", username: "mai", pin: "1111" },
+  waiter: { name: "Tuấn", username: "tuan", pin: "3333" },
+  kitchen: { name: "Long", username: "long", pin: "4444" },
 };
 
-/** Chọn người trên màn đăng nhập rồi bấm mã PIN trên bàn phím số. */
-export async function loginWithPin(page: Page, name: string, pin: string) {
-  await page.goto("/dang-nhap");
-  await page
-    .getByRole("button", { name: new RegExp(`^${initialsOf(name)}?\\s*${name}`) })
-    .first()
-    .click();
-  // Đủ 4 số thì tự đăng nhập, không cần bấm "Vào".
-  for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/dang-nhap"));
-}
-
+/** Dùng đúng biểu mẫu web, bàn phím số chỉ dành cho màn khóa. */
 export async function loginWithPassword(page: Page, name: string, password: string) {
+  const account = Object.values(SEED).find((u) => u.name === name);
   await page.goto("/dang-nhap");
-  await page
-    .getByRole("button", { name: new RegExp(name) })
-    .first()
-    .click();
-  await page.locator('input[type="password"]').fill(password);
+  await page.getByLabel("Tên đăng nhập", { exact: true }).fill(account?.username ?? name);
+  await page.getByLabel("Mật khẩu hoặc mã PIN", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await page.waitForURL((u) => !u.pathname.startsWith("/dang-nhap"));
+  await page.waitForURL((u) => u.pathname !== "/dang-nhap");
 }
-
-function initialsOf(name: string) {
-  return name.slice(0, 1);
-}
+export const loginWithPin = loginWithPassword;
 
 export async function expectNoAccess(page: Page) {
   await expect(

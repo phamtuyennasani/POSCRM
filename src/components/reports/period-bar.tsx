@@ -1,8 +1,8 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { Input } from "@/components/ui/field";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { useApi } from "@/lib/client/use-api";
@@ -91,8 +91,7 @@ export function PeriodBar({
       />
       {preset === "custom" ? (
         <span className="flex flex-wrap items-center gap-2 text-sm">
-          <Input
-            type="date"
+          <DateInput
             value={period.from}
             max={today}
             onChange={(e) => setDay("from", e.target.value)}
@@ -100,8 +99,7 @@ export function PeriodBar({
             aria-label="Từ ngày"
           />
           <span className="text-subtle">đến</span>
-          <Input
-            type="date"
+          <DateInput
             value={period.to}
             max={today}
             onChange={(e) => setDay("to", e.target.value)}

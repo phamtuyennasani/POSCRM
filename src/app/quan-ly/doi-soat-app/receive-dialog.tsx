@@ -1,5 +1,6 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -118,7 +119,7 @@ export function ReceiveDialog({
       description={`Đơn chưa nhận, ngày bán hàng ${formatDayKey(from)} – ${formatDayKey(to)}. Bỏ chọn đơn app chưa trả.`}
       dismissable={!busy}
       footer={
-        <div className="flex w-full flex-wrap items-center gap-3">
+        <>
           <div className="mr-auto">
             <div className="text-[13px] text-subtle">
               Phải nhận của {chosen.length} đơn, phiếu hoàn đã chọn
@@ -140,7 +141,7 @@ export function ReceiveDialog({
           >
             Đánh dấu đã nhận
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
@@ -149,8 +150,7 @@ export function ReceiveDialog({
             <MoneyInput value={received} onChange={setTyped} data-testid="app-chuyen" />
           </Field>
           <Field label="Ngày nhận" required>
-            <Input
-              type="date"
+            <DateInput
               value={day}
               max={today}
               onChange={(e) => e.target.value && setDay(e.target.value)}
@@ -198,6 +198,8 @@ export function ReceiveDialog({
           <div className="flex flex-wrap items-center gap-3 border-b border-line-soft px-4 py-2.5">
             <Checkbox
               checked={lines.length > 0 && allOn}
+              indeterminate={chosen.length > 0 && !allOn}
+              disabled={!lines.length}
               onChange={(v) => setSkipped(v ? new Set() : new Set(lines.map((l) => l.id)))}
               label={
                 <span className="font-semibold">

@@ -1,65 +1,72 @@
 @import "tailwindcss";
+@import "./controls.css";
+@import "./admin.css";
 
 /* Màn hình thấp (tablet ngang, laptop): thu gọn khoảng trống để bàn phím PIN không bị khuất. */
 @custom-variant short (@media (max-height: 860px));
 
-/* Bộ màu, cỡ chữ theo bộ giao diện PosCRM (Figma "Nền tảng"). */
+/* PosCRM dùng một màu chính. Vàng và đỏ dành cho trạng thái cần lưu ý. */
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-page: #f6f5f1;
+  --color-page: #f3f6f5;
   --color-surface: #ffffff;
-  --color-soft: #fbfaf7;
-  --color-sunk: #f3f1eb;
-  --color-sunk-2: #f1efe9;
+  --color-soft: #f8faf9;
+  --color-sunk: #edf2f0;
+  --color-sunk-2: #e6ecea;
 
-  --color-ink: #15201b;
-  --color-ink-2: #3f4a45;
-  --color-muted: #4f5b55;
-  --color-subtle: #5e6a64;
-  --color-faint: #7c8a83;
-  --color-ghost: #9aa39e;
+  --color-ink: #15221f;
+  --color-ink-2: #334641;
+  --color-muted: #465b55;
+  --color-subtle: #556861;
+  --color-faint: #64736d;
+  --color-ghost: #607068;
 
-  --color-line: #e7e4dc;
-  --color-line-2: #e2ded4;
-  --color-line-soft: #efece5;
-  --color-line-strong: #cfc9bc;
+  --color-line: #dee6e2;
+  --color-line-2: #d3dfda;
+  --color-line-soft: #e9eeeb;
+  --color-line-strong: #adbfba;
+  --color-control-edge: #7e948c;
 
-  --color-brand-950: #0c3b2d;
-  --color-brand-800: #08513b;
-  --color-brand-700: #0b6b4e;
-  --color-brand-600: #0e8a63;
-  --color-brand-100: #d9eee3;
-  --color-brand-200: #bcdccb;
-  --color-brand-50: #f0f8f3;
+  --color-brand-950: #103a31;
+  --color-brand-900: #0c493b;
+  --color-brand-800: #005342;
+  --color-brand-700: #006b54;
+  --color-brand-600: #088064;
+  --color-brand-100: #d4f1e5;
+  --color-brand-200: #a1d8c6;
+  --color-brand-50: #ebf8f2;
 
   --color-gold-500: #d4b06a;
   --color-gold-600: #b98a3e;
-  --color-gold-900: #6b4c14;
-  --color-gold-100: #eedfc0;
-  --color-gold-50: #faf5ea;
+  --color-gold-900: #744600;
+  --color-gold-100: #f1deb8;
+  --color-gold-50: #fff8e9;
 
+  --color-danger-800: #901b16;
   --color-danger-700: #b42318;
   --color-danger-600: #c4321f;
   --color-danger-100: #f3d3cc;
   --color-danger-50: #fdecea;
 
-  --color-warn-900: #7a4a00;
+  --color-warn-900: #805000;
   --color-warn-500: #e5a11f;
-  --color-warn-100: #ffe6b3;
+  --color-warn-100: #ffedcc;
   --color-warn-50: #fff7e8;
 
-  --color-info-700: #2b5ba8;
-  --color-info-50: #e1eaf8;
+  --color-info-700: #285e80;
+  --color-info-50: #edf4fa;
 
   --color-qr-700: #5b3f8f;
   --color-qr-50: #f1edf8;
 
+  --font-weight-bold: 600;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   --radius-ctl: 10px;
-  --radius-card: 16px;
+  --radius-card: 14px;
 
-  --shadow-pop: 0 24px 48px rgba(12, 59, 45, 0.18), 0 2px 6px rgba(12, 59, 45, 0.08);
-  --shadow-lift: 0 10px 24px rgba(21, 32, 27, 0.08);
+  --shadow-pop: 0 12px 36px rgb(18 32 27 / 12%), 0 2px 5px rgb(18 32 27 / 5%);
+  --shadow-lift: 0 2px 6px rgb(18 32 27 / 5%);
 }
 
 html,
@@ -70,11 +77,39 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
+@layer base {
+  :where(button, input, textarea, select) {
+    font: inherit;
+  }
+  :where(button, a, select) {
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms;
+  }
+  :where(button, a, select, input, textarea, [tabindex], summary):focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  :where(label):has(> input:focus-visible) {
+    border-color: var(--color-brand-600);
+  }
+  :where(b, strong, th) {
+    font-weight: 600;
+  }
+}
+
+@media screen {
+  svg.lucide {
+    stroke-width: 1.5;
+    flex-shrink: 0;
+  }
+  :where(table, time, kbd) {
+    font-variant-numeric: tabular-nums;
+  }
+  kbd {
+    font-family: inherit;
+  }
 }
 
 button:not(:disabled),
@@ -86,18 +121,10 @@ button:not(:disabled),
   font-variant-numeric: tabular-nums;
 }
 
-/* Mũi tên của ô chọn (Select) */
-.select-arrow {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235E6A64' stroke-width='2.2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 12px center;
-  background-repeat: no-repeat;
-  background-size: 14px;
-}
-
 /* Thanh cuộn mảnh, gọn trên màn thu ngân */
 .thin-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #cfc9bc transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 /* Vùng chạm tối thiểu 44px cho tablet (1A.5.19) */
@@ -116,7 +143,7 @@ button:not(:disabled),
   }
 }
 .animate-pop {
-  animation: pos-pop 0.14s ease-out;
+  animation: pos-pop 0.14s var(--default-transition-timing-function);
 }
 
 @keyframes pos-fade {
@@ -128,25 +155,266 @@ button:not(:disabled),
   }
 }
 .animate-fade {
-  animation: pos-fade 0.12s ease-out;
+  animation: pos-fade 0.12s var(--default-transition-timing-function);
 }
 
-/* Màn bếp (2.3.9): thẻ phiếu mới viền vàng nhấp nháy tới khi bấm xem */
-@keyframes kfresh-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(212, 176, 106, 0.55);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  50% {
-    box-shadow: 0 0 0 8px rgba(212, 176, 106, 0);
-  }
-}
-.kfresh {
-  animation: kfresh-pulse 1.6s ease-in-out infinite;
 }
 
 @media print {
   .no-print {
     display: none !important;
+  }
+}
+
+/* Thẻ số bàn xuất hiện ở sơ đồ, trên đơn, màn bếp và lúc thu tiền. */
+.table-ticket {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 14px 4px 10px;
+  border-radius: 6px;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pos-bar:has(.pos-flash) .pos-online {
+  display: none;
+}
+
+/* Giữ ô nhập và con trỏ khi bếp báo món trong lúc thu ngân đang tìm. */
+@media (80rem <= width < 104rem) {
+  .pos-bar:has(.pos-quick-find) .pos-flash {
+    max-width: 11rem;
+  }
+}
+
+/* Giữ cùng dữ liệu và điều khiển cho dòng hóa đơn trên máy tính và trên điện thoại. */
+@media screen and (width < 40rem) {
+  .invoice-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .invoice-list tbody {
+    display: block;
+  }
+  .invoice-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "code total" "table state" "staff time" "method method";
+    align-items: start;
+    gap: 4px 8px;
+    border-top: 1px solid var(--color-line);
+    border-bottom: 0;
+    padding: 12px 16px;
+  }
+  .invoice-list td {
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .invoice-list td:nth-child(1) {
+    grid-area: code;
+  }
+  .invoice-list td:nth-child(2) {
+    grid-area: time;
+    text-align: right;
+  }
+  .invoice-list td:nth-child(3) {
+    grid-area: table;
+  }
+  .invoice-list td:nth-child(4) {
+    grid-area: staff;
+  }
+  .invoice-list td:nth-child(5) {
+    grid-area: method;
+  }
+  .invoice-list td:nth-child(6) {
+    grid-area: total;
+  }
+  .invoice-list td:nth-child(7) {
+    grid-area: state;
+    text-align: right;
+  }
+  .invoice-list td:is(:nth-child(2), :nth-child(4), :nth-child(5)) {
+    font-size: 0.8125rem;
+    color: var(--color-subtle);
+  }
+}
+
+/* Thao tác trên từng món. Giữ nguyên nhãn khi cột đơn hẹp hoặc tăng cỡ chữ. */
+@layer components {
+  .line-tools {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: 5px;
+    border-radius: var(--radius-ctl);
+    background: var(--color-soft);
+  }
+  .line-tool {
+    display: inline-flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-inline-size: 36px;
+    min-block-size: 40px;
+    padding-block: 3px;
+    white-space: nowrap;
+    gap: 3px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--color-muted);
+  }
+  .line-tool:hover {
+    background: var(--color-sunk);
+  }
+  .line-tool[aria-pressed="true"] {
+    color: var(--color-brand-800);
+    background: var(--color-brand-50);
+    font-weight: 600;
+  }
+  .line-tool:disabled {
+    opacity: 0.6;
+  }
+  @media (max-height: 790px) {
+    .line-tools {
+      margin-top: 3px;
+    }
+  }
+  @media (pointer: coarse) {
+    .line-tool {
+      min-block-size: 44px;
+      min-inline-size: 40px;
+    }
+  }
+}
+
+/* Hộp thoại chung, ngăn chi tiết và tờ chọn món trên điện thoại. */
+@media screen {
+  html:has([aria-modal="true"]) {
+    overflow: hidden;
+  }
+  .dialog-panel {
+    --panel-gutter: 20px;
+    --panel-space: 16px;
+  }
+  .dialog-head {
+    max-height: 32dvh;
+    overflow-y: auto;
+    padding: 12px var(--panel-gutter);
+  }
+  .dialog-body {
+    padding: var(--panel-space) var(--panel-gutter);
+    scroll-padding-block: var(--panel-space);
+  }
+  .dialog-body[data-flush] {
+    padding: 0;
+  }
+  .dialog-foot {
+    padding: 12px var(--panel-gutter) max(12px, env(safe-area-inset-bottom));
+  }
+  .dialog-foot > :is(button, a) {
+    white-space: normal;
+    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+    min-width: min(96px, 100%);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    line-height: 20px;
+    text-align: center;
+  }
+  .dialog-foot > :not(button, a) {
+    min-width: 0;
+    align-self: center;
+  }
+  .dialog-foot > :where(button, a):focus-visible {
+    outline-offset: 1px;
+  }
+  .dialog-body :where(input, select, textarea) {
+    min-width: 0;
+  }
+  @media (max-width: 639px), (max-height: 660px) {
+    .dialog-panel {
+      --panel-gutter: 16px;
+      --panel-space: 12px;
+    }
+    .dialog-head {
+      padding-block: 8px;
+    }
+    .dialog-foot {
+      padding-top: 8px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+    }
+  }
+  @media (max-width: 639px) {
+    .dialog-foot > :is(button, a) {
+      flex: 1 1 0;
+      min-width: min(112px, 100%);
+      padding-inline: 8px;
+    }
+    .dialog-foot > .mr-auto {
+      flex-basis: 100%;
+    }
+    .dialog-body
+      :where(input, select, textarea):not(
+        [type="checkbox"],
+        [type="radio"],
+        .text-lg,
+        .text-xl,
+        .text-2xl
+      ) {
+      font-size: 1rem;
+    }
+  }
+  /* Bàn phím ảo hoặc màn hình ngang rất thấp: cho phép cuộn đến mọi nút. */
+  @media (max-height: 480px) {
+    .dialog-panel {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .dialog-body {
+      flex: 1 0 auto;
+      overflow: visible;
+    }
+    .dialog-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: white;
+    }
+  }
+}
+
+/* Khi thanh thu ngân xuống hai dòng, các bảng nổi không được chồng lên nhau. */
+.pos-popover {
+  position: absolute;
+  z-index: 10;
+  max-height: calc(100dvh - 90px);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+}
+@media (max-width: 767px) {
+  .pos-popover {
+    position: fixed;
+    inset: auto 8px max(8px, env(safe-area-inset-bottom));
+    width: auto;
   }
 }

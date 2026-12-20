@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -32,6 +33,7 @@ type Draft = Omit<GroupRow, "id" | "categoryNames" | "products"> & { id?: string
 
 // Topping và nhóm lựa chọn (1A.1.6): có cộng tiền hoặc không, gắn vào món hoặc nhóm món.
 export function ModifiersClient(props: { groups: GroupRow[]; categories: CategoryRow[] }) {
+  const ask = useConfirm();
   const [groups, setGroups] = useState(props.groups);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,15 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
   }
 
   async function remove() {
-    if (!draft?.id || !window.confirm(`Xóa nhóm "${draft.name}"? Món đã gọi vẫn giữ topping cũ.`))
+    if (
+      !draft?.id ||
+      !(await ask({
+        title: "Xóa nhóm lựa chọn?",
+        message: `Xóa nhóm “${draft.name}”. Các món đã gọi vẫn giữ topping cũ.`,
+        action: "Xóa nhóm",
+        danger: true,
+      }))
+    )
       return;
     try {
       await apiFetch(`/api/admin/menu/modifier-groups/${draft.id}`, { method: "DELETE" });
@@ -151,7 +161,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
         footer={
           <>
             {draft?.id ? (
-              <Button variant="ghost" onClick={() => void remove()}>
+              <Button variant="danger" className="mr-auto" onClick={() => void remove()}>
                 Xóa nhóm
               </Button>
             ) : null}
@@ -163,10 +173,10 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
       >
         {draft ? (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-[1fr_110px_110px] gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_120px_130px] max-sm:[&>:first-child]:col-span-2">
               <Field label="Tên nhóm" required>
                 <Input
-                  autoFocus
+                  data-autofocus
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder="Ví dụ: Thêm topping"
@@ -205,7 +215,10 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
             <Field label="Các lựa chọn" hint="Giá 0 là không cộng tiền" group>
               <div className="flex flex-col gap-2">
                 {draft.modifiers.map((m, i) => (
-                  <div key={m.id ?? i} className="grid grid-cols-[1fr_150px_40px] gap-2">
+                  <div
+                    key={m.id ?? i}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(98px,35%)_40px] gap-2 sm:grid-cols-[1fr_150px_40px]"
+                  >
                     <Input
                       value={m.name}
                       placeholder="Tên lựa chọn"

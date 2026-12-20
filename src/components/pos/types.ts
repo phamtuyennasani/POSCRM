@@ -9,6 +9,7 @@ export type { Catalog, CatalogProduct, OrderPriceInfo, OrderView, PosSetup };
 export type OrderLine = OrderView["items"][number];
 
 export interface FloorOrder {
+  paymentRequest?: OrderView["paymentRequest"];
   id: string;
   code: string;
   type: "DINE_IN" | "TAKEAWAY" | "DELIVERY";
@@ -16,6 +17,7 @@ export interface FloorOrder {
   openedAt: string;
   total: number;
   paidTotal: number;
+  amountDue: number;
   provisional: boolean;
   queueNumber: number | null;
   channelName: string | null; // đơn từ app giao đồ ăn (2.7.1)
@@ -49,9 +51,12 @@ export interface ShiftState {
 }
 
 export interface Me {
+  branchName: string;
   id: string;
   name: string;
   roleName: string;
+  dutyManager?: { id: string; name: string };
+  roleCode: string | null;
   grants: Record<string, string>;
 }
 

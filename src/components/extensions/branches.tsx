@@ -1,12 +1,18 @@
 "use client";
-import { useState } from "react";
+import { DateInput } from "@/components/admin/date-input";
+import { Grid } from "@/components/admin/data-table";
+import { useState, useRef } from "react";
+import { BranchReport } from "./branch-report";
+import { formatDayKey } from "@/lib/format";
+import { BranchPicker } from "./switcher";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal, vnd } from "@/components/inventory/common";
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+
 import { newKey } from "@/lib/client/key";
 import { apiFetch } from "@/lib/client/api";
 import { toast } from "@/components/ui/toast";
@@ -14,7 +20,7 @@ import type { branchDesk } from "@/modules/extensions/branches";
 type Data = Awaited<ReturnType<typeof branchDesk>>;
 const actions = {
   create: "Tạo chi nhánh",
-  assign: "Phân quyền",
+  assign: "Chuyển nhân viên",
   copy: "Phân phối thực đơn",
   share: "Liên kết khách",
   send: "Chuyển kho",
@@ -30,21 +36,35 @@ export function Branches({
   roles,
   local,
   day,
+  to,
+  scope,
+  report,
   totals,
   waiting,
   transfers,
 }: Data) {
   const others = branches.filter((b) => b.id !== branchId);
-  const [dest, set] = useState(others[0]?.id),
+  const [destination, set] = useState(""),
+    [person, choose] = useState(""),
     [op, pick] = useState<Action>(),
     [busy, wait] = useState(false),
     [transfer, receive] = useState<Data["transfers"][number]>();
+  const dest = others.find((o) => o.id === destination)?.id ?? others[0]?.id;
+  const employee = users.find((p) => p.id === person);
+  function changeStaff(id: string) {
+    choose(id);
+    pick("assign");
+  }
   const name = (id: string) => branches.find((b) => b.id === id)?.name;
   const retry = useRef({ text: "", key: "" });
   const router = useRouter();
   async function send(f: FormData) {
     const body = {
-      op,
+      ...(op === "assign" && employee
+        ? employee.userId
+          ? { op, userId: employee.userId }
+          : { op: "moveStaff", employeeId: employee.id }
+        : { op }),
       dest,
       ...Object.fromEntries(f),
       enabled: !!f.get("enabled"),
@@ -73,7 +93,9 @@ export function Branches({
       toast.success(
         op === "copy"
           ? result.products + " món · bỏ qua " + result.skipped + " quy tắc chưa tương thích"
-          : "Đã lưu",
+          : op === "assign"
+            ? "Đã chuyển " + employee?.name + " đến " + name(dest)
+            : "Đã lưu",
       );
       router.refresh();
       return true;
@@ -85,93 +107,26 @@ export function Branches({
     <div className="space-y-5">
       <PageHeader
         title="Chi nhánh"
+
+        crumbs={["Hệ thống"]}
         description={
-          "Đang làm việc tại " + name(branchId) + ". Chỉ xem số liệu nơi bạn có quyền chủ quán."
+          "Đang làm việc tại " + name(branchId) + ". Bộ lọc chỉ thay đổi số liệu đang xem."
         }
         actions={
-          <Button variant="primary" onClick={() => pick("create")}>
-            Tạo chi nhánh
-          </Button>
+          <>
+            {others.length > 0 && <BranchPicker preferred={scope} />}
+            <Button variant="primary" onClick={() => pick("create")}>
+              <Plus size={17} />
+              Tạo chi nhánh
+            </Button>
+          </>
         }
       />
+      <BranchReport {...{ branches, scope, day, to, report, branchId }} onMove={changeStaff} />
       <Card>
         <CardHeader
-          title="Doanh thu sau hoàn"
-          description={
-            "Theo ngày bán · dữ liệu đã nhận ở trung tâm cục bộ. Còn " +
-            waiting +
-            " gói chờ tại chi nhánh này."
-          }
-          actions={
-            <form className="flex gap-2">
-              <Input name="day" type="date" defaultValue={day} required />
-              <Button type="submit">Xem</Button>
-            </form>
-          }
-        />
-        <div className="overflow-x-auto p-5">
-          <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
-            <thead>
-              <tr>
-                {[
-                  "Chi nhánh",
-                  "Hóa đơn",
-                  "Sau hoàn",
-                  "Thu tiền",
-                  "Biến động kho",
-                  "Biến động quỹ",
-                ].map((h) => (
-                  <th key={h} className="p-2 first:text-left">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ...totals,
-                {
-                  branchId: "",
-                  ...totals.reduce(
-                    (v, r) => ({
-                      orders: v.orders + r.orders,
-                      net: v.net + r.net,
-                      payments: v.payments + r.payments,
-                      cash: v.cash + r.cash,
-                      stock: v.stock + r.stock,
-                    }),
-                    { orders: 0, net: 0, payments: 0, cash: 0, stock: 0 },
-                  ),
-                },
-              ].map((r) => (
-                <tr key={r.branchId} className="border-t border-line last:font-bold">
-                  <td className="p-2 text-left">{name(r.branchId) ?? "Cộng"}</td>
-                  <td>{r.orders}</td>
-                  {[r.net, r.payments, r.stock, r.cash].map((n, i) => (
-                    <td key={i} className="p-2">
-                      {vnd(n)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 px-5 pb-5">
-          <Button onClick={() => pick("hub")}>Đồng bộ nội bộ</Button>
-          <span className="text-sm text-subtle">
-            {!local.enabled
-              ? "Chưa bật"
-              : local.hold
-                ? "Tạm ngưng nhận tại trung tâm"
-                : "Đang đồng bộ"}
-          </span>
-        </div>
-      </Card>
-      <Card>
-        <CardHeader
-          title="Thiết lập giữa các chi nhánh"
-          description="Chọn nơi nhận để chuyển hàng, phân quyền hoặc chia sẻ dữ liệu."
+          title={"Điều chuyển từ " + name(branchId)}
+          description="Chọn chi nhánh nhận trước khi chuyển nhân viên, chuyển kho hoặc chia sẻ dữ liệu."
         />
         <div className="flex flex-wrap gap-2 p-5">
           {others.length ? (
@@ -189,7 +144,11 @@ export function Branches({
                 ))}
               </Select>
               {(["assign", "copy", "share", "send"] as const).map((k) => (
-                <Button key={k} onClick={() => pick(k)}>
+                <Button
+                  key={k}
+                  disabled={k === "assign" && !users.length}
+                  onClick={() => (k === "assign" ? changeStaff("") : pick(k))}
+                >
                   {actions[k]}
                 </Button>
               ))}
@@ -235,14 +194,77 @@ export function Branches({
           ))}
         </div>
       </Card>
+
+      <details className="rounded-card border border-line bg-white">
+        <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">
+          Đồng bộ nội bộ · {name(branchId)} · {waiting} gói chờ
+        </summary>
+        <p className="px-5 text-sm text-subtle">
+          Dữ liệu trung tâm đã nhận cho ngày {formatDayKey(day)}. Báo cáo phía trên lấy trực tiếp từ
+          sổ tại quán.
+        </p>
+        <div className="overflow-x-auto p-5">
+          <Grid
+            labels={[
+              "Chi nhánh",
+              "Hóa đơn",
+              "Sau hoàn",
+              "Thu tiền",
+              "Biến động kho",
+              "Biến động quỹ",
+            ]}
+            numeric={[1, 2, 3, 4, 5]}
+          >
+            {[
+              ...totals,
+              {
+                branchId: "",
+                ...totals.reduce(
+                  (v, r) => ({
+                    orders: v.orders + r.orders,
+                    net: v.net + r.net,
+                    payments: v.payments + r.payments,
+                    cash: v.cash + r.cash,
+                    stock: v.stock + r.stock,
+                  }),
+                  { orders: 0, net: 0, payments: 0, cash: 0, stock: 0 },
+                ),
+              },
+            ].map((r) => (
+              <tr key={r.branchId} className="border-t border-line last:font-bold">
+                <td className="p-2 text-left">{name(r.branchId) ?? "Cộng"}</td>
+                <td>{r.orders}</td>
+                {[r.net, r.payments, r.stock, r.cash].map((n, i) => (
+                  <td key={i} className="p-2">
+                    {vnd(n)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </Grid>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 px-5 pb-5">
+          <Button onClick={() => pick("hub")}>Đồng bộ nội bộ</Button>
+          <span className="text-sm text-subtle">
+            {!local.enabled
+              ? "Chưa bật"
+              : local.hold
+                ? "Tạm ngưng nhận tại trung tâm"
+                : "Đang đồng bộ"}
+          </span>
+        </div>
+      </details>
       {op && (
         <Modal
           title={actions[op]}
+          label={op === "assign" ? "Xác nhận chuyển" : "Lưu"}
           close={() => pick(undefined)}
           hint={
-            ["share", "send", "copy", "assign"].includes(op)
-              ? "Nơi nhận · " + name(dest)
-              : undefined
+            op === "assign"
+              ? "Từ " + name(branchId)
+              : ["share", "send", "copy"].includes(op)
+                ? "Nơi nhận · " + name(dest)
+                : undefined
           }
           busy={busy}
           submit={send}
@@ -264,26 +286,52 @@ export function Branches({
           )}
           {op === "assign" && (
             <>
-              <Field label="Người dùng">
-                <Select name="userId" required>
-                  {users.map((u) => (
-                    <option key={u.userId} value={u.userId}>
-                      {u.user.displayName}
+              <Field label="Nhân viên">
+                <Select required value={person} onChange={(e) => choose(e.target.value)}>
+                  <option value="">Chọn nhân viên</option>
+                  {users.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.title}
+                      {p.username ? " · " + p.username : ""}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="Vai trò tại nơi nhận">
-                <Select name="roleId" required>
-                  {roles
-                    .filter((r) => r.branchId === dest)
-                    .map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
+              <Field label="Chuyển đến">
+                <Select required value={dest} onChange={(e) => set(e.target.value)}>
+                  {others.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} · {b.code}
+                    </option>
+                  ))}
                 </Select>
               </Field>
+              {employee?.userId && (
+                <Field label="Vai trò tại nơi nhận">
+                  <Select key={dest + person} name="roleId" required defaultValue="">
+                    <option value="">Chọn vai trò</option>
+                    {roles
+                      .filter((r) => r.branchId === dest)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              )}
+              {employee?.multiAssigned && (
+                <p className="rounded-ctl bg-warn-50 p-3 text-sm leading-5 text-warn-900">
+                  Nhân viên này đang có nhiều phân công. Sau khi chuyển, hệ thống sẽ gỡ mọi phân
+                  công ngoài chi nhánh nhận.
+                </p>
+              )}
+              <p className="rounded-ctl bg-sunk p-3 text-sm leading-5 text-ink-2">
+                {employee?.userId
+                  ? "Sau khi chuyển, nhân viên sẽ đăng xuất khỏi các thiết bị và chỉ đăng nhập được ở nơi nhận. "
+                  : ""}
+                Lịch sử bán hàng, bảng công và lương vẫn ở chi nhánh cũ.
+              </p>
             </>
           )}
           {op === "share" && (
@@ -338,19 +386,19 @@ export function Branches({
                 Đồng bộ trực tiếp trên máy quán. Chọn kỳ cần gửi bù. Sau đó hệ thống cập nhật hai
                 ngày gần nhất mỗi phút.
               </p>
-              <label className="block">
+              <label>
                 <input type="checkbox" name="enabled" defaultChecked={local.enabled} /> Bật đồng bộ
                 chi nhánh này
               </label>
-              <label className="block">
+              <label>
                 <input type="checkbox" name="hold" defaultChecked={local.hold} /> Tạm giữ gói trong
                 hàng đợi
               </label>
               <Field label="Từ ngày">
-                <Input type="date" name="from" required defaultValue={day} />
+                <DateInput name="from" required defaultValue={day} />
               </Field>
               <Field label="Đến ngày">
-                <Input type="date" name="to" required defaultValue={day} />
+                <DateInput name="to" required defaultValue={to} />
               </Field>
             </>
           )}

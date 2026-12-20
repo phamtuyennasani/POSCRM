@@ -50,14 +50,14 @@ describe("T0.7 nhật ký thao tác", () => {
       where: { code: "CASHIER", branchId: actor.branchId },
     });
     const since = new Date();
-    await savePermissionMatrix(actor, { [cashierRole.id]: { [P.CUSTOMER]: "ALL" } });
+    await savePermissionMatrix(actor, { [cashierRole.id]: { [P.REFUND]: "APPROVAL" } });
     const rows = await prisma.auditLog.findMany({
       where: { action: "role.permissions", createdAt: { gte: since } },
     });
     expect(rows).toHaveLength(1);
     expect(rows[0].before).toBeTruthy();
     expect(rows[0].after).toBeTruthy();
-    await savePermissionMatrix(actor, { [cashierRole.id]: { [P.CUSTOMER]: null } });
+    await savePermissionMatrix(actor, { [cashierRole.id]: { [P.REFUND]: null } });
   });
 
   it("ngừng người dùng ghi một dòng trước: đang dùng, sau: không", async () => {

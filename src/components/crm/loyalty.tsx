@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Field, Input, Switch } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
-import { formatMoney as fmt } from "@/lib/format";
+import { formatMoney as fmt, formatDayKey } from "@/lib/format";
 import { Grid, Num, Tag, useSave, type Dashboard } from "./common";
 
 type Tier = Pick<Dashboard["tiers"][number], "name" | "threshold" | "discountBp" | "benefit"> & {
@@ -77,21 +77,23 @@ export function Loyalty({ data }: { data: Dashboard }) {
           />
           <Switch text="Tự trừ điểm khi hoàn tiền" checked disabled onChange={() => {}} />
           <p className="text-[13px] text-muted">
-            Tính trên phần khách thực trả, sau giảm giá và trừ phần thanh toán bằng điểm hoặc ghi
-            nợ.
+            Tính trên phần khách thực trả, sau giảm giá và trừ phần thanh toán bằng điểm
+            {data.wallet.debt ? " hoặc ghi nợ" : ""}.
           </p>
-          <div className="border-t border-line pt-4">
-            <Switch
-              text="Cho phép ghi nợ"
-              checked={rules.debtEnabled}
-              onChange={(v) => set({ ...rules, debtEnabled: v })}
-            />
-            <p className="mt-2 text-[13px] text-muted">
-              Đặt hạn mức cho từng khách trong hồ sơ. Hạn mức bằng 0 sẽ chặn ghi nợ.
-            </p>
-          </div>
+          {data.wallet.debt && (
+            <div className="border-t border-line pt-4">
+              <Switch
+                text="Cho phép ghi nợ"
+                checked={rules.debtEnabled}
+                onChange={(v) => set({ ...rules, debtEnabled: v })}
+              />
+              <p className="mt-2 text-[13px] text-muted">
+                Đặt hạn mức cho từng khách trong hồ sơ. Hạn mức bằng 0 sẽ chặn ghi nợ.
+              </p>
+            </div>
+          )}
         </Card>
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
           <Card>
             <CardHeader
               title="Hạng thành viên"
@@ -105,7 +107,7 @@ export function Loyalty({ data }: { data: Dashboard }) {
               }
             />
             <div className="p-4">
-              <Grid labels={["Hạng", "Chi từ", "Ưu đãi", "Số khách", ""]}>
+              <Grid numeric={[1, 3]} labels={["Hạng", "Chi từ", "Ưu đãi", "Số khách", ""]}>
                 {data.tiers.map((t) => (
                   <tr key={t.id}>
                     <td>
@@ -137,10 +139,10 @@ export function Loyalty({ data }: { data: Dashboard }) {
               description="Mở hồ sơ khách để điều chỉnh điểm. Cần quyền quản lý khách hàng và lý do."
             />
             <div className="p-4">
-              <Grid labels={["Ngày", "Khách", "Điều chỉnh", "Lý do", "Người làm"]}>
+              <Grid numeric={[2]} labels={["Ngày", "Khách", "Điều chỉnh", "Lý do", "Người làm"]}>
                 {data.manual.map((m) => (
                   <tr key={m.id}>
-                    <td>{m.day}</td>
+                    <td>{formatDayKey(m.day)}</td>
                     <td>{m.name}</td>
                     <td>{fmt(m.amount)}</td>
                     <td>{m.reason}</td>

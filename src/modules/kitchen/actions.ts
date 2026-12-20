@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma, transaction } from "@/lib/db";
+import { transaction } from "@/lib/db";
 import { notFound, ruleViolation } from "@/lib/errors";
 import { milliToDecimalString, toMilli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
@@ -11,7 +11,10 @@ import {
   publishNotices,
   type ReadyChange,
 } from "@/modules/notifications/notifications";
+import { onKitchenScreen, requireKitchenScreen } from "./screen";
 import { flowStatus, readyOf } from "./progress";
+import { dayStartOf } from "./board";
+import { directItems, readyForPickup } from "./direct";
 import { kitchenActionSchema, type KitchenActionInput } from "./shared";
 
 // Thao tác trên màn hình bếp (2.3.3, 2.3.7, 2.3.8; quyết định 58, 59, 63).
@@ -36,17 +39,22 @@ export async function kitchenAction(
   const result = await transaction(async (tx) => {
     // Khóa các dòng: hai màn bếp cùng bấm "Xong 1 suất" thì màn sau tính trên số mới
     await tx.$queryRaw`SELECT id FROM order_items WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`;
-    const items = await tx.orderItem.findMany({
+    await requireKitchenScreen(actor.branchId, tx);
+    const rows = await tx.orderItem.findMany({
       where: { id: { in: ids }, order: { branchId: actor.branchId } },
+      include: { ticket: { select: { lines: true } } },
     });
+    const items = rows.filter((item) => onKitchenScreen(item.ticket?.lines));
     if (items.length === 0) throw notFound("Không tìm thấy món");
+    // Màn bếp có thể chưa kịp nhận sự kiện ẩn món, nhất là lúc bấm hoàn tác.
+    const direct = new Set((await directItems(tx, actor.branchId, items)).map((i) => i.id));
     let updated = 0;
     const skipped: string[] = [];
     const orderIds = new Set<string>();
     const readyChanges: ReadyChange[] = [];
     const undone: string[] = [];
     for (const it of items) {
-      if (!WORKING.includes(it.status)) continue;
+      if (!WORKING.includes(it.status) || direct.has(it.id)) continue;
       const quantity = toMilli(it.quantity);
       const served = toMilli(it.servedQty);
       const ready = readyOf({
@@ -139,13 +147,30 @@ export async function setKitchenHidden(
   hidden: boolean,
   approvedBy: { id: string; name: string } | null,
 ) {
-  const p = await prisma.product.findFirst({
-    where: { id: productId, branchId: actor.branchId, deletedAt: null },
-  });
-  if (!p) throw notFound("Không tìm thấy món");
-  if (p.kitchenHidden === hidden) return { hidden };
-  await transaction(async (tx) => {
+  const { branchId } = actor;
+  const dayStart = hidden ? await dayStartOf(branchId, new Date()) : null;
+  const orderIds = await transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} AND branch_id = ${branchId} FOR UPDATE`;
+    await requireKitchenScreen(branchId, tx);
+    const p = await tx.product.findFirst({ where: { id: productId, branchId, deletedAt: null } });
+    if (!p) throw notFound("Không tìm thấy món");
+    if (p.kitchenHidden === hidden) return null;
     await tx.product.update({ where: { id: productId }, data: { kitchenHidden: hidden } });
+    const affected = new Set<string>();
+    if (dayStart && p.kind === "NORMAL") {
+      // Chỉ lấy đơn đang phục vụ. Đơn mang về trả trước vẫn cần giao trong ngày.
+      const ids = await tx.$queryRaw<{ id: string }[]>`
+        SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.branch_id = ${branchId} AND i.product_id = ${productId}
+          AND i.status IN ('SENT','PREPARING') AND i.pending_weight = 0
+          AND (o.status = 'OPEN' OR (o.status = 'COMPLETED' AND o.type <> 'DINE_IN' AND i.sent_at >= ${dayStart}))
+        FOR UPDATE`;
+      if (ids.length) {
+        const rows = await tx.orderItem.findMany({ where: { id: { in: ids.map((i) => i.id) } } });
+        await readyForPickup(tx, actor, rows);
+        for (const row of rows) affected.add(row.orderId);
+      }
+    }
     await writeAudit(tx, actor, {
       action: hidden ? "product.kitchen_hide" : "product.kitchen_show",
       entityType: "product",
@@ -153,7 +178,8 @@ export async function setKitchenHidden(
       entityLabel: `Món ${p.name}`,
       approvedBy,
     });
+    return [...affected];
   });
-  publish({ type: "kitchen.items", branchId: actor.branchId, data: { orderIds: [] } });
+  if (orderIds) publish({ type: "kitchen.items", branchId, data: { orderIds, productId } });
   return { hidden };
 }

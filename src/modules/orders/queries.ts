@@ -1,3 +1,5 @@
+import { activePaymentRequest, requestView } from "@/modules/payments/request-state";
+import { depositRelations, depositSummary } from "@/modules/payments/deposit";
 import { todayRates } from "@/modules/extensions/exchange";
 import { printedNames } from "@/modules/extensions/translations";
 import type { Timer, Span, Buffet } from "@/modules/extensions/time";
@@ -12,10 +14,11 @@ import { legacyPricing, priceInput, type PricingSnapshot } from "./price-input";
 import { paymentLabel } from "@/modules/payments/labels";
 import { toMilli } from "@/lib/quantity";
 import { readyOf } from "@/modules/kitchen/progress";
+import { serviceLines } from "@/modules/kitchen/direct";
 
 // Đọc đơn cho màn thu ngân và ứng dụng phục vụ (1A.5.21): mọi số tiền lấy từ hàm tính tiền.
 
-export async function getOrder(branchId: string, orderId: string) {
+export async function getOrder(branchId: string, orderId: string, viewerId?: string | null) {
   const order = await prisma.order.findFirst({
     where: { id: orderId, branchId },
     include: {
@@ -36,6 +39,7 @@ export async function getOrder(branchId: string, orderId: string) {
       payments: { where: { voidedAt: null }, orderBy: { createdAt: "asc" } },
       customer: true,
       reservation: { include: { deposits: true } },
+      paymentRequests: activePaymentRequest,
       einvoice: true,
     },
   });
@@ -97,8 +101,13 @@ export async function getOrder(branchId: string, orderId: string) {
         select: { id: true, name: true },
       })
     : [];
-  const subtitle = await printedNames(branchId, order.items);
-  const item = (i: (typeof order.items)[number]) => ({
+  const [subtitle, lines] = await Promise.all([
+    printedNames(branchId, order.items),
+    serviceLines(prisma, branchId, order.items, order.status === "OPEN"),
+  ]);
+  const item = (i: (typeof lines)[number]) => ({
+    directServe: i.directServe,
+    manualServe: i.manualServe,
     timer: i.timeSession
       ? {
           policy: i.timeSession.policy as unknown as Timer,
@@ -115,6 +124,7 @@ export async function getOrder(branchId: string, orderId: string) {
       : null,
     id: i.id,
     productId: i.productId,
+    soldOut: !!i.productId && soldOut.has(i.productId),
     variantId: i.variantId,
     name: i.name,
     subtitle: subtitle(i),
@@ -161,13 +171,30 @@ export async function getOrder(branchId: string, orderId: string) {
     returnedQty: Number(i.returnedQty),
     cancelReason: i.cancelReason,
   });
-  const parents = order.items.filter((i) => !i.parentId);
+  const soldOut = new Set(
+    order.status === "OPEN" && lines.length
+      ? (
+          await prisma.product.findMany({
+            where: {
+              branchId,
+              id: { in: lines.flatMap((i) => i.productId ?? []) },
+              soldOutUntil: { gt: new Date() },
+            },
+            select: { id: true },
+          })
+        ).map((p) => p.id)
+      : [],
+  );
+  const parents = lines.filter((i) => !i.parentId);
+  const total = order.status === "COMPLETED" ? order.total : price.total;
+  const depositInfo = depositSummary({ ...order, total });
   return {
     id: order.id,
     code: order.code,
     type: order.type,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    paymentRequest: requestView(order.paymentRequests[0], viewerId),
     exchange: order.status === "OPEN" ? await todayRates(branchId) : [],
     businessDay: order.businessDay,
     guestCount: order.guestCount,
@@ -190,7 +217,7 @@ export async function getOrder(branchId: string, orderId: string) {
     version: order.version,
     items: parents.map((p) => ({
       ...item(p),
-      children: order.items.filter((c) => c.parentId === p.id).map(item),
+      children: lines.filter((c) => c.parentId === p.id).map(item),
     })),
     // Giảm giá cả đơn (1B.2.3) và các khoản thu khác đã áp (1B.2.4)
     discount: order.discount
@@ -229,13 +256,8 @@ export async function getOrder(branchId: string, orderId: string) {
     })),
     benefits: order.benefits as unknown as Benefits | null,
     reservationId: order.reservation?.id ?? null,
-    deposit: order.reservation
-      ? Math.max(
-          0,
-          order.reservation.deposits.reduce((s, d) => s + d.amount, 0) -
-            order.payments.filter((p) => p.kind === "DEPOSIT").reduce((s, p) => s + p.amount, 0),
-        )
-      : 0,
+    deposit: depositInfo.pending,
+    depositInfo,
     customer: order.customer
       ? {
           id: order.customer.id,
@@ -269,7 +291,7 @@ export async function getOrder(branchId: string, orderId: string) {
       taxTotal: price.taxTotal,
       taxAdded: price.taxAdded,
       rounding: price.rounding,
-      total: order.status === "COMPLETED" ? order.total : price.total,
+      total,
       paidTotal: order.paidTotal,
     },
     counts: {
@@ -278,10 +300,12 @@ export async function getOrder(branchId: string, orderId: string) {
     },
   };
 }
-export type OrderView = Awaited<ReturnType<typeof getOrder>>;
+export type OrderView = Awaited<ReturnType<typeof getOrder>> & {
+  buyerDraft?: import("@/modules/einvoice/buyer").Buyer | null;
+};
 
 /** Sơ đồ bàn cho thu ngân (1A.5.3, 1A.5.4): bàn, đơn đang mở trên bàn, đơn mang về. */
-export async function getFloor(branchId: string) {
+export async function getFloor(branchId: string, viewerId?: string | null) {
   const [areas, tables, orders, bookings, waiting] = await Promise.all([
     prisma.area.findMany({
       where: { branchId, active: true, deletedAt: null },
@@ -294,6 +318,8 @@ export async function getFloor(branchId: string) {
     prisma.order.findMany({
       where: { branchId, status: "OPEN" },
       include: {
+        ...depositRelations,
+        paymentRequests: activePaymentRequest,
         // Bàn đầu tiên là bàn chính; các bàn sau hiện "đã gộp" trên sơ đồ (1A.5.4)
         tables: { where: { releasedAt: null }, orderBy: { joinedAt: "asc" } },
         items: {
@@ -319,12 +345,15 @@ export async function getFloor(branchId: string) {
       .reduce((n, r) => n + (Array.isArray(r.lines) ? r.lines.length : 0), 0);
   const summary = (o: (typeof orders)[number]) => ({
     id: o.id,
+    paymentRequest: requestView(o.paymentRequests[0], viewerId),
+    ...(viewerId ? { mine: (o.staffId ?? o.createdBy) === viewerId } : {}),
     code: o.code,
     type: o.type,
     guestCount: o.guestCount,
     openedAt: o.openedAt.toISOString(),
     total: o.total,
     paidTotal: o.paidTotal,
+    amountDue: depositSummary(o).due,
     provisional: o.provisionalCount > 0,
     queueNumber: o.queueNumber,
     channelName: o.channelName,

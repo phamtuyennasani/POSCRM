@@ -32,6 +32,7 @@ function Edit({ i, close }: { i?: Material; close: () => void }) {
   const [rows, setRows] = useState(i?.conversions.length ?? 0);
   return (
     <Modal
+      size="lg"
       title={i ? "Sửa nguyên liệu" : "Thêm nguyên liệu"}
       close={close}
       busy={busy}
@@ -55,7 +56,7 @@ function Edit({ i, close }: { i?: Material; close: () => void }) {
         })
       }
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="admin-form-grid">
         <Text label="Mã nguyên liệu" name="code" value={i?.code} />
         <Text label="Tên nguyên liệu" name="name" value={i?.name} />
         <Text label="Nhóm" name="group" value={i?.groupName} />
@@ -98,7 +99,7 @@ function Edit({ i, close }: { i?: Material; close: () => void }) {
           />
         </div>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={() => setRows(rows + 1)}>+ Quy đổi đơn vị</Button>
         {rows > 0 && <Button onClick={() => setRows(rows - 1)}>Bỏ dòng cuối</Button>}
       </div>
@@ -147,9 +148,9 @@ export function Materials({ d }: { d: Data }) {
           ["Hủy, hao hụt tháng này", vnd(d.ingredients.reduce((s, i) => s + i.waste, 0))],
         ]}
       />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <Card className="min-w-0 p-4">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4">
+        <Card className="admin-list-panel">
+          <div className="admin-filters">
             <Find q={q} set={setQ} hint="Tên nguyên liệu, mã" />
             {["Tất cả", "Sắp hết", "Bán thành phẩm", "Công cụ dụng cụ"].map((s, k) => (
               <Chip key={s} active={filter === k} onClick={() => setFilter(k)}>
@@ -159,6 +160,7 @@ export function Materials({ d }: { d: Data }) {
           </div>
           {list.length ? (
             <Grid
+              numeric={[4, 5, 6]}
               labels={[
                 "Nguyên liệu",
                 "Nhóm",
@@ -173,10 +175,7 @@ export function Materials({ d }: { d: Data }) {
               {list.map((i) => (
                 <tr key={i.id}>
                   <td>
-                    <button
-                      className="text-left font-bold hover:underline"
-                      onClick={() => setEdit(i)}
-                    >
+                    <button className="row-name" onClick={() => setEdit(i)}>
                       {i.name}
                     </button>
                   </td>
@@ -221,7 +220,7 @@ export function Materials({ d }: { d: Data }) {
             </Empty>
           )}
         </Card>
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
           <Card>
             <CardHeader
               title="Gợi ý nhập hàng hôm nay"
@@ -230,7 +229,10 @@ export function Materials({ d }: { d: Data }) {
             <div className="p-4">
               {suggestions.length ? (
                 <>
-                  <Grid labels={["Nguyên liệu", "Dùng 7 ngày", "Tồn", "Gợi ý nhập"]}>
+                  <Grid
+                    numeric={[1, 2, 3]}
+                    labels={["Nguyên liệu", "Dùng 7 ngày", "Tồn", "Gợi ý nhập"]}
+                  >
                     {suggestions.map((i) => (
                       <tr key={i.id}>
                         <td>{i.name}</td>

@@ -121,7 +121,9 @@ export async function operate(
   if (!itemId && op !== "stopAll") throw badRequest("Thiếu dòng món");
   const res = await runIdempotent(key, a, "service." + op, d, async (tx) => {
     const order = await lockOrder(tx, branchId, orderId, d.version);
-    if (order.paidTotal) throw ruleViolation("Đơn đã thu tiền, không thể đổi phiên");
+    // Đơn đã thu một phần vẫn có thể gọi thêm dịch vụ. Cần dừng giờ để thu nốt.
+    if (order.paidTotal && op !== "stopAll" && op !== "pause")
+      throw ruleViolation("Đơn đã thu tiền, không thể đổi phiên");
     const active = { orderId, status: { not: "CANCELLED" as const } };
     let ticketIds: string[] = [];
     if (op === "round") {

@@ -6,6 +6,7 @@ import { milliToDecimalString, toMilli } from "@/lib/quantity";
 import type { AuditActor } from "@/modules/audit/audit";
 import { publish } from "@/modules/realtime/bus";
 import { dayStartOf, whereOf } from "@/modules/kitchen/board";
+import { manualServiceIds } from "@/modules/kitchen/screen";
 import { flowStatus, readyOf } from "@/modules/kitchen/progress";
 import { qtyText } from "@/modules/kitchen/shared";
 import { ORDER_NAME_SELECT } from "@/modules/orders/label";
@@ -47,6 +48,7 @@ export async function createReadyNotices(
   tx: Tx,
   actor: AuditActor,
   changes: ReadyChange[],
+  source: "kitchen" | "direct" = "kitchen",
 ): Promise<string[]> {
   if (!changes.length) return [];
   const orderIds = [...new Set(changes.map((c) => c.orderId))];
@@ -70,14 +72,16 @@ export async function createReadyNotices(
     const label = (c: ReadyChange) =>
       `${qtyText({ quantity: c.added / 1000, byWeight: c.byWeight, unit: c.unit })} ${c.name}`;
     const names = mine.map(label);
-    const short = `${where} · ${names.join(", ")} đã xong`;
+    const state = source === "direct" ? "" : " đã xong";
+    const short = `${where} · ${names.join(", ")}${state}`;
     const title =
-      names.length <= 2 && short.length <= 200 ? short : `${where} · ${names.length} món đã xong`;
+      names.length <= 2 && short.length <= 200 ? short : `${where} · ${names.length} món${state}`;
     const fromStations = [
       ...new Set(mine.flatMap((c) => (c.stationId ? [stationName.get(c.stationId) ?? ""] : []))),
     ].filter(Boolean);
     const by = fromStations.length ? fromStations.join(", ") : "Bếp";
-    const body = title === short ? `${by} báo xong` : `${by} báo xong: ${names.join(", ")}`;
+    const origin = source === "direct" ? "Lấy trực tiếp" : `${by} báo xong`;
+    const body = title === short ? origin : `${origin}: ${names.join(", ")}`;
     const data: ReadyNoticeData = {
       where,
       stations: fromStations,
@@ -131,6 +135,9 @@ export async function createSoldOutNotice(
         order: { branchId: actor.branchId },
       },
       select: {
+        id: true,
+        parentId: true,
+        kitchenTicketId: true,
         status: true,
         quantity: true,
         readyQty: true,
@@ -141,8 +148,10 @@ export async function createSoldOutNotice(
         },
       },
     });
+    const manual = await manualServiceIds(tx, actor.branchId, items);
     const byWhere = new Map<string, number>();
     for (const it of items) {
+      if (manual.has(it.id)) continue;
       const quantity = toMilli(it.quantity);
       const ready = readyOf({
         status: it.status,
@@ -193,6 +202,7 @@ const ITEM_SELECT = {
   quantity: true,
   readyQty: true,
   servedQty: true,
+  returnedQty: true,
   createdAt: true,
   order: {
     select: { ...ORDER_NAME_SELECT, id: true, status: true, tables: TABLES },
@@ -221,13 +231,14 @@ interface Part {
 }
 
 /** Các phần của một món tính theo lúc báo: dòng gốc và phần tách ra sau đó, bỏ phần đã hủy. */
-function partsOf(rows: ItemRow[], itemId: string, at: Date): Part[] {
-  return rows
-    .filter(
-      (r) =>
-        r.status !== "CANCELLED" &&
-        (r.id === itemId || (r.splitFromId === itemId && r.createdAt >= at)),
-    )
+function partsOf(rows: ItemRow[], itemId: string, at: Date) {
+  const active = rows.filter(
+    (r) =>
+      r.status !== "CANCELLED" &&
+      (r.id === itemId || (r.splitFromId === itemId && r.createdAt >= at)),
+  );
+  const parts: Part[] = active
+    .filter((row) => toMilli(row.returnedQty) < toMilli(row.quantity))
     .map((row) => {
       const quantity = toMilli(row.quantity);
       const served = toMilli(row.servedQty);
@@ -245,6 +256,7 @@ function partsOf(rows: ItemRow[], itemId: string, at: Date): Part[] {
         live: row.order.type !== "DINE_IN" || row.order.status === "OPEN",
       };
     });
+  return { parts, returned: active.length > 0 && !parts.length };
 }
 
 const sum = (parts: Part[], key: "quantity" | "ready" | "served") =>
@@ -254,7 +266,8 @@ const sum = (parts: Part[], key: "quantity" | "ready" | "served") =>
 function readyState(data: ReadyNoticeData, rows: ItemRow[], at: Date) {
   const waiting: Part[] = [];
   const states = data.items.map((n): NoticeStatus => {
-    const parts = partsOf(rows, n.id, at);
+    const { parts, returned } = partsOf(rows, n.id, at);
+    if (returned) return "returned";
     if (!parts.length) return "cancelled";
     // Hủy bớt phần sau khi bếp báo thì chỉ còn tính tới số còn lại
     const target = Math.min(n.readyTo, sum(parts, "quantity"));
@@ -266,8 +279,9 @@ function readyState(data: ReadyNoticeData, rows: ItemRow[], at: Date) {
     return "waiting";
   });
   const status: NoticeStatus =
-    (["waiting", "undone", "closed", "served"] as const).find((s) => states.includes(s)) ??
-    "cancelled";
+    (["waiting", "undone", "closed", "served", "returned"] as const).find((s) =>
+      states.includes(s),
+    ) ?? "cancelled";
   const orders = [...new Map(waiting.map((p) => [p.row.order.id, p.row.order])).values()];
   return { status, orders, places: [...new Set(orders.map((o) => whereOf(o)))] };
 }
@@ -382,7 +396,7 @@ export async function serveFromNotice(actor: AuditActor, noticeId: string) {
     const touched = new Set<string>();
     for (const item of data.items) {
       if (item.undone) continue;
-      const parts = partsOf(rows, item.id, fresh.createdAt);
+      const { parts } = partsOf(rows, item.id, fresh.createdAt);
       let left = Math.min(item.readyTo, sum(parts, "quantity")) - sum(parts, "served");
       for (const p of parts) {
         const take = Math.min(left, p.ready - p.served);

@@ -1,5 +1,7 @@
 "use client";
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
+import { UserRound, Building2, Tags, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Stat, Empty } from "@/components/ui/card";
@@ -8,7 +10,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { MultiChips } from "@/components/ui/chips";
 import { matchesSearch } from "@/lib/text";
-import { formatMoney as fmt } from "@/lib/format";
+import { formatMoney as fmt, formatDayKey } from "@/lib/format";
 import { businessDay } from "@/lib/business-day";
 import type { Profile, detail } from "@/modules/crm/profiles";
 import {
@@ -25,7 +27,17 @@ import {
 } from "./common";
 
 type Groups = Dashboard["groups"];
-function Edit({ c, close, groups }: { c?: Profile; close: () => void; groups: Groups }) {
+function Edit({
+  c,
+  close,
+  groups,
+  allowDebt,
+}: {
+  c?: Profile;
+  close: () => void;
+  groups: Groups;
+  allowDebt: boolean;
+}) {
   const [form, set] = useState({
     name: c?.name ?? "",
     phone: c?.phone ?? "",
@@ -51,57 +63,120 @@ function Edit({ c, close, groups }: { c?: Profile; close: () => void; groups: Gr
     taxCode: "Mã số thuế",
     note: "Ghi chú cho thu ngân",
   };
+  function input(k: keyof typeof labels) {
+    if (k === "birthday")
+      return (
+        <Field label={labels.birthday}>
+          <DateInput
+            value={form.birthday}
+            onChange={(e) => set({ ...form, birthday: e.target.value })}
+          />
+        </Field>
+      );
+    return (
+      <Field
+        label={labels[k]}
+        required={k === "name" || k === "phone"}
+        className={k === "note" && !allowDebt ? "sm:col-span-2" : undefined}
+      >
+        <Input
+          data-autofocus={k === "name" ? true : undefined}
+          value={form[k]}
+          type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+          onChange={(e) => set({ ...form, [k]: e.target.value })}
+        />
+      </Field>
+    );
+  }
   return (
     <Dialog
       open
       onClose={close}
+      dismissable={!busy}
       title={c ? "Sửa hồ sơ" : "Thêm khách"}
       size="lg"
       footer={
-        <Button
-          variant="primary"
-          loading={busy}
-          onClick={async () => {
-            if (await save({ action: "customer", id: c?.id, data: form })) close();
-          }}
-        >
-          Lưu khách
-        </Button>
+        <>
+          <Button disabled={busy} onClick={close}>
+            Hủy
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            onClick={async () => {
+              if (await save({ action: "customer", id: c?.id, data: form })) close();
+            }}
+          >
+            Lưu khách
+          </Button>
+        </>
       }
     >
-      <div className="grid grid-cols-2 gap-4">
-        {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-          <Field key={k} label={labels[k]} required={k === "name" || k === "phone"}>
-            <Input
-              value={form[k]}
-              type={
-                k === "birthday" ? "date" : k === "email" ? "email" : k === "phone" ? "tel" : "text"
-              }
-              onChange={(e) => set({ ...form, [k]: e.target.value })}
+      <section className="admin-form-section">
+        <h3>
+          <UserRound size={18} aria-hidden />
+          Thông tin liên hệ
+        </h3>
+        <div className="admin-form-grid">
+          {input("name")}
+          {input("phone")}
+          {input("birthday")}
+          {input("gender")}
+          {input("email")}
+          {input("address")}
+        </div>
+      </section>
+      <section className="admin-form-section">
+        <h3>
+          <Building2 size={18} aria-hidden />
+          Xuất hóa đơn
+        </h3>
+        <div className="admin-form-grid">
+          {input("company")}
+          {input("taxCode")}
+        </div>
+      </section>
+      <section className="admin-form-section">
+        <h3>
+          <Tags size={18} aria-hidden />
+          Chăm sóc khách hàng
+        </h3>
+        <div className="admin-form-grid">
+          {input("note")}
+          {allowDebt && (
+            <Num
+              label="Hạn mức nợ (đ)"
+              value={form.debtLimit}
+              set={(v) => set({ ...form, debtLimit: v })}
+            />
+          )}
+          <Field label="Nhóm tự tạo" group className="sm:col-span-2">
+            <MultiChips
+              items={groups
+                .filter((g) => !g.conditions)
+                .map((g) => ({ value: g.id, label: g.name }))}
+              value={form.groupIds}
+              onChange={(v) => set({ ...form, groupIds: v })}
+              empty="Chưa có nhóm tự tạo"
             />
           </Field>
-        ))}
-        <Num
-          label="Hạn mức nợ (đ)"
-          value={form.debtLimit}
-          set={(v) => set({ ...form, debtLimit: v })}
-        />
-        <Field label="Nhóm tự tạo" group className="col-span-2">
-          <MultiChips
-            items={groups.filter((g) => !g.conditions).map((g) => ({ value: g.id, label: g.name }))}
-            value={form.groupIds}
-            onChange={(v) => set({ ...form, groupIds: v })}
-            empty="Chưa có nhóm tự tạo"
-          />
-        </Field>
-      </div>
+        </div>
+      </section>{" "}
     </Dialog>
   );
 }
 const none = { birthday: 0, spend: 0, days: 0, points: 0, debt: false };
-function Conditions({ value, set }: { value: typeof none; set: (v: typeof none) => void }) {
+function Conditions({
+  value,
+  set,
+  showDebt,
+}: {
+  value: typeof none;
+  set: (v: typeof none) => void;
+  showDebt: boolean;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Sinh nhật">
         <Select
           value={value.birthday}
@@ -118,11 +193,13 @@ function Conditions({ value, set }: { value: typeof none; set: (v: typeof none) 
       <Num label="Đã chi từ (đ)" value={value.spend} set={(v) => set({ ...value, spend: v })} />
       <Num label="Số ngày chưa đến từ" value={value.days} set={(v) => set({ ...value, days: v })} />
       <Num label="Điểm từ" value={value.points} set={(v) => set({ ...value, points: v })} />
-      <Switch text="Đang nợ" checked={value.debt} onChange={(v) => set({ ...value, debt: v })} />
+      {showDebt && (
+        <Switch text="Đang nợ" checked={value.debt} onChange={(v) => set({ ...value, debt: v })} />
+      )}
     </div>
   );
 }
-function Group({ close }: { close: () => void }) {
+function Group({ close, allowDebt }: { close: () => void; allowDebt: boolean }) {
   const [name, set] = useState(""),
     [auto, toggle] = useState(false),
     [filter, change] = useState(none);
@@ -133,26 +210,32 @@ function Group({ close }: { close: () => void }) {
       title="Tạo nhóm khách"
       onClose={close}
       size="lg"
+      dismissable={!busy}
       footer={
-        <Button
-          variant="primary"
-          loading={busy}
-          onClick={async () => {
-            if (await save({ action: "group", data: { name, conditions: auto ? filter : null } }))
-              close();
-          }}
-        >
-          Tạo nhóm
-        </Button>
+        <>
+          <Button disabled={busy} onClick={close}>
+            Hủy
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            onClick={async () => {
+              if (await save({ action: "group", data: { name, conditions: auto ? filter : null } }))
+                close();
+            }}
+          >
+            Tạo nhóm
+          </Button>
+        </>
       }
     >
       <div className="grid gap-4">
         <Field label="Tên nhóm">
-          <Input value={name} onChange={(e) => set(e.target.value)} />
+          <Input data-autofocus value={name} onChange={(e) => set(e.target.value)} />
         </Field>
         <Switch text="Tự động theo điều kiện" checked={auto} onChange={toggle} />
         {auto ? (
-          <Conditions value={filter} set={change} />
+          <Conditions value={filter} set={change} showDebt={allowDebt} />
         ) : (
           <p className="text-sm text-muted">Chọn nhóm này khi thêm hoặc sửa hồ sơ khách.</p>
         )}
@@ -161,7 +244,10 @@ function Group({ close }: { close: () => void }) {
   );
 }
 export function Customers({ data }: { data: Dashboard }) {
-  const { customers, stats, groups, day } = data;
+  const { customers, stats, groups, day, wallet } = data;
+  // Số dư cũ vẫn cần cho đối soát, ngay cả khi quán đã ngừng nhận giao dịch mới.
+  const showDebt = wallet.debt || stats.debt !== 0;
+  const showPrepaid = wallet.prepaid || stats.issued !== 0 || stats.spent !== 0;
   const [mode, set] = useState(""),
     [q, search] = useState(""),
     [group, pick] = useState(""),
@@ -204,8 +290,8 @@ export function Customers({ data }: { data: Dashboard }) {
         <Stat label="Tỷ lệ quay lại" value={stats.repeat + "%"} hint="30 ngày gần nhất" />
         <Stat label="Sinh nhật 7 ngày tới" value={stats.birthday} />
       </div>
-      <Card className="min-w-0 p-5">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+      <Card className="admin-list-panel">
+        <div className="admin-filters">
           <Find q={q} set={search} hint="Tên, số điện thoại" />
           <Chip
             active={!group && !Object.values(f).some(Boolean)}
@@ -229,11 +315,13 @@ export function Customers({ data }: { data: Dashboard }) {
           >
             Vắng 60 ngày
           </Chip>
-          <Chip active={f.debt} onClick={() => filter({ ...f, debt: !f.debt })}>
-            Đang nợ
-          </Chip>
+          {showDebt && (
+            <Chip active={f.debt} onClick={() => filter({ ...f, debt: !f.debt })}>
+              Đang nợ
+            </Chip>
+          )}
           <Select
-            className="h-9 w-32"
+            className="h-10 w-36"
             aria-label="Nhóm khách"
             value={group}
             onChange={(e) => pick(e.target.value)}
@@ -245,30 +333,33 @@ export function Customers({ data }: { data: Dashboard }) {
               </option>
             ))}
           </Select>
-          <Button size="sm" variant="ghost" onClick={() => expand(!more)}>
+          <Button aria-expanded={more} onClick={() => expand(!more)}>
+            <SlidersHorizontal size={16} aria-hidden />
             Lọc thêm
           </Button>
         </div>
-        {more && <Conditions value={f} set={filter} />}
+        {more && (
+          <div className="border-t border-line bg-soft px-4 py-4 sm:px-5">
+            <Conditions value={f} set={filter} showDebt={showDebt} />
+          </div>
+        )}
         <Grid
+          numeric={showDebt ? [3, 4, 6] : [3, 4]}
           labels={[
             "Khách",
             "Điện thoại",
             "Hạng",
             "Điểm",
-            "Tổng chi",
+            "Tổng chi (đ)",
             "Lần cuối",
-            "Công nợ",
+            ...(showDebt ? ["Công nợ"] : []),
             "Nhóm",
           ]}
         >
           {list.slice(0, limit).map((c) => (
             <tr key={c.id}>
               <td>
-                <Link
-                  className="font-semibold hover:text-brand-700 hover:underline"
-                  href={"/quan-ly/khach-hang/" + c.id}
-                >
+                <Link className="row-name" href={"/quan-ly/khach-hang/" + c.id}>
                   {c.name}
                 </Link>
               </td>
@@ -278,13 +369,13 @@ export function Customers({ data }: { data: Dashboard }) {
               </td>
               <td>{fmt(c.points)}</td>
               <td>{fmt(c.spend)}</td>
-              <td>{c.days === 0 ? "hôm nay" : (c.last ?? "—")}</td>
-              <td>{c.debt ? fmt(c.debt) : "—"}</td>
+              <td>{c.days === 0 ? "Hôm nay" : c.last ? formatDayKey(c.last) : "—"}</td>
+              {showDebt && <td>{c.debt ? fmt(c.debt) : "—"}</td>}
               <td className="text-muted">
                 {groups
                   .filter((g) => c.groupIds.includes(g.id))
                   .map((g) => g.name)
-                  .join(", ")}
+                  .join(", ") || "—"}
               </td>
             </tr>
           ))}
@@ -295,9 +386,11 @@ export function Customers({ data }: { data: Dashboard }) {
           </Empty>
         )}
         {list.length > limit && (
-          <Button onClick={() => setLimit(limit + 25)}>
-            Xem thêm · {limit}/{list.length}
-          </Button>
+          <div className="flex justify-center border-t border-line p-3">
+            <Button onClick={() => setLimit(limit + 25)}>
+              Xem thêm · {limit}/{list.length}
+            </Button>
+          </div>
         )}
       </Card>
       <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -311,7 +404,7 @@ export function Customers({ data }: { data: Dashboard }) {
             }
           />
           <div className="p-4">
-            <Grid labels={["Nhóm", "Loại", "Số khách"]}>
+            <Grid numeric={[2]} labels={["Nhóm", "Loại", "Số khách"]}>
               {groups.map((g) => (
                 <tr key={g.id}>
                   <td>
@@ -357,11 +450,15 @@ export function Customers({ data }: { data: Dashboard }) {
           <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-4 text-sm">
             {[
               ["Tổng chi sau hoàn", stats.sales],
-              ["Công nợ", stats.debt],
+              ...(showDebt ? [["Công nợ", stats.debt]] : []),
               ["Điểm hiện có", stats.points],
               ["Tiền cọc giữ lại", stats.kept],
-              ["Bán và nạp thẻ", stats.issued],
-              ["Đã dùng thẻ", stats.spent],
+              ...(showPrepaid
+                ? [
+                    ["Bán và nạp thẻ", stats.issued],
+                    ["Đã dùng thẻ", stats.spent],
+                  ]
+                : []),
             ].map(([label, v]) => (
               <p key={label} className="text-muted">
                 {label}
@@ -369,13 +466,15 @@ export function Customers({ data }: { data: Dashboard }) {
               </p>
             ))}
           </div>
-          <p className="mt-3 text-xs text-muted">
-            Tiền bán và nạp thẻ là khoản nhận trước. Doanh thu bán hàng ghi nhận khi đơn hoàn tất.
-          </p>
+          {showPrepaid && (
+            <p className="mt-3 text-xs text-muted">
+              Tiền bán và nạp thẻ là khoản nhận trước. Doanh thu bán hàng ghi nhận khi đơn hoàn tất.
+            </p>
+          )}
         </Card>
       </div>
-      {mode === "new" && <Edit close={() => set("")} groups={groups} />}
-      {mode === "group" && <Group close={() => set("")} />}
+      {mode === "new" && <Edit close={() => set("")} groups={groups} allowDebt={wallet.debt} />}
+      {mode === "group" && <Group close={() => set("")} allowDebt={wallet.debt} />}
     </div>
   );
 }
@@ -389,7 +488,9 @@ export function CustomerDetail({
   groups: Groups;
   value: number;
 }) {
-  const { customer: c, history, points, debts, cards, prepaid, favorites } = data;
+  const { customer: c, history, points, debts, cards, prepaid, favorites, wallet } = data;
+  const showDebt = wallet.debt || debts.length > 0 || c.debt !== 0;
+  const showPrepaid = wallet.prepaid || cards.length > 0 || prepaid.length > 0 || c.prepaid !== 0;
   const [mode, set] = useState(""),
     [tab, pick] = useState(0),
     [amount, change] = useState(0),
@@ -411,7 +512,7 @@ export function CustomerDetail({
             <Link className="text-brand-700" href="/quan-ly/khach-hang">
               Danh sách khách
             </Link>{" "}
-            · {c.visits} lần đến · lần cuối {c.last ?? "chưa mua"}
+            · {c.visits} lần đến · lần cuối {c.last ? formatDayKey(c.last) : "chưa mua"}
           </>
         }
         actions={
@@ -426,7 +527,16 @@ export function CustomerDetail({
           </>
         }
       />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div
+        className={
+          "grid grid-cols-2 gap-3 " +
+          (showDebt && showPrepaid
+            ? "xl:grid-cols-4"
+            : showDebt || showPrepaid
+              ? "xl:grid-cols-3"
+              : "")
+        }
+      >
         <div className="rounded-[16px] bg-brand-950 px-5 py-4 text-[13px] text-white">
           Tổng chi<b className="my-1 block text-2xl">{fmt(c.spend)}đ</b>
           {c.visits} hóa đơn
@@ -434,36 +544,58 @@ export function CustomerDetail({
         <Stat
           label="Điểm hiện có"
           value={fmt(c.points)}
-          hint={"= " + fmt(c.points * value) + "đ khi dùng"}
+          hint={
+            c.pointsToRecover
+              ? "Chờ thu hồi " + fmt(c.pointsToRecover) + " điểm từ lần tích sau"
+              : "= " + fmt(c.points * value) + "đ khi dùng"
+          }
         />
-        <Stat
-          label="Công nợ"
-          value={fmt(c.debt) + "đ"}
-          hint={"Hạn mức " + fmt(c.debtLimit) + "đ"}
-        />
-        <Stat label="Thẻ trả trước" value={fmt(c.prepaid) + "đ"} />
+        {showDebt && (
+          <Stat
+            label="Công nợ"
+            value={fmt(c.debt) + "đ"}
+            hint={wallet.debt ? "Hạn mức " + fmt(c.debtLimit) + "đ" : "Chỉ xem lịch sử"}
+          />
+        )}
+        {showPrepaid && (
+          <Stat
+            label="Thẻ trả trước"
+            value={fmt(c.prepaid) + "đ"}
+            hint={wallet.prepaid ? undefined : "Chỉ xem lịch sử"}
+          />
+        )}
       </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(280px,1fr)]">
         <div className="min-w-0">
           <div className="mb-4 flex gap-3 border-b border-line">
-            {["Lịch sử ăn uống", "Điểm", "Công nợ", "Thẻ trả trước"].map((name, i) => (
-              <button
-                key={i}
-                onClick={() => pick(i)}
-                className={
-                  "border-b-2 px-3 py-3 text-sm font-semibold " +
-                  (i === tab ? "border-brand-700 text-brand-800" : "border-transparent text-muted")
-                }
-              >
-                {name}
-              </button>
-            ))}
+            {["Lịch sử ăn uống", "Điểm", showDebt && "Công nợ", showPrepaid && "Thẻ trả trước"].map(
+              (name, i) =>
+                name && (
+                  <button
+                    key={i}
+                    onClick={() => pick(i)}
+                    className={
+                      "border-b-2 px-3 py-3 text-sm font-semibold " +
+                      (i === tab
+                        ? "border-brand-700 text-brand-800"
+                        : "border-transparent text-muted")
+                    }
+                  >
+                    {name}
+                  </button>
+                ),
+            )}
           </div>
           <Card className="p-4">
-            {tab === 2 && (
+            {tab === 2 && wallet.debt && (
               <Button size="sm" onClick={() => set("DEBT")}>
                 Điều chỉnh nợ
               </Button>
+            )}
+            {c.walletId && (tab === 1 || tab === 3) && (
+              <p className="mb-2 text-sm text-subtle">
+                Số dư dùng chung. Lịch sử bên dưới chỉ gồm giao dịch tại chi nhánh này.
+              </p>
             )}
             {tab === 3 &&
               cards.map((card) => (
@@ -472,10 +604,13 @@ export function CustomerDetail({
                 </p>
               ))}
             {tab === 0 ? (
-              <Grid labels={["Ngày", "Hóa đơn", "Bàn", "Món chính", "Tổng", "Điểm"]}>
+              <Grid
+                numeric={[4, 5]}
+                labels={["Ngày", "Hóa đơn", "Bàn", "Món chính", "Tổng", "Điểm"]}
+              >
                 {history.map((o) => (
                   <tr key={o.id}>
-                    <td>{o.day}</td>
+                    <td>{formatDayKey(o.day)}</td>
                     <td>{o.code}</td>
                     <td>{o.tables || "—"}</td>
                     <td>{o.items}</td>
@@ -485,10 +620,10 @@ export function CustomerDetail({
                 ))}
               </Grid>
             ) : (
-              <Grid labels={["Ngày", "Diễn giải", "Biến động"]}>
+              <Grid numeric={[2]} labels={["Ngày", "Diễn giải", "Biến động"]}>
                 {ledger.map((l) => (
                   <tr key={l.id}>
-                    <td>{businessDay(new Date(l.createdAt), "00:00")}</td>
+                    <td>{formatDayKey(businessDay(new Date(l.createdAt), "00:00"))}</td>
                     <td>{l.reason}</td>
                     <td>{fmt(l.amount)}</td>
                   </tr>
@@ -503,7 +638,7 @@ export function CustomerDetail({
             <h2 className="mb-1 text-[17px] font-bold">Thông tin</h2>
             {[
               ["Điện thoại", c.phone],
-              ["Sinh nhật", c.birthday],
+              ["Sinh nhật", c.birthday ? formatDayKey(c.birthday) : null],
               ["Email", c.email],
               ["Địa chỉ", c.address],
               [
@@ -516,9 +651,12 @@ export function CustomerDetail({
               ["Xuất hóa đơn", [c.company, c.taxCode].filter(Boolean).join(" · ")],
               ["Ưu đãi", c.tier?.benefit],
             ].map(([k, v]) => (
-              <p className="grid grid-cols-[100px_1fr] gap-2 break-words" key={k}>
+              <p
+                className="grid grid-cols-[minmax(0,1fr)] gap-0.5 wrap-anywhere min-[380px]:grid-cols-[100px_minmax(0,1fr)] min-[380px]:gap-2"
+                key={k}
+              >
                 <span className="text-muted">{k}</span>
-                {v || "—"}
+                <span className="min-w-0">{v || "—"}</span>
               </p>
             ))}
             <b className="mt-3">Ghi chú cho thu ngân</b>
@@ -533,8 +671,8 @@ export function CustomerDetail({
           </Card>
         </div>
       </div>
-      {mode === "edit" && <Edit c={c} groups={groups} close={close} />}
-      {(mode === "POINTS" || mode === "DEBT") && (
+      {mode === "edit" && <Edit c={c} groups={groups} allowDebt={wallet.debt} close={close} />}
+      {(mode === "POINTS" || (mode === "DEBT" && wallet.debt)) && (
         <Dialog
           open
           onClose={close}

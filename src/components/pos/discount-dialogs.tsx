@@ -100,7 +100,7 @@ function ValuePicker({
           { value: "AMOUNT", label: "Số tiền" },
         ]}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
         {[0, ...presets[type]].map((v) => (
           <button
             key={v}
@@ -112,7 +112,7 @@ function ValuePicker({
               setPctText("");
             }}
             className={cn(
-              "num h-12 min-w-[84px] rounded-[12px] border-[1.5px] px-3.5 text-[15px] font-semibold disabled:opacity-40",
+              "num min-h-12 rounded-ctl border px-2 py-2 text-sm font-semibold disabled:opacity-40",
               value === v
                 ? "border-brand-700 bg-brand-50 text-brand-700"
                 : "border-line-2 bg-white hover:bg-sunk",
@@ -121,7 +121,7 @@ function ValuePicker({
             {v === 0 ? "Không giảm" : adjustmentText(type, v)}
           </button>
         ))}
-        <div className="w-[150px]">
+        <div className="min-w-0">
           {type === "PERCENT" ? (
             <div className="relative">
               <Input
@@ -294,8 +294,31 @@ export function OrderDiscountDialog({ onClose }: { onClose: () => void }) {
       size="xl"
       title="Giảm giá cả đơn và thu khác"
       description={`${title} · ${order.code} · tiền hàng ${fmt(order.totals.itemsTotal)}`}
+      footer={
+        <>
+          <Button size="lg" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button
+            size="lg"
+            variant="primary"
+
+            loading={busy}
+            disabled={
+              !info.allowed ||
+              tooMuch ||
+              missingReason ||
+              (!discountChanged && feeChanges.length === 0)
+            }
+            onClick={() => void apply()}
+            data-testid="ap-dung-giam-gia"
+          >
+            {info.needPin && discountChanged ? "Duyệt và áp dụng" : "Áp dụng"}
+          </Button>
+        </>
+      }
     >
-      <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+      <div className="grid gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
           <section className="flex flex-col gap-3">
             <h3 className="text-[15px] font-bold">Giảm giá cả đơn</h3>
@@ -378,10 +401,8 @@ export function OrderDiscountDialog({ onClose }: { onClose: () => void }) {
             })}
           </section>
         </div>
-        <aside className="flex flex-col gap-2 self-start rounded-[16px] bg-sunk/70 p-4">
-          <div className="text-xs font-bold tracking-wide text-subtle uppercase">
-            Cách tính · đúng thứ tự
-          </div>
+        <aside className="flex flex-col gap-2 self-start rounded-card border border-line bg-soft p-4">
+          <div className="text-sm font-semibold text-ink-2">Chi tiết tính tiền</div>
           <Line label="1. Tiền hàng" value={fmt(result.itemsTotal)} />
           <Line
             label={`2. Giảm giá cả đơn${discount && type === "PERCENT" ? ` ${adjustmentText(type, value)}` : ""}`}
@@ -423,27 +444,6 @@ export function OrderDiscountDialog({ onClose }: { onClose: () => void }) {
               Trước khi giảm giá, thu khác: {fmt(before.total)}đ
             </div>
           ) : null}
-          <div className="mt-2 flex gap-2">
-            <Button size="lg" className="flex-1" onClick={onClose}>
-              Hủy
-            </Button>
-            <Button
-              size="lg"
-              variant="primary"
-              className="flex-[2]"
-              loading={busy}
-              disabled={
-                !info.allowed ||
-                tooMuch ||
-                missingReason ||
-                (!discountChanged && feeChanges.length === 0)
-              }
-              onClick={() => void apply()}
-              data-testid="ap-dung-giam-gia"
-            >
-              {info.needPin && discountChanged ? "Duyệt và áp dụng" : "Áp dụng"}
-            </Button>
-          </div>
         </aside>
       </div>
     </Dialog>

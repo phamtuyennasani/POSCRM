@@ -1,10 +1,10 @@
 // Sao lưu cơ sở dữ liệu ra file: pnpm backup
 import "dotenv/config";
+import { databaseUrl } from "../src/lib/db-config";
 import { backupDatabase, pruneBackups } from "../src/modules/system/backup-core";
 
 async function main() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("Thiếu DATABASE_URL trong .env");
+  const url = databaseUrl();
   const dir = process.env.BACKUP_DIR ?? "./backups";
   const r = await backupDatabase(url, dir, "thu-cong");
   const removed = await pruneBackups(dir, 30);

@@ -27,7 +27,17 @@ export async function distribute(tx: Tx, source: string, dest: string) {
       tx.product.findMany({
         where,
         include: {
-          variants: { where: { deletedAt: null } },
+          // Cỡ đã xóa vẫn có thể được tham chiếu trong cấu hình combo đang dùng.
+          // Sao chép cả liên kết này với trạng thái ẩn để không tạo khóa ngoại mồ côi.
+          variants: {
+            where: {
+              OR: [
+                { deletedAt: null },
+                { comboItems: { some: { combo: where } } },
+                { comboGroupItems: { some: { group: { combo: where } } } },
+              ],
+            },
+          },
           comboItems: true,
           comboGroups: { include: { items: true } },
           images: true,
@@ -94,7 +104,8 @@ export async function distribute(tx: Tx, source: string, dest: string) {
           code: v.code,
           price: v.price,
           sortOrder: v.sortOrder,
-          active: v.active,
+          active: !v.deletedAt && v.active,
+          ...(v.deletedAt ? { deletedAt: v.deletedAt } : {}),
         };
       await tx.productVariant.upsert({
         where: { id: vid },

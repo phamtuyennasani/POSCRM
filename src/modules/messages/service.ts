@@ -8,6 +8,7 @@ import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { profiles } from "@/modules/crm/profiles";
 import { enqueue } from "@/modules/queue/queue";
 import { runIdempotent } from "@/modules/system/idempotency";
+import { dayRange } from "@/modules/reports/sales";
 import { addDays } from "@/modules/reports/shared";
 import { ownerEvent, type messageInput, type names } from "./shared";
 type Event = keyof typeof names;
@@ -170,9 +171,10 @@ export async function dailyMessages(branchId: string, today: string) {
   const day = addDays(today, -1);
   await transaction(async (tx) => {
     if (on("DAY")) {
+      const { start, end } = await dayRange(branchId, day);
       const [orders, refund] = await Promise.all([
         tx.order.aggregate({
-          where: { branchId, status: "COMPLETED", businessDay: day },
+          where: { branchId, status: "COMPLETED", completedAt: { gte: start, lt: end } },
           _sum: { total: true },
           _count: true,
         }),

@@ -4,12 +4,14 @@ import { AppError, badRequest } from "@/lib/errors";
 import { getSettings } from "@/modules/settings/settings";
 import { writeAudit } from "@/modules/audit/audit";
 import { verifySecret } from "./password";
+import { workplace } from "./branch-access";
 import { createSession } from "./session";
 import { loginHoursText, outsideLoginHours } from "./hours";
 
 // Đăng nhập (0.3.2), khóa tạm sau nhiều lần nhập sai (0.3.4), giờ được đăng nhập (1B.6.1).
 
 export interface LoginInput {
+  client?: "web" | "app";
   userId?: string;
   username?: string;
   secret: string; // PIN hoặc mật khẩu
@@ -22,7 +24,7 @@ export interface LoginInput {
 
 export class LoginError extends AppError {}
 
-/** Lấy chi nhánh mặc định (hiện chỉ có một chi nhánh). */
+/** Thông tin của quán khi chưa biết tài khoản. */
 export async function defaultBranch() {
   const b = await prisma.branch.findFirst({
     where: { active: true, deletedAt: null },
@@ -53,6 +55,21 @@ export async function checkCredentials(
   if (!user || !user.active || user.deletedAt) {
     throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
   }
+  if (
+    !(await prisma.userBranchRole.findFirst({
+      where: {
+        ...workplace(input.branchId),
+        userId: user.id,
+        role: { branchId: input.branchId, deletedAt: null },
+        branch: { active: true, deletedAt: null },
+      },
+      select: { userId: true },
+    }))
+  )
+    throw new LoginError(
+      "FORBIDDEN",
+      "Tài khoản chưa được phân công tại chi nhánh này. Liên hệ admin để kiểm tra.",
+    );
   if (
     await prisma.employee.findFirst({
       where: { branchId: input.branchId, userId: user.id, leftOn: { not: null } },
@@ -148,12 +165,28 @@ export async function checkCredentials(
   return { user, settings };
 }
 
+// Tên đăng nhập là duy nhất. Không lấy chi nhánh đầu tiên của hệ thống cho nhân viên.
+async function homeBranch(input: LoginInput) {
+  const account = input.userId
+    ? { userId: input.userId }
+    : { user: { username: input.username?.trim().toLowerCase() ?? "" } };
+  const branch = await prisma.branch.findFirst({
+    where: {
+      active: true,
+      deletedAt: null,
+      userRoles: { some: { ...account, role: { deletedAt: null } } },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (!branch) throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
+  return branch;
+}
 export async function login(input: LoginInput) {
   const branch = input.branchCode
     ? await prisma.branch.findUnique({ where: { code: input.branchCode } })
     : input.branchId
       ? await prisma.branch.findUnique({ where: { id: input.branchId } })
-      : await defaultBranch();
+      : await homeBranch(input);
   if (!branch || branch.deletedAt || !branch.active)
     throw new LoginError("UNAUTHORIZED", "Không tìm thấy nơi làm việc hoặc tài khoản");
   const { user, settings } = await checkCredentials(
@@ -173,7 +206,13 @@ export async function login(input: LoginInput) {
   )
     throw new LoginError("FORBIDDEN", `${user.displayName} chưa được gán vai trò ở chi nhánh này`);
 
+  if (ubr.role.code === "WAITER" && input.client !== "app") {
+    throw new LoginError("FORBIDDEN", "Tài khoản Phục vụ chỉ đăng nhập trên ứng dụng Phục vụ.");
+  }
+  if (input.client === "app" && ubr.role.code !== "WAITER")
+    throw new LoginError("FORBIDDEN", "Vai trò này đăng nhập trên web PosCRM.");
   const { token, session } = await createSession({
+    client: input.client,
     userId: user.id,
     branchId: branch.id,
     hours: settings["auth.sessionHours"],

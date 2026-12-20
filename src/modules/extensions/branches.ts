@@ -1,3 +1,4 @@
+import { requireBranchAdmin } from "@/modules/auth/branch-access";
 import "server-only";
 import { z } from "zod";
 import { prisma, type Tx } from "@/lib/db";
@@ -6,7 +7,10 @@ import { newId } from "@/lib/id";
 import { mulRatio } from "@/lib/money";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { runIdempotent } from "@/modules/system/idempotency";
-import { DEFAULT_ROLES, type Scope } from "@/modules/auth/permissions";
+import { branchReport, branchStaff } from "./branch-report";
+import { moveStaff } from "./branch-staff";
+import { range } from "@/modules/inventory/reports";
+import { ADMIN_CODES, isAdmin, DEFAULT_ROLES, type Scope } from "@/modules/auth/permissions";
 import {
   lockBooks,
   material,
@@ -17,6 +21,7 @@ import {
   balance,
   distinct,
 } from "@/modules/inventory/ledger";
+import { flushSales } from "@/modules/inventory/sales";
 import { ensurePaymentMethods } from "@/modules/payments/methods";
 import { listChannels } from "@/modules/price-lists/channels";
 import { lockCustomer } from "@/modules/crm/profiles";
@@ -40,6 +45,7 @@ export const branchAction = z.discriminatedUnion("op", [
     phone: z.string().trim().max(30),
   }),
   z.object({ op: z.literal("assign"), dest: id, userId: id, roleId: id }),
+  z.object({ op: z.literal("moveStaff"), dest: id, employeeId: id }),
   z.object({
     op: z.literal("send"),
     dest: id,
@@ -78,72 +84,68 @@ export async function memberships(userId: string) {
   const rows = await prisma.userBranchRole.findMany({
     where: { userId, user: active, branch: active, role: { deletedAt: null } },
     include: { branch: true, role: true },
+    orderBy: { branch: { name: "asc" } },
   });
   return rows
-    .filter((r) => r.role.branchId === r.branchId)
+    .filter((r) => r.role.branchId === r.branchId && (rows.length === 1 || isAdmin(r.role.code)))
     .map((r) => ({
       id: r.branch.id,
       name: r.branch.name,
       code: r.branch.code,
       role: r.role.name,
-      owner: r.role.code === "OWNER",
+      owner: isAdmin(r.role.code),
     }));
 }
-async function requireOwner(tx: Tx, userId: string, branchId: string) {
-  if (
-    !(await tx.userBranchRole.count({
-      where: {
-        userId,
-        branchId,
-        role: { branchId, deletedAt: null, code: "OWNER" },
-        branch: { active: true, deletedAt: null },
-      },
-    }))
-  )
-    throw forbidden("Cần quyền chủ quán tại chi nhánh");
-}
-export async function branchDesk(u: Viewer, requested?: string) {
-  if (u.roleCode !== "OWNER") throw forbidden();
+export async function branchDesk(u: Viewer, requested?: string, scope = "all", end?: string) {
+  if (!isAdmin(u.roleCode)) throw forbidden();
   const { userId, branchId } = u;
   const branches = (await memberships(userId)).filter((b) => b.owner);
   const ids = branches.map((r) => r.id);
   if (!ids.includes(branchId)) throw forbidden();
-  const day = requested ? z.iso.date().parse(requested) : await currentDay(branchId);
-  const [users, roles, stock, transfers, totals, local, waiting] = await Promise.all([
-    prisma.userBranchRole.findMany({
-      where: { branchId, userId: { not: userId }, user: { active: true, deletedAt: null } },
-      select: { userId: true, user: { select: { displayName: true } } },
-    }),
-    prisma.role.findMany({
-      where: {
-        branchId: { in: ids },
-        deletedAt: null,
-        OR: [{ code: null }, { code: { not: "OWNER" } }],
-      },
-      select: { id: true, name: true, branchId: true },
-    }),
-    prisma.ingredient.findMany({
-      where: { branchId },
-      select: { id: true, code: true, name: true, unit: true },
-    }),
-    prisma.stockTransfer.findMany({
-      where: {
-        branchId: { in: ids },
-        destination: { in: ids },
-        OR: [{ branchId }, { destination: branchId }],
-      },
-      include: { items: true },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    }),
-    centralTotals(ids, day),
-    hubStatus(prisma, branchId),
-    prisma.syncLog.count({ where: { branchId, sentAt: null } }),
-  ]);
+
+  if (scope !== "all" && !ids.includes(scope)) throw forbidden("Không có quyền xem chi nhánh này.");
+  const selected = scope === "all" ? ids : [scope];
+  const day = requested ?? (await currentDay(branchId));
+  const { to } = range({ from: day, to: end ?? day });
+  const [report, currentPeople, roles, stock, transfers, totals, local, waiting] =
+    await Promise.all([
+      branchReport(selected, day, to),
+      selected.includes(branchId) ? null : branchStaff(branchId),
+      prisma.role.findMany({
+        where: {
+          branchId: { in: ids },
+          deletedAt: null,
+          OR: [{ code: null }, { code: { notIn: ADMIN_CODES } }],
+        },
+        select: { id: true, name: true, branchId: true },
+      }),
+      prisma.ingredient.findMany({
+        where: { branchId },
+        select: { id: true, code: true, name: true, unit: true },
+      }),
+      prisma.stockTransfer.findMany({
+        where: {
+          branchId: { in: ids },
+          destination: { in: ids },
+          OR: [{ branchId }, { destination: branchId }],
+        },
+        include: { items: true },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      centralTotals(selected, day),
+      hubStatus(prisma, branchId),
+      prisma.syncLog.count({ where: { branchId, sentAt: null } }),
+    ]);
   return {
     branches,
     day,
-    users,
+    scope,
+    to,
+    report,
+    users: (currentPeople ?? report.staff.filter((p) => p.branchId === branchId)).filter(
+      (p) => p.active,
+    ),
     roles,
     stock,
     branchId,
@@ -159,11 +161,10 @@ export async function branchDesk(u: Viewer, requested?: string) {
 }
 async function run(tx: Tx, a: AuditActor, userId: string, d: z.infer<typeof branchAction>) {
   const { branchId } = a;
-  await requireOwner(tx, userId, branchId);
-  if ("dest" in d) {
-    if (branchId === d.dest) throw badRequest("Phải chọn chi nhánh khác");
-    await requireOwner(tx, userId, d.dest);
-  }
+
+  if ("dest" in d && branchId === d.dest) throw badRequest("Phải chọn chi nhánh khác");
+  if (d.op !== "assign" && d.op !== "moveStaff")
+    await requireBranchAdmin(tx, userId, "dest" in d ? [branchId, d.dest] : [branchId]);
   switch (d.op) {
     case "create": {
       const { code, name, address, phone, taxCode } = d;
@@ -199,36 +200,11 @@ async function run(tx: Tx, a: AuditActor, userId: string, d: z.infer<typeof bran
       await ensurePaymentMethods(b.id, tx);
       return { id: b.id };
     }
-    case "assign": {
-      const role = await tx.role.findFirst({
-        where: { branchId: d.dest, id: d.roleId, deletedAt: null },
-      });
-      if (
-        !role ||
-        role.code === "OWNER" ||
-        d.userId === userId ||
-        !(await tx.userBranchRole.count({
-          where: { branchId, userId: d.userId, user: { active: true, deletedAt: null } },
-        }))
-      )
-        throw forbidden();
-      const where = { userId: d.userId, branchId: d.dest };
-      const current = await tx.userBranchRole.findUnique({
-        where: { userId_branchId: where },
-        include: { role: true },
-      });
-      if (current?.role.code === "OWNER") throw forbidden();
-      await tx.userBranchRole.upsert({
-        where: { userId_branchId: where },
-        create: { ...where, roleId: role.id },
-        update: { roleId: role.id },
-      });
-      await tx.session.updateMany({
-        where: { ...where, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      return { id: d.userId };
-    }
+
+    case "assign":
+    case "moveStaff":
+      if (d.op === "assign" && d.userId === userId) throw forbidden();
+      return moveStaff(tx, branchId, d, userId);
     case "share": {
       const source = await tx.customer.findFirst({
         where: { branchId, phone: d.phone, deletedAt: null },
@@ -265,6 +241,8 @@ async function run(tx: Tx, a: AuditActor, userId: string, d: z.infer<typeof bran
       if (!policy?.enabled) throw ruleViolation("Bật quản lý kho trước khi chuyển");
       const h = header(a, await currentDay(branchId));
       await checkPeriod(tx, h);
+      // Các đơn đã thu đủ có thể còn chờ tác vụ xuất kho.
+      await flushSales(tx, branchId);
       const t = await tx.stockTransfer.create({ data: { branchId, destination: d.dest } });
       for (const line of d.items) {
         const i = await material(tx, branchId, line.id);
@@ -294,13 +272,14 @@ async function run(tx: Tx, a: AuditActor, userId: string, d: z.infer<typeof bran
       if (!policy?.enabled) throw ruleViolation("Bật quản lý kho trước khi nhận");
       const h = header(a, await currentDay(branchId));
       await checkPeriod(tx, h);
+      await flushSales(tx, branchId);
       const t = await tx.stockTransfer.findFirst({
         where: { id: d.transferId, destination: branchId, receivedAt: null },
         include: { items: true },
       });
       if (!t || t.items.length !== d.items.length)
         throw ruleViolation("Phiếu đã nhận hoặc thiếu dòng hàng");
-      await requireOwner(tx, userId, t.branchId);
+      await requireBranchAdmin(tx, userId, [t.branchId]);
       const claimed = await tx.stockTransfer.updateMany({
         where: { id: t.id, destination: branchId, receivedAt: null },
         data: { receivedAt: new Date() },
@@ -371,16 +350,21 @@ export async function manageBranch(
 ) {
   const userId = a.userId;
   if (!userId) throw forbidden();
+  let affected: string[] = [];
   const result = await runIdempotent(key, a, "branch." + d.op, d, async (tx) => {
     const res = await run(tx, a, userId, d);
+    if ("affected" in res) affected = res.affected ?? [];
     await writeAudit(tx, a, {
       action: "branch." + d.op,
       entityType: "branch",
       entityId: res.id,
-      after: d.op === "share" ? { dest: d.dest } : d,
+      after: d.op === "share" ? { dest: d.dest } : d.op === "assign" ? { ...d, affected } : d,
     });
     return res;
   });
+  if (d.op === "assign")
+    for (const branchId of affected) publish({ branchId, type: "staff.moved", data: d.userId });
+  if (d.op === "create") publish({ branchId: a.branchId, type: "branches.changed" });
   if (d.op === "copy") publish({ branchId: d.dest, type: "menu.changed" });
   if (d.op === "hub" && d.enabled && !d.hold) await receiveLocal(a.branchId);
   return result;

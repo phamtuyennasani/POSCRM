@@ -1,9 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { DEFAULT_SHORTCUTS, readShortcuts, type Shortcuts } from "./shortcuts";
 
 // Tùy chọn hiển thị riêng từng máy thu ngân (1A.5.18), lưu trong trình duyệt.
 export interface PosPrefs {
+  shortcuts: Shortcuts;
   menuSort: "popular" | "menu";
   showComboParts: boolean;
   tileSize: "sm" | "md" | "lg";
@@ -14,6 +16,7 @@ export interface PosPrefs {
 
 const KEY = "poscrm_pos_prefs";
 const DEFAULTS: PosPrefs = {
+  shortcuts: DEFAULT_SHORTCUTS,
   menuSort: "popular",
   showComboParts: true,
   tileSize: "md",
@@ -28,7 +31,10 @@ function read(): PosPrefs {
   if (cache && cache.raw === raw) return cache.value;
   let value = DEFAULTS;
   try {
-    value = raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<PosPrefs>) } : DEFAULTS;
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<PosPrefs>;
+      value = { ...DEFAULTS, ...saved, shortcuts: readShortcuts(saved.shortcuts) };
+    }
   } catch {
     value = DEFAULTS;
   }

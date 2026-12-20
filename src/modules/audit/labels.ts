@@ -1,6 +1,15 @@
 // Tên tiếng Việt của các thao tác trong nhật ký (dùng chung máy chủ và giao diện).
 
 export const ACTION_LABELS: Record<string, string> = {
+  "staff.device_request": "Yêu cầu đăng ký thiết bị chấm công",
+  "staff.device_approve": "Duyệt thiết bị chấm công",
+  "staff.device_revoke": "Thu hồi thiết bị chấm công",
+  "staff.photo_view": "Xem ảnh chấm công",
+  "staff.clock": "Chấm công bằng QR",
+  "staff.mark": "Quản lý ghi công thủ công",
+  "auth.duty": "Bàn giao quầy thu ngân",
+  "auth.duty_lock": "Khóa quầy thu ngân",
+  "auth.duty_unlock": "Mở khóa quầy thu ngân",
   "auth.login": "Đăng nhập",
   "auth.logout": "Đăng xuất",
   "auth.login_failed": "Đăng nhập sai mã",
@@ -99,7 +108,7 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string[] }[] = [
   { value: "auth", label: "Đăng nhập", prefixes: ["auth."] },
-  { value: "staff", label: "Nhân viên, quyền", prefixes: ["user.", "role."] },
+  { value: "staff", label: "Nhân viên, quyền", prefixes: ["user.", "role.", "staff."] },
   {
     value: "settings",
     label: "Cài đặt",

@@ -7,7 +7,7 @@ import { formatVnd } from "@/lib/format";
 import { homePathFor } from "@/modules/auth/home";
 import type { Slip } from "@/modules/staff/payroll";
 export default async function MySlips() {
-  const me = await pageUser();
+  const me = await pageUser("other");
   const rows = await prisma.payrollItem.findMany({
     where: {
       staff: { branchId: me.branchId, userId: me.userId },
@@ -19,10 +19,7 @@ export default async function MySlips() {
   });
   return (
     <main className="mx-auto max-w-xl space-y-5 px-4 py-8">
-      <Link
-        className="text-sm font-semibold text-brand-700 print:hidden"
-        href={homePathFor(me.grants)}
-      >
+      <Link className="text-sm font-semibold text-brand-700 print:hidden" href={homePathFor(me)}>
         ← Quay lại
       </Link>
       <h1 className="text-2xl font-bold">Phiếu lương của tôi</h1>

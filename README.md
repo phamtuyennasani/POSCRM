@@ -17,8 +17,21 @@ Phần mềm bán hàng cho nhà hàng: thu ngân, bếp, quản lý, chạy tr�
 ## Chạy lần đầu trên máy lập trình
 
 1. Tạo người dùng MySQL riêng cho PosCRM và ba cơ sở dữ liệu `poscrm_dev`, `poscrm_test`, `poscrm_shadow` (không dùng tài khoản root).
-2. Sao chép `.env.example` thành `.env`, điền chuỗi kết nối và `APP_SECRET` (tạo bằng `openssl rand -hex 32`).
-   Kiểm tra MySQL đang chạy đúng cổng trong các chuỗi kết nối. Nếu máy chủ chưa có `mysql` và `mysqldump` trong `PATH`, đặt `MYSQL_BIN_DIR` trong `.env` trỏ tới thư mục chứa cả hai chương trình.
+2. Sao chép `.env.example` thành `.env`. Điền tên cơ sở dữ liệu, tài khoản, mật khẩu và cổng MySQL của máy. Mẫu bên dưới dùng cổng mặc định của MySQL.
+
+   ```dotenv
+   DB_CONNECTION=mysql
+   DB_HOST=localhost
+   DB_PORT=3306
+   DB_DATABASE=poscrm_dev
+   DB_USERNAME=poscrm
+   DB_PASSWORD=
+   ```
+
+   - Nhập mật khẩu vào `DB_PASSWORD` mà không cần mã hóa URL. Dùng dấu nháy đôi khi có khoảng trắng hoặc `#`. Trong tệp `.env`, viết `\$` cho dấu `$`. Có thể để trống khi tài khoản không có mật khẩu.
+   - Đặt `DB_TEST_DATABASE=poscrm_test` và `DB_SHADOW_DATABASE=poscrm_shadow` trên máy phát triển. Cả hai dùng chung máy chủ và tài khoản với dữ liệu chính.
+   - Đặt `APP_SECRET` bằng chuỗi bí mật riêng (tạo bằng `openssl rand -hex 32`). Nếu máy chủ chưa có `mysql` và `mysqldump` trong `PATH`, đặt `MYSQL_BIN_DIR` trỏ tới thư mục chứa cả hai chương trình.
+   - Khi chuyển cấu hình cũ, bỏ các dòng `DATABASE_URL`, `TEST_DATABASE_URL` và `SHADOW_DATABASE_URL` sau khi điền các trường mới. Nếu có, URL cũ vẫn được ưu tiên để các bản triển khai trước tiếp tục chạy. Khởi động lại ứng dụng sau khi sửa `.env`.
 3. Cài thư viện, tạo bảng, nạp dữ liệu mẫu:
 
 ```bash
@@ -46,7 +59,7 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 ## Kiểm thử trên dữ liệu riêng
 
 - `pnpm test` xóa dữ liệu trong `poscrm_test`. Bài khôi phục tạo lại `poscrm_shadow` trên cùng máy chủ. Chỉ dùng hai cơ sở dữ liệu dành riêng cho kiểm thử.
-- Trước khi chạy `pnpm test:e2e`, trỏ `DATABASE_URL` tới cơ sở dữ liệu thử đã chạy `pnpm db:deploy`, rồi chạy `pnpm db:seed -- --demo` để có thực đơn và bàn mẫu. Không cần tạo giao dịch trước.
+- Trước khi chạy `pnpm test:e2e`, đặt `DB_DATABASE` trên máy chủ thử thành tên cơ sở dữ liệu riêng (ví dụ `poscrm_review`) đã chạy `pnpm db:deploy`, rồi chạy `pnpm db:seed -- --demo` để có thực đơn và bàn mẫu. Không cần tạo giao dịch trước.
 - Playwright dùng máy chủ tại `E2E_BASE_URL` (mặc định `http://localhost:3000`) và ghi giao dịch vào đó. Chỉ chạy với dữ liệu mẫu, máy in thử và nhà cung cấp hóa đơn điện tử tắt hoặc giả lập.
 
 ## Lệnh thường dùng

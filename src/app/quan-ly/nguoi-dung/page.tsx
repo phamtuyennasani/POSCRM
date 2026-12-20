@@ -13,6 +13,7 @@ export default async function UsersPage() {
   return (
     <UsersClient
       meId={me.userId}
+      branchName={me.branchName}
       users={users.map((u) => ({
         ...u,
         lastLoginAt: u.lastLoginAt?.toISOString() ?? null,

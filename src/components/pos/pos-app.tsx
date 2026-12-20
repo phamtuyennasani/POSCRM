@@ -1,25 +1,43 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { Keyboard } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled } from "@/components/auth/approval";
 import { lockScreen } from "@/components/auth/idle-lock";
-import { apiFetch, ApiError, errorMessage, type Approval } from "@/lib/client/api";
+import {
+  apiFetch,
+  ApiError,
+  errorMessage,
+  isLeavingSession,
+  type Approval,
+} from "@/lib/client/api";
 import { useServerEvents } from "@/lib/client/events";
 import { newKey } from "@/lib/client/key";
 import { P } from "@/modules/auth/permissions";
 import { awayOrderName } from "@/modules/orders/label";
+import { useKitchenPrint, useKitchenScreen } from "@/components/kitchen/use-kitchen-screen";
 import { usePosPrefs, useRecentOrders } from "./prefs";
+import {
+  DEFAULT_SHORTCUTS,
+  actionFor,
+  shortcutFromEvent,
+  shortcutLabel,
+  type Shortcuts,
+} from "./shortcuts";
+import { PaymentCallBanner } from "./payment-requests";
 import { TopBar } from "./top-bar";
 import { FloorView } from "./floor-view";
 import { MenuView } from "./menu-view";
@@ -58,6 +76,11 @@ export interface NewItemInput {
 }
 
 interface PosCtx {
+  shortcuts: Shortcuts;
+  kitchenScreen: boolean;
+  kitchenPrint: boolean;
+  canChangeCustomer: boolean;
+  canPrint: boolean;
   me: Me;
   catalog: Catalog;
   floor: Floor;
@@ -96,6 +119,7 @@ interface PosCtx {
   ) => Promise<T | undefined>;
   patchItem: (line: OrderLine, patch: Record<string, unknown>) => Promise<boolean>;
   removeItem: (line: OrderLine) => Promise<boolean>;
+  serveItem: (id: string) => Promise<boolean>;
   sendKitchen: () => Promise<boolean>;
   openPayment: () => void;
   printProvisional: () => Promise<boolean>;
@@ -104,7 +128,6 @@ interface PosCtx {
   reloadOrder: () => Promise<void>;
   reloadFloor: () => Promise<void>;
   reloadCatalog: () => Promise<void>;
-  focusMenuSearch: () => void;
   focusTableSearch: () => void;
   menuSearchRef: React.RefObject<HTMLInputElement | null>;
   tableSearchRef: React.RefObject<HTMLInputElement | null>;
@@ -135,6 +158,7 @@ export function PosApp(props: {
   setup: PosSetup;
   shift: ShiftState;
 }) {
+  const ask = useConfirm();
   // Đã chạy phía trình duyệt (bấm trước lúc này thì nút chưa có tác dụng)
   const hydrated = useSyncExternalStore(
     noopSubscribe,
@@ -144,6 +168,8 @@ export function PosApp(props: {
   const [catalog, setCatalog] = useState(props.catalog);
   const [floor, setFloor] = useState(props.floor);
   const [setup] = useState(props.setup);
+  const kitchenScreen = useKitchenScreen(setup.settings.kitchenScreenEnabled);
+  const kitchenPrint = useKitchenPrint(setup.settings.kitchenPrintEnabled);
   const [printers, setPrinters] = useState(props.setup.printers);
   const [shift, setShift] = useState<ShiftState>(props.shift);
   const shiftRef = useRef(props.shift);
@@ -289,6 +315,7 @@ export function PosApp(props: {
 
   useServerEvents(
     [
+      "payment.request",
       "order.updated",
       "tables.changed",
       "menu.sold_out",
@@ -296,12 +323,14 @@ export function PosApp(props: {
       "printer.status",
       "shift.changed",
       "kitchen.items",
+      "kitchen.screen",
     ],
     (e) => {
       const data = (e.data ?? {}) as {
         orderId?: string;
         version?: number;
         orderIds?: string[];
+        productId?: string;
         id?: string;
         ok?: boolean;
         error?: string;
@@ -311,6 +340,15 @@ export function PosApp(props: {
         void reloadCatalog();
         void reloadOrder();
         void reloadShift();
+        return;
+      }
+      if (e.type === "payment.request") {
+        scheduleFloor();
+        if (orderRef.current?.id === data.orderId) void reloadOrder();
+        return;
+      }
+      if (e.type === "kitchen.screen") {
+        void reloadOrder();
         return;
       }
       if (e.type === "shift.changed") {
@@ -331,8 +369,16 @@ export function PosApp(props: {
       } else if (e.type === "kitchen.items") {
         // Bếp đổi trạng thái món (2.3.3): không đổi phiên bản đơn, chỉ tải lại để thấy trạng thái mới
         const cur = orderRef.current;
-        if (cur && inFlight.current === 0 && data.orderIds?.includes(cur.id))
-          void loadOrder(cur.id);
+        if (cur && inFlight.current === 0) {
+          const changed =
+            data.productId &&
+            cur.items.some(
+              (i) =>
+                i.productId === data.productId ||
+                i.children.some((c) => c.productId === data.productId),
+            );
+          if (changed || data.orderIds?.includes(cur.id)) void loadOrder(cur.id);
+        }
       } else if (e.type === "tables.changed") {
         scheduleFloor();
       } else if (e.type === "menu.sold_out" || e.type === "menu.changed") {
@@ -442,14 +488,21 @@ export function PosApp(props: {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [doSelect, floor.orders]);
+  const openingTakeaway = useRef(false);
   const startTakeaway = useCallback(() => {
-    const go = () => void openOrder({ type: "TAKEAWAY", tableIds: [], guestCount: 1 }, true);
+    const go = () => {
+      if (openingTakeaway.current) return;
+      openingTakeaway.current = true;
+      void openOrder({ type: "TAKEAWAY", tableIds: [], guestCount: 1 }, true).finally(() => {
+        openingTakeaway.current = false;
+      });
+    };
     const cur = orderRef.current;
     if (cur && cur.counts.draft > 0) setDialog({ kind: "leave", next: go });
     else go();
   }, [openOrder]);
 
-  /** Nhập đơn từ app giao đồ ăn (2.7.1, F8): chọn app, nhập mã đơn rồi mới mở đơn. */
+  /** Nhập đơn từ app giao đồ ăn (2.7.1): chọn app, nhập mã đơn rồi mới mở đơn. */
   const startAppOrder = useCallback(() => {
     const go = () => setDialog({ kind: "app-order" });
     const cur = orderRef.current;
@@ -513,10 +566,7 @@ export function PosApp(props: {
         return;
       }
       if (!orderRef.current) {
-        toast.info(
-          "Chưa chọn đơn",
-          "Chọn bàn ở Phòng bàn hoặc bấm Bán mang về (F2) trước khi gọi món.",
-        );
+        toast.info("Chưa chọn đơn", "Chọn bàn ở Phòng bàn hoặc bấm Bán mang về trước khi gọi món.");
         return;
       }
       if (p.soldOut) {
@@ -553,24 +603,43 @@ export function PosApp(props: {
     [mutate, selectedLineId],
   );
 
+  const serveItem = useCallback(
+    async (id: string) =>
+      !!(await mutate(
+        (o) => apiFetch(`/api/orders/${o.id}/items/${id}/serve`, { body: { version: o.version } }),
+        { ok: "Đã đánh dấu ra món" },
+      )),
+    [mutate],
+  );
+
   const sendKitchen = useCallback(async () => {
     const o = orderRef.current;
     if (!o || o.counts.draft === 0) {
-      toast.info("Không có món mới để gửi bếp");
+      toast.info(kitchenScreen ? "Không có món mới để gửi bếp" : "Không có món mới để chốt");
       return false;
     }
     const r = await mutate((cur) =>
-      apiFetch<{ sent: number }>(`/api/orders/${cur.id}/send`, {
+      apiFetch<{ sent: number; direct: number }>(`/api/orders/${cur.id}/send`, {
         body: {},
         idempotencyKey: newKey("send"),
       }),
     );
-    if (r) toast.success(`Đã gửi bếp ${r.sent} món`);
+    if (r) {
+      const kitchen = r.sent - (r.direct ?? 0);
+      toast.success(
+        [
+          kitchen > 0 && `${kitchenScreen ? "Đã gửi bếp" : "Đã chốt"} ${kitchen} món`,
+          r.direct > 0 && `${r.direct} món chờ mang ra`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Không có món mới",
+      );
+    }
     return !!r;
-  }, [mutate]);
+  }, [mutate, kitchenScreen]);
 
-  /** Mở màn thanh toán (F9, nút Thanh toán): cần quyền thu tiền, không còn món chờ cân. */
-  const openPayment = useCallback(() => {
+  /** Mở màn thanh toán (nút Thanh toán hoặc phím tắt): cần quyền thu tiền, không còn món chờ cân. */
+  const openPayment = useCallback(async () => {
     const o = orderRef.current;
     if (!o) {
       toast.info("Chưa chọn đơn", "Chọn bàn hoặc đơn mang về cần thanh toán.");
@@ -595,7 +664,14 @@ export function PosApp(props: {
       return;
     }
     if (o.items.some((i) => i.status !== "CANCELLED" && i.timer?.running)) {
-      if (window.confirm("Dừng tất cả đồng hồ và thanh toán theo thời gian đã dùng?"))
+      if (
+        (await ask({
+          title: "Dừng tính giờ?",
+          message: `Dừng tất cả đồng hồ trong đơn ${o.code} và thanh toán theo thời gian đã dùng.`,
+          action: "Dừng và thanh toán",
+        })) &&
+        orderRef.current?.id === o.id
+      )
         void mutate((current) =>
           apiFetch("/api/pos/services", {
             method: "POST",
@@ -612,7 +688,7 @@ export function PosApp(props: {
       return;
     }
     setDialog({ kind: "payment" });
-  }, [props.me.grants, mutate]);
+  }, [props.me.grants, mutate, ask]);
 
   /** In tạm tính (1B.3.2): tự gửi bếp món chưa gửi, bàn chuyển sang "đã in tạm tính". */
   const printProvisional = useCallback(async () => {
@@ -627,6 +703,13 @@ export function PosApp(props: {
   }, [mutate]);
 
   const focusMenuSearch = useCallback(() => {
+    // Trên màn hẹp, ô nhanh bị ẩn nên vẫn mở ô tìm trong thẻ Thực đơn.
+    const input = menuSearchRef.current;
+    if (input?.getClientRects().length) {
+      input.focus();
+      input.select();
+      return;
+    }
     setMode("menu");
     setTimeout(() => menuSearchRef.current?.focus(), 30);
   }, []);
@@ -635,70 +718,123 @@ export function PosApp(props: {
     setTimeout(() => tableSearchRef.current?.focus(), 30);
   }, []);
 
-  // Phím tắt (1A.5.17)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"]')) return;
-      const target = e.target as HTMLElement | null;
-      const typing = !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
-      const fn: Record<string, () => void> = {
-        F2: startTakeaway,
-        F3: focusMenuSearch,
-        F4: focusTableSearch,
-        F8: startAppOrder,
-        F9: openPayment,
-        F10: () => void sendKitchen(),
-      };
-      if (fn[e.key]) {
-        e.preventDefault();
-        fn[e.key]();
+  const { shortcuts } = prefs;
+  const canChangeCustomer =
+    !!order &&
+    can(P.ORDER) &&
+    !order.reservationId &&
+    !order.totals.paidTotal &&
+    !order.appOrderCode;
+  const canPrint = !!order?.items.length && !blockers.length;
+
+  // Chỉ dùng các lệnh của màn thu ngân. Phím thu tiền mở lại đúng luồng kiểm tra ca và quyền.
+  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    const key = shortcutFromEvent(e);
+    const action = actionFor(shortcuts, key);
+    if (
+      document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [aria-modal="true"], .pos-popover',
+      )
+    ) {
+      if (action) e.preventDefault();
+      return;
+    }
+    const el = e.target instanceof HTMLElement ? e.target : null;
+    const typing =
+      el?.isContentEditable || !!el?.closest('input, textarea, select, [role="textbox"]');
+    const search = el && (el === menuSearchRef.current || el === tableSearchRef.current);
+    if (typing && !search) return;
+
+    if (action) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (action === "showFloor") return setMode("floor");
+      if (action === "showMenu") return setMode("menu");
+      if (action === "menu") return focusMenuSearch();
+      if (action === "tables") return focusTableSearch();
+      if (action === "help") return setDialog({ kind: "help" });
+      if (action === "lock") return void lockScreen();
+      if (openingTakeaway.current || inFlight.current) {
+        toast.info("Đang cập nhật đơn", "Chờ cập nhật xong rồi thử lại.");
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+      if (action === "takeaway") return startTakeaway();
+      if (action === "app") return startAppOrder();
+      if (action === "payment") return void openPayment();
+      if (!order || order.id !== orderRef.current?.id) {
+        toast.info("Chưa chọn đơn", "Chọn bàn hoặc đơn mang về trước.");
+        return;
+      }
+      switch (action) {
+        case "kitchen":
+          return void sendKitchen();
+        case "print":
+          if (canPrint) void printProvisional();
+          else toast.info("Chưa in tạm tính được", blockers.join(", ") || "Đơn chưa có món nào.");
+          return;
+        case "customer":
+          if (canChangeCustomer) setDialog({ kind: "customer" });
+          else toast.info("Không thể đổi khách cho đơn này");
+          return;
+        case "move":
+        case "split":
+          if (order.appOrderCode) toast.info("Đơn app không thể chuyển, ghép hoặc tách.");
+          else setDialog({ kind: "table-ops", tab: action });
+          return;
+        case "discount":
+        case "history":
+          setDialog({ kind: action });
+          return;
+      }
+    }
+
+    if (typing || e.altKey || e.repeat) return;
+    if (e.ctrlKey || e.metaKey) {
+      // Giữ lối tắt cũ với trình duyệt chuyển Ctrl+L cho trang, trừ khi đã đổi hoặc tắt khóa.
+      if (!e.shiftKey && e.key.toLowerCase() === "l" && shortcuts.lock === DEFAULT_SHORTCUTS.lock) {
         e.preventDefault();
         void lockScreen();
-        return;
       }
-      if (typing) return;
-      if (e.key === "?") {
-        e.preventDefault();
-        setDialog({ kind: "help" });
-        return;
-      }
-      if (e.key === "+" || e.key === "-") {
-        const o = orderRef.current;
-        const line = o?.items.find((i) => i.id === selectedLineId && i.status === "DRAFT");
-        if (!line || line.byWeight) return;
-        e.preventDefault();
-        const next = line.quantity + (e.key === "+" ? 1 : -1);
-        if (next <= 0) void removeItem(line);
-        else void patchItem(line, { quantity: next });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [
-    focusMenuSearch,
-    focusTableSearch,
-    openPayment,
-    patchItem,
-    removeItem,
-    selectedLineId,
-    sendKitchen,
-    startAppOrder,
-    startTakeaway,
-  ]);
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      setDialog({ kind: "help" });
+    } else if (e.key === "+" || e.key === "-") {
+      const line = orderRef.current?.items.find(
+        (i) => i.id === selectedLineId && i.status === "DRAFT",
+      );
+      if (!line || line.byWeight) return;
+      e.preventDefault();
+      const next = line.quantity + (e.key === "+" ? 1 : -1);
+      if (next <= 0) void removeItem(line);
+      else void patchItem(line, { quantity: next });
+    }
+  });
+
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => onShortcut(e);
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, []);
 
   // Đóng tab khi còn món chưa gửi bếp: trình duyệt hỏi lại
   useEffect(() => {
     const onUnload = (e: BeforeUnloadEvent) => {
-      if (orderRef.current && orderRef.current.counts.draft > 0) e.preventDefault();
+      if (!isLeavingSession() && orderRef.current && orderRef.current.counts.draft > 0)
+        e.preventDefault();
     };
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
   }, []);
 
   const value: PosCtx = {
+    shortcuts,
+    kitchenScreen,
+    kitchenPrint,
+    canChangeCustomer,
+    canPrint,
     me: props.me,
     catalog,
     floor,
@@ -727,6 +863,7 @@ export function PosApp(props: {
     mutate,
     patchItem,
     removeItem,
+    serveItem,
     sendKitchen,
     openPayment,
     printProvisional,
@@ -735,7 +872,6 @@ export function PosApp(props: {
     reloadOrder,
     reloadFloor,
     reloadCatalog,
-    focusMenuSearch,
     focusTableSearch,
     menuSearchRef,
     tableSearchRef,
@@ -750,10 +886,51 @@ export function PosApp(props: {
         data-ready={hydrated ? "1" : undefined}
       >
         <TopBar />
+        <PaymentCallBanner />
         <div className="flex min-h-0 flex-1">
-          <section className="thin-scroll min-w-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-5">
-            {mode === "floor" ? <FloorView /> : <MenuView />}
-          </section>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <section
+              key={mode}
+              className="thin-scroll min-w-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-5"
+            >
+              {mode === "floor" ? <FloorView /> : <MenuView />}
+            </section>
+            <footer className="flex min-h-11 shrink-0 items-center gap-2 border-t border-line bg-white px-3 xl:px-5">
+              <div
+                data-toast-slot=""
+                aria-live="polite"
+                className="peer min-w-0 flex-1 empty:hidden"
+              />
+              <div className="thin-scroll hidden min-w-0 flex-1 items-center gap-4 overflow-x-auto text-xs text-subtle peer-empty:flex xl:gap-6">
+                {(["menu", "tables", "kitchen", "payment"] as const).map(
+                  (action) =>
+                    shortcuts[action] && (
+                      <span className="inline-flex shrink-0 items-center gap-1.5" key={action}>
+                        <kbd className="num rounded border border-line bg-soft px-1.5 py-0.5 font-medium text-ink-2">
+                          {shortcuts[action]}
+                        </kbd>
+                        {shortcutLabel(action, kitchenScreen)}
+                      </span>
+                    ),
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDialog({ kind: "help" })}
+                aria-label="Cấu hình phím tắt"
+                aria-keyshortcuts={shortcuts.help || "?"}
+                title="Xem và đổi phím tắt"
+                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-ctl px-2 text-[13px] font-semibold text-brand-700 hover:bg-brand-50"
+              >
+                <Keyboard size={17} /> Phím tắt
+                {shortcuts.help && (
+                  <kbd className="rounded border border-brand-200 bg-brand-50 px-1.5 text-xs">
+                    {shortcuts.help}
+                  </kbd>
+                )}
+              </button>
+            </footer>
+          </div>
           <OrderPanel />
         </div>
       </div>
@@ -779,7 +956,7 @@ export function Section({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-subtle uppercase">
+      <div className="flex items-center justify-between text-[13px] font-semibold text-ink-2">
         <span>{title}</span>
         {right}
       </div>

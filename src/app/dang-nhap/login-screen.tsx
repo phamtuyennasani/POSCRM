@@ -1,388 +1,169 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { MonitorSmartphone } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowRight, Building2, Eye, EyeOff, KeyRound, ScanLine, UserRound } from "lucide-react";
+import { DeviceName } from "@/components/auth/device-name";
+import { enterWorkspace } from "@/components/auth/idle-lock";
 import { LogoMark } from "@/components/ui/logo";
-import { PinDots, PinPad } from "@/components/ui/pin-pad";
-import { PIN_LENGTH } from "@/modules/auth/pin";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/field";
-import { Dialog } from "@/components/ui/dialog";
 import { apiFetch, errorMessage } from "@/lib/client/api";
-import { useCookie, useNow } from "@/lib/client/clock";
-import { cn } from "@/lib/cn";
-import { initials } from "@/lib/text";
-import { formatTime, formatWeekdayDate, greeting } from "@/lib/format";
+import { Cafe } from "./cafe";
 
-interface LoginUser {
-  id: string;
-  name: string;
-  roleName: string;
-  roleCode: string | null;
-  loginMethod: "PIN" | "PASSWORD";
-  locked: boolean;
-}
-
-interface UsersResponse {
-  branch: { id: string; name: string };
-  multiple?: boolean;
-  status: {
-    liveConnections: number;
-    lastBackup: { at: string; ok: boolean } | null;
-    shift: { name: string; openedBy: string; openedAt: string } | null;
-  };
-  users: LoginUser[];
-}
-
-const LAST_USER_KEY = "poscrm_last_user";
-
-export function LoginScreen() {
-  const router = useRouter();
-  const search = useSearchParams();
-  const [data, setData] = useState<UsersResponse | null>(null);
-  const [selected, setSelected] = useState<string>("");
-  const [secret, setSecret] = useState("");
-  const [other, selectBranch] = useState(false),
-    [branchError, showError] = useState("");
-  const [error, setError] = useState<string | null>(null);
+export function LoginScreen({
+  branch,
+  multiple,
+  expired,
+  attendance,
+}: {
+  branch: string;
+  multiple: boolean;
+  expired: boolean;
+  attendance: boolean;
+}) {
+  const [visible, reveal] = useState(false);
+  const [error, showError] = useState("");
   const [busy, setBusy] = useState(false);
-  const now = useNow();
-  const cookieDevice = useCookie("poscrm_device");
-  const [deviceOverride, setDevice] = useState<string | null>(null);
-  const device = deviceOverride ?? cookieDevice;
-  const [deviceOpen, setDeviceOpen] = useState(false);
-  const [deviceDraft, setDeviceDraft] = useState("");
-
-  useEffect(() => {
-    apiFetch<UsersResponse>("/api/auth/users")
-      .then((d) => {
-        setData(d);
-        // Chọn sẵn người dùng gần nhất trên thiết bị này (đổi người, khóa màn hình).
-        const last = window.localStorage.getItem(LAST_USER_KEY);
-        const preferred = d.users.find((u) => u.id === last)?.id;
-        setSelected((s) => s || preferred || d.users[0]?.id || "");
-      })
-      .catch((e) => setError(errorMessage(e)));
-  }, []);
-
-  const user = useMemo(() => data?.users.find((u) => u.id === selected), [data, selected]);
-  const isPassword = user?.loginMethod === "PASSWORD";
-
-  async function submit(value = secret) {
-    if (!user || busy) return;
-    if (!isPassword && value.length < PIN_LENGTH) return;
+  const secret = useRef<HTMLInputElement>(null);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const values = new FormData(e.currentTarget);
+    const username = String(values.get("username") ?? "").trim();
+    if (!username) {
+      showError("Nhập tên đăng nhập.");
+      return;
+    }
+    showError("");
     setBusy(true);
-    setError(null);
     try {
-      const r = await apiFetch<{ home: string }>("/api/auth/login", {
-        body: { userId: user.id, secret: value, deviceName: device || undefined },
+      const { home } = await apiFetch<{ home: string }>("/api/auth/login", {
+        body: { username, secret: secret.current?.value },
       });
-      window.localStorage.setItem(LAST_USER_KEY, user.id);
-      router.replace(r.home);
-      router.refresh();
+      enterWorkspace(home);
     } catch (e) {
-      setError(errorMessage(e));
-      setSecret("");
-    } finally {
       setBusy(false);
+      reveal(false);
+      showError(errorMessage(e));
+      if (secret.current) {
+        secret.current.value = "";
+        secret.current.focus();
+      }
     }
   }
-
-  function saveDevice() {
-    const name = deviceDraft.trim().slice(0, 60);
-    document.cookie = `poscrm_device=${encodeURIComponent(name)}; path=/; max-age=${60 * 60 * 24 * 3650}; samesite=lax`;
-    setDevice(name);
-    setDeviceOpen(false);
-  }
-
+  const box =
+    "flex h-[54px] items-center gap-3 rounded-xl border border-line-2 bg-white px-4 text-subtle transition focus-within:border-brand-700 focus-within:ring-[3px] focus-within:ring-brand-100 hover:border-line-strong";
+  const input =
+    "min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-[15px] placeholder:text-[#778881] focus-visible:outline-none";
   return (
-    <main className="flex min-h-screen flex-col lg:flex-row">
-      <section className="relative flex flex-col overflow-hidden bg-brand-950 px-8 py-8 text-white lg:w-[48%] lg:px-14 lg:py-12">
-        <div className="flex items-center gap-3">
-          <LogoMark size={44} />
-          <div className="leading-tight">
-            <div className="text-[19px] font-bold">PosCRM</div>
-            <div className="text-[13px] text-white/75">Phần mềm bán hàng nhà hàng</div>
+    <main className="grid min-h-dvh bg-white lg:grid-cols-[minmax(490px,0.95fr)_1.05fr]">
+      <section className="mx-auto flex w-full max-w-[720px] flex-col justify-between px-6 py-6 sm:px-12 sm:py-9 xl:px-[68px]">
+        <header className="flex items-center gap-2.5 text-[23px] font-bold tracking-[-.04em] text-brand-950">
+          <LogoMark dark size={38} /> PosCRM
+        </header>
+        <div className="mx-auto w-full max-w-[404px] py-10 sm:py-12">
+          <div className="flex items-center gap-2 text-sm font-medium text-brand-700">
+            <Building2 size={18} aria-hidden />
+            <span>{multiple ? "Chi nhánh theo tài khoản" : branch}</span>
           </div>
-        </div>
-        <div className="mt-8 lg:mt-auto">
-          <div className="num text-[64px] leading-none font-bold tracking-tight lg:text-[96px]">
-            {now ? formatTime(now) : "--:--"}
-          </div>
-          <div className="mt-3 text-lg text-white/85">{now ? formatWeekdayDate(now) : ""}</div>
-          <ul className="mt-6 space-y-2.5 text-[15px] text-white/90">
-            <li className="flex items-center gap-2.5">
-              <span className="h-2 w-2 rounded-full bg-[#5ED39A]" />
-              Máy chủ tại quán đang chạy
-              {data ? ` · ${data.status.liveConnections} thiết bị kết nối` : ""}
-            </li>
-            <li className="flex items-center gap-2.5">
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  data?.status.lastBackup?.ok === false
-                    ? "bg-[#F08A7E]"
-                    : data?.status.lastBackup
-                      ? "bg-[#5ED39A]"
-                      : "bg-gold-500",
-                )}
-              />
-              {data?.status.lastBackup
-                ? `Sao lưu lúc ${formatTime(data.status.lastBackup.at)} ${data.status.lastBackup.ok ? "thành công" : "bị lỗi, báo quản lý"}`
-                : "Chưa có bản sao lưu tự động"}
-            </li>
-            {data ? (
-              <li className="flex items-center gap-2.5">
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full",
-                    data.status.shift ? "bg-[#5ED39A]" : "bg-gold-500",
-                  )}
-                />
-                {data.status.shift
-                  ? `${data.status.shift.name.split(" · ")[0]} đang mở · ${data.status.shift.openedBy} từ ${formatTime(data.status.shift.openedAt)}`
-                  : "Chưa mở ca"}
-              </li>
-            ) : null}
-          </ul>
-        </div>
-        <div className="mt-8 flex items-center justify-between gap-4 text-[13px] text-white/70 lg:mt-auto">
-          <span>Mất internet vẫn bán bình thường qua wifi của quán.</span>
-          <a className="font-semibold text-white underline" href="/cham-ca">
-            Chấm công
-          </a>
-          <button
-            onClick={() => {
-              setDeviceDraft(device);
-              setDeviceOpen(true);
-            }}
-            className="flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-white/80 hover:bg-white/10"
-          >
-            <MonitorSmartphone size={15} />
-            {device || "Đặt tên thiết bị"}
-          </button>
-        </div>
-        <svg
-          aria-hidden
-          className="pointer-events-none absolute right-[-120px] bottom-[-120px] hidden opacity-30 lg:block"
-          width="520"
-          height="520"
-          viewBox="0 0 520 520"
-          fill="none"
-          stroke="#D4B06A"
-          strokeWidth="2"
-        >
-          <path d="M260 20 500 260 260 500 20 260Z" />
-          <path d="M260 90 430 260 260 430 90 260Z" />
-          <path d="M260 160 360 260 260 360 160 260Z" />
-        </svg>
-      </section>
-
-      <section className="flex flex-1 flex-col px-6 py-8 lg:px-14 lg:py-12 short:lg:py-6">
-        <h1 className="text-[30px] font-bold short:text-[26px]">
-          {now ? greeting(now) : "Xin chào"}
-        </h1>
-        <p className="mt-1 text-base text-subtle">Chọn tên của bạn rồi nhập mã PIN.</p>
-        {data?.multiple && (
-          <button
-            type="button"
-            className="mt-2 self-start font-semibold text-brand-800"
-            onClick={() => {
-              showError("");
-              selectBranch(true);
-            }}
-          >
-            Đăng nhập chi nhánh khác
-          </button>
-        )}
-        {other && (
-          <Dialog open onClose={() => selectBranch(false)} title="Đăng nhập chi nhánh khác">
-            <form
-              className="space-y-3"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (busy) return;
-                setBusy(true);
-                try {
-                  const f = Object.fromEntries(new FormData(e.currentTarget));
-                  const r = await apiFetch<{ home: string }>("/api/auth/login", {
-                    body: { ...f, deviceName: device || undefined },
-                  });
-                  location.assign(r.home);
-                } catch (err) {
-                  showError(errorMessage(err));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <Input
-                name="branchCode"
-                placeholder="Mã chi nhánh"
-                aria-label="Mã chi nhánh"
-                maxLength={10}
-                required
-              />
-              <Input
-                name="username"
-                placeholder="Tên đăng nhập"
-                aria-label="Tên đăng nhập"
-                autoComplete="username"
-                required
-              />
-              <Input
-                name="secret"
-                type="password"
-                placeholder="Mật khẩu hoặc PIN"
-                aria-label="Mật khẩu hoặc PIN"
-                autoComplete="current-password"
-                required
-              />
-              {branchError && <p role="alert">{branchError}</p>}
-              <Button type="submit" variant="primary" loading={busy}>
-                Đăng nhập
-              </Button>
-            </form>
-          </Dialog>
-        )}
-
-        <div className="mt-6 grid grid-cols-2 gap-2.5 short:mt-4 sm:grid-cols-3 xl:grid-cols-4">
-          {(data?.users ?? []).map((u) => (
-            <button
-              key={u.id}
-              onClick={() => {
-                setSelected(u.id);
-                setSecret("");
-                setError(null);
-              }}
-              className={cn(
-                "flex flex-col items-center gap-1.5 rounded-[14px] border px-3 py-4 transition-colors short:gap-1 short:py-2.5",
-                u.id === selected
-                  ? "border-brand-700 bg-brand-50"
-                  : "border-line bg-white hover:bg-soft",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-12 w-12 items-center justify-center rounded-full text-base font-bold short:h-10 short:w-10",
-                  u.roleCode === "OWNER"
-                    ? "bg-gold-600 text-white"
-                    : u.id === selected
-                      ? "bg-brand-700 text-white"
-                      : "bg-sunk-2 text-ink-2",
-                )}
-              >
-                {u.roleCode === "OWNER" ? "CQ" : initials(u.name, 1)}
-              </span>
-              <span className="text-[15px] font-semibold">{u.name}</span>
-              <span
-                className={cn(
-                  "text-xs",
-                  u.locked ? "font-semibold text-danger-700" : "text-subtle",
-                )}
-              >
-                {u.locked ? "Đang khóa tạm" : u.roleName}
-              </span>
-            </button>
-          ))}
-          {!data && !error
-            ? Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="h-[120px] animate-pulse rounded-[14px] bg-white" />
-              ))
-            : null}
-        </div>
-
-        <div className="mt-5 flex flex-col items-center gap-4 rounded-[18px] border border-line bg-white px-6 py-6 short:mt-3 short:gap-3 short:py-4">
-          {search.get("het-phien") ? (
-            <p className="text-sm text-gold-900">Phiên đăng nhập đã hết, vui lòng đăng nhập lại.</p>
-          ) : null}
-          {search.get("khoa") ? (
-            <p className="text-sm text-gold-900">
-              Màn hình đã khóa. Nhập mã để dùng tiếp, hoặc chọn người khác.
+          <h1 className="mt-4 text-[36px] leading-tight font-bold tracking-[-.045em] text-brand-950 sm:text-[42px]">
+            Đăng nhập
+          </h1>
+          <p className="mt-2 text-[15px] leading-6 text-subtle">
+            Sử dụng tài khoản được cấp tại quán.
+          </p>
+          {expired && !error && (
+            <p role="status" className="mt-5 rounded-xl bg-gold-50 p-3 text-sm text-gold-900">
+              Phiên làm việc đã hết. Vui lòng đăng nhập lại.
             </p>
-          ) : null}
-          {user ? (
-            <>
-              <p className="text-[15px] text-muted">
-                {isPassword ? "Mật khẩu của" : "Mã PIN của"} <b className="text-ink">{user.name}</b>
-              </p>
-              {isPassword ? (
-                <form
-                  className="flex w-full max-w-sm flex-col gap-3"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void submit();
-                  }}
+          )}
+          <form onSubmit={submit} className="mt-8 space-y-5">
+            <div>
+              <label htmlFor="username" className="mb-2 block text-sm font-semibold">
+                Tên đăng nhập
+              </label>
+              <div className={box}>
+                <UserRound size={19} aria-hidden />
+                <input
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  maxLength={50}
+                  placeholder="Nhập tên đăng nhập"
+                  className={input}
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="secret" className="mb-2 block text-sm font-semibold">
+                Mật khẩu hoặc mã PIN
+              </label>
+              <div className={box}>
+                <KeyRound size={19} aria-hidden />
+                <input
+                  ref={secret}
+                  id="secret"
+                  name="secret"
+                  autoComplete="current-password"
+                  type={visible ? "text" : "password"}
+                  required
+                  maxLength={128}
+                  placeholder="Nhập mật khẩu hoặc PIN"
+                  className={input}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? "login-error" : undefined}
+                />
+                <button
+                  type="button"
+                  className="-mr-2 grid size-10 place-items-center rounded-lg transition hover:bg-sunk active:scale-95"
+                  aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-pressed={visible}
+                  onClick={() => reveal(!visible)}
                 >
-                  <Input
-                    type="password"
-                    autoFocus
-                    autoComplete="current-password"
-                    placeholder="Mật khẩu"
-                    value={secret}
-                    onChange={(e) => setSecret(e.target.value)}
-                  />
-                  <Button type="submit" variant="dark" size="lg" loading={busy}>
-                    Đăng nhập
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <PinDots length={PIN_LENGTH} filled={secret.length} error={!!error} />
-                  <PinPad
-                    size="lg"
-                    value={secret}
-                    disabled={busy}
-                    onChange={(v) => {
-                      setSecret(v);
-                      setError(null);
-                      if (v.length === PIN_LENGTH) void submit(v);
-                    }}
-                    onSubmit={(v) => void submit(v)}
-                  />
-                  <Button
-                    variant="dark"
-                    size="lg"
-                    className="w-[248px]"
-                    disabled={secret.length < PIN_LENGTH}
-                    loading={busy}
-                    onClick={() => void submit()}
-                  >
-                    Vào
-                  </Button>
-                </>
-              )}
-            </>
-          ) : null}
-          {error ? (
-            <p className="max-w-md text-center text-sm font-medium text-danger-700">{error}</p>
-          ) : null}
+                  {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+                </button>
+              </div>
+            </div>
+            {error && (
+              <p
+                id="login-error"
+                role="alert"
+                className="rounded-xl bg-danger-50 px-4 py-3 text-sm font-medium text-danger-700"
+              >
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              aria-busy={busy}
+              className="mt-2 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand-700 text-base font-semibold text-white shadow-sm transition duration-200 hover:bg-brand-800 active:scale-[.985] disabled:opacity-70"
+            >
+              {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+              {!busy && <ArrowRight size={19} />}
+            </button>
+          </form>
         </div>
+        <footer className="-mx-2 flex flex-wrap items-center justify-between gap-2 text-sm text-subtle">
+          <DeviceName />
+          {attendance && (
+            <a
+              href="/cham-ca"
+              className="flex items-center gap-2 px-2 font-semibold text-brand-700 hover:underline"
+            >
+              <ScanLine size={18} />
+              Chấm công
+            </a>
+          )}
+        </footer>
       </section>
-
-      <Dialog
-        open={deviceOpen}
-        onClose={() => setDeviceOpen(false)}
-        size="sm"
-        title="Tên thiết bị này"
-        description="Tên hiện trong nhật ký thao tác, ví dụ Thu ngân 1, Máy quản lý."
-        footer={
-          <>
-            <Button onClick={() => setDeviceOpen(false)}>Hủy</Button>
-            <Button variant="primary" onClick={saveDevice}>
-              Lưu
-            </Button>
-          </>
-        }
+      <aside
+        aria-hidden
+        className="relative my-4 mr-4 hidden overflow-hidden rounded-[26px] bg-brand-950 lg:block"
       >
-        <Input
-          value={deviceDraft}
-          onChange={(e) => setDeviceDraft(e.target.value)}
-          placeholder="Thu ngân 1"
-          maxLength={60}
-        />
-      </Dialog>
+        <Cafe />
+      </aside>
     </main>
   );
 }

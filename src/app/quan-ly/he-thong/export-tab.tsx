@@ -1,10 +1,10 @@
 "use client";
 
+import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
-import { Input } from "@/components/ui/field";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { formatDayKey } from "@/lib/format";
@@ -94,8 +94,7 @@ export function ExportTab({ today }: { today: string }) {
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
               Từ ngày
-              <Input
-                type="date"
+              <DateInput
                 value={from}
                 max={today}
                 onChange={(e) => e.target.value && setFrom(e.target.value)}
@@ -104,8 +103,7 @@ export function ExportTab({ today }: { today: string }) {
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
               Đến ngày
-              <Input
-                type="date"
+              <DateInput
                 value={to}
                 max={today}
                 onChange={(e) => e.target.value && setTo(e.target.value)}

@@ -12,7 +12,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/quan-ly
   return (
     <SettingsClient
       initial={await getSettings(me.branchId)}
-      initialTab={tab === "bao-cao" ? "reports" : "store"}
+      initialTab={tab === "bao-cao" ? "reports" : tab === "goi-mon" ? "ordering" : "store"}
     />
   );
 }

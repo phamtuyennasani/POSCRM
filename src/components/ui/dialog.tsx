@@ -1,103 +1,187 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
+
+const tabbable = 'a[href],button,input:not([type="hidden"]),select,textarea,[tabindex],summary';
+
+function topModal() {
+  const layers = document.querySelectorAll<HTMLElement>('[aria-modal="true"]');
+  return layers.item(layers.length - 1);
+}
+
+/** Giữ Tab và Esc ở lớp trên cùng, kể cả khi chồng hộp duyệt PIN lên màn thu tiền. */
+export function useModalFocus(open: boolean, onEscape?: () => void) {
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useEffectEvent(() => onEscape?.());
+
+  useLayoutEffect(() => {
+    const root = panel.current;
+    if (!open || !root) return;
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = () => topModal() === root;
+    const onKey = (e: KeyboardEvent) => {
+      if (!active() || e.isComposing) return;
+      // Khi mở base-select, phím đi tới option. Để trình duyệt xử lý trước
+      // khi Esc hoặc phím tắt của màn thu tiền tác động tới lớp bên dưới.
+      if (e.target instanceof HTMLOptionElement) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === "Escape" && !root.hasAttribute("data-pay-root")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) close();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(root.querySelectorAll<HTMLElement>(tabbable)).filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          !el.matches(":disabled") &&
+          !el.closest("[inert]") &&
+          el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden",
+      );
+      const first = items[0] ?? root;
+      const last = items.at(-1) ?? root;
+      const current = document.activeElement;
+      if (
+        !current ||
+        !items.includes(current as HTMLElement) ||
+        current === (e.shiftKey ? first : last)
+      ) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+
+    // Chỉ đặt tiêu điểm khi mở. Làm mới đơn và nhập liệu không được kéo về ô đầu.
+    if (active() && !root.contains(prev)) {
+      const focus = root.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ?? root;
+      focus.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (prev?.isConnected && (!topModal() || active() || topModal()?.contains(prev))) {
+        prev.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+  return panel;
+}
 
 export function Dialog({
   open,
   onClose,
   title,
   description,
+  actions,
+  flush = false,
   children,
   footer,
   size = "md",
   className,
   dismissable = true,
+  placement = "center",
+  label,
+  role = "dialog",
 }: {
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
   description?: ReactNode;
+  actions?: ReactNode;
+  flush?: boolean;
   children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl" | "full";
   className?: string;
   dismissable?: boolean;
+  placement?: "center" | "right" | "bottom";
+  label?: string;
+  role?: "dialog" | "alertdialog";
 }) {
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useModalFocus(open, dismissable ? onClose : undefined);
   const titleId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const t = setTimeout(() => {
-      const el = panel.current?.querySelector<HTMLElement>(
-        "[data-autofocus], input, select, textarea, button:not([data-close])",
-      );
-      el?.focus();
-    }, 20);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissable) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("keydown", onKey, true);
-      prev?.focus?.();
-    };
-  }, [open, onClose, dismissable]);
+  const descriptionId = useId();
 
   if (!open || typeof document === "undefined") return null;
   const width = {
-    sm: "max-w-[400px]",
-    md: "max-w-[520px]",
-    lg: "max-w-[720px]",
-    xl: "max-w-[980px]",
+    sm: "max-w-[412px]",
+    md: "max-w-[536px]",
+    lg: "max-w-[736px]",
+    xl: "max-w-[992px]",
     full: "max-w-[1240px]",
   }[size];
+
   return createPortal(
     <div
-      className="animate-fade fixed inset-0 z-[100] flex items-center justify-center bg-[rgba(12,32,24,0.42)] p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}
+      className={cn(
+        "animate-fade fixed inset-0 z-[100] flex h-dvh bg-[rgb(12_32_26/0.40)]",
+        placement === "center" && "items-center justify-center p-2 sm:p-4",
+        placement === "right" && "justify-end",
+        placement === "bottom" && "items-end justify-center",
+      )}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && dismissable && topModal() === panel.current) onClose();
+      }}
     >
       <div
         ref={panel}
-        role="dialog"
+        role={role}
+        tabIndex={-1}
         aria-modal="true"
-        aria-labelledby={title ? titleId : undefined}
+        aria-label={label}
+        aria-labelledby={!label && title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "animate-pop flex max-h-[calc(100vh-32px)] w-full flex-col overflow-hidden rounded-[18px] bg-white shadow-pop",
+          "dialog-panel animate-pop flex max-h-full min-w-0 flex-col overflow-hidden bg-white text-ink shadow-pop outline-none",
+          "w-full",
           width,
+          placement === "center" && "rounded-2xl",
+          placement === "right" && "h-full sm:rounded-l-2xl",
+          placement === "bottom" && "max-h-[94dvh] rounded-t-2xl",
           className,
         )}
       >
         {title ? (
-          <div className="flex items-start gap-3 border-b border-line-soft px-5 py-4">
-            <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="text-[17px] font-bold">
+          <div className="dialog-head thin-scroll flex shrink-0 items-center gap-2 border-b border-line-soft">
+            <div className="min-w-0 flex-1 self-center wrap-anywhere">
+              <h2 id={titleId} className="text-lg leading-6 font-semibold text-balance">
                 {title}
               </h2>
-              {description ? <p className="mt-0.5 text-[13px] text-subtle">{description}</p> : null}
+              {description ? (
+                <p id={descriptionId} className="mt-1 text-[13px] leading-5 text-subtle">
+                  {description}
+                </p>
+              ) : null}
             </div>
+            {actions}
             {dismissable ? (
               <button
+                type="button"
                 data-close
                 aria-label="Đóng"
                 onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-sunk text-muted hover:bg-sunk-2"
+                className="grid size-10 shrink-0 place-items-center rounded-ctl text-subtle hover:bg-sunk hover:text-ink pointer-coarse:size-11"
               >
-                <X size={16} />
+                <X size={20} aria-hidden />
               </button>
             ) : null}
           </div>
         ) : null}
-        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div
+          data-flush={flush || undefined}
+          className="dialog-body thin-scroll min-h-0 flex-1 overflow-auto overscroll-contain wrap-anywhere"
+        >
+          {children}
+        </div>
         {footer ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-soft px-5 py-3.5">
+          <div className="dialog-foot flex shrink-0 flex-wrap items-stretch justify-end gap-2 border-t border-line bg-soft">
             {footer}
           </div>
         ) : null}

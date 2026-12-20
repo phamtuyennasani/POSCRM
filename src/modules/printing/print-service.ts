@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { enqueue, registerJobHandler, PermanentJobError } from "@/modules/queue/queue";
 import { publish } from "@/modules/realtime/bus";
 import type { PaperWidth, PrintDoc } from "./document";
+import { kitchenPrintBlock } from "./kitchen-print";
 import { renderDoc } from "./render";
 import { concatBytes, feedAndCut, initPrinter, openDrawer, rasterImage } from "./escpos";
 import { sendToNetworkPrinter, writeToFile } from "./transport";
@@ -14,6 +15,7 @@ import { sendToNetworkPrinter, writeToFile } from "./transport";
 export interface PrintPayload {
   printerId: string;
   backupPrinterId?: string | null;
+  kitchenPrintVersion?: number;
   doc: PrintDoc;
   copies?: number;
   openDrawer?: boolean;
@@ -103,6 +105,8 @@ export async function printNow(payload: PrintPayload, attempt = 1) {
   }
 }
 
-registerJobHandler("print", async (job) =>
-  printNow(job.payload as unknown as PrintPayload, job.attempts + 1),
-);
+registerJobHandler("print", async (job) => {
+  const skipped = await kitchenPrintBlock(job);
+  if (skipped) return { skipped };
+  return printNow(job.payload as unknown as PrintPayload, job.attempts + 1);
+});

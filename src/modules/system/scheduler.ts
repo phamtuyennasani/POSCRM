@@ -1,3 +1,4 @@
+import { purgeClockPhotos } from "@/modules/staff/clock-photo";
 import { syncLocal } from "@/modules/extensions/hub";
 import { reportOnSchedule } from "@/modules/extensions/assistant";
 import { dailyMessages } from "@/modules/messages/service";
@@ -14,6 +15,7 @@ import { getSettings } from "@/modules/settings/settings";
 const g = globalThis as unknown as { __poscrmScheduler?: NodeJS.Timeout };
 
 async function everyMinute() {
+  await purgeClockPhotos().catch(() => console.error("[chấm công] chưa dọn được ảnh hết hạn"));
   const branches = await prisma.branch.findMany({ where: { active: true, deletedAt: null } });
   for (const b of branches) {
     const s = await getSettings(b.id);

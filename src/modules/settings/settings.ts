@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/db";
+import { publish } from "@/modules/realtime/bus";
 import { badRequest } from "@/lib/errors";
 import {
   defaultSettings,
@@ -54,7 +55,7 @@ export async function updateSettings(
       );
     parsed[key] = r.data;
   }
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const current = await getSettings(actor.branchId, tx);
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
@@ -79,6 +80,26 @@ export async function updateSettings(
         after,
       });
     }
-    return getSettings(actor.branchId, tx);
+    const settings = await getSettings(actor.branchId, tx);
+    return {
+      settings,
+      printChanged: current["kitchen.printEnabled"] !== settings["kitchen.printEnabled"],
+      screenChanged: current["kitchen.screenEnabled"] !== settings["kitchen.screenEnabled"],
+    };
   });
+  if (result.screenChanged) {
+    publish({
+      type: "kitchen.screen",
+      branchId: actor.branchId,
+      data: { kitchenScreenEnabled: result.settings["kitchen.screenEnabled"] },
+    });
+  }
+  if (result.printChanged) {
+    publish({
+      type: "kitchen.print",
+      branchId: actor.branchId,
+      data: { kitchenPrintEnabled: result.settings["kitchen.printEnabled"] },
+    });
+  }
+  return result.settings;
 }

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, Empty, Stat } from "@/components/ui/card";
 import { Field, Input, Select, Textarea, Switch } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
-import { formatMoney as fmt } from "@/lib/format";
+import { formatMoney as fmt, formatDayKey } from "@/lib/format";
 import { matchesSearch } from "@/lib/text";
 import { forms, ruleSchema, type Rule } from "@/modules/crm/discounts";
 import {
@@ -403,8 +403,8 @@ export function Promotions({ data }: { data: Programs }) {
           hint="Hóa đơn có khuyến mại tháng này"
         />
       </div>
-      <Card className="min-w-0 p-5">
-        <div className="mb-3 flex flex-wrap items-center gap-3">
+      <Card className="admin-list-panel">
+        <div className="admin-filters">
           <Find hint="Tên chương trình" q={q} set={search} />
           {["", "Đang chạy", "Đã kết thúc", "Đã dừng"].map((s) => (
             <Chip key={s} active={status === s} onClick={() => filter(s)}>
@@ -413,6 +413,7 @@ export function Promotions({ data }: { data: Programs }) {
           ))}
         </div>
         <Grid
+          numeric={[4, 5, 6]}
           labels={[
             "Chương trình",
             "Hình thức",
@@ -494,10 +495,10 @@ export function Promotions({ data }: { data: Programs }) {
             </>
           }
         >
-          <Grid labels={["Ngày", "Hóa đơn", "Tiền giảm", "Doanh thu sau hoàn"]}>
+          <Grid numeric={[2, 3]} labels={["Ngày", "Hóa đơn", "Tiền giảm", "Doanh thu sau hoàn"]}>
             {p.invoices.map((i) => (
               <tr key={i.id}>
-                <td>{i.day}</td>
+                <td>{formatDayKey(i.day)}</td>
                 <td>{i.code}</td>
                 <td>{fmt(i.amount)}</td>
                 <td>{fmt(i.revenue)}</td>

@@ -1,3 +1,5 @@
+import { workplace } from "@/modules/auth/branch-access";
+import { depositRelations, depositSummary } from "@/modules/payments/deposit";
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -10,6 +12,7 @@ import { publish } from "@/modules/realtime/bus";
 import { P } from "@/modules/auth/permissions";
 export const creditInput = z
   .object({
+    branchCode: z.string().trim().toUpperCase().min(1).max(10).optional(),
     reference: z.string().trim().min(1).max(100),
     memo: z.string().trim().min(1).max(160),
     amount: z.int().positive().max(2000000000),
@@ -45,8 +48,11 @@ export async function applyCredit(a: AuditActor, id: string, orderId: string, au
   const method = await prisma.paymentMethod.findFirst({
     where: { branchId, active: true, kind: "BANK" },
   });
-  const o = await prisma.order.findFirst({ where: { id: orderId, branchId, status: "OPEN" } });
-  if (!method || !o || o.total - o.paidTotal !== c.amount)
+  const o = await prisma.order.findFirst({
+    where: { id: orderId, branchId, status: "OPEN" },
+    include: depositRelations,
+  });
+  if (!method || !o || depositSummary(o).due !== c.amount)
     throw ruleViolation("Kiểm tra phương thức và số còn phải thu");
   return collectPayment(
     a,
@@ -63,6 +69,17 @@ export async function applyCredit(a: AuditActor, id: string, orderId: string, au
     { id, automatic },
   );
 }
+// Mã chi nhánh nằm trong nội dung đã ký. Không suy đoán từ mã đơn vì các cơ sở
+// có thể cùng phát hành DH-000001.
+export async function receiveBranchCredit(d: z.infer<typeof creditInput>) {
+  const candidates = await prisma.branch.findMany({
+    where: { active: true, deletedAt: null, ...(d.branchCode ? { code: d.branchCode } : {}) },
+    select: { id: true },
+    take: 2,
+  });
+  if (candidates.length !== 1) throw badRequest("Cần đúng mã chi nhánh trong báo có.");
+  return receiveCredit(candidates[0].id, d);
+}
 export async function receiveCredit(branchId: string, d: z.infer<typeof creditInput>) {
   const memo = d.memo.toUpperCase().trim();
   const credit = await transaction(async (tx) => {
@@ -77,10 +94,10 @@ export async function receiveCredit(branchId: string, d: z.infer<typeof creditIn
     }
     const orders = await tx.order.findMany({
       where: { branchId, status: "OPEN", appOrderCode: null },
-      select: { id: true, total: true, paidTotal: true, code: true },
+      select: { id: true, total: true, paidTotal: true, code: true, ...depositRelations },
     });
     const matches = orders.filter(
-      (o) => transferContent(o.code) === memo && o.total - o.paidTotal === d.amount,
+      (o) => transferContent(o.code) === memo && depositSummary(o).due === d.amount,
     );
     const orderId = matches.length === 1 ? matches[0].id : null;
     return tx.bankCredit.create({
@@ -99,10 +116,14 @@ export async function receiveCredit(branchId: string, d: z.infer<typeof creditIn
     if (p?.autoPay) {
       const account = await prisma.userBranchRole.findFirst({
         where: {
-          branchId,
+          ...workplace(branchId),
           userId: p.operatorId,
           user: { active: true, deletedAt: null },
-          role: { deletedAt: null, permissions: { some: { permission: P.PAYMENT, scope: "ALL" } } },
+          role: {
+            branchId,
+            deletedAt: null,
+            permissions: { some: { permission: P.PAYMENT, scope: "ALL" } },
+          },
         },
       });
       if (

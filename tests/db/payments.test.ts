@@ -26,6 +26,7 @@ import {
 import { ensurePaymentMethods, updatePaymentMethod } from "@/modules/payments/methods";
 import { createCustomer, searchCustomers, setOrderCustomer } from "@/modules/payments/customers";
 import { parseVietQr } from "@/modules/payments/vietqr";
+import { book, bookingSchema } from "@/modules/crm/reservations";
 import { splitShares } from "@/modules/payments/split";
 import type { PrintBlock, PrintDoc } from "@/modules/printing/document";
 import * as paymentsRoute from "@/app/api/orders/[id]/payments/route";
@@ -454,6 +455,50 @@ describe("thu một phần", () => {
 });
 
 describe("1B.3.2 in tạm tính", () => {
+  it("VietQR và lệnh in cùng trừ cọc đúng một lần dù thu nhiều đợt", async () => {
+    const customer = await createCustomer(actor, { name: "Khách đặt bàn QR", phone: "0909981205" });
+    const booking = (data: unknown) => book(actor, bookingSchema.parse(data), null);
+    const b = await booking({
+      action: "book",
+      tableId: freeTable(),
+      customerId: customer.id,
+      startAt: new Date().toISOString(),
+      duration: 45,
+      guests: 2,
+      deposit: 20000,
+      items: [{ productId: ids.rice, quantity: 1 }],
+    });
+    const id = (await booking({ action: "arrive", id: b.id })).orderId!;
+    async function checkBill(expected: number) {
+      const { count } = await printProvisional(actor, id, null);
+      const job = await printJob(`print:provisional:${id}:${count}`);
+      const lines = texts(job!.doc);
+      expect(lines).toContain("Đã đặt cọc | 20.000");
+      expect(lines).toContain("CÒN PHẢI TRẢ | " + expected.toLocaleString("vi-VN") + "đ");
+      const qr = job!.doc.blocks.find((b) => b.type === "qr" && b.data.startsWith("000201"));
+      if (qr?.type !== "qr") throw Error("Thiếu VietQR");
+      expect(parseVietQr(qr.data)).toMatchObject({ amount: expected, crcOk: true });
+      const floor = await getFloor(actor.branchId);
+      expect(floor.orders.find((o) => o.id === id)?.amountDue).toBe(expected);
+    }
+    await checkBill(75000);
+    expect((await row(id)).paidTotal).toBe(0);
+    await pay(id, "CASH", 25000);
+    await checkBill(50000);
+    await pay(id, "BANK", 50000, { print: true });
+    const receipt = texts((await printJob(`print:receipt:${id}`))!.doc);
+    expect(receipt).toEqual(
+      expect.arrayContaining([
+        "TỔNG HÓA ĐƠN | 95.000",
+        "Đã đặt cọc | 20.000",
+        "CÒN PHẢI TRẢ | 75.000đ",
+        "Tiền mặt | 25.000",
+        "Chuyển khoản | 50.000",
+        "ĐÃ THANH TOÁN ĐỦ",
+      ]),
+    );
+  });
+
   it("tự gửi bếp, đếm số lần in, bàn hiện đã in tạm tính, kèm mã VietQR đúng số còn phải thu", async () => {
     const o = await dineIn([{ productId: ids.beef }, { productId: ids.tea, quantity: 3 }]);
     await pay(o.id, "CASH", 30000);

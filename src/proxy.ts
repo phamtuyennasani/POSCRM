@@ -1,3 +1,4 @@
+import { qrAttendanceEnabled } from "@/modules/staff/clock-config";
 import { NextResponse, type NextRequest } from "next/server";
 import { allowedPath, zone, limit } from "@/modules/access/zone";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -8,6 +9,7 @@ export function proxy(req: NextRequest) {
   const area = zone(host);
   const deny = () => new NextResponse(null, { status: 404 });
   if (!allowedPath(area, path, req.method)) return deny();
+  if (path === "/cham-ca" && !qrAttendanceEnabled()) return deny();
   if (
     area === "lan" &&
     (req.headers.has("cf-connecting-ip") ||
@@ -28,6 +30,7 @@ export function proxy(req: NextRequest) {
   const publicPage =
     [
       "/dang-nhap",
+      "/khoa-man-hinh",
       "/cham-ca",
       "/dat-mon",
       "/khach",
@@ -76,6 +79,11 @@ export function proxy(req: NextRequest) {
   if (
     area !== "lan" ||
     path.startsWith("/api/guest") ||
+    path.startsWith("/api/auth/") ||
+    path === "/khoa-man-hinh" ||
+    path === "/dang-nhap" ||
+    path === "/cham-ca" ||
+    path === "/api/clock" ||
     path === "/khach" ||
     path === "/dat-mon" ||
     path === "/api/storefront"

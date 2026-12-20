@@ -12,19 +12,24 @@ import { Chip, Num } from "@/components/crm/common";
 import type { accountInfo } from "@/modules/crm/accounts";
 import type { Choice } from "@/modules/crm/discounts";
 import { usePos } from "./pos-app";
-import type { OrderView } from "./types";
-export type Credit = { kind: "DEPOSIT" | "POINTS" | "DEBT" | "PREPAID"; cardId?: string };
+import type { OrderView, PosSetup } from "./types";
+export type Credit = { kind: "POINTS" | "DEBT" | "PREPAID"; cardId?: string };
 type Account = Awaited<ReturnType<typeof accountInfo>>;
 type Action = Credit["kind"] | "SELL" | "TOPUP" | "REPAY";
 const labels = {
   POINTS: "Dùng điểm",
   DEBT: "Ghi nợ",
   PREPAID: "Thẻ trả trước",
-  DEPOSIT: "Trừ tiền cọc",
   SELL: "Bán thẻ",
   TOPUP: "Nạp thẻ",
   REPAY: "Thu nợ",
 };
+export function counterLabel({ debt, prepaid }: PosSetup["wallet"]) {
+  if (debt && prepaid) return "Thu nợ, thẻ trả trước";
+  if (debt) return "Thu nợ";
+  return prepaid ? "Thẻ trả trước" : "";
+}
+
 export function Wallet({
   order,
   close,
@@ -34,11 +39,20 @@ export function Wallet({
   close: () => void;
   onPay?: (c: Credit, amount: number) => Promise<boolean>;
 }) {
-  const { reloadShift } = usePos();
+  const {
+    reloadShift,
+    setup: { wallet },
+  } = usePos();
+  const actions: Action[] = order ? ["POINTS"] : [];
+  if (wallet.debt) actions.push(order ? "DEBT" : "REPAY");
+  if (wallet.prepaid) {
+    if (order) actions.push("PREPAID");
+    else actions.push("SELL", "TOPUP");
+  }
   const [c, choose] = useState<Hit | null>(order?.customer ?? null),
     [account, set] = useState<Account | null>(null),
-    [kind, pick] = useState<Action | null>(null),
-    [amount, change] = useState(0),
+    [selected, pick] = useState<Action | null>(null),
+    [entered, change] = useState<number | null>(null),
     [code, enter] = useState(""),
     [busy, wait] = useState(false);
   const lock = useRef(false);
@@ -46,19 +60,23 @@ export function Wallet({
     if (!c) return;
     const ac = new AbortController();
     apiFetch<Account>("/api/pos/crm?id=" + c.id, { signal: ac.signal })
-      .then(set)
+      .then((info) => {
+        if (!ac.signal.aborted) set(info);
+      })
       .catch((e) => {
         if (!ac.signal.aborted) toast.error("Chưa lấy được số dư", errorMessage(e));
       });
     return () => ac.abort();
   }, [c]);
+  const kind =
+    actions.length === 1 ? actions[0] : selected && actions.includes(selected) ? selected : null;
   const p = account?.policy;
   const card = account?.cards.find((m) => m.code === code);
-  const remaining = order ? order.totals.total - order.totals.paidTotal : 0;
+  const remaining = order?.depositInfo.due ?? 0;
   const used =
     order?.payments.filter((m) => m.kind === "POINTS").reduce((s, m) => s + m.amount, 0) ?? 0;
   const maxPoints =
-    account && order && p
+    account && order && p?.enabled
       ? Math.max(
           0,
           Math.min(
@@ -70,20 +88,19 @@ export function Wallet({
           ),
         )
       : 0;
+  function suggestedAmount() {
+    if (kind === "POINTS") return maxPoints;
+    if (kind === "REPAY") return account?.debt ?? 0;
+    if (kind === "DEBT" && account)
+      return Math.min(remaining, Math.max(0, account.limit - account.debt));
+    if (kind === "PREPAID") return Math.min(remaining, card?.balance ?? 0);
+    return 0;
+  }
+  const amount = entered ?? suggestedAmount();
   function switchTo(k: Action) {
     pick(k);
-    enter(k === "SELL" ? "" : (account?.cards[0]?.code ?? ""));
-    change(
-      k === "POINTS"
-        ? maxPoints
-        : k === "DEBT" && account
-          ? Math.min(remaining, Math.max(0, account.limit - account.debt))
-          : k === "REPAY"
-            ? (account?.debt ?? 0)
-            : k === "PREPAID"
-              ? Math.min(remaining, account?.cards[0]?.balance ?? 0)
-              : 0,
-    );
+    enter(k === "PREPAID" || k === "TOPUP" ? (account?.cards[0]?.code ?? "") : "");
+    change(null);
   }
   async function apply() {
     if (!kind || !c || !p || lock.current) return;
@@ -112,17 +129,30 @@ export function Wallet({
       lock.current = false;
     }
   }
-  const actions: Action[] = order ? ["POINTS", "DEBT", "PREPAID"] : ["REPAY", "SELL", "TOPUP"];
+  if (!actions.length) return null;
   return (
     <Dialog
       open
-      title={order ? "Thanh toán bằng quyền lợi của khách" : "Thu nợ và thẻ trả trước"}
+      title={
+        order
+          ? actions.length === 1
+            ? "Dùng điểm"
+            : "Thanh toán bằng quyền lợi của khách"
+          : counterLabel(wallet)
+      }
       onClose={close}
       footer={
         <>
           <Button onClick={close}>Đóng</Button>
-          {kind && (
-            <Button variant="primary" loading={busy} disabled={amount <= 0} onClick={apply}>
+          {kind && p && (kind !== "POINTS" || p.enabled) && (
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={
+                amount <= 0 || (kind === "POINTS" && (amount < p.minPoints || amount > maxPoints))
+              }
+              onClick={apply}
+            >
               {order
                 ? labels[kind] +
                   " · " +
@@ -140,6 +170,8 @@ export function Wallet({
             set={(v) => {
               choose(v);
               pick(null);
+              change(null);
+              enter("");
               set(null);
             }}
           />
@@ -151,21 +183,33 @@ export function Wallet({
                 {account.name} · {account.tier?.name ?? "Thành viên"}
               </b>
               <span>
-                {account.points} điểm · Nợ {fmt(account.debt)} / {fmt(account.limit)}
+                {account.points} điểm
+                {wallet.debt && (
+                  <>
+                    {" "}
+                    · Nợ {fmt(account.debt)} / {fmt(account.limit)}
+                  </>
+                )}
               </span>
-              {account.cards.map((k) => (
-                <span key={k.id}>
-                  Thẻ {k.code} · {fmt(k.balance)}
-                </span>
-              ))}
+              {account.pointsToRecover > 0 && (
+                <span>Chờ thu hồi {account.pointsToRecover} điểm từ lần tích sau</span>
+              )}
+              {wallet.prepaid &&
+                account.cards.map((k) => (
+                  <span key={k.id}>
+                    Thẻ {k.code} · {fmt(k.balance)}
+                  </span>
+                ))}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {actions.map((k) => (
-                <Chip key={k} active={kind === k} onClick={() => switchTo(k)}>
-                  {labels[k]}
-                </Chip>
-              ))}
-            </div>
+            {actions.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {actions.map((k) => (
+                  <Chip key={k} active={kind === k} onClick={() => switchTo(k)}>
+                    {labels[k]}
+                  </Chip>
+                ))}
+              </div>
+            )}
             {kind === "POINTS" && (
               <p className="text-sm">
                 {p.enabled
@@ -195,13 +239,7 @@ export function Wallet({
                   value={code}
                   onChange={(e) => {
                     enter(e.target.value);
-                    if (order)
-                      change(
-                        Math.min(
-                          remaining,
-                          account.cards.find((x) => x.code === e.target.value)?.balance ?? 0,
-                        ),
-                      );
+                    change(null);
                   }}
                 >
                   {!account.cards.length && <option value="">Khách chưa có thẻ</option>}
@@ -213,7 +251,7 @@ export function Wallet({
                 </Select>
               </Field>
             )}
-            {kind && (
+            {kind && (kind !== "POINTS" || p.enabled) && (
               <Num
                 label={kind === "POINTS" ? "Số điểm sử dụng" : "Số tiền (đ)"}
                 value={amount}

@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
+  ClipboardList,
+  UserRoundCheck,
+  ArrowRightLeft,
   BarChart3,
   ChevronDown,
   Keyboard,
@@ -19,50 +23,71 @@ import {
   X,
 } from "lucide-react";
 import { LogoMark } from "@/components/ui/logo";
-import { lockScreen } from "@/components/auth/idle-lock";
-import { apiFetch } from "@/lib/client/api";
+import { lockScreen, signOut } from "@/components/auth/idle-lock";
 import { useConnectionStatus } from "@/lib/client/events";
 import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney } from "@/lib/format";
 import { initials, matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
-import { P } from "@/modules/auth/permissions";
+import { canLeadShift, isAdmin, isPosOnly, P } from "@/modules/auth/permissions";
 import { usePos } from "./pos-app";
+import { QuickProductSearch } from "./quick-product-search";
 import { ShiftChip } from "./shift-dialogs";
 import { GuestInbox } from "./guest-inbox";
 import { NoticeBell } from "./notices";
 import { orderLabel, type FloorOrder } from "./types";
 
+const DutyDialog = dynamic(() => import("./duty-dialog"));
+const ShiftTools = dynamic(() => import("./shift-tools"));
+
 // Thanh trên cùng (1A.5.1, 1A.5.2, 1A.5.20): thẻ 4 đơn gần nhất, danh sách mọi đơn đang mở,
 // trạng thái kết nối máy chủ, máy in lỗi, chuông thông báo từ bếp (2.5.2), menu người dùng.
 export function TopBar() {
-  const {
-    floor,
-    order,
-    recentIds,
-    selectOrder,
-    focusMenuSearch,
-    focusTableSearch,
-    printers,
-    setDialog,
-    me,
-  } = usePos();
+  const { floor, order, recentIds, mode, selectOrder, focusTableSearch, printers, setDialog, me } =
+    usePos();
+  const [tools, showTools] = useState(false);
+  const [duty, showDuty] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const status = useConnectionStatus();
   const open = useMemo(() => new Map(floor.orders.map((o) => [o.id, o])), [floor.orders]);
-  const tabs = recentIds.filter((id) => open.has(id)).slice(0, 4);
-  if (order && !tabs.includes(order.id) && open.has(order.id)) tabs.splice(3, 1, order.id);
+  // Chừa chỗ cho danh sách đơn và nút mở bàn. Các đơn không đủ chỗ vẫn có trong danh sách.
+  const nav = useRef<HTMLElement>(null);
+  const [slots, setSlots] = useState(4);
+  useEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setSlots(Math.max(0, Math.min(4, Math.floor((entry.contentRect.width - 135) / 82))));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const recent = recentIds.filter((id) => open.has(id));
+  const tabs = recent.slice(0, slots);
+  if (slots && order && !tabs.includes(order.id) && open.has(order.id))
+    tabs.splice(slots - 1, 1, order.id);
   const rest = floor.orders.length - tabs.length;
   const broken = printers.filter((p) => !p.ok);
 
   return (
-    <header className="relative z-40 flex h-[60px] shrink-0 items-center gap-2 bg-brand-950 px-3 text-white lg:gap-3 lg:px-5">
-      <div className="flex shrink-0 items-center gap-2.5 pr-1 lg:pr-3">
-        <LogoMark size={36} />
-        <span className="hidden text-[17px] font-bold xl:inline">PosCRM</span>
+    <header className="pos-bar relative z-40 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-2 text-ink min-[1440px]:gap-4 min-[1440px]:px-6">
+      <div className="flex shrink-0 items-center gap-2 border-r border-line pr-3 xl:pr-5">
+        <LogoMark dark size={36} />
+        <span
+          className={cn(
+            "hidden text-[17px] font-bold",
+            me.roleCode === "MANAGER" ? "min-[1440px]:inline" : "xl:inline",
+          )}
+        >
+          PosCRM
+        </span>
       </div>
-      <nav className="flex min-w-0 items-center gap-1.5" aria-label="Đơn đang mở">
+      <nav
+        ref={nav}
+        className="flex min-w-[135px] flex-1 items-center gap-1"
+        aria-label="Đơn đang mở"
+      >
         {tabs.map((id) => {
           const o = open.get(id)!;
           const active = order?.id === id;
@@ -73,8 +98,8 @@ export function TopBar() {
               onClick={() => selectOrder(id)}
               title={orderLabel(o, floor)}
               className={cn(
-                "flex h-9 max-w-[150px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold",
-                active ? "bg-white text-ink" : "bg-white/10 text-white hover:bg-white/15",
+                "flex h-10 max-w-[144px] min-w-0 items-center gap-1 rounded-ctl px-2 text-sm font-medium xl:px-3",
+                active ? "bg-brand-700 text-white" : "bg-soft text-ink-2 hover:bg-sunk",
               )}
             >
               {/* Thẻ hẹp: đơn app chỉ ghi mã đơn để không bị cắt mất mã */}
@@ -83,10 +108,7 @@ export function TopBar() {
                 {o.qrPending ? " · QR " + o.qrPending : ""}
               </span>
               {o.drafts > 0 ? (
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full bg-warn-500"
-                  title="Có món chưa gửi bếp"
-                />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-warn-500" title="Có món nháp" />
               ) : null}
               {o.provisional ? (
                 <span
@@ -103,8 +125,8 @@ export function TopBar() {
             onClick={() => setListOpen((v) => !v)}
             aria-expanded={listOpen}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-1 rounded-[10px] px-3 text-sm font-semibold",
-              listOpen ? "bg-white text-ink" : "bg-white/10 hover:bg-white/15",
+              "flex h-10 shrink-0 items-center gap-1 rounded-ctl px-2 text-sm font-medium whitespace-nowrap",
+              listOpen ? "bg-brand-50 text-brand-800" : "text-ink-2 hover:bg-sunk",
             )}
           >
             {rest > 0 ? `+${rest} đơn` : `${floor.orders.length} đơn`}
@@ -117,21 +139,59 @@ export function TopBar() {
           aria-label="Về phòng bàn để mở đơn mới"
           title="Mở bàn mới"
           onClick={() => focusTableSearch()}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-dashed border-white/40 hover:bg-white/10"
+          className="flex size-10 shrink-0 items-center justify-center rounded-ctl border border-dashed border-line-strong text-brand-700 hover:bg-brand-50"
         >
           <Plus size={17} />
         </button>
       </nav>
-      <button
-        type="button"
-        onClick={focusMenuSearch}
-        className="ml-auto hidden h-10 w-[220px] items-center gap-2 rounded-[11px] bg-white/10 px-3 text-sm text-white/60 hover:bg-white/15 xl:flex"
-      >
-        <Search size={16} />
-        <span className="flex-1 text-left">Tìm món…</span>
-        <kbd className="rounded-[5px] bg-white/15 px-1.5 text-[11px] text-white/80">F3</kbd>
-      </button>
-      <div className={cn("flex items-center gap-2", "ml-auto xl:ml-0")}>
+      {mode === "floor" && <QuickProductSearch key={order?.id} />}
+      <div className="ml-auto flex items-center gap-1 min-[1440px]:gap-2">
+        {(me.dutyManager ||
+          (me.roleCode === "MANAGER" &&
+            me.grants[P.PAYMENT] === "ALL" &&
+            me.grants[P.ORDER] === "ALL")) && (
+          <>
+            <button
+              type="button"
+              aria-label="Thu ngân trực ca"
+              aria-haspopup="dialog"
+              title={me.dutyManager ? "Đổi người trực hoặc trở lại điều hành" : "Thu ngân trực ca"}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-white px-2.5 text-sm font-semibold text-ink-2 hover:bg-soft"
+              onClick={() => showDuty(true)}
+            >
+              {me.dutyManager ? (
+                <ArrowRightLeft size={16} className="text-brand-700" />
+              ) : (
+                <UserRoundCheck size={17} className="text-brand-700" />
+              )}
+              <span className={broken.length ? "hidden xl:inline" : "hidden lg:inline"}>
+                Thu ngân trực ca
+              </span>
+            </button>
+            {duty && <DutyDialog close={() => showDuty(false)} />}
+          </>
+        )}
+        {canLeadShift(me.roleCode) && (
+          <>
+            <button
+              type="button"
+              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-ctl bg-brand-50 px-3 text-sm font-semibold text-brand-800 hover:bg-brand-100"
+              title="Điều hành ca"
+              aria-label="Điều hành ca"
+              onClick={() => showTools(true)}
+            >
+              <ClipboardList size={17} />
+              <span
+                className={
+                  recent.length > 1 || broken.length ? "hidden lg:inline" : "hidden md:inline"
+                }
+              >
+                Điều hành ca
+              </span>
+            </button>
+            {tools && <ShiftTools close={() => showTools(false)} />}
+          </>
+        )}
         <ShiftChip />
         {broken.length ? (
           <button
@@ -146,8 +206,8 @@ export function TopBar() {
         ) : null}
         <span
           className={cn(
-            "hidden h-9 items-center gap-2 rounded-full px-3 text-[13px] lg:flex",
-            status === "online" ? "bg-white/10 text-white/85" : "bg-danger-50 text-danger-700",
+            "hidden h-10 items-center gap-2 rounded-lg px-2 text-[13px] whitespace-nowrap lg:flex",
+            status === "online" ? "pos-online text-subtle" : "bg-danger-50 text-danger-700",
           )}
           title="Kết nối tới máy chủ trong quán"
         >
@@ -157,18 +217,22 @@ export function TopBar() {
               status === "online" ? "bg-brand-600" : "bg-danger-600",
             )}
           />
-          {status === "online"
-            ? "Máy chủ quán · Trực tuyến"
-            : status === "connecting"
-              ? "Đang kết nối…"
-              : "Mất kết nối máy chủ"}
+          {status === "online" ? (
+            <span className={me.roleCode === "MANAGER" ? "max-[1439px]:sr-only" : undefined}>
+              Trực tuyến
+            </span>
+          ) : status === "connecting" ? (
+            "Đang kết nối…"
+          ) : (
+            "Mất kết nối máy chủ"
+          )}
         </span>
         <GuestInbox />
         <NoticeBell />
         <UserMenu
           name={me.name}
-          roleName={me.roleName}
-          canAdmin={ADMIN_PERMISSIONS.some((p) => me.grants[p])}
+          roleName={me.dutyManager ? "Đang trực quầy" : me.roleName}
+          canAdmin={isAdmin(me.roleCode) && ADMIN_PERMISSIONS.some((p) => me.grants[p])}
           canReport={!!me.grants[P.REPORT]}
         />
       </div>
@@ -187,7 +251,7 @@ function UserMenu({
   canAdmin: boolean;
   canReport: boolean;
 }) {
-  const { setDialog } = usePos();
+  const { setDialog, shortcuts, setup, me } = usePos();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -199,44 +263,69 @@ function UserMenu({
   const item =
     "flex w-full items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-left text-sm font-semibold text-ink hover:bg-sunk";
   return (
-    <div className="relative" ref={ref}>
+    <div
+      className="relative"
+      ref={ref}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          setOpen(false);
+          ref.current?.querySelector("button")?.focus();
+        }
+      }}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 items-center gap-2 rounded-[12px] bg-white/10 py-1 pr-2.5 pl-1.5 hover:bg-white/15"
+        aria-expanded={open}
+        title={me.dutyManager ? name + " · Thu ngân trực ca" : name}
+        className="flex h-11 items-center gap-2 rounded-ctl px-2 hover:bg-sunk"
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-500 text-sm font-bold text-brand-950">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800">
           {initials(name)}
         </span>
-        <span className="hidden text-left leading-tight lg:block">
+        <span
+          className={cn(
+            "max-w-28 truncate text-left leading-tight",
+            me.dutyManager ? "hidden sm:block" : "hidden lg:block",
+          )}
+        >
           <span className="block text-sm font-semibold">{name}</span>
-          <span className="block text-[11px] text-white/70">{roleName}</span>
+          <span className="block text-xs text-subtle">{roleName}</span>
         </span>
-        <ChevronDown size={15} className="text-white/70" />
+        <ChevronDown size={15} className="text-subtle" />
       </button>
       {open ? (
-        <div className="absolute top-12 right-0 w-[240px] rounded-[14px] border border-line bg-white p-1.5 text-ink shadow-pop">
-          <Link href="/phieu-luong" className={item}>
-            <ReceiptText size={16} /> Phiếu lương của tôi
-          </Link>
-          <Link href="/cham-ca" className={item}>
-            <QrCode size={16} /> Chấm công tại quầy
-          </Link>
-          {canAdmin ? (
-            <Link href="/quan-ly" className={item}>
-              <Settings2 size={16} /> Trang quản lý
-            </Link>
-          ) : null}
-          {canReport ? (
+        <div className="pos-popover top-12 right-0 w-[240px] overflow-y-auto p-1.5">
+          <div className="mb-1 break-words border-b border-line px-3 py-2 text-sm font-semibold text-brand-800">
+            {me.branchName}
+          </div>
+          {!isPosOnly(me.roleCode) && (
             <>
-              <Link href="/quan-ly/hoa-don" className={item}>
-                <ReceiptText size={16} /> Hóa đơn, in lại
+              <Link href="/phieu-luong" className={item}>
+                <ReceiptText size={16} /> Phiếu lương của tôi
               </Link>
-              <Link href="/quan-ly/bao-cao" className={item}>
-                <BarChart3 size={16} /> Báo cáo
-              </Link>
+              {setup.qrAttendanceEnabled && (
+                <Link href="/cham-ca" className={item}>
+                  <QrCode size={16} /> Chấm công tại quầy
+                </Link>
+              )}
+              {canAdmin ? (
+                <Link href="/quan-ly" className={item}>
+                  <Settings2 size={16} /> Trang quản lý
+                </Link>
+              ) : null}
+              {canReport ? (
+                <>
+                  <Link href="/quan-ly/hoa-don" className={item}>
+                    <ReceiptText size={16} /> Hóa đơn, in lại
+                  </Link>
+                  <Link href="/quan-ly/bao-cao" className={item}>
+                    <BarChart3 size={16} /> Báo cáo
+                  </Link>
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
           <button
             type="button"
             className={item}
@@ -257,20 +346,14 @@ function UserMenu({
             className={item}
             onClick={() => (setOpen(false), setDialog({ kind: "help" }))}
           >
-            <Keyboard size={16} /> Phím tắt <kbd className="ml-auto text-xs text-subtle">?</kbd>
+            <Keyboard size={16} /> Phím tắt{" "}
+            <kbd className="ml-auto text-xs text-subtle">{shortcuts.help || "?"}</kbd>
           </button>
           <button type="button" className={item} onClick={() => void lockScreen()}>
             <Lock size={16} /> Khóa màn hình{" "}
-            <kbd className="ml-auto text-xs text-subtle">Ctrl L</kbd>
+            {shortcuts.lock && <kbd className="ml-auto text-xs text-subtle">{shortcuts.lock}</kbd>}
           </button>
-          <button
-            type="button"
-            className={cn(item, "text-danger-700")}
-            onClick={async () => {
-              await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-              window.location.replace("/dang-nhap");
-            }}
-          >
+          <button type="button" className={cn(item, "text-danger-700")} onClick={signOut}>
             <LogOut size={16} /> Đăng xuất
           </button>
         </div>
@@ -309,17 +392,14 @@ function AllOrders({ onClose }: { onClose: () => void }) {
     ["Đơn từ app", list.filter((o) => o.appOrderCode)],
   ];
   return (
-    <div
-      ref={ref}
-      className="absolute top-11 left-0 flex max-h-[calc(100vh-90px)] w-[440px] flex-col rounded-[16px] border border-line bg-white text-ink shadow-pop"
-    >
+    <div ref={ref} className="pos-popover top-11 left-0 flex w-[440px] flex-col">
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <h2 className="text-[17px] font-bold">{floor.orders.length} đơn đang mở</h2>
         <button
           type="button"
           aria-label="Đóng"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-sunk"
+          className="grid size-10 shrink-0 place-items-center rounded-ctl text-muted hover:bg-sunk"
         >
           <X size={16} />
         </button>
@@ -332,7 +412,7 @@ function AllOrders({ onClose }: { onClose: () => void }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Tìm bàn, khu vực, đơn mang về, mã đơn app…"
-            className="h-full flex-1 bg-transparent text-sm outline-none"
+            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
         </label>
       </div>
@@ -340,7 +420,7 @@ function AllOrders({ onClose }: { onClose: () => void }) {
         {groups.map(([title, items]) =>
           items.length ? (
             <div key={title} className="mt-2">
-              <div className="px-2 pb-1 text-[11px] font-bold tracking-wide text-subtle uppercase">
+              <div className="px-2 pb-1 text-xs font-semibold text-subtle">
                 {title} · {items.length}
               </div>
               {items.map((o) => (

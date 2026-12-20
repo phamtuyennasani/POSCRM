@@ -44,7 +44,10 @@ function Editor({ d, t }: { d: Data; t: Target }) {
       />
       <div className="p-4">
         {lines.length ? (
-          <Grid labels={["Thành phần", "Loại", "Số lượng", "Đơn vị", "Giá vốn", ""]}>
+          <Grid
+            numeric={[2, 4]}
+            labels={["Thành phần", "Loại", "Số lượng", "Đơn vị", "Giá vốn", ""]}
+          >
             {lines.map((l, k) => (
               <tr key={k}>
                 <td>
@@ -172,7 +175,7 @@ export function Recipes({ d }: { d: Data }) {
               <Card key={kind}>
                 <CardHeader title={kind === "SEMI" ? "Bán thành phẩm" : "Định lượng topping"} />
                 <div className="p-4">
-                  <Grid labels={["Tên", "Thành phần", "Giá vốn"]}>
+                  <Grid numeric={[2]} labels={["Tên", "Thành phần", "Giá vốn"]}>
                     {d.targets
                       .filter((t) => t.target === kind)
                       .map((t) => (

@@ -53,7 +53,10 @@ async function requirements(
         preparedOnly &&
         !(root.buffetTicket ? [item] : [root, item]).some(
           (i) =>
-            ["PREPARING", "READY", "SERVED"].includes(i.status) ||
+            // Nước chờ lấy chưa hề qua bếp. Dòng READY cũ chưa có readyQty vẫn là món đã làm.
+            i.status === "PREPARING" ||
+            i.status === "SERVED" ||
+            (i.status === "READY" && Number(i.readyQty) === 0) ||
             i.startedAt ||
             i.readyAt ||
             Number(i.servedQty) > 0,

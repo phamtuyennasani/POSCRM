@@ -1,4 +1,5 @@
 "use client";
+import { useConfirm } from "@/components/ui/confirm";
 
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,7 +11,12 @@ import { Checkbox, Field, Input } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
-import { PERMISSIONS, SCOPE_LABEL, type Scope } from "@/modules/auth/permissions";
+import {
+  roleAllowsPermission,
+  PERMISSIONS,
+  SCOPE_LABEL,
+  type Scope,
+} from "@/modules/auth/permissions";
 import { cn } from "@/lib/cn";
 
 interface RoleRow {
@@ -25,6 +31,7 @@ interface RoleRow {
 const GROUPS = ["Bán hàng", "Bếp", "Quản lý", "Hệ thống"] as const;
 
 export function RolesClient({ roles }: { roles: RoleRow[] }) {
+  const ask = useConfirm();
   const router = useRouter();
   const [matrix, setMatrix] = useState<Record<string, Record<string, Scope | null>>>(() =>
     Object.fromEntries(
@@ -49,7 +56,7 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
   );
 
   function cycle(role: RoleRow, code: string) {
-    if (role.isSystem) return;
+    if (role.isSystem || !roleAllowsPermission(role.code, code)) return;
     const def = PERMISSIONS.find((p) => p.code === code)!;
     const options: (Scope | null)[] = [null, "ALL", ...def.scopes];
     const cur = matrix[role.id][code];
@@ -105,7 +112,15 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
   }
 
   async function remove(role: RoleRow) {
-    if (!confirm(`Xóa vai trò "${role.name}"?`)) return;
+    if (
+      !(await ask({
+        title: "Xóa vai trò?",
+        message: `Xóa “${role.name}” khỏi danh sách vai trò.`,
+        action: "Xóa vai trò",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await apiFetch(`/api/admin/roles/${role.id}`, { method: "DELETE" });
       toast.success(`Đã xóa vai trò "${role.name}"`);
@@ -189,7 +204,7 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
             (nếu quyền đó có lựa chọn này).
           </p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="admin-table admin-matrix w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="border-b border-line-soft text-left text-[13px] text-subtle">
                   <th className="py-2.5 font-semibold">Quyền</th>
@@ -232,8 +247,9 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
                                 </button>
                               ) : (
                                 <Checkbox
+                                  aria-label={`${r.name} · ${p.label}`}
                                   checked={scope === "ALL"}
-                                  disabled={r.isSystem}
+                                  disabled={r.isSystem || !roleAllowsPermission(r.code, p.code)}
                                   onChange={() => cycle(r, p.code)}
                                 />
                               )}
@@ -249,7 +265,9 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
           </div>
           <Notice tone="gold" className="mt-4">
             Đổi quyền được ghi vào nhật ký thao tác: ai đổi, lúc nào, quyền nào trước và sau. Vai
-            trò Chủ quán luôn đủ quyền.
+            trò Chủ quán (Admin) có quyền vào trang Quản lý. Thu ngân và Quản lý làm việc tại POS.
+            Quản lý có thêm báo cáo ca đang mở và lịch làm việc. Quyền hoàn tiền và duyệt PIN theo
+            từng dòng trong bảng.
           </Notice>
         </Card>
       </div>
@@ -267,7 +285,7 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
         }
         description={
           dialog?.mode === "copy"
-            ? "Vai trò mới có đúng các quyền của vai trò gốc, sửa lại sau."
+            ? "Chỉ sao chép quyền bán hàng và bếp. Quyền quản trị và điều hành ca gắn với chức vụ."
             : undefined
         }
         footer={

@@ -26,7 +26,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-[7px] px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap",
         tones[tone],
         className,
       )}
@@ -38,9 +38,6 @@ export function Badge({
 
 export function Dot({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn("inline-block h-[7px] w-[7px] shrink-0 rounded-full", className)}
-    />
+    <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", className)} />
   );
 }

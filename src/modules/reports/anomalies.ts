@@ -1,3 +1,4 @@
+import { depositRelations, depositSummary } from "@/modules/payments/deposit";
 import "server-only";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatQty, formatShortDate, formatSpan, formatTime } from "@/lib/format";
@@ -167,6 +168,7 @@ async function longOpen(
       openedAt: true,
       total: true,
       paidTotal: true,
+      ...depositRelations,
       staffId: true,
       createdBy: true,
     },
@@ -180,7 +182,7 @@ async function longOpen(
     const time = formatSpan(minutesBetween(o.openedAt, closed ?? now));
     const from = `${formatTime(o.openedAt)} ngày ${formatShortDate(o.openedAt)}`;
     const detail = !closed
-      ? `Mở từ ${from}, đã ${time}, còn ${formatMoney(o.total - o.paidTotal)}đ chưa thu`
+      ? `Mở từ ${from}, đã ${time}, còn ${formatMoney(depositSummary(o).due)}đ chưa thu`
       : o.status === "COMPLETED"
         ? `Mở từ ${from}, ${time} sau mới thu ${formatMoney(o.total)}đ`
         : `Mở từ ${from}, ${time} sau thì hủy đơn`;

@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { login } from "@/modules/auth/login";
-import { findSession } from "@/modules/auth/session";
+import { findSession, createSession, SESSION_COOKIE } from "@/modules/auth/session";
+import { GET as loginList } from "@/app/api/auth/users/route";
+import { POST as loginRoute } from "@/app/api/auth/login/route";
+import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { ensureSeed, loginAs, request, noParams, resetUser, userId } from "./helpers";
 import { GET as me } from "@/app/api/auth/me/route";
 import { authorize } from "@/server/auth";
@@ -40,6 +43,74 @@ describe("T0.4 đăng nhập bằng PIN", () => {
     const logs = await prisma.auditLog.findMany({ where: { entityId: id, action: "auth.locked" } });
     expect(logs.length).toBe(1);
     await resetUser("tuan");
+  });
+
+  it("Phục vụ đăng nhập trên app, không có phiên web và không dùng lại được cookie cũ", async () => {
+    await resetUser("tuan");
+    const id = await userId("tuan");
+    const branchId = (await ensureSeed()).branch.id;
+    const mobile = { "x-client": "app" };
+    const browser = { "x-client": "app", "sec-fetch-mode": "cors", origin: "http://localhost" };
+    const accounts = async (headers: Record<string, string>) => {
+      const r = await loginList(request("/api/auth/users", { headers }), noParams);
+      expect(r.status).toBe(200);
+      return (await r.json()).users.map((u: { id: string }) => u.id);
+    };
+    expect(await accounts({})).toEqual([]);
+    expect(await accounts(browser)).not.toContain(id);
+    const total = await prisma.branch.count({ where: { active: true, deletedAt: null } });
+    if (total === 1) expect(await accounts(mobile)).toContain(id);
+    else expect(await accounts(mobile)).toEqual([]);
+    const signIn = (body: object, headers: Record<string, string> = {}) =>
+      loginRoute(
+        request("/api/auth/login", { body: { ...body, secret: "3333" }, headers }),
+        noParams,
+      );
+    const before = await prisma.session.count({ where: { userId: id } });
+    for (const response of [
+      await signIn({ userId: id, client: "app" }),
+      await signIn({ username: "tuan", branchId }),
+      await signIn({ userId: id }, browser),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect((await response.json()).error.message).toContain("ứng dụng Phục vụ");
+    }
+    expect(await prisma.session.count({ where: { userId: id } })).toBe(before);
+
+    const old = await createSession({ userId: id, branchId, hours: 1 });
+    expect(await findSession(old.token)).toBeNull();
+    const oldMobile = await createSession({
+      userId: await userId("hoa"),
+      branchId,
+      hours: 1,
+      client: "app",
+    });
+    expect(await findSession(oldMobile.token)).toBeNull();
+    const response = await signIn({ userId: id }, mobile);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    const body = await response.json();
+    expect(body.home).toBe("/phuc-vu");
+    expect(body.user.roleCode).toBe("WAITER");
+    expect(body.token).toBeTruthy();
+    const checkMe = (headers: Record<string, string>) =>
+      me(request("/api/auth/me", { headers }), noParams);
+    const bearer = { authorization: "Bearer " + body.token };
+    for (const token of [old.token, body.token]) {
+      expect((await checkMe({ cookie: SESSION_COOKIE + "=" + token })).status).toBe(401);
+    }
+    expect((await checkMe({ authorization: "Bearer " + old.token })).status).toBe(401);
+    expect((await checkMe({ ...bearer, ...browser })).status).toBe(401);
+    const current = await checkMe(bearer);
+    expect(current.status).toBe(200);
+    expect(await current.json()).toMatchObject({ user: { roleCode: "WAITER" }, home: "/phuc-vu" });
+    const out = await logoutRoute(
+      request("/api/auth/logout", { method: "POST", headers: bearer }),
+      noParams,
+    );
+    expect(out.status).toBe(200);
+    expect((await checkMe(bearer)).status).toBe(401);
   });
 
   it("chủ quán đăng nhập bằng mật khẩu", async () => {

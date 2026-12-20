@@ -31,7 +31,12 @@ export const POST = publicApi(async ({ req }) => {
         where: {
           branchId,
           userId: user.id,
-          role: { deletedAt: null, permissions: { some: { permission: P.REPORT, scope: "ALL" } } },
+          role: {
+            branchId,
+            deletedAt: null,
+            code: { in: ["OWNER", "ADMIN"] },
+            permissions: { some: { permission: P.REPORT, scope: "ALL" } },
+          },
         },
       }))
     )

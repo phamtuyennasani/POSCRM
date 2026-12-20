@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import {
+  MonitorCheck,
+  MonitorOff,
+  Plus,
+  Printer,
+  PrinterX,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
@@ -19,6 +27,47 @@ interface DefaultItem {
   active: boolean;
 }
 
+function KitchenSwitch({
+  icon: Icon,
+  title,
+  label,
+  hint,
+  enabled,
+  onChange,
+}: {
+  icon: LucideIcon;
+  title: string;
+  label?: string;
+  hint: string;
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 p-4 sm:gap-4 sm:p-5">
+      <span
+        className={`hidden size-11 shrink-0 place-items-center rounded-xl sm:grid ${enabled ? "bg-brand-50 text-brand-700" : "bg-sunk text-muted"}`}
+      >
+        <Icon size={22} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-3">
+          <span className="text-base font-semibold">{title}</span>
+          <span className="flex shrink-0 items-center gap-2.5">
+            <span
+              aria-hidden
+              className={`hidden text-sm font-semibold sm:block ${enabled ? "text-brand-700" : "text-muted"}`}
+            >
+              {enabled ? "Bật" : "Tắt"}
+            </span>
+            <Switch label={label ?? title} checked={enabled} onChange={onChange} />
+          </span>
+        </span>
+        <span className="mt-1.5 block text-sm leading-5 text-subtle">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
 // Tab "Gọi món, bếp" (1A.4.8, 1A.4.9, 1A.4.14, 1A.4.20, 1A.4.21, 1B.1.9)
 export function OrderingTab({
   s,
@@ -27,42 +76,87 @@ export function OrderingTab({
   s: SettingsMap;
   set: <K extends keyof SettingsMap>(k: K, v: SettingsMap[K]) => void;
 }) {
+  const enabled = s["kitchen.screenEnabled"];
+  const printing = s["kitchen.printEnabled"];
+  const notify = enabled || printing;
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <Card className="grid divide-y divide-line lg:grid-cols-2 lg:divide-x lg:divide-y-0 xl:col-span-2">
+        <KitchenSwitch
+          icon={enabled ? MonitorCheck : MonitorOff}
+          title="Màn hình bếp"
+          label="Dùng màn hình bếp"
+          hint={
+            enabled
+              ? "Bếp nhận món và cập nhật tiến độ trên màn hình. Thu ngân thấy ngay khi món đã xong."
+              : "Thu ngân chốt món và xác nhận đã mang ra ngay trên POS."
+          }
+          enabled={enabled}
+          onChange={(v) => set("kitchen.screenEnabled", v)}
+        />
+        <KitchenSwitch
+          icon={printing ? Printer : PrinterX}
+          title="In phiếu bếp toàn quán"
+          hint={
+            printing
+              ? "In phiếu gọi món, hủy món, nhắc bếp và báo chuyển bàn theo cấu hình từng khu."
+              : "Giữ nguyên máy và số bản của từng khu. Hóa đơn và tạm tính vẫn in bình thường."
+          }
+          enabled={printing}
+          onChange={(v) => set("kitchen.printEnabled", v)}
+        />
+      </Card>
       <Card className="pb-5">
-        <CardHeader title="Gọi món và gửi bếp" description="Lưu bằng nút Lưu ở trên cùng." />
+        <CardHeader
+          title={
+            enabled ? "Gọi món và gửi bếp" : printing ? "Gọi món và in phiếu" : "Gọi món tại quầy"
+          }
+        />
         <div className="mt-4 flex flex-col gap-4 px-5">
           <Switch
             checked={s["order.newItemsFirst"]}
             onChange={(v) => set("order.newItemsFirst", v)}
-            text="Món mới gọi hiện ở đầu đơn (tắt: ở cuối đơn)"
+            text="Hiện món mới gọi ở đầu đơn"
           />
           <Switch
             checked={s["order.autoSendOnProvisional"]}
             onChange={(v) => set("order.autoSendOnProvisional", v)}
-            text="In tạm tính thì tự gửi bếp món chưa gửi"
+            text={
+              enabled
+                ? "Tự gửi món nháp xuống bếp khi in tạm tính"
+                : "Tự chốt món nháp khi in tạm tính"
+            }
           />
           <Switch
             checked={s["order.autoSendOnPayment"]}
             onChange={(v) => set("order.autoSendOnPayment", v)}
-            text="Thanh toán thì tự gửi bếp món chưa gửi"
+            text={
+              enabled
+                ? "Tự gửi món nháp xuống bếp khi thanh toán"
+                : "Tự chốt món nháp khi thanh toán"
+            }
           />
           <Switch
             checked={s["kitchen.splitCombo"]}
             onChange={(v) => set("kitchen.splitCombo", v)}
-            text="Tách món trong combo về đúng khu chế biến của từng món (tắt: cả combo in về khu của combo)"
+            text="Chia món trong combo theo khu chế biến của từng món"
           />
           <Switch
-            checked={s["kitchen.tableNotice"]}
+            disabled={!notify}
+            checked={notify && s["kitchen.tableNotice"]}
             onChange={(v) => set("kitchen.tableNotice", v)}
-            text="In phiếu báo cho bếp khi chuyển, ghép, tách bàn (thu ngân vẫn bỏ chọn được từng lần)"
+            text="Mặc định báo bếp khi chuyển, ghép hoặc tách bàn"
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nhắc món làm lâu sau (phút)" hint="0 là không nhắc">
+            <Field
+              label="Nhắc món làm lâu sau (phút)"
+              hint={enabled ? "0 là không nhắc" : "Màn hình bếp đang tắt"}
+            >
               <Input
                 type="number"
                 min={0}
                 max={240}
+                disabled={!enabled}
                 value={s["kitchen.remindMinutes"]}
                 onChange={(e) => set("kitchen.remindMinutes", Number(e.target.value))}
               />

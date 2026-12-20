@@ -1,0 +1,32 @@
+name: phuc_vu
+description: "PosCRM Phục vụ"
+publish_to: 'none'
+version: 0.3.0+3
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  dio: ^5.11.1
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  intl: ^0.20.3
+  material_ui: ^1.14.0
+  uuid: ^4.7.0
+  wakelock_plus: ^1.8.2
+  mobile_scanner: ^7.5.1
+  image_picker: ^1.2.4
+  asn1lib: ^1.6.9
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

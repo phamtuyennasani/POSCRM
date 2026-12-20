@@ -60,13 +60,72 @@ export async function submitBuyer(token: string, buyer: Buyer) {
   });
   return { ok: true };
 }
-export async function buyerForOrder(tx: Tx, branchId: string, orderId: string) {
-  const f = await tx.guestForm.findFirst({
-    where: { branchId, orderId, kind: "INVOICE", status: "SUBMITTED" },
+// Phiếu INVOICE ở trạng thái DRAFT là nháp tại quầy, chỉ ghi khi đã khóa đơn.
+// Không phát liên kết và không cho khách truy cập nháp bằng mã QR.
+function draftWhere(branchId: string, orderId: string) {
+  return { branchId, orderId, kind: "INVOICE", status: "DRAFT" };
+}
+
+export async function buyerDraft(db: Tx, branchId: string, orderId: string) {
+  const draft = await db.guestForm.findFirst({
+    where: draftWhere(branchId, orderId),
+    select: { payload: true },
   });
-  if (!f) return null;
-  await tx.guestForm.update({ where: { id: f.id }, data: { status: "APPLIED" } });
-  return buyerSchema.parse(f.payload);
+  return draft ? buyerSchema.parse(draft.payload) : null;
+}
+
+export async function saveBuyerDraft(
+  tx: Tx,
+  branchId: string,
+  orderId: string,
+  buyer: Buyer | null,
+) {
+  const where = draftWhere(branchId, orderId);
+  if (!buyer) {
+    await tx.guestForm.updateMany({ where, data: { status: "EXPIRED" } });
+    return;
+  }
+  const draft = await tx.guestForm.findFirst({ where, select: { id: true } });
+  if (draft) {
+    await tx.guestForm.update({ where: { id: draft.id }, data: { payload: buyer } });
+  } else {
+    const now = new Date();
+    await tx.guestForm.create({
+      data: {
+        ...where,
+        payload: buyer,
+        tokenHash: hashToken(newToken()),
+        usedAt: now,
+        expiresAt: now,
+      },
+    });
+  }
+}
+
+export async function buyerForOrder(
+  tx: Tx,
+  branchId: string,
+  orderId: string,
+  override?: Buyer | null,
+) {
+  const where = { branchId, orderId, kind: "INVOICE" };
+  const forms = await tx.guestForm.findMany({
+    where: { ...where, status: { in: ["SUBMITTED", "DRAFT"] } },
+    select: { id: true, status: true, payload: true },
+  });
+  // Ưu tiên thông tin thu ngân vừa xác nhận, rồi nháp tại quầy, cuối cùng là phiếu QR.
+  const draft = forms.find((f) => f.status === "DRAFT");
+  const selected = draft ?? (override ? null : forms[0]);
+  for (const f of forms) {
+    await tx.guestForm.update({
+      where: { id: f.id },
+      data: {
+        status: f.id === selected?.id ? "APPLIED" : "EXPIRED",
+        ...(f.id === draft?.id && override ? { payload: override } : {}),
+      },
+    });
+  }
+  return override ?? (selected ? buyerSchema.parse(selected.payload) : null);
 }
 export const reservation = z.object({
   name: z.string().trim().min(1).max(100),

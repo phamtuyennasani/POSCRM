@@ -1,8 +1,8 @@
 import { publicApi } from "@/server/api";
 import { badRequest, forbidden } from "@/lib/errors";
-import { defaultBranch } from "@/modules/auth/login";
+
 import { limit } from "@/modules/access/zone";
-import { signedCredit, receiveCredit } from "@/modules/guest/credit";
+import { signedCredit, receiveBranchCredit } from "@/modules/guest/credit";
 export const POST = publicApi(async ({ req }) => {
   if (!limit("credit", 180) || !process.env.POS_CREDIT_SECRET) throw forbidden();
   if (Number(req.headers.get("content-length")) > 8192) throw badRequest("Dữ liệu quá lớn");
@@ -13,6 +13,6 @@ export const POST = publicApi(async ({ req }) => {
     req.headers.get("x-pos-time") ?? "",
     req.headers.get("x-pos-signature") ?? "",
   );
-  await receiveCredit((await defaultBranch()).id, d);
+  await receiveBranchCredit(d);
   return { ok: true };
 });

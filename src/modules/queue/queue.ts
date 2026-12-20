@@ -105,6 +105,7 @@ async function runJob(job: OutboxJob) {
       data: {
         status: "DONE",
         attempts,
+        lastError: null,
         finishedAt: new Date(),
         lockedAt: null,
         lockedBy: null,
