@@ -3,11 +3,13 @@
 
 use std::{
     cell::RefCell,
+    io::{Read, Write},
     mem::zeroed,
+    net::TcpStream,
     process::Command,
     ptr::{null, null_mut},
     sync::atomic::{AtomicBool, Ordering},
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel},
     thread,
     time::Duration,
 };
@@ -25,8 +27,8 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{APP_TITLE, installed_exe, open_page, page_url, wide};
-use crate::VERSION;
+use super::{APP_TITLE, installed_exe, open_page, trim_memory, wide};
+use crate::{LOCAL_ADDR, VERSION};
 
 const CLASS: &str = "PosCRMTramInKhay";
 const WM_TRAY: u32 = WM_APP + 1;
@@ -45,6 +47,8 @@ struct Tray {
     /// Explorer gửi tin này khi khởi động lại.
     taskbar_created: u32,
     tips: Receiver<String>,
+    /// Nhắc luồng hỏi trạng thái hỏi lại ngay.
+    ask: SyncSender<()>,
 }
 
 thread_local! {
@@ -128,6 +132,7 @@ pub fn run() {
             return;
         }
         let (tips, receiver) = channel();
+        let (ask, asked) = sync_channel(1);
         let mut tray = Tray {
             icon: NOTIFYICONDATAW {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -149,13 +154,14 @@ pub fn run() {
             // Explorer khởi động lại thì khay bị xóa sạch, phải thêm biểu tượng lại.
             taskbar_created: RegisterWindowMessageW(reborn.as_ptr()),
             tips: receiver,
+            ask,
         };
         tray.set_tip(APP_TITLE);
         tray.notify(NIM_ADD);
         TRAY.set(Some(tray));
 
         let address = window as usize;
-        thread::spawn(move || watch_status(address, &tips));
+        thread::spawn(move || watch_status(address, &tips, &asked));
         let mut message: MSG = zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
             DispatchMessageW(&message);
@@ -189,6 +195,10 @@ unsafe extern "system" fn window_proc(
         WM_TRAY => match lp as u32 & 0xffff {
             WM_LBUTTONUP => open_page(),
             WM_RBUTTONUP => menu(window),
+            // Rê chuột vào là sắp đọc trạng thái.
+            WM_MOUSEMOVE => with_tray(|t| {
+                let _ = t.ask.try_send(());
+            }),
             _ => {}
         },
         WM_REFRESH => with_tray(|t| {
@@ -252,33 +262,28 @@ struct Status {
     state: String,
 }
 
-fn watch_status(window: usize, tips: &Sender<String>) {
+/// Hỏi thẳng bằng một kết nối thường: biểu tượng mở suốt ngày, không đáng nạp cả phần gọi HTTPS cho một câu hỏi.
+fn ask_status() -> Option<Status> {
+    const LIMIT: Duration = Duration::from_secs(5);
+    let mut conn = TcpStream::connect_timeout(&LOCAL_ADDR.parse().ok()?, LIMIT).ok()?;
+    conn.set_read_timeout(Some(LIMIT)).ok()?;
+    let request =
+        format!("GET /api/trang-thai HTTP/1.1\r\nHost: {LOCAL_ADDR}\r\nConnection: close\r\n\r\n");
+    conn.write_all(request.as_bytes()).ok()?;
+    let mut raw = Vec::new();
+    conn.take(1 << 20).read_to_end(&mut raw).ok()?;
+    let body = raw.windows(4).position(|w| w == b"\r\n\r\n")? + 4;
+    serde_json::from_slice(&raw[body..]).ok()
+}
+
+fn watch_status(window: usize, tips: &Sender<String>, asked: &Receiver<()>) {
     let post = |message| {
         // SAFETY: cửa sổ đã đóng thì Windows chỉ báo lỗi.
         unsafe { PostMessageW(window as HWND, message, 0, 0) };
     };
-    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return;
-    };
-    let Ok(client) = reqwest::Client::builder()
-        .no_proxy()
-        // Mỗi lần hỏi một kết nối mới: trang của trạm đóng kết nối rảnh sau 5 giây, đúng nhịp hỏi ở dưới.
-        .pool_max_idle_per_host(0)
-        .timeout(Duration::from_secs(5))
-        .build()
-    else {
-        return;
-    };
-    let url = format!("{}api/trang-thai", page_url());
     let mut last = String::new();
     loop {
-        let status: Option<Status> = rt.block_on(async {
-            let raw = client.get(&url).send().await.ok()?.bytes().await.ok()?;
-            serde_json::from_slice(&raw).ok()
-        });
+        let status = ask_status();
         let tip = match &status {
             None => "chưa chạy",
             Some(s) => match s.state.as_str() {
@@ -296,10 +301,15 @@ fn watch_status(window: usize, tips: &Sender<String>) {
             return;
         }
         if tip != last {
+            if last.is_empty() {
+                trim_memory(); // khởi động xong, từ đây chỉ còn chờ
+            }
             last = tip.into();
             let _ = tips.send(format!("{APP_TITLE}: {tip}"));
             post(WM_REFRESH);
         }
-        thread::sleep(Duration::from_secs(5));
+        // Hỏi thưa cho nhẹ máy, rê chuột vào biểu tượng thì hỏi ngay, nhưng không dày hơn 2 giây một lần.
+        thread::sleep(Duration::from_secs(2));
+        let _ = asked.recv_timeout(Duration::from_secs(28));
     }
 }

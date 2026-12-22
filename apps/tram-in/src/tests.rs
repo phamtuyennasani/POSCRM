@@ -51,7 +51,8 @@ struct ShopState {
     devices: Vec<Value>,
     scan: bool,
     revoked: bool,
-    down: bool, // rớt mạng: mọi lời gọi đều đứt
+    down: bool,   // rớt mạng: mọi lời gọi đều đứt
+    silent: bool, // kết nối chết: gọi tới thì không bao giờ trả lời
 }
 
 struct Shop {
@@ -135,7 +136,14 @@ async fn answer(state: &Mutex<ShopState>, path: &str, input: Value) -> (StatusCo
         ),
         "/api/tram-in/lay" => {
             let holding = serde_json::from_value(input["holding"].clone()).unwrap();
-            state.lock().unwrap().holding.push(holding);
+            let silent = {
+                let mut s = state.lock().unwrap();
+                s.holding.push(holding);
+                s.silent
+            };
+            if silent {
+                std::future::pending::<()>().await;
+            }
             for _ in 0..20 {
                 // giữ kết nối một lúc như máy chủ thật
                 {
@@ -478,6 +486,22 @@ async fn ghep_bi_go_roi_ghep_lai() {
         a.status().state == State::Online && a.store.get().server == other.url
     })
     .await;
+}
+
+/// Máy vừa ngủ dậy: kết nối cũ đã chết mà không báo lỗi. Phải gọi lại ngay, không chờ nó hết giờ.
+#[tokio::test]
+async fn thuc_day_thi_goi_lai_ngay() {
+    let (dir, shop) = (temp(), Shop::open().await);
+    shop.set(|s| s.silent = true);
+    let a = start(dir.path(), &shop, &FakePrinter::default());
+    eventually("đang chờ ở kết nối chết", || {
+        !shop.state.lock().unwrap().holding.is_empty()
+    })
+    .await;
+    shop.set(|s| s.silent = false);
+    shop.give(&[("A:0", "bep")]);
+    a.reconnect();
+    eventually("in được ngay", || shop.printed("A:0")).await;
 }
 
 #[tokio::test]
@@ -964,39 +988,6 @@ fn khoa_ma_hoa_theo_may() {
             "tệp bị sửa mà vẫn mở được"
         );
     }
-}
-
-/// Chỉ chạy được khi có máy in thử: TRAM_IN_MAY_IN là tên máy in đã cài, TRAM_IN_GIAY là tệp mà máy in đó ghi
-/// ra (.github/workflows/tram-in.yml tạo sẵn).
-#[cfg(windows)]
-#[tokio::test]
-async fn in_qua_windows() {
-    let (Ok(name), Ok(paper)) = (
-        std::env::var("TRAM_IN_MAY_IN"),
-        std::env::var("TRAM_IN_GIAY"),
-    ) else {
-        // Trên GitHub thì phải có máy in thử, không được lặng lẽ bỏ qua.
-        assert!(std::env::var_os("CI").is_none(), "thiếu máy in thử");
-        eprintln!("bỏ qua: chưa khai báo máy in thử");
-        return;
-    };
-    let found = platform::windows_printers();
-    assert!(
-        found.iter().any(|d| d.name == name),
-        "không thấy {name}: {found:?}"
-    );
-    let mut data = vec![0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 72, 0, 0, 1];
-    data.extend([0, 0xff, 0x0a, 0x1b].repeat(5000));
-    let deadline = Instant::now() + Duration::from_secs(45);
-    platform::send_windows(&name, &data, deadline).unwrap();
-    let read = || fs::read(&paper).unwrap_or_default();
-    eventually("giấy ra đủ", || read().len() >= data.len()).await;
-    assert!(
-        read() == data,
-        "lệnh in bị đổi: gửi {} byte, ra {} byte",
-        data.len(),
-        read().len()
-    );
 }
 
 #[cfg(windows)]

@@ -217,7 +217,7 @@ Mỗi máy in khai báo ở thẻ **Máy in** chọn một trong hai cách nối
 
 Trạm in là chương trình nhỏ chạy trên một máy tính Windows ở chi nhánh, thường là máy thu ngân. Trạm tự nối ra máy chủ qua internet để nhận phiếu nên bộ phát wifi không phải cài đặt gì. **Chưa chạy thử trên máy in thật**: cài thử ở một máy, in đủ một ca (M8B.1 đến M8B.3 trong [Giai đoạn 8](plans/GD8-vps-tram-in.md)) rồi mới dùng chính thức.
 
-Cần Windows 10 hoặc 11 bản 64-bit, bật suốt giờ bán, không để máy tự ngủ.
+Cần Windows 10 hoặc 11 bản 64-bit, bật suốt giờ bán, không để máy tự ngủ. Máy lỡ ngủ thì phiếu chờ trên máy chủ, thức dậy là trạm nối lại và in tiếp.
 
 **Đóng gói bộ cài** (một lần cho mỗi phiên bản, trên máy có mã nguồn và [Rust](../apps/tram-in/README.md#cần-cài-trước)):
 

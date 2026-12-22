@@ -7,17 +7,17 @@ use std::{
     path::Path,
     process::{self, ExitCode},
     ptr::{null, null_mut},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
-use tokio::time::timeout;
+use tokio::{sync::Notify, time::timeout};
 use tokio_util::sync::CancellationToken;
 use windows_service::{
     define_windows_service,
     service::{
-        ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus,
-        ServiceType,
+        PowerEventParam, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState,
+        ServiceStatus, ServiceType,
     },
     service_control_handler::{self, ServiceControlHandlerResult},
     service_dispatcher,
@@ -50,10 +50,17 @@ pub fn run() -> ExitCode {
 
 fn service_main(_: Vec<OsString>) {
     let stop = CancellationToken::new();
-    let on_stop = stop.clone();
+    let wake = Arc::new(Notify::new());
+    let (on_stop, on_wake) = (stop.clone(), wake.clone());
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
             on_stop.cancel();
+            ServiceControlHandlerResult::NoError
+        }
+        ServiceControl::PowerEvent(event) => {
+            if event == PowerEventParam::ResumeAutomatic {
+                on_wake.notify_one();
+            }
             ServiceControlHandlerResult::NoError
         }
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
@@ -64,7 +71,9 @@ fn service_main(_: Vec<OsString>) {
     };
     let report = |state, exit_code, wait| {
         let accepts = if state == ServiceState::Running {
-            ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN
+            ServiceControlAccept::STOP
+                | ServiceControlAccept::SHUTDOWN
+                | ServiceControlAccept::POWER_EVENT
         } else {
             ServiceControlAccept::empty()
         };
@@ -83,7 +92,7 @@ fn service_main(_: Vec<OsString>) {
     let rolled_back = check_swap(&installed_exe(), &bad_file()).unwrap_or(false);
     // Quay về bản cũ thì cũng báo đang chạy rồi dừng vì lỗi, Windows mới tự bật lại, lần này bằng bản cũ.
     report(ServiceState::Running, FINE, 0);
-    let fine = !rolled_back && serve(&stop, || report(ServiceState::StopPending, FINE, 15));
+    let fine = !rolled_back && serve(&stop, wake, || report(ServiceState::StopPending, FINE, 15));
     let code = if fine {
         FINE
     } else {
@@ -93,14 +102,14 @@ fn service_main(_: Vec<OsString>) {
 }
 
 /// Chạy trạm tới khi Windows bảo dừng. Trả về `false` khi trạm tự dừng vì lỗi, để Windows khởi động lại.
-fn serve(stop: &CancellationToken, stopping: impl Fn()) -> bool {
+fn serve(stop: &CancellationToken, wake: Arc<Notify>, stopping: impl Fn()) -> bool {
     let Ok(rt) = runtime() else {
         return false;
     };
     let fine = rt.block_on(async {
         let agent_stop = stop.child_token();
         let mut agent =
-            tokio::spawn(async move { run_agent(agent_stop, &data_dir(), LOCAL_ADDR).await });
+            tokio::spawn(async move { run_agent(agent_stop, wake, &data_dir(), LOCAL_ADDR).await });
         tokio::select! {
             _ = &mut agent => stop.is_cancelled(),
             () = stop.cancelled() => {

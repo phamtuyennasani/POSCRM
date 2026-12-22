@@ -193,6 +193,7 @@ impl Agent {
 
     async fn poll_loop(self: &Arc<Self>, stop: &CancellationToken) {
         let mut wait = SECOND;
+        let mut trimmed = false;
         while !stop.is_cancelled() {
             let mut cfg = self.store.get();
             if cfg.key.is_empty() {
@@ -252,6 +253,10 @@ impl Agent {
             let steady = self.live.lock().unwrap().since.elapsed() > Duration::from_secs(60);
             if steady {
                 self.updater.healthy();
+                if !trimmed {
+                    trimmed = true;
+                    platform::trim_memory();
+                }
             }
             self.consider_update(&cfg, r.release);
         }
@@ -391,6 +396,7 @@ impl Agent {
         Ok(())
     }
 
+    /// Bỏ kết nối đang chờ, gọi lại máy chủ ngay.
     pub fn reconnect(&self) {
         if let Some(restart) = &self.live.lock().unwrap().restart {
             restart.cancel();

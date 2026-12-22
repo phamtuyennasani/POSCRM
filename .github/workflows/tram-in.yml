@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/tram-in
@@ -24,7 +24,7 @@ jobs:
             ~/.cargo/registry
             apps/tram-in/target
           key: tram-in-${{ runner.os }}-${{ hashFiles('apps/tram-in/Cargo.lock') }}
-      - name: Tạo máy in thử, giấy là một tệp
+      - name: Tạo các máy in thử
         run: |
           Set-Service Spooler -StartupType Automatic
           Start-Service Spooler
@@ -32,18 +32,42 @@ jobs:
           Add-PrinterDriver -Name "Generic / Text Only"
           Add-PrinterPort -Name $giay
           Add-Printer -Name "TramInThu" -DriverName "Generic / Text Only" -PortName $giay
+          Add-PrinterPort -Name "$giay.thang"
+          Add-Printer -Name TramInThuThang -DriverName "Generic / Text Only" -PortName "$giay.thang"
+          Start-Process rundll32 'printui.dll,PrintUIEntry /Xs /n "TramInThuThang" attributes +Direct' -Wait
+          if (-not (Get-CimInstance Win32_Printer -Filter "Name='TramInThuThang'").Direct) { throw "TramInThuThang chưa ở chế độ in thẳng" }
+          Add-PrinterPort -Name TramInThuMang -PrinterHostAddress 127.0.0.1 -PortNumber 19100
+          Add-Printer -Name TramInThuMang -DriverName "Generic / Text Only" -PortName TramInThuMang
           "TRAM_IN_MAY_IN=TramInThu" >> $env:GITHUB_ENV
           "TRAM_IN_GIAY=$giay" >> $env:GITHUB_ENV
+          "TRAM_IN_MAY_IN_THANG=TramInThuThang" >> $env:GITHUB_ENV
+          "TRAM_IN_MAY_IN_MANG=TramInThuMang" >> $env:GITHUB_ENV
       - name: Kiểm thử
-        run: cargo test --locked --workspace -- --nocapture
+        run: |
+          cargo test --locked --workspace -- --nocapture 2>&1 | Tee-Object -Variable ra
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          # Hiện lý do ngay ở trang kết quả của GitHub.
+          $ra | Out-String -Stream | Select-String "panicked at" -Context 0, 4 | ForEach-Object {
+            Write-Host "::error::$("$_".Replace("`r", '').Replace("`n", '%0A'))"
+          }
+          exit 1
       - name: Đóng gói bằng khóa thử
         env:
           TRAM_IN_KHOA: ${{ runner.temp }}\thu.khoa
           TRAM_IN_DIR: ${{ runner.temp }}\phat-hanh
         run: cargo run --locked -p dong-goi
-      - name: Cài, tự bật lại, cài đè, gỡ
+      - name: Đóng gói bản mới hơn để thử tự cập nhật
+        env:
+          TRAM_IN_KHOA: ${{ runner.temp }}\thu.khoa
+          TRAM_IN_DIR: ${{ runner.temp }}\ban-moi
+        run: |
+          "99.0.0" | Set-Content PHIEN-BAN
+          cargo run --locked -p dong-goi
+          git checkout PHIEN-BAN
+      - name: Cài, tự bật lại, cài đè, ghép, cập nhật, in, gỡ
         run: |
           $ErrorActionPreference = "Stop"
+          trap { Write-Host "::error::$_"; break }
           $exe = "$env:RUNNER_TEMP\phat-hanh\TramIn.exe"
           $daCai = "$env:ProgramFiles\PosCRM\TramIn\TramIn.exe"
           $duLieu = "$env:ProgramFiles\PosCRM\TramIn\du-lieu"
@@ -74,6 +98,8 @@ jobs:
           Start-Sleep 2
           Chay $exe "cai"
           Cho "cài đè khi biểu tượng đang mở" { (TrangThai) -eq "chua-ghep" }
+          node kiem-thu/ghep-in-cap-nhat.mjs "$env:RUNNER_TEMP\ban-moi"
+          if ($LASTEXITCODE -ne 0) { throw "Trạm đã cài chạy không đúng" }
           Chay $daCai "go"
           Cho "gỡ sạch" { -not (Get-Service PosCRMTramIn -ErrorAction SilentlyContinue) -and -not (Test-Path $daCai) -and -not (Test-Path $duLieu) }
 

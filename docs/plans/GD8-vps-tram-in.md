@@ -1,6 +1,6 @@
 # Giai đoạn 8: Chạy trên VPS, Trạm in và máy in qua internet
 
-Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong; phần máy chủ và màn hình đã kiểm thử, **chương trình Windows chưa chạy trên Windows thật** nên 8B.9, 8B.10 và M8B.1 đến M8B.3 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
+Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong và chạy đủ trên máy Windows của GitHub: cài, tự cập nhật, in qua bộ in của Windows và máy in mạng, gỡ sạch. **Chưa thử với máy in thật** nên M8B.1 đến M8B.3 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 126.
 
 ## Kết quả cần đạt
@@ -86,8 +86,8 @@ Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm tr�
 - [x] 8B.6 Máy in dự phòng dùng được cả khi nằm ở trạm khác; mở két qua máy in của trạm
 - [x] 8B.7 Trang Quản lý: danh sách trạm theo chi nhánh, đang nối hay mất kết nối, máy in tìm thấy, in thử, đổi tên, thu hồi
 - [x] 8B.8 Màn thu ngân báo khi trạm mất kết nối quá 30 giây hoặc phiếu bị kẹt
-- [ ] 8B.9 Chương trình Windows: chạy nền cùng máy (không cần đăng nhập), biểu tượng ở khay hệ thống, tìm máy in LAN và USB, khóa lưu mã hóa theo máy, nhật ký
-- [ ] 8B.10 Bộ cài một tệp, tự cập nhật có kiểm tra chữ ký, gỡ sạch
+- [x] 8B.9 Chương trình Windows: chạy nền cùng máy (không cần đăng nhập), biểu tượng ở khay hệ thống, tìm máy in LAN và USB, khóa lưu mã hóa theo máy, nhật ký
+- [x] 8B.10 Bộ cài một tệp, tự cập nhật có kiểm tra chữ ký, gỡ sạch
 - [x] 8B.11 Khi trạm đã chạy, chuyển hóa đơn từ hộp thoại trình duyệt sang máy in của trạm bằng cùng cài đặt ở 8.0.1
 - [x] T8B.1 Mã ghép dùng lần hai hoặc quá hạn bị từ chối; trạm chi nhánh A không lấy được phiếu chi nhánh B; trạm bị thu hồi thì ngừng nhận ngay
 - [x] T8B.2 Rớt mạng đúng lúc vừa in xong: nối lại không in lần hai, trạng thái thành "đã in"

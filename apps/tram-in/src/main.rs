@@ -22,6 +22,7 @@ mod update;
 
 use std::{error::Error, fs, path::Path, process::ExitCode, sync::Arc};
 
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 /// Hai giá trị do lệnh đóng gói điền vào (dong-goi).
@@ -93,7 +94,7 @@ fn run_console(args: &[String]) -> ExitCode {
                     on_key.cancel();
                 }
             });
-            run_agent(stop, Path::new(dir), addr).await
+            run_agent(stop, Arc::default(), Path::new(dir), addr).await
         })
     });
     if let Err(e) = result {
@@ -104,14 +105,21 @@ fn run_console(args: &[String]) -> ExitCode {
 }
 
 pub fn runtime() -> Result<tokio::runtime::Runtime, Failure> {
-    Ok(tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
+    // Một luồng là đủ: trạm gần như chỉ chờ mạng. Việc phải đứng chờ (bộ in của Windows) có luồng riêng, xong
+    // việc thì tự đóng.
+    Ok(tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?)
 }
 
-/// Chạy trạm tới khi `stop` được bấm: phần lấy phiếu và trang trạng thái trên máy này.
-pub async fn run_agent(stop: CancellationToken, dir: &Path, addr: &str) -> Result<(), Failure> {
+/// Chạy trạm tới khi `stop` được bấm: phần lấy phiếu và trang trạng thái trên máy này. `wake` báo máy vừa thức
+/// dậy sau khi ngủ.
+pub async fn run_agent(
+    stop: CancellationToken,
+    wake: Arc<Notify>,
+    dir: &Path,
+    addr: &str,
+) -> Result<(), Failure> {
     fs::create_dir_all(dir)?;
     let log = log::Log::open(dir.join("nhat-ky.log"));
     log.line(format!("Trạm in {VERSION} bắt đầu"));
@@ -134,6 +142,14 @@ pub async fn run_agent(stop: CancellationToken, dir: &Path, addr: &str) -> Resul
         addr.to_owned(),
         agent.clone(),
     ));
+    let waking = agent.clone();
+    tokio::spawn(async move {
+        // Kết nối mở từ trước lúc máy ngủ đã chết mà hai bên không biết: chờ nó hết giờ là phiếu trễ tới 40 giây.
+        loop {
+            wake.notified().await;
+            waking.reconnect();
+        }
+    });
     agent.run(&stop).await;
     agent.log.line("Trạm in dừng");
     Ok(())
