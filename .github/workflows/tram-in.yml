@@ -55,6 +55,7 @@ jobs:
       - name: Cài, tự bật lại, cài đè, ghép, cập nhật, in, gỡ
         run: |
           $ErrorActionPreference = "Stop"
+          trap { Write-Host "::error::$_"; break }
           $exe = "$env:RUNNER_TEMP\phat-hanh\TramIn.exe"
           $daCai = "$env:ProgramFiles\PosCRM\TramIn\TramIn.exe"
           $duLieu = "$env:ProgramFiles\PosCRM\TramIn\du-lieu"

@@ -6,6 +6,12 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
+// Hiện lý do ngay ở trang kết quả của GitHub.
+process.on("uncaughtException", (e) => {
+  console.log(`::error::${e.stack.replaceAll("\n", "%0A")}`);
+  process.exit(1);
+});
+
 const newDir = process.argv[2];
 const printer = process.env.TRAM_IN_MAY_IN;
 const paper = process.env.TRAM_IN_GIAY;
