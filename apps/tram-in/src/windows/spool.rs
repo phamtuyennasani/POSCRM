@@ -120,11 +120,11 @@ impl<'a> Spool<'a> {
         }
     }
 
-    /// Cho biết máy in có đang ở trạng thái không in được không.
-    fn trouble(&self) -> Option<&'static str> {
+    /// Các cờ thiết lập và trạng thái lúc này của máy in.
+    fn flags(&self) -> Option<(u32, u32)> {
         let mut need = 0;
         // SAFETY: như `windows_printers`.
-        let (attributes, status) = unsafe {
+        unsafe {
             GetPrinterW(self.handle, 2, null_mut(), 0, &mut need);
             if need == 0 {
                 return None;
@@ -135,8 +135,13 @@ impl<'a> Spool<'a> {
                 return None;
             }
             let info = &*p.cast::<PRINTER_INFO_2W>();
-            (info.Attributes, info.Status)
-        };
+            Some((info.Attributes, info.Status))
+        }
+    }
+
+    /// Cho biết máy in có đang ở trạng thái không in được không.
+    fn trouble(&self) -> Option<&'static str> {
+        let (attributes, status) = self.flags()?;
         if attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE != 0 {
             return Some("đang tắt hoặc chưa cắm dây");
         }
@@ -210,7 +215,7 @@ impl<'a> Spool<'a> {
                 self.name
             )));
         }
-        self.write_page(data).map_err(|e| {
+        self.write_page(data, trail).map_err(|e| {
             // Xóa trước rồi mới đóng: đóng trước thì Windows đem in luôn phần đã nhận.
             let cancelled = self.cancel(id);
             // SAFETY: việc in đang mở trên `handle`.
@@ -226,7 +231,12 @@ impl<'a> Spool<'a> {
         Ok(id)
     }
 
-    fn write_page(&self, mut data: &[u8]) -> io::Result<()> {
+    fn write_page(&self, mut data: &[u8], trail: &mut Trail) -> io::Result<()> {
+        // Máy in đặt "in thẳng, không qua hàng chờ" thì ghi tới đâu là tới máy in tới đó, và Windows không báo số
+        // byte đã gửi.
+        let direct = self
+            .flags()
+            .is_some_and(|(attributes, _)| attributes & PRINTER_ATTRIBUTE_DIRECT != 0);
         // SAFETY: con trỏ và độ dài lấy từ cùng một lát cắt.
         unsafe {
             check(StartPagePrinter(self.handle))?;
@@ -242,6 +252,7 @@ impl<'a> Spool<'a> {
                 if wrote == 0 {
                     return Err(io::ErrorKind::WriteZero.into());
                 }
+                trail.sent |= direct;
                 data = &data[wrote as usize..];
             }
             EndPagePrinter(self.handle);
@@ -653,7 +664,7 @@ mod tests {
                         Change::Sent(bytes) => sent = sent.max(bytes as usize),
                     }
                 }
-            } else if gone && sent > 0 && seen.iter().any(|s| s & DONE != 0) {
+            } else if gone && (sent > 0 || trail.sent) && seen.iter().any(|s| s & DONE != 0) {
                 seen.dedup();
                 return seen;
             }
