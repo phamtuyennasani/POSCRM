@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import 'order.dart';
 
 typedef ReturnSelection = ({int quantity, String reason, bool restock});
@@ -31,17 +32,7 @@ class _ReturnSheetState extends State<ReturnSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Khách trả món',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                const CloseButton(),
-              ],
-            ),
+            const SheetTitle('Kiểm đồ trả lại'),
             Text(
               item.name,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
@@ -59,6 +50,16 @@ class _ReturnSheetState extends State<ReturnSheet> {
               ],
             ),
             const SizedBox(height: 10),
+            const AppSurface(
+              color: peach,
+              borderColor: amberLine,
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Kiểm tra số lượng và tình trạng món khách trả trước khi xác nhận.',
+                style: TextStyle(fontSize: 13, color: warm),
+              ),
+            ),
+            const SizedBox(height: 14),
             TextField(
               decoration: const InputDecoration(labelText: 'Lý do trả món'),
               onChanged: (v) => reason = v,

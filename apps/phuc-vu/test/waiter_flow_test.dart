@@ -82,7 +82,7 @@ void main() {
         }
         return standard(r);
       }, size: const Size(320, 640));
-      await tap(tester, find.text('Bàn 1'));
+      await tap(tester, find.byKey(const ValueKey('table-t1')));
       await tap(tester, find.text('Gọi thanh toán'));
       await tap(tester, find.text('Chuyển khoản'));
       await tap(tester, find.text('Khách cần hóa đơn công ty'));
@@ -97,6 +97,42 @@ void main() {
       await unmount(tester);
     },
   );
+  testWidgets('In tạm tính xong gửi thu ngân đúng phiên bản và bill mới nhất', (
+    tester,
+  ) async {
+    var version = 1;
+    final prints = <Object?>[], calls = <Object?>[];
+    await startApp(tester, (r) {
+      if (r.uri.path == ApiPaths.order('o1')) {
+        final data = serviceTicket();
+        data['order']['version'] = version;
+        // Máy khác gọi thêm món ngay trước lần in đầu
+        if (version > 1) data['order']['totals'] = {'total': 57000};
+        return reply(data);
+      }
+      if (r.uri.path == ApiPaths.provisional('o1')) {
+        prints.add(r.data['version']);
+        version++;
+        return reply({'version': version, 'count': prints.length});
+      }
+      if (r.uri.path == ApiPaths.paymentRequests) {
+        calls.add(r.data['version']);
+        return reply({});
+      }
+      return standard(r);
+    });
+    await tap(tester, find.byKey(const ValueKey('table-t1')));
+    await tap(tester, find.text('Gọi thanh toán'));
+    await tap(tester, find.text('In tạm tính'));
+    expect(find.text('57.000đ'), findsWidgets);
+    await tap(tester, find.text('In tạm tính'));
+    expect(prints, [1, 2]);
+    await tap(tester, find.text('Gửi cho thu ngân'));
+    expect(calls, [3]);
+    expect(find.textContaining('Máy khác vừa sửa đơn'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await unmount(tester);
+  });
   testWidgets(
     'Tablet mở thực đơn bên trái, đơn còn bên phải và trở lại phòng bàn',
     (tester) async {
@@ -107,7 +143,7 @@ void main() {
             : standard(r),
         size: const Size(900, 700),
       );
-      await tap(tester, find.text('Bàn 1'));
+      await tap(tester, find.byKey(const ValueKey('table-t1')));
       await tap(tester, find.text('Gọi món'));
       expect(
         tester.getCenter(find.text('Cà phê sữa')).dx,
@@ -156,11 +192,12 @@ void main() {
       }
       return standard(r);
     });
-    await tap(tester, find.byTooltip('Khách đặt bàn'));
+    await tap(tester, find.byTooltip('Tìm và lọc bàn'));
+    await tap(tester, find.text('Khách đặt bàn'));
     await tap(tester, find.text('Thảo'));
     expect(find.text('Đã cọc 50.000đ'), findsOneWidget);
     expect(find.text('1 × Trà gừng'), findsOneWidget);
-    await tap(tester, find.text('Nhận bàn'));
+    await tap(tester, find.text('Khách đã tới · nhận bàn'));
     expect(arrived, isTrue);
     expect(find.text('Gửi bếp · 1'), findsOneWidget);
     expect(find.text('Gọi thanh toán'), findsNothing);
@@ -184,7 +221,7 @@ void main() {
       }
       return standard(r);
     });
-    await tap(tester, find.text('Bàn 1'));
+    await tap(tester, find.byKey(const ValueKey('table-t1')));
     await tap(tester, find.byTooltip('Ghi chú bàn'));
     await tester.enterText(find.byType(TextFormField), 'Ghế cho bé');
     await tap(tester, find.text('Lưu ghi chú'));
@@ -219,11 +256,12 @@ void main() {
       expect(unread(), isTrue);
       await tap(tester, find.byTooltip('Thông báo'));
       expect(find.text('Đã thu xong'), findsOneWidget);
-      Navigator.of(tester.element(find.text('Đã thu xong'))).pop();
+      await tap(tester, find.byKey(const ValueKey('nav-0')));
       await tester.pumpAndSettle();
       expect(unread(), isFalse);
       id = 'reqB';
-      await tap(tester, find.byTooltip('Làm mới'));
+      await tap(tester, find.byTooltip('Tìm và lọc bàn'));
+      await tap(tester, find.text('Làm mới'));
       expect(unread(), isTrue);
       await unmount(tester);
     },

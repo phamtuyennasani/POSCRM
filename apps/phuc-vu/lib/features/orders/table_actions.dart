@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import '../dining/actions.dart';
 import '../dining/models.dart';
 import '../dining/providers.dart';
@@ -28,6 +29,7 @@ class TableSheet extends ConsumerStatefulWidget {
 
 class _TableSheetState extends ConsumerState<TableSheet> {
   final selection = <String>{};
+  final quantities = <String, num>{};
   String? destination;
   Ticket get ticket => widget.ticket;
   TableAction get mode => widget.mode;
@@ -46,7 +48,13 @@ class _TableSheetState extends ConsumerState<TableSheet> {
     Map<String, String> tables,
   ) async {
     final ids = selection.toList();
-    final names = ids.map((id) => options[id]).join(', ');
+    final names = ids
+        .map(
+          (id) => mode == TableAction.split
+              ? '${qty(quantities[id]!)} × ${lines.firstWhere((l) => l.id == id).name}'
+              : options[id],
+        )
+        .join(', ');
     final target = destination;
     final message = switch (mode) {
       TableAction.move =>
@@ -79,7 +87,7 @@ class _TableSheetState extends ConsumerState<TableSheet> {
           case TableAction.split:
             next = await repo.split(ticket, {
               for (final l in lines)
-                if (ids.contains(l.id)) l.id: l.quantity - l.returned,
+                if (ids.contains(l.id)) l.id: quantities[l.id]!,
             }, tableId: target);
         }
       },
@@ -107,6 +115,10 @@ class _TableSheetState extends ConsumerState<TableSheet> {
         if (!t.occupied) t.id: t.name,
     };
     final names = {for (final t in plan.tables) t.id: t.name};
+    final areas = {for (final a in plan.areas) a.id: a.name};
+    final tableAreas = {
+      for (final t in plan.tables) t.id: areas[t.areaId] ?? '',
+    };
     String title(OpenOrder o) => [
       o.tables.map((id) => names[id]).join(' + '),
       o.code,
@@ -131,90 +143,197 @@ class _TableSheetState extends ConsumerState<TableSheet> {
     return PopScope(
       canPop: !busy,
       child: SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: 0.8,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .85,
+          ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ListTile(
-                title: Text(
-                  '${mode.label} · ${ticket.title}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                subtitle: Text(switch (mode) {
-                  TableAction.merge => 'Chọn đơn cần gộp vào ${ticket.code}.',
-                  TableAction.split =>
-                    'Chọn các dòng món cần chuyển sang đơn mới.',
-                  TableAction.attach =>
-                    'Giữ bàn hiện tại và chọn thêm bàn trống.',
-                  TableAction.move =>
-                    'Chọn một hoặc nhiều bàn trống để chuyển tới.',
-                }),
-                trailing: IconButton(
-                  onPressed: busy ? null : () => ref.invalidate(floorProvider),
-                  icon: const Icon(Icons.refresh),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SheetTitle(
+                  mode == TableAction.split
+                      ? 'Tách món từ ${ticket.title}'
+                      : mode == TableAction.move
+                      ? 'Chuyển ${ticket.title} sang'
+                      : '${mode.label} · ${ticket.title}',
                 ),
               ),
-              const Divider(),
-              Expanded(
+              Flexible(
+                fit: FlexFit.loose,
                 child: options.isEmpty
-                    ? const Center(child: Text('Không có lựa chọn phù hợp.'))
-                    : ListView(
-                        children: [
-                          for (final entry in options.entries)
-                            CheckboxListTile(
-                              value: selection.contains(entry.key),
-                              title: Text(entry.value),
-                              subtitle: plan.bookings[entry.key] == null
-                                  ? null
-                                  : Text(
-                                      'Có lịch hẹn lúc ${timeOf(plan.bookings[entry.key])}',
-                                      style: const TextStyle(color: warm),
-                                    ),
-                              onChanged: busy
-                                  ? null
-                                  : (v) => setState(() {
-                                      if (v == true) {
-                                        selection.add(entry.key);
-                                      } else {
-                                        selection.remove(entry.key);
-                                      }
-                                    }),
-                            ),
-                        ],
+                    ? const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text('Không có lựa chọn phù hợp.'),
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (mode == TableAction.split)
+                              for (final l in lines) ...[
+                                _SplitLine(
+                                  l,
+                                  value: quantities[l.id] ?? 0,
+                                  onChanged: busy
+                                      ? null
+                                      : (amount) => setState(() {
+                                          if (amount == 0) {
+                                            quantities.remove(l.id);
+                                            selection.remove(l.id);
+                                          } else {
+                                            quantities[l.id] = amount;
+                                            selection.add(l.id);
+                                          }
+                                        }),
+                                ),
+                                const Divider(),
+                              ]
+                            else if (mode == TableAction.merge)
+                              for (final entry in options.entries)
+                                CheckboxListTile(
+                                  value: selection.contains(entry.key),
+                                  title: Text(entry.value),
+                                  subtitle: plan.bookings[entry.key] == null
+                                      ? null
+                                      : Text(
+                                          'Có lịch hẹn lúc ${timeOf(plan.bookings[entry.key])}',
+                                          style: const TextStyle(color: warm),
+                                        ),
+                                  onChanged: busy
+                                      ? null
+                                      : (v) => setState(() {
+                                          if (v == true) {
+                                            selection.add(entry.key);
+                                          } else {
+                                            selection.remove(entry.key);
+                                          }
+                                        }),
+                                ),
+                            if (mode == TableAction.move ||
+                                mode == TableAction.attach)
+                              LayoutBuilder(
+                                builder: (context, box) {
+                                  final columns = box.maxWidth >= 440 ? 3 : 2;
+                                  return Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final entry in options.entries)
+                                        SizedBox(
+                                          width:
+                                              (box.maxWidth -
+                                                  8 * (columns - 1)) /
+                                              columns,
+                                          child: _TableChoice(
+                                            name: entry.value,
+                                            subtitle: [
+                                              tableAreas[entry.key]!,
+                                              if (plan.bookings[entry.key] !=
+                                                  null)
+                                                'Hẹn ${timeOf(plan.bookings[entry.key])}',
+                                            ].where((v) => v.isNotEmpty).join(' · '),
+                                            selected: selection.contains(
+                                              entry.key,
+                                            ),
+                                            onTap: busy
+                                                ? null
+                                                : () => setState(() {
+                                                    if (!selection.remove(
+                                                      entry.key,
+                                                    )) {
+                                                      selection.add(entry.key);
+                                                    }
+                                                  }),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
               ),
               if (mode == TableAction.split)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Nơi nhận đơn mới',
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * .25,
                     ),
-                    initialValue: destination ?? '',
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('Cùng bàn, hóa đơn riêng'),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Sang bàn',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ServiceChip(
+                                'Cùng bàn, hóa đơn riêng',
+                                selected: destination == null,
+                                onTap: busy
+                                    ? null
+                                    : () => setState(() => destination = null),
+                              ),
+                              for (final t in free.entries)
+                                ServiceChip(
+                                  t.value,
+                                  selected: destination == t.key,
+                                  onTap: busy
+                                      ? null
+                                      : () =>
+                                            setState(() => destination = t.key),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
-                      for (final t in free.entries)
-                        DropdownMenuItem(value: t.key, child: Text(t.value)),
-                      if (destination != null && !free.containsKey(destination))
-                        DropdownMenuItem(
-                          value: destination,
-                          child: const Text('Bàn đã có khách, chọn lại'),
-                        ),
-                    ],
-                    onChanged: busy
-                        ? null
-                        : (v) =>
-                              setState(() => destination = v == '' ? null : v),
+                    ),
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(switch (mode) {
+                        TableAction.move => 'Món đã gửi bếp giữ nguyên trạng thái. Tổng tiền trước và sau bằng nhau.',
+                        TableAction.attach =>
+                          'Giữ bàn hiện tại, các bàn được chọn dùng chung đơn.',
+                        TableAction.merge =>
+                          'Chọn đơn cần gộp vào ${ticket.code}.',
+                        TableAction.split =>
+                          'Đơn gốc phải còn ít nhất một món.',
+                      }, style: const TextStyle(color: quiet, fontSize: 12)),
+                    ),
+                    IconButton(
+                      tooltip: 'Tải lại bàn',
+                      onPressed: busy
+                          ? null
+                          : () => ref.invalidate(floorProvider),
+                      icon: const Icon(Icons.refresh, size: 18),
+                    ),
+                  ],
+                ),
+              ),
               if (!valid && selection.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(() {
                     selection.clear();
+                    quantities.clear();
                     destination = null;
                   }),
                   child: const Text('Dữ liệu vừa thay đổi. Chọn lại'),
@@ -234,6 +353,107 @@ class _TableSheetState extends ConsumerState<TableSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TableChoice extends StatelessWidget {
+  const _TableChoice({
+    required this.name,
+    required this.subtitle,
+    required this.selected,
+    this.onTap,
+  });
+  final String name, subtitle;
+  final bool selected;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: Material(
+      color: selected ? paleMint : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: BorderSide(color: selected ? jade : line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(fontSize: 12, color: quiet),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SplitLine extends StatelessWidget {
+  const _SplitLine(this.item, {required this.value, this.onChanged});
+  final OrderLine item;
+  final num value;
+  final ValueChanged<num>? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final maximum = item.quantity - item.returned;
+    final whole =
+        item.weight ||
+        item.service ||
+        item.children.isNotEmpty ||
+        maximum % 1 != 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  whole
+                      ? item.weight
+                            ? 'Món theo cân tách nguyên dòng'
+                            : 'Tách nguyên dòng'
+                      : 'Có ${qty(maximum)}',
+                  style: const TextStyle(color: quiet, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Counter(
+            whole ? (value == 0 ? 0 : 1) : value.toInt(),
+            (amount) =>
+                onChanged?.call(whole && amount != 0 ? maximum : amount),
+            enabled: onChanged != null,
+            min: 0,
+            max: whole ? 1 : maximum.toInt(),
+          ),
+        ],
       ),
     );
   }

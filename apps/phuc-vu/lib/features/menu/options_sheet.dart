@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import '../../core/network/json.dart';
 import 'catalog.dart';
 import 'draft.dart';
@@ -19,6 +20,15 @@ class _OptionsSheetState extends State<OptionsSheet> {
   Choice? variant;
   int count = 1;
   String weight = '', note = '';
+  final noteController = TextEditingController();
+  final weightController = TextEditingController();
+  @override
+  void dispose() {
+    noteController.dispose();
+    weightController.dispose();
+    super.dispose();
+  }
+
   bool takeaway = false, priority = false;
   String? error;
   final picked = <Choice, int>{};
@@ -78,36 +88,33 @@ class _OptionsSheetState extends State<OptionsSheet> {
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
+          16,
+          0,
+          16,
           16 + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    product.name,
-                    style: Theme.of(context).textTheme.titleLarge,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const CloseButton(),
-              ],
+            SheetTitle(
+              product.name,
+              subtitle:
+                  '${money(price(variant))}${product.weight ? " /${product.unit}" : ""}',
             ),
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 12),
-                    if (product.weight)
+                    if (product.weight) ...[
+                      const Text(
+                        'Số kg ước tính',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
                       TextField(
+                        controller: weightController,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -117,52 +124,95 @@ class _OptionsSheetState extends State<OptionsSheet> {
                           hintText: '0,000',
                         ),
                         onChanged: (v) => setState(() => weight = v),
-                      )
-                    else
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Món sẽ ở trạng thái “chờ cân”. Bếp hoặc thu ngân nhập số cân thực tế.',
+                        style: TextStyle(fontSize: 12, color: danger),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (product.variants.isNotEmpty) ...[
+                      const Text(
+                        'Cỡ món · Chọn 1',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      LayoutBuilder(
+                        builder: (context, box) => Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final c in product.variants)
+                              SizedBox(
+                                width: (box.maxWidth - 16) / 3,
+                                child: Material(
+                                  color: variant == c ? paleMint : Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    side: BorderSide(
+                                      color: variant == c ? jade : line,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: c.soldOut
+                                        ? null
+                                        : () => setState(() {
+                                            variant = c;
+                                            error = null;
+                                          }),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 13,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            c.name,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            c.soldOut ? 'Hết' : money(price(c)),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    for (final group in product.groups) ...[
                       Row(
                         children: [
-                          const Expanded(child: Text('Số lượng')),
-                          Counter(
-                            count,
-                            (v) => setState(() => count = v),
-                            max: 999,
+                          Expanded(
+                            child: Text(
+                              group.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          StatusPill(
+                            '${group.choices.fold(0, (n, c) => n + (picked[c] ?? 0))}/${group.max > 0 ? group.max : "∞"}',
                           ),
                         ],
                       ),
-                    if (product.variants.isNotEmpty) ...[
-                      const Divider(),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Cỡ món · Chọn 1',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final c in product.variants)
-                            ChoiceChip(
-                              label: Text(
-                                '${c.name} · ${c.soldOut ? "Hết" : money(price(c))}',
-                              ),
-                              selected: variant == c,
-                              onSelected: c.soldOut
-                                  ? null
-                                  : (_) => setState(() {
-                                      variant = c;
-                                      error = null;
-                                    }),
-                            ),
-                        ],
-                      ),
-                    ],
-                    for (final group in product.groups) ...[
-                      const SizedBox(height: 8),
-                      const Divider(),
-                      const SizedBox(height: 12),
-                      Text(
-                        group.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                      const SizedBox(height: 3),
                       Text(
                         [
                           group.min == 0
@@ -170,64 +220,163 @@ class _OptionsSheetState extends State<OptionsSheet> {
                               : 'Chọn ít nhất ${group.min}',
                           if (group.max > 0) 'tối đa ${group.max}',
                         ].join(' · '),
-                        style: const TextStyle(color: quiet, fontSize: 13),
+                        style: const TextStyle(fontSize: 12, color: quiet),
                       ),
+                      const SizedBox(height: 6),
                       for (final c in group.choices)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                value: picked.containsKey(c),
-                                title: Text(c.name),
-                                subtitle: c.soldOut
-                                    ? const Text('Hết món')
-                                    : c.price == 0
-                                    ? null
-                                    : Text('+${money(c.price)}'),
-                                onChanged: c.soldOut
-                                    ? null
-                                    : (v) =>
-                                          change(group, c, v == true ? 1 : 0),
-                              ),
-                            ),
-                            if (group.multiple && picked.containsKey(c))
-                              Counter(
-                                picked[c]!,
-                                (n) => change(group, c, n),
-                                min: 0,
-                                max: 50,
-                              ),
-                          ],
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: group.combo || group.multiple
+                              ? AppSurface(
+                                  color: picked.containsKey(c)
+                                      ? paleMint
+                                      : Colors.white,
+                                  borderColor: picked.containsKey(c)
+                                      ? jade
+                                      : line,
+                                  padding: const EdgeInsets.only(
+                                    left: 10,
+                                    right: 4,
+                                  ),
+                                  radius: 12,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              c.name,
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            if (c.price > 0)
+                                              Text(
+                                                '+${money(c.price)}',
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: warm,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Counter(
+                                        picked[c] ?? 0,
+                                        (n) => change(group, c, n),
+                                        min: 0,
+                                        max: c.soldOut
+                                            ? 0
+                                            : group.multiple
+                                            ? 50
+                                            : 1,
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  value: picked.containsKey(c),
+                                  title: Text(
+                                    c.name,
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                  secondary: Text(
+                                    c.soldOut
+                                        ? 'Hết món'
+                                        : c.price == 0
+                                        ? ''
+                                        : '+${money(c.price)}',
+                                    style: const TextStyle(
+                                      color: quiet,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  onChanged: c.soldOut
+                                      ? null
+                                      : (v) =>
+                                            change(group, c, v == true ? 1 : 0),
+                                ),
                         ),
+                      const SizedBox(height: 14),
                     ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Ghi chú cho bếp',
-                        hintText: 'Ví dụ, ít cay',
-                      ),
-                      maxLength: 255,
-                      onChanged: (v) => note = v,
+                    const Text(
+                      'Ghi chú',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        FilterChip(
-                          label: const Text('Ưu tiên'),
-                          selected: priority,
-                          onSelected: (v) => setState(() => priority = v),
-                        ),
-                        FilterChip(
-                          label: const Text('Mang đi'),
-                          selected: takeaway,
-                          onSelected: (v) => setState(() => takeaway = v),
-                        ),
+                        for (final label in [
+                          'Ít cay',
+                          'Không hành',
+                          'Không rau thơm',
+                          'Nước lẩu riêng',
+                        ])
+                          ServiceChip(
+                            label,
+                            selected: note.split(', ').contains(label),
+                            onTap: () => setState(() {
+                              final values = note
+                                  .split(', ')
+                                  .where((v) => v.isNotEmpty)
+                                  .toList();
+                              if (values.contains(label)) {
+                                values.remove(label);
+                              } else {
+                                values.add(label);
+                              }
+                              note = values.join(', ');
+                              noteController.text = note;
+                            }),
+                          ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteController,
+                      decoration: const InputDecoration(
+                        labelText: 'Ghi chú cho bếp',
+                        hintText: 'Ghi chú khác',
+                      ),
+                      maxLength: 255,
+                      onChanged: (v) => setState(() => note = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Món này mang về',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Bếp đóng hộp, đơn vẫn tính tại bàn',
+                        style: TextStyle(fontSize: 12, color: quiet),
+                      ),
+                      value: takeaway,
+                      onChanged: (v) => setState(() => takeaway = v),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text(
+                        'Ưu tiên làm trước',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      value: priority,
+                      onChanged: (v) => setState(() => priority = v ?? false),
+                    ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
@@ -235,11 +384,24 @@ class _OptionsSheetState extends State<OptionsSheet> {
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(error!, style: const TextStyle(color: danger)),
+                child: Text(
+                  error!,
+                  style: const TextStyle(color: danger, fontSize: 13),
+                ),
               ),
-            FilledButton(
-              onPressed: save,
-              child: Text('Thêm món · ${money(total)}'),
+            Row(
+              children: [
+                if (!product.weight) ...[
+                  Counter(count, (v) => setState(() => count = v), max: 999),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: FilledButton(
+                    onPressed: save,
+                    child: Text('Thêm món · ${money(total)}'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

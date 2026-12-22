@@ -5,11 +5,15 @@ class PosError implements Exception {
   const PosError(
     this.message, {
     this.code,
+    this.deviceCode,
     this.offline = false,
     this.expired = false,
   });
   final String message;
   final String? code;
+
+  /// Mã 6 số để quản lý đối chiếu khi máy này chưa được duyệt.
+  final String? deviceCode;
   final bool offline;
   final bool expired;
   bool get conflict => code == 'VERSION_CONFLICT';

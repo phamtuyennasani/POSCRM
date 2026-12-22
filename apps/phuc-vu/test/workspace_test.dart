@@ -20,7 +20,7 @@ void main() {
         }
         return standard(r);
       });
-      await tap(tester, find.text('Bàn 1'));
+      await tap(tester, find.byKey(const ValueKey('table-t1')));
       await tap(tester, find.text('Gọi món'));
       await tap(tester, find.text('Cà phê sữa'));
       expect(find.text('Xem nháp'), findsOneWidget);
@@ -32,7 +32,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'tuan');
       await tester.enterText(find.byType(TextField).at(1), '1234');
       await tap(tester, find.text('Đăng nhập'));
-      await tap(tester, find.text('Bàn 1'));
+      await tap(tester, find.byKey(const ValueKey('table-t1')));
       await tap(tester, find.textContaining('đang lưu trên máy'));
       expect(find.text('1 × Cà phê sữa'), findsOneWidget);
       expect(find.text('Thêm vào đơn'), findsOneWidget);
@@ -74,7 +74,7 @@ void main() {
       }
       return standard(req);
     }, size: const Size(360, 720));
-    await tap(tester, find.text('Bàn 1'));
+    await tap(tester, find.byKey(const ValueKey('table-t1')));
     expect(find.byType(FloorView), findsNothing);
     await tap(tester, find.text('Gọi món'));
     await tester.enterText(find.byType(TextField).last, 'ca phe');
@@ -83,7 +83,7 @@ void main() {
     await tap(tester, find.text('Xem nháp'));
     expect(items, isEmpty);
     await tap(tester, find.text('Thêm vào đơn'));
-    expect(find.text('Chưa gửi'), findsOneWidget);
+    expect(find.text('Chưa gửi bếp'), findsOneWidget);
     expect(sends, 0);
     await tap(tester, find.text('Gửi bếp · 1'));
     await tap(tester, find.widgetWithText(FilledButton, 'Gửi bếp'));
@@ -106,9 +106,9 @@ void main() {
       }
       return standard(req);
     }, size: const Size(1024, 768));
-    await tap(tester, find.text('Bàn của tôi'));
+    await tap(tester, find.textContaining('Bàn của tôi ·'));
     expect(find.text('Bàn 2'), findsNothing);
-    await tap(tester, find.text('Bàn 1'));
+    await tap(tester, find.byKey(const ValueKey('table-t1')));
     expect(find.byType(FloorView), findsOneWidget);
     expect(find.text('95.000đ'), findsOneWidget);
     expect(find.textContaining('Cọc 50.000đ'), findsOneWidget);
@@ -128,7 +128,7 @@ void main() {
       (req) =>
           req.uri.path == ApiPaths.order('o1') ? reply({}, 401) : standard(req),
     );
-    await tap(tester, find.text('Bàn 1'));
+    await tap(tester, find.byKey(const ValueKey('table-t1')));
     expect(find.text('Đăng nhập Phục vụ'), findsOneWidget);
     expect(find.byType(FloorView), findsNothing);
     await unmount(tester);

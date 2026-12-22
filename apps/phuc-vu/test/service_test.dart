@@ -39,13 +39,13 @@ void main() {
       });
     }, size: const Size(375, 760));
     await tap(tester, find.byTooltip('Thông báo'));
-    await tap(tester, find.text('Bàn QR'));
-    await tap(tester, find.text('1 × Nước cam'));
-    await tap(tester, find.text('Nhận và gửi bếp · 1 dòng'));
+    await tap(tester, find.text('Ra bàn xác nhận'));
+    await tap(tester, find.text('Bỏ').last);
+    await tap(tester, find.text('Xác nhận 1 món, báo bếp'));
     expect(body, isNull);
     expect(find.text('Nhập lý do cho từng món không nhận.'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).last, 'Khách đổi ý');
-    await tap(tester, find.text('Nhận và gửi bếp · 1 dòng'));
+    await tap(tester, find.text('Xác nhận 1 món, báo bếp'));
     expect(body, {
       'op': 'decide',
       'id': 'qr1',
@@ -82,7 +82,7 @@ void main() {
         }
         return standard(r);
       });
-      await tap(tester, find.text('Bàn 1'));
+      await tap(tester, find.byKey(const ValueKey('table-t1')));
       await tap(tester, find.byTooltip('Trả món'));
       expect(
         tester
@@ -96,7 +96,9 @@ void main() {
       expect(
         tester
             .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.add_circle_outline),
+              find.byWidgetPredicate(
+                (w) => w is IconButton && w.tooltip == 'Tăng',
+              ),
             )
             .onPressed,
         isNull,

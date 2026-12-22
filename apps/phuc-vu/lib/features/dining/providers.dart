@@ -179,10 +179,19 @@ final liveProvider = StreamProvider.autoDispose<Connection>(
   ],
 );
 
+class KeepAwake extends Notifier<bool> {
+  @override
+  bool build() => true;
+  void set(bool value) => state = value;
+}
+
+final keepAwakeProvider = NotifierProvider<KeepAwake, bool>(KeepAwake.new);
+
 final awakeProvider = Provider.autoDispose<void>((ref) {
+  final enabled = ref.watch(keepAwakeProvider);
   if (!ref.watch(eventsEnabledProvider)) return;
   // Một số máy giới hạn giữ sáng. Không chặn đăng nhập trong trường hợp đó.
-  unawaited(WakelockPlus.enable().catchError((Object _) {}));
+  unawaited(WakelockPlus.toggle(enable: enabled).catchError((Object _) {}));
   ref.onDispose(
     () => unawaited(WakelockPlus.disable().catchError((Object _) {})),
   );

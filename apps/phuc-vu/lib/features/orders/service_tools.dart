@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import '../../core/network/json.dart';
 import '../dining/actions.dart';
 import '../dining/dining_repository.dart';
@@ -11,6 +12,7 @@ import '../menu/catalog.dart';
 import '../menu/draft.dart';
 import '../menu/options_sheet.dart';
 import 'order.dart';
+import 'payment_page.dart';
 
 class PaymentButton extends ConsumerWidget {
   const PaymentButton(this.ticket, {super.key, required this.enabled});
@@ -18,80 +20,16 @@ class PaymentButton extends ConsumerWidget {
   final bool enabled;
 
   Future<void> _request(BuildContext context, WidgetRef ref) async {
-    final t = ticket;
-    var method = t.methods.first, invoice = false;
-    final send = await showModalBottomSheet<bool>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Gọi thanh toán · ${t.title}',
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                if (t.deposit > 0)
-                  Text(
-                    'Đã cọc ${money(t.deposit)}',
-                    style: const TextStyle(color: quiet),
-                  ),
-                Text(
-                  'Còn phải trả ${money(t.amountDue)}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: pine,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                RadioGroup<String>(
-                  groupValue: method,
-                  onChanged: (value) {
-                    if (value != null) update(() => method = value);
-                  },
-                  child: Column(
-                    children: [
-                      for (final m in t.methods)
-                        RadioListTile<String>(
-                          value: m,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(methodName[m]!),
-                        ),
-                    ],
-                  ),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: invoice,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Khách cần hóa đơn công ty'),
-                  onChanged: (v) => update(() => invoice = v ?? false),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Gửi cho thu ngân'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final choice = await Navigator.push<PaymentChoice>(
+      context,
+      MaterialPageRoute(builder: (_) => PaymentPage(ticket)),
     );
-    if (send != true || !context.mounted) return;
+    if (choice == null || !context.mounted) return;
     await perform(
       context,
       ref,
-      (repo) => repo.callPayment(t, method, invoice),
-      orderId: t.id,
+      (repo) => repo.callPayment(choice.ticket, choice.method, choice.invoice),
+      orderId: ticket.id,
       success: 'Đã gửi yêu cầu cho thu ngân.',
     );
   }
@@ -204,7 +142,7 @@ Future<void> replaceSoldOut(
     final menu = await ref.refresh(menuProvider.future);
     if (!context.mounted) return;
     var query = '';
-    final product = await showModalBottomSheet<Product>(
+    final product = await showServiceSheet<Product>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -266,7 +204,7 @@ Future<void> replaceSoldOut(
       ),
     );
     if (product == null || !context.mounted) return;
-    final picked = await showModalBottomSheet<PickedItem>(
+    final picked = await showServiceSheet<PickedItem>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

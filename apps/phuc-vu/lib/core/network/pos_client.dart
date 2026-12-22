@@ -31,6 +31,7 @@ class PosClient {
     Json? approval,
     Map<String, dynamic>? query,
     String? key,
+    String? device,
     CancelToken? cancel,
   }) async {
     final response = await _send<Object?>(
@@ -42,6 +43,7 @@ class PosClient {
       approval: approval,
       query: query,
       key: key,
+      device: device,
       cancel: cancel,
     );
     try {
@@ -53,6 +55,10 @@ class PosClient {
           throw PosError(
             problem.text('message', 'Yêu cầu chưa thành công.'),
             code: problem.text('code'),
+            deviceCode: switch (problem['details']) {
+              {'deviceCode': final String code} => code,
+              _ => null,
+            },
             offline: response.statusCode! >= 500,
           );
         }
@@ -63,7 +69,9 @@ class PosClient {
       }
       return result;
     } on FormatException {
-      throw const PosError('Địa chỉ này không trả về dữ liệu PosCRM.');
+      throw const PosError(
+        'Máy chủ quán đang bảo trì hoặc trả sai dữ liệu. Thử lại sau.',
+      );
     }
   }
 
@@ -76,6 +84,7 @@ class PosClient {
     Json? approval,
     Map<String, dynamic>? query,
     String? key,
+    String? device,
     CancelToken? cancel,
     bool stream = false,
   }) async {
@@ -103,6 +112,7 @@ class PosClient {
             if (session != null) 'Authorization': 'Bearer ${session.token}',
             if (approval != null) 'X-Approval': jsonEncode(approval),
             'Idempotency-Key': ?key,
+            'X-Device-Key': ?device,
           },
         ),
       );
@@ -118,7 +128,7 @@ class PosClient {
       if (res.statusCode == null ||
           (res.statusCode! >= 300 && res.statusCode! < 400)) {
         throw const PosError(
-          'Máy chủ chuyển hướng. Hãy kiểm tra địa chỉ kết nối.',
+          'Chưa kết nối được máy chủ quán. Báo quản lý kiểm tra bản cài.',
         );
       }
       return res;
@@ -127,7 +137,7 @@ class PosClient {
         throw const PosError('Đã dừng yêu cầu.', code: 'CANCELLED');
       }
       throw const PosError(
-        'Mất kết nối với máy chủ. Kiểm tra Wi-Fi tại quán.',
+        'Chưa kết nối được máy chủ quán. Kiểm tra mạng rồi thử lại.',
         offline: true,
       );
     }
@@ -147,7 +157,7 @@ class PosClient {
         )) {
       throw const PosError('Chưa nhận được sự kiện từ máy chủ.', offline: true);
     }
-    // Máy chủ phát nhịp mỗi 15 giây. Kết nối Wi-Fi treo có thể không báo đóng socket.
+    // Máy chủ phát nhịp mỗi 15 giây. Mạng treo có thể không báo đóng socket.
     final lines = response.data!.stream
         .timeout(const Duration(seconds: 45))
         .cast<List<int>>()

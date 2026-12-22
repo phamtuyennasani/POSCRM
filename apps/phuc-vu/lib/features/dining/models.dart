@@ -29,10 +29,12 @@ class OpenOrder {
       amount = row.integer('amountDue'),
       provisional = row['provisional'] == true,
       tables = row.ids('tableIds'),
+      opened = DateTime.tryParse(row.text('openedAt'))?.toLocal(),
       mine = row['mine'] == true;
   final String id, code;
   final int guests, drafts, amount;
   final bool provisional, mine;
+  final DateTime? opened;
   final List<String> tables;
 }
 

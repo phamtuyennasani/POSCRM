@@ -1,6 +1,6 @@
 # PosCRM Phục vụ
 
-Ứng dụng Flutter cho nhân viên phục vụ dùng điện thoại hoặc máy tính bảng trong mạng của quán. Bản 0.3.0 dùng chung đơn, chi nhánh, thực đơn, bảng giá, bếp và máy in với POS. Nhân viên đăng nhập bằng tài khoản **Phục vụ**. Việc thu tiền thực hiện tại quầy.
+Ứng dụng Flutter cho nhân viên phục vụ dùng điện thoại hoặc máy tính bảng, qua wifi của quán hay 4G đều được. Bản 0.3.0 dùng chung đơn, chi nhánh, thực đơn, bảng giá, bếp và máy in với POS. Nhân viên đăng nhập bằng tài khoản **Phục vụ**. Việc thu tiền thực hiện tại quầy.
 
 ## Bắt đầu với mã nguồn
 
@@ -32,10 +32,21 @@ Dùng macOS và Xcode. Mở `ios/Runner.xcworkspace`, chọn đội ký cho Runn
 
 ## Kết nối với quán
 
-1. Chạy PosCRM có API trong cùng phiên bản mã nguồn. Trên máy thật, điện thoại phải kết nối được với máy chủ qua Wi-Fi nội bộ. Tiến trình chỉ nghe trên `127.0.0.1` phục vụ riêng máy đó. Cấu hình máy chủ nghe trên địa chỉ LAN thích hợp nếu cần thử điện thoại.
-2. Mở **Máy chủ tại quán**, nhập địa chỉ gốc, ví dụ `http://192.168.1.10:3000` và kiểm tra kết nối. `10.0.2.2:3000` là giá trị mặc định cho máy ảo Android. Có thể đặt sẵn địa chỉ bằng `flutter run --dart-define=POS_URL=https://pos.quan.local`. Địa chỉ đã lưu trên máy được ưu tiên.
-3. Ưu tiên HTTPS với chứng chỉ được thiết bị tin cậy. Ứng dụng chỉ chấp nhận HTTP với địa chỉ nội bộ mà [serverAddress](lib/core/session.dart) cho phép. HTTP truyền nội dung chưa mã hóa nên chỉ dùng trong mạng thử nghiệm tin cậy.
-4. Nhập tên đăng nhập cùng PIN hoặc mật khẩu. Máy chủ chọn chi nhánh theo tài khoản. Kiểm tra tên chi nhánh trước khi gọi món. Đăng xuất trước khi giao điện thoại cho người khác.
+Nhân viên chỉ nhập **tên đăng nhập và PIN**. Tài khoản thuộc chi nhánh nào thì vào chi nhánh đó. Ứng dụng không có ô nhập địa chỉ máy chủ.
+
+1. **Địa chỉ quán gắn sẵn lúc đóng gói.** Mỗi quán một bản cài với tên miền của quán đó. Bản phát hành thiếu `POS_URL` thì màn đăng nhập báo chưa gắn máy chủ của quán.
+
+   ```sh
+   flutter build apk --release --dart-define=POS_URL=https://tenquan.vn
+   ```
+
+   ```sh
+   flutter build ipa --release --dart-define=POS_URL=https://tenquan.vn
+   ```
+
+2. **Khi lập trình**, bản debug mặc định dùng `http://10.0.2.2:3000`, là máy chủ trên chính máy tính nhìn từ máy ảo Android. Trình giả lập iPhone cần `flutter run --dart-define=POS_URL=http://127.0.0.1:3000`. Điện thoại thật trong mạng nội bộ cần `POS_URL=http://<địa chỉ máy tính>:3000`. HTTP chỉ được chấp nhận với địa chỉ nội bộ, xem [serverAddress](lib/core/session.dart).
+3. **Máy mới phải được duyệt một lần** khi quán chạy trên VPS. Ứng dụng hiện mã 6 số và chờ. Quản lý mở **Điều hành ca → Duyệt máy** trên màn thu ngân, đối chiếu mã rồi bấm **Duyệt**. Ứng dụng tự mở lại ô PIN.
+4. **Mất kết nối** thì màn đăng nhập báo "Chưa kết nối được máy chủ quán" kèm nút **Thử lại**. Phiên và địa chỉ lưu từ bản cũ trỏ tới máy chủ khác sẽ tự bị bỏ.
 
 ## Quy trình phục vụ
 
@@ -44,14 +55,20 @@ Dùng macOS và Xcode. Mở `ios/Runner.xcworkspace`, chọn đội ký cho Runn
 - **Xem nháp** mở giỏ cục bộ. **Thêm vào đơn** lưu các dòng chưa gửi lên POS. Có thể sửa số lượng, ghi chú hoặc bỏ món ở bước này. **Gửi bếp** hiển thị danh sách tất cả dòng chưa gửi của đơn để nhân viên xác nhận.
 - **Thông báo** chia nhóm khách gọi, món chờ mang ra và món hết. Lượt gọi món QR cho phép giữ từng món, nhập lý do cho dòng từ chối, rồi chuyển bếp các dòng đã giữ. Lượt khách gọi tính tiền qua QR cần báo thu ngân trước khi đánh dấu đã hỗ trợ.
 - **Đã mang ra** cho phép ghi nhận từng phần. **Trả món** áp dụng cho số lượng đã mang của món thông thường, cần chọn nhập kho hoặc ghi hao hụt. Món chờ cân phải được nhập cân thực tế ở POS hoặc bếp.
-- **Thao tác bàn** hỗ trợ chuyển đơn sang một hay nhiều bàn trống, ghép thêm bàn trống, gộp nhiều đơn và tách nguyên dòng món sang hóa đơn khác. Máy chủ kiểm tra quyền, phiên bản, tiền cọc và tình trạng bàn.
+- **Thao tác bàn** hỗ trợ chuyển đơn sang một hay nhiều bàn trống, ghép thêm bàn trống, gộp nhiều đơn và tách món sang hóa đơn khác. Món thường chọn số lượng; combo, món theo cân và dịch vụ tách nguyên dòng. Máy chủ kiểm tra quyền, phiên bản, tiền cọc và tình trạng bàn.
 - **In tạm tính** có hiệu lực sau khi đã xử lý các món nháp. Tổng, tiền đã trả, tiền cọc và số còn phải trả lấy từ POS. Tạm tính không xác nhận thu tiền.
 
-- **Khách đặt bàn** hiển thị giờ đến, số khách, tiền cọc, ghi chú và món đặt trước trong chi nhánh. Với phiếu chưa xếp bàn, chọn một bàn trống rồi nhấn **Nhận bàn**. Nếu bàn đã xếp đang bận, nhờ quầy đổi bàn. Món đặt trước vào đơn nháp. Chọn **Khách muốn chọn lại món** để giữ danh sách cũ trong ghi chú và chọn món mới. POS tự tính cọc khi thanh toán.
-- **Ghi chú bàn** nằm cạnh biểu tượng máy in. Khi bếp báo hết, chọn **Đổi món** trên dòng chưa làm xong, chưa mang ra. Món đã gửi bếp cần người có quyền duyệt xác nhận. Thao tác thay cả dòng. Nếu món mới không hợp lệ, máy chủ giữ nguyên dòng cũ. Nếu thành công, kiểm tra món mới trong nháp rồi gửi bếp.
+- **Khách đặt bàn** nằm trong menu lọc của màn Bàn, hiển thị giờ đến, số khách, tiền cọc, ghi chú và món đặt trước trong chi nhánh. Với phiếu chưa xếp bàn, chọn một bàn trống rồi nhấn **Khách đã tới · nhận bàn**. Nếu bàn đã xếp đang bận, nhờ quầy đổi bàn. Món đặt trước vào đơn nháp. Chọn **Khách muốn chọn lại món** để giữ danh sách cũ trong ghi chú và chọn món mới. POS tự tính cọc khi thanh toán.
+- **Ghi chú bàn** mở khi chạm vào thẻ ghi chú hoặc menu dấu ba chấm của đơn. Khi bếp báo hết, chọn **Đổi món** trên dòng chưa làm xong, chưa mang ra. Món đã gửi bếp cần người có quyền duyệt xác nhận. Thao tác thay cả dòng. Nếu món mới không hợp lệ, máy chủ giữ nguyên dòng cũ. Nếu thành công, kiểm tra món mới trong nháp rồi gửi bếp.
 - **Gọi thanh toán** hiện khi đơn tại bàn đã chốt món và nhập đủ cân. Chọn hình thức khách muốn trả và nhu cầu hóa đơn công ty. Người gửi chỉ hủy được lúc quầy chưa nhận. Khi mở thanh toán, thu ngân kiểm tra phương thức, thông tin công ty và số tiền thực nhận. Gọi thanh toán không tạo khoản thu.
-- **Thông báo** có thêm nhóm thanh toán. Chuông đếm mục chưa đọc, tách theo máy chủ, nhân viên và chi nhánh trên từng thiết bị. Mở chuông để đánh dấu các mục hiện có. Trên tablet, thanh bên luôn có lịch đặt, chuông và tài khoản. Chọn **Gọi món** để đặt thực đơn bên trái đơn hiện tại.
-- **Tài khoản** chứa nút đăng xuất. Khi máy chủ bật chấm công, chọn **Chấm công QR**, quét mã tại quán, nhập PIN, chọn ca và chụp ảnh. Thiết bị mới cần được duyệt trước lần chấm đầu.
+- **Thông báo** gồm cả phản hồi thanh toán. Chuông đếm mục chưa đọc, tách theo máy chủ, nhân viên và chi nhánh trên từng thiết bị. Mở chuông để đánh dấu các mục hiện có. Trên tablet, thanh bên luôn có Bàn, Thông báo và Tài khoản. Chọn **Gọi món** để đặt thực đơn bên trái đơn hiện tại.
+- **Tài khoản** chứa công tắc giữ màn hình sáng và nút đăng xuất. Khi máy chủ bật chấm công, chọn **Chấm công QR**, quét mã tại quán, nhập PIN, chọn ca và chụp ảnh. Thiết bị mới cần được duyệt trước lần chấm đầu.
+
+### Đối chiếu giao diện Figma
+
+Giao diện Phục vụ theo [trang thiết kế điện thoại và tablet](https://www.figma.com/design/fOf6eJVZVWxO1b30PQvDJk/PosCRM?node-id=12-377), dùng font Be Vietnam Pro và icon SVG lưu trong `assets/`. Điện thoại dùng thanh điều hướng đáy; từ 820 điểm ảnh logic dùng thanh bên và đơn ở cột phải. Hộp chọn món hiện từ đáy trên điện thoại và ở giữa trên tablet.
+
+Chạy `POS_DESIGN_CAPTURE=1 flutter test --no-pub test/design_test.dart --concurrency=1` để kiểm tra thao tác và xuất ảnh vào `build/design-review/`. Bộ dữ liệu giả lập bao gồm bàn, gọi món QR, chọn cỡ, mở bàn, đăng nhập PIN, cỡ 320×640 với chữ tăng 30% và tablet 1180×820. Ảnh kiểm tra được tạo cục bộ, không dùng làm giao diện trong app.
 
 ### Tương thích máy chủ và phân quyền
 

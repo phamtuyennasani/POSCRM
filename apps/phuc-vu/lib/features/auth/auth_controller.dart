@@ -35,17 +35,23 @@ final authProvider = AsyncNotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
 
+final loginDeskProvider = FutureProvider.autoDispose<LoginDesk>(
+  (ref) => ref.watch(authRepositoryProvider).desk(),
+);
+
 class AuthState {
   const AuthState({
-    this.server = defaultServer,
     this.session,
     this.message,
+    this.deviceCode,
     this.busy = false,
     this.retry = false,
   });
-  final String server;
   final Session? session;
   final String? message;
+
+  /// Có giá trị khi máy này đang chờ quản lý duyệt.
+  final String? deviceCode;
   final bool busy, retry;
 }
 
@@ -56,15 +62,12 @@ class AuthController extends AsyncNotifier<AuthState> {
   Future<AuthState> build() async {
     ref.onDispose(() => _expiry?.cancel());
     final repo = ref.watch(authRepositoryProvider);
-    var server = defaultServer;
     try {
-      server = await repo.address();
       final session = await repo.restore();
       if (session != null && ref.mounted) return _signedIn(session);
-      return AuthState(server: server);
+      return const AuthState();
     } catch (e) {
       return AuthState(
-        server: server,
         message: userMessage(e),
         retry: e is PosError && e.offline,
       );
@@ -77,20 +80,31 @@ class AuthController extends AsyncNotifier<AuthState> {
       session.expires.difference(DateTime.now()),
       () => expire(session),
     );
-    return AuthState(server: session.server.origin, session: session);
+    return AuthState(session: session);
   }
 
-  Future<void> login(String address, String user, String secret) async {
+  /// Quản lý đã duyệt máy, hoặc nhân viên muốn quay lại nhập tài khoản khác.
+  void leaveWaiting({bool approved = false}) => state = AsyncData(
+    AuthState(message: approved ? 'Máy đã được duyệt. Nhập PIN để vào.' : null),
+  );
+
+  Future<void> login(String user, String secret, {LoginUser? account}) async {
     if (state.value?.busy ?? true) return;
-    state = AsyncData(AuthState(server: address, busy: true));
+    state = const AsyncData(AuthState(busy: true));
     try {
       final session = await ref
           .read(authRepositoryProvider)
-          .login(address, user, secret);
+          .login(user, secret, account: account);
       if (ref.mounted) state = AsyncData(_signedIn(session));
     } catch (e) {
       if (ref.mounted) {
-        state = AsyncData(AuthState(server: address, message: userMessage(e)));
+        final code = e is PosError ? e.deviceCode : null;
+        state = AsyncData(
+          AuthState(
+            message: code == null ? userMessage(e) : null,
+            deviceCode: code,
+          ),
+        );
       }
     }
   }
@@ -108,8 +122,7 @@ class AuthController extends AsyncNotifier<AuthState> {
 
   Future<void> _end(Session session, {required bool expired}) async {
     _expiry?.cancel();
-    final server = session.server.origin;
-    state = AsyncData(AuthState(server: server, busy: true));
+    state = const AsyncData(AuthState(busy: true));
     String? notice = expired
         ? 'Phiên đã kết thúc. Vui lòng đăng nhập lại.'
         : null;
@@ -126,7 +139,7 @@ class AuthController extends AsyncNotifier<AuthState> {
           : 'Không xóa được phiên trên thiết bị.';
     }
     if (ref.mounted) {
-      state = AsyncData(AuthState(server: server, message: notice));
+      state = AsyncData(AuthState(message: notice));
     }
   }
 }

@@ -2,162 +2,346 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import '../../core/network/json.dart';
 import 'actions.dart';
 import 'guest_request.dart';
+import 'inbox.dart';
 import 'models.dart';
 import 'providers.dart';
 
-class NoticesSheet extends ConsumerWidget {
-  const NoticesSheet({super.key});
-  Future<void> _review(
-    BuildContext context,
-    WidgetRef ref,
-    GuestRequest r,
-  ) async {
-    final reasons = await showModalBottomSheet<List<String?>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _ReviewSheet(r),
-    );
-    if (reasons == null || !context.mounted) return;
-    String? status;
-    final ok = await perform(context, ref, (repo) async {
-      status = await repo.resolve(r, reasons);
-    }, orderId: r.orderId);
-    if (!context.mounted) return;
-    ref.invalidate(requestsProvider);
-    if (ok) {
-      final result = switch (status) {
-        'ACCEPTED' => 'Đã nhận món và chuyển bếp.',
-        'REJECTED' => 'Đã ghi nhận lý do từ chối.',
-        'HANDLED' => 'Đã xử lý yêu cầu.',
-        'EXPIRED' => 'Lượt gọi đã hết hạn.',
-        _ => 'Trạng thái đã đổi. Kiểm tra lại danh sách.',
-      };
-      Navigator.pop(context);
-      tell(context, '${r.place} · $result');
-    }
+Future<bool> reviewGuestRequest(
+  BuildContext context,
+  WidgetRef ref,
+  GuestRequest request,
+) async {
+  final reasons = await showServiceSheet<List<String?>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _ReviewSheet(request),
+  );
+  if (reasons == null || !context.mounted) return false;
+  String? status;
+  final ok = await perform(context, ref, (repo) async {
+    status = await repo.resolve(request, reasons);
+  }, orderId: request.orderId);
+  if (!context.mounted) return false;
+  ref.invalidate(requestsProvider);
+  if (ok) {
+    final result = switch (status) {
+      'ACCEPTED' => 'Đã nhận món và chuyển bếp.',
+      'REJECTED' => 'Đã ghi nhận lý do từ chối.',
+      'HANDLED' => 'Đã xử lý yêu cầu.',
+      'EXPIRED' => 'Lượt gọi đã hết hạn.',
+      _ => 'Trạng thái đã đổi. Kiểm tra lại danh sách.',
+    };
+    tell(context, '${request.place} · $result');
   }
+  return ok;
+}
 
+class NoticesSheet extends ConsumerStatefulWidget {
+  const NoticesSheet({super.key, this.embedded = false, this.onPick});
+  final bool embedded;
+  final ValueChanged<String>? onPick;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NoticesSheet> createState() => _NoticesState();
+}
+
+class _NoticesState extends ConsumerState<NoticesSheet> {
+  String filter = 'Tất cả';
+  @override
+  Widget build(BuildContext context) {
     final feed = ref.watch(noticesProvider);
     final requests = ref.watch(requestsProvider);
     final rows = feed.value ?? const <ServiceNotice>[];
     final guest = requests.value ?? const <GuestRequest>[];
     final busy = ref.watch(writingProvider);
-    final groups = <String, List<ServiceNotice>>{
-      'Món chờ mang ra': rows.where((n) => n.status == 'waiting').toList(),
-      'Món hết': rows.where((n) => n.status == 'soldout').toList(),
-      'Thanh toán': rows.where((n) => n.payment).toList(),
-      'Trong ngày': rows.where((n) => !n.waiting && !n.payment).toList(),
-    };
     void refresh() {
       ref.invalidate(noticesProvider);
       ref.invalidate(requestsProvider);
     }
 
-    Widget section(String label, int count) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-      child: Text(
-        '$label · $count',
-        style: const TextStyle(
-          fontWeight: FontWeight.w700,
+    void pick(String id) {
+      if (widget.onPick != null) {
+        widget.onPick!(id);
+      } else {
+        Navigator.pop(context, id);
+      }
+    }
+
+    Future<void> review(GuestRequest r) async {
+      final pageContext = context;
+      final ok = await reviewGuestRequest(pageContext, ref, r);
+      if (ok && pageContext.mounted && !widget.embedded) {
+        Navigator.pop(pageContext);
+      }
+    }
+
+    final messages = rows
+        .where(
+          (n) => switch (filter) {
+            'Món xong' => n.status == 'waiting',
+            'Món hết' => n.status == 'soldout',
+            'Khách gọi' => false,
+            _ => true,
+          },
+        )
+        .toList();
+    final showGuests = filter == 'Tất cả' || filter == 'Khách gọi';
+    final content = Column(
+      children: [
+        Container(
           color: pine,
-          fontSize: 16,
-        ),
-      ),
-    );
-    return PopScope(
-      canPop: !busy,
-      child: SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: 0.8,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: Column(
             children: [
-              ListTile(
-                title: const Text(
-                  'Thông báo',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20),
-                ),
-                trailing: IconButton(
-                  tooltip: 'Làm mới thông báo',
-                  onPressed: busy ? null : refresh,
-                  icon: const Icon(Icons.refresh),
-                ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Thông báo',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Làm mới thông báo',
+                    onPressed: busy ? null : refresh,
+                    icon: const Icon(
+                      Icons.refresh,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => ref
+                              .read(seenProvider.notifier)
+                              .mark(inboxIds(rows, guest)),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white.withValues(alpha: .12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Đọc hết'),
+                  ),
+                ],
               ),
-              if (feed.isLoading || requests.isLoading || busy)
-                const LinearProgressIndicator(minHeight: 2)
-              else
-                const Divider(),
-              Expanded(
-                child: ListView(
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: 7,
                   children: [
-                    if (feed.hasError || requests.hasError)
-                      ListTile(
-                        tileColor: peach,
-                        title: const Text('Chưa tải đủ thông báo.'),
-                        trailing: TextButton(
-                          onPressed: refresh,
-                          child: const Text('Tải lại'),
-                        ),
+                    for (final label in [
+                      'Tất cả',
+                      'Khách gọi',
+                      'Món xong',
+                      'Món hết',
+                    ])
+                      ServiceChip(
+                        label,
+                        selected: filter == label,
+                        dark: true,
+                        onTap: () => setState(() => filter = label),
                       ),
-                    if (guest.isEmpty &&
-                        rows.isEmpty &&
-                        !feed.isLoading &&
-                        !requests.isLoading &&
-                        !feed.hasError &&
-                        !requests.hasError)
-                      const Padding(
-                        padding: EdgeInsets.all(28),
-                        child: Center(child: Text('Chưa có thông báo.')),
-                      ),
-                    if (guest.isNotEmpty) section('Khách gọi', guest.length),
-                    for (final r in guest)
-                      ListTile(
-                        leading: Icon(
-                          r.food
-                              ? Icons.qr_code
-                              : r.kind == 'BILL'
-                              ? Icons.receipt_long_outlined
-                              : Icons.notifications_active_outlined,
-                          color: jade,
-                        ),
-                        title: Text(r.place),
-                        subtitle: Text(r.title),
-                        trailing: Text(timeOf(r.created)),
-                        onTap: busy ? null : () => _review(context, ref, r),
-                      ),
-                    for (final group in groups.entries)
-                      if (group.value.isNotEmpty) ...[
-                        section(group.key, group.value.length),
-                        for (final n in group.value)
-                          ListTile(
-                            leading: Icon(
-                              n.kind == 'SOLD_OUT'
-                                  ? Icons.remove_circle_outline
-                                  : Icons.room_service_outlined,
-                              color: n.waiting ? jade : quiet,
-                            ),
-                            title: Text(n.title),
-                            subtitle: Text(n.body),
-                            trailing: Text(timeOf(n.time)),
-                            onTap: busy || n.orderId == null
-                                ? null
-                                : () => Navigator.pop(context, n.orderId),
-                          ),
-                      ],
                   ],
                 ),
               ),
             ],
           ),
         ),
-      ),
+        if (feed.isLoading || requests.isLoading || busy)
+          const LinearProgressIndicator(minHeight: 2),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              refresh();
+              await Future.wait([
+                ref.read(noticesProvider.future),
+                ref.read(requestsProvider.future),
+              ]);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (feed.hasError || requests.hasError)
+                  AppSurface(
+                    color: peach,
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Chưa tải đủ thông báo.',
+                            style: TextStyle(color: warm),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: refresh,
+                          child: const Text('Tải lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if ((!showGuests || guest.isEmpty) &&
+                    messages.isEmpty &&
+                    !feed.isLoading &&
+                    !requests.isLoading &&
+                    !feed.hasError &&
+                    !requests.hasError)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(
+                      child: Text(
+                        'Chưa có thông báo.',
+                        style: TextStyle(color: quiet),
+                      ),
+                    ),
+                  ),
+                if (showGuests)
+                  for (final r in guest)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 9),
+                      child: _NoticeCard(
+                        title: '${r.place} · ${r.title}',
+                        body: r.food
+                            ? r.lines
+                                  .map((l) => '${l.quantity} ${l.name}')
+                                  .join(', ')
+                            : r.kind == 'BILL'
+                            ? 'Khách yêu cầu tính tiền tại bàn.'
+                            : 'Khách bấm nút gọi nhân viên trên thực đơn QR.',
+                        time: timeOf(r.created),
+                        color: r.food ? violet : gold,
+                        action: r.food ? 'Ra bàn xác nhận' : 'Tôi tới ngay',
+                        onTap: busy ? null : () => review(r),
+                      ),
+                    ),
+                for (final n in messages)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: _NoticeCard(
+                      title: n.title,
+                      body: n.body,
+                      time: timeOf(n.time),
+                      color: n.status == 'soldout'
+                          ? danger
+                          : n.waiting
+                          ? jade
+                          : blue,
+                      action: n.orderId == null ? null : 'Mở đơn',
+                      onTap: busy || n.orderId == null
+                          ? null
+                          : () => pick(n.orderId!),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    return PopScope(
+      canPop: !busy,
+      child: widget.embedded
+          ? content
+          : SizedBox(
+              height: MediaQuery.sizeOf(context).height * .8,
+              child: content,
+            ),
     );
   }
+}
+
+class _NoticeCard extends StatelessWidget {
+  const _NoticeCard({
+    required this.title,
+    required this.body,
+    required this.time,
+    required this.color,
+    this.action,
+    this.onTap,
+  });
+  final String title, body, time;
+  final String? action;
+  final Color color;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => AppSurface(
+    padding: const EdgeInsets.all(12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Icon(Icons.circle, size: 10, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    time,
+                    style: const TextStyle(fontSize: 12, color: quiet),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (body.isNotEmpty)
+                Text(
+                  body,
+                  style: const TextStyle(
+                    color: quiet,
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+              if (action != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: OutlinedButton(
+                    onPressed: onTap,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: jade,
+                      backgroundColor: paleMint,
+                      minimumSize: const Size(40, 40),
+                      side: const BorderSide(color: jade),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                    child: Text(action!),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ReviewSheet extends StatefulWidget {
@@ -171,6 +355,32 @@ class _ReviewSheetState extends State<_ReviewSheet> {
   GuestRequest get request => widget.request;
   late final reasons = List<String?>.filled(request.lines.length, null);
   String? error;
+
+  Widget decision(int index, bool keep) {
+    final selected = (reasons[index] == null) == keep;
+    final color = keep ? jade : danger;
+    return Semantics(
+      selected: selected,
+      child: OutlinedButton(
+        onPressed: () => setState(() {
+          reasons[index] = keep ? null : (reasons[index] ?? '');
+          error = null;
+        }),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          backgroundColor: selected ? color : Colors.white,
+          foregroundColor: selected ? Colors.white : ink,
+          side: BorderSide(color: selected ? color : line),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+          ),
+        ),
+        child: Text(keep ? 'Giữ' : 'Bỏ'),
+      ),
+    );
+  }
+
   void save() {
     try {
       request.decision(reasons);
@@ -195,42 +405,66 @@ class _ReviewSheetState extends State<_ReviewSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                request.place,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              subtitle: Text(request.title),
-              trailing: const CloseButton(),
+            SheetTitle(
+              request.food ? 'Xác nhận món khách gọi' : request.title,
+              subtitle:
+                  '${request.place}${request.created == null ? "" : " · khách quét mã lúc ${timeOf(request.created)}"}',
             ),
             if (request.food) ...[
-              const Text(
-                'Giữ dấu chọn cho các món cần gửi bếp.',
-                style: TextStyle(color: quiet),
+              const AppSurface(
+                color: lavender,
+                borderColor: Color(0xFFD4C0FA),
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Hỏi lại khách từng món. Món giữ lại vào bếp ngay; món bỏ thì khách thấy lý do trên điện thoại.',
+                  style: TextStyle(color: violet, fontSize: 13),
+                ),
               ),
+              const SizedBox(height: 8),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
                     children: [
                       for (final (i, l) in request.lines.indexed) ...[
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(
-                            '${l.quantity}${l.weight ? " kg" : ""} × ${l.name}',
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${qty(l.quantity)}${l.weight ? " kg" : ""} × ${l.name}',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (l.note.isNotEmpty)
+                                      Text(
+                                        l.note,
+                                        style: const TextStyle(
+                                          color: warm,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    Text(
+                                      money(l.price * l.quantity),
+                                      style: const TextStyle(
+                                        color: quiet,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              decision(i, true),
+                              const SizedBox(width: 6),
+                              decision(i, false),
+                            ],
                           ),
-                          subtitle: Text(
-                            [
-                              money(l.price * l.quantity),
-                              if (l.note.isNotEmpty) l.note,
-                            ].join(' · '),
-                          ),
-                          value: reasons[i] == null,
-                          onChanged: (v) => setState(() {
-                            reasons[i] = v == true ? null : '';
-                            error = null;
-                          }),
                         ),
                         if (reasons[i] != null)
                           TextFormField(
@@ -264,7 +498,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                     ? 'Đã hỗ trợ khách'
                     : count == 0
                     ? 'Từ chối toàn bộ'
-                    : 'Nhận và gửi bếp · $count dòng',
+                    : 'Xác nhận $count món, báo bếp',
               ),
             ),
           ],

@@ -113,6 +113,10 @@ Dio fakeDio(Handler handler) =>
     PosClient.createDio()..httpClientAdapter = _Adapter(handler);
 ResponseBody standard(RequestOptions request) => switch (request.uri.path) {
   ApiPaths.me => reply(profile()),
+  ApiPaths.loginUsers => reply({
+    'branch': {'id': 'cn1'},
+    'users': [],
+  }),
   ApiPaths.floor => reply(floorData()),
   ApiPaths.guestDesk => reply({'rows': []}),
   ApiPaths.notices => reply({'notices': []}),
@@ -138,13 +142,16 @@ Future<void> startApp(
   final dio = fakeDio(handler);
   addTearDown(() => dio.close(force: true));
   await tester.pumpWidget(
-    ProviderScope(
-      retry: noRetry,
-      overrides: [
-        dioProvider.overrideWithValue(dio),
-        eventsEnabledProvider.overrideWithValue(false),
-      ],
-      child: const WaiterApp(),
+    RepaintBoundary(
+      key: const ValueKey('app-canvas'),
+      child: ProviderScope(
+        retry: noRetry,
+        overrides: [
+          dioProvider.overrideWithValue(dio),
+          eventsEnabledProvider.overrideWithValue(false),
+        ],
+        child: const WaiterApp(),
+      ),
     ),
   );
   await tester.pumpAndSettle();

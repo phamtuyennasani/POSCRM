@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/network/api_paths.dart';
@@ -6,24 +9,58 @@ import '../../core/network/pos_client.dart';
 import '../../core/session.dart';
 
 const sessionKey = 'poscrm.session';
-const _serverKey = 'poscrm.server';
+const deviceKey = 'poscrm.device';
+
+class LoginUser {
+  LoginUser.fromJson(Json row, this.branchId)
+    : id = row.requireText('id'),
+      name = row.requireText('name'),
+      pin = row.text('loginMethod') == 'PIN',
+      locked = row['locked'] == true;
+  final String id, name, branchId;
+  final bool pin, locked;
+}
+
+/// Màn đăng nhập của máy này. Máy chưa duyệt thì không có tên nhân viên.
+class LoginDesk {
+  const LoginDesk({this.users = const [], this.approved = true});
+  final List<LoginUser> users;
+  final bool approved;
+}
 
 class AuthRepository {
   AuthRepository(this.api, this.storage);
   final PosClient api;
   final FlutterSecureStorage storage;
 
-  Future<String> address() async =>
-      await storage.read(key: _serverKey) ?? defaultServer;
+  /// Khóa riêng của máy, tạo một lần. Quản lý duyệt khóa này thì máy mới dùng được PIN.
+  Future<String> device() async {
+    final saved = await storage.read(key: deviceKey);
+    if (saved != null) return saved;
+    final random = Random.secure();
+    final key = base64Url
+        .encode(List.generate(32, (_) => random.nextInt(256)))
+        .replaceAll('=', '');
+    await storage.write(key: deviceKey, value: key);
+    return key;
+  }
+
   Future<void> clear() => storage.delete(key: sessionKey);
 
-  Future<void> checkServer(String address) async {
-    final server = serverAddress(address);
-    final data = await api.request(ApiPaths.health, server: server);
-    if (data['db'] != 'ok' || data['queue'] is! Json) {
-      throw const PosError('Máy chủ chưa sẵn sàng. Kiểm tra PosCRM và MySQL.');
-    }
-    await storage.write(key: _serverKey, value: server.origin);
+  Future<LoginDesk> desk() async {
+    final data = await api.request(
+      ApiPaths.loginUsers,
+      server: shopServer,
+      device: await device(),
+    );
+    final branch = object(data['branch']).requireText('id');
+    return LoginDesk(
+      approved: data['deviceApproved'] != false,
+      users: [
+        for (final row in data.rows('users'))
+          if (row.text('roleCode') == 'WAITER') LoginUser.fromJson(row, branch),
+      ],
+    );
   }
 
   Session _account(Uri server, Json result, [String? token]) {
@@ -59,8 +96,10 @@ class AuthRepository {
     late final Session saved;
     try {
       saved = Session.restore(data);
+      // Phiên của máy chủ cũ (ví dụ địa chỉ IP trong quán) không dùng được ở máy chủ mới.
       if (!saved.expires.isAfter(DateTime.now()) ||
-          !saved.token.startsWith('app.')) {
+          !saved.token.startsWith('app.') ||
+          saved.server != shopServer) {
         await clear();
         return null;
       }
@@ -80,24 +119,32 @@ class AuthRepository {
     }
   }
 
-  Future<Session> login(String address, String username, String secret) async {
-    final server = serverAddress(address);
-    if (username.trim().isEmpty || secret.isEmpty) {
+  Future<Session> login(
+    String username,
+    String secret, {
+    LoginUser? account,
+  }) async {
+    final server = shopServer;
+    if ((account == null && username.trim().isEmpty) || secret.isEmpty) {
       throw const PosError('Nhập tên đăng nhập và PIN hoặc mật khẩu.');
     }
     final data = await api.request(
       ApiPaths.login,
       server: server,
       method: 'POST',
+      device: await device(),
       body: {
-        'username': username.trim(),
+        if (account == null) 'username': username.trim(),
+        if (account != null) ...{
+          'userId': account.id,
+          'branchId': account.branchId,
+        },
         'secret': secret,
         'deviceName': 'Ứng dụng Phục vụ',
       },
     );
     final next = _account(server, data);
     try {
-      await storage.write(key: _serverKey, value: server.origin);
       await storage.write(key: sessionKey, value: next.encode());
     } catch (_) {
       try {

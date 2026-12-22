@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/display.dart';
+import '../../core/widgets.dart';
 import '../menu/catalog.dart';
 import 'actions.dart';
 import 'dining_repository.dart';
@@ -15,45 +16,58 @@ class Arrivals extends ConsumerStatefulWidget {
   ConsumerState<Arrivals> createState() => _ArrivalsState();
 }
 
-class _ArrivalsState extends ConsumerState<Arrivals> {
-  String query = '';
-  Future<void> _receive(Reservation b, FloorPlan floor) async {
-    final available = floor.tables
-        .where((t) => !t.occupied && (b.tableId.isEmpty || b.tableId == t.id))
-        .toList();
-    String? table = b.tableId.isEmpty || available.isEmpty ? null : b.tableId;
-    bool again = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => AlertDialog(
-          title: Text(b.name),
-          scrollable: true,
-          content: Column(
+Future<String?> receiveReservation(
+  BuildContext context,
+  WidgetRef ref,
+  Reservation b,
+  FloorPlan floor,
+) async {
+  final available = floor.tables
+      .where((t) => !t.occupied && (b.tableId.isEmpty || b.tableId == t.id))
+      .toList();
+  String? table = b.tableId.isEmpty || available.isEmpty ? null : b.tableId;
+  bool again = false;
+  final ok = await showServiceSheet<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            16 + MediaQuery.viewInsetsOf(ctx).bottom,
+          ),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              SheetTitle(
+                'Nhận bàn đặt trước${b.table.isEmpty ? "" : " · ${b.table}"}',
+              ),
+              _BookingDetail('Khách', b.name, strong: true),
+              _BookingDetail(
+                'Giờ',
                 '${DateFormat('dd/MM · HH:mm').format(b.start)} – ${timeOf(b.end)} · ${b.guests} khách',
               ),
-              Text(
+              _BookingDetail(
+                'Tiền cọc',
                 b.deposit == 0 ? 'Chưa cọc' : 'Đã cọc ${money(b.deposit)}',
-                style: const TextStyle(
-                  color: pine,
-                  fontWeight: FontWeight.bold,
-                ),
               ),
-              const SizedBox(height: 12),
+              if (b.note.isNotEmpty)
+                _BookingDetail('Ghi chú', b.note, color: warm),
               if (available.isEmpty)
-                Text(
-                  b.table.isEmpty
-                      ? 'Chưa có bàn trống.'
-                      : '${b.table} chưa trống. Liên hệ thu ngân để đổi bàn.',
-                  style: const TextStyle(color: warm),
-                )
-              else if (b.table.isNotEmpty)
-                Text(b.table, style: Theme.of(ctx).textTheme.titleMedium)
-              else
+                AppSurface(
+                  color: peach,
+                  borderColor: amberLine,
+                  child: Text(
+                    b.table.isEmpty
+                        ? 'Chưa có bàn trống.'
+                        : '${b.table} chưa trống. Liên hệ thu ngân để đổi bàn.',
+                    style: const TextStyle(color: warm),
+                  ),
+                ),
+              if (available.isNotEmpty && b.table.isEmpty)
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -68,18 +82,33 @@ class _ArrivalsState extends ConsumerState<Arrivals> {
                   ],
                   onChanged: (v) => update(() => table = v),
                 ),
-              if (b.note.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(b.note),
-                ),
               if (b.items.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                const Text(
-                  'Món đặt trước',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                AppSurface(
+                  color: paper,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Món đặt trước · vào đơn khi nhận bàn',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final item in b.items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text(
+                            item,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                for (final item in b.items) Text(item),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Khách muốn chọn lại món'),
@@ -91,30 +120,36 @@ class _ArrivalsState extends ConsumerState<Arrivals> {
                   style: const TextStyle(fontSize: 13, color: quiet),
                 ),
               ],
+              const SizedBox(height: 16),
+              const Text(
+                'Chỉ nhận bàn khi khách đã tới. Hỏi lại khách trước khi gửi món đặt trước vào bếp.',
+                style: TextStyle(fontSize: 12, color: quiet),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: table == null
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('Khách đã tới · nhận bàn'),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Quay lại'),
-            ),
-            FilledButton(
-              onPressed: table == null ? null : () => Navigator.pop(ctx, true),
-              child: const Text('Nhận bàn'),
-            ),
-          ],
         ),
       ),
-    );
-    if (ok != true || table == null || !mounted) return;
-    String? order;
-    final success = await perform(context, ref, (repo) async {
-      order = await repo.arrive(b, table!, chooseAgain: again);
-    });
-    if (!mounted) return;
-    ref.invalidate(bookingsProvider);
-    if (success) Navigator.pop(context, order);
-  }
+    ),
+  );
+  if (ok != true || table == null || !context.mounted) return null;
+  String? order;
+  final success = await perform(context, ref, (repo) async {
+    order = await repo.arrive(b, table!, chooseAgain: again);
+  });
+  if (!context.mounted) return null;
+  ref.invalidate(bookingsProvider);
+  return success ? order : null;
+}
+
+class _ArrivalsState extends ConsumerState<Arrivals> {
+  String query = '';
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +272,19 @@ class _ArrivalsState extends ConsumerState<Arrivals> {
                                             floor.value == null ||
                                             list.isLoading
                                         ? null
-                                        : () => _receive(b, floor.value!),
+                                        : () async {
+                                            final order =
+                                                await receiveReservation(
+                                                  context,
+                                                  ref,
+                                                  b,
+                                                  floor.value!,
+                                                );
+                                            if (context.mounted &&
+                                                order != null) {
+                                              Navigator.pop(context, order);
+                                            }
+                                          },
                                   ),
                                   const Divider(),
                                 ],
@@ -253,4 +300,42 @@ class _ArrivalsState extends ConsumerState<Arrivals> {
       ),
     );
   }
+}
+
+class _BookingDetail extends StatelessWidget {
+  const _BookingDetail(
+    this.label,
+    this.value, {
+    this.strong = false,
+    this.color = ink,
+  });
+  final String label, value;
+  final bool strong;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 102,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 14, color: quiet),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 14,
+              color: color,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -10,6 +10,7 @@ class OrderLine {
       subtitle = row.text('subtitle'),
       note = row.text('note'),
       status = row.requireText('status'),
+      sent = DateTime.tryParse(row.text('sentAt'))?.toLocal(),
       quantity = row.number('quantity'),
       served = row.number('servedQty'),
       ready = row.number('readyQty'),
@@ -24,6 +25,7 @@ class OrderLine {
       children = row.rows('children').map(OrderLine.fromJson).toList();
 
   final String id, name, unit, subtitle, note, status, productId;
+  final DateTime? sent;
   final bool soldOut;
   bool get replaceable =>
       (soldOut || children.any((c) => c.soldOut)) &&
@@ -87,6 +89,7 @@ class Ticket {
       guests = row.integer('guestCount'),
       note = row.text('note'),
       staff = row.text('staff'),
+      opened = DateTime.tryParse(row.text('openedAt'))?.toLocal(),
       tables = {
         for (final t in row.rows('tables'))
           t.requireText('id'): t.requireText('name'),
@@ -105,6 +108,7 @@ class Ticket {
       priceLabel = (price?['current'] as Json?)?.text('name');
 
   final String id, code, status, note, staff;
+  final DateTime? opened;
   final List<String> methods;
   final bool dineIn;
   final PaymentCall? call;

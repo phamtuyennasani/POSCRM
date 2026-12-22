@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,7 @@ void main() {
     var revoked = false;
     await startApp(tester, (request) {
       expect(request.headers['X-Client'], 'app');
+      if (request.uri.path == ApiPaths.loginUsers) return standard(request);
       if (request.uri.path == ApiPaths.login) {
         expect(request.method, 'POST');
         expect(request.data['username'], 'tuan');
@@ -52,8 +54,6 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), '1234');
     await tap(tester, find.text('Đăng nhập'));
     expect(find.byKey(const ValueKey(homePath)), findsOneWidget);
-    expect(find.text('Phục vụ · Tuấn'), findsOneWidget);
-    expect(find.text('Chi nhánh Đông'), findsOneWidget);
     expect(find.text('Bàn 2'), findsOneWidget);
     await tap(tester, find.text('Sân'));
     expect(find.text('Bàn 1'), findsOneWidget);
@@ -63,6 +63,8 @@ void main() {
       jsonDecode(saved.encode()),
     );
     await tap(tester, find.byTooltip('Tài khoản'));
+    expect(find.text('Tuấn'), findsOneWidget);
+    expect(find.text('Phục vụ · Chi nhánh Đông'), findsOneWidget);
     expect(find.text('Chấm công QR'), findsNothing);
     await tap(tester, find.text('Đăng xuất'));
     expect(revoked, isTrue);
@@ -82,7 +84,9 @@ void main() {
           return standard(request);
         });
         expect(
-          find.text(valid ? 'Phòng bàn' : 'Đăng nhập Phục vụ'),
+          valid
+              ? find.byKey(const ValueKey(homePath))
+              : find.text('Đăng nhập Phục vụ'),
           findsOneWidget,
         );
         if (!valid) expect(await storage.read(key: sessionKey), isNull);
@@ -103,10 +107,7 @@ void main() {
       ),
       storage,
     );
-    await expectLater(
-      api.login(defaultServer, 'mai', 'sample'),
-      throwsA(isA<PosError>()),
-    );
+    await expectLater(api.login('mai', 'sample'), throwsA(isA<PosError>()));
     expect(await storage.read(key: sessionKey), isNull);
   });
   test('Hết hạn cục bộ thì xóa phiên trước khi gọi máy chủ', () async {
@@ -114,6 +115,107 @@ void main() {
     await storage.write(key: sessionKey, value: old.encode());
     final api = AuthRepository(
       PosClient(fakeDio((r) => fail('Không gọi máy chủ'))),
+      storage,
+    );
+    expect(await api.restore(), isNull);
+    expect(await storage.read(key: sessionKey), isNull);
+  });
+
+  testWidgets('Chỉ hỏi tên và PIN, không có ô địa chỉ máy chủ', (tester) async {
+    await startApp(tester, standard, restore: false);
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('Tên đăng nhập'), findsOneWidget);
+    expect(find.text('Mã PIN hoặc mật khẩu'), findsOneWidget);
+    expect(find.textContaining('192.168'), findsNothing);
+    expect(find.byTooltip('Cài đặt máy chủ'), findsNothing);
+    await unmount(tester);
+  });
+  testWidgets('Máy mới hiện mã, được duyệt thì tự mở lại ô PIN', (
+    tester,
+  ) async {
+    var approved = false;
+    final keys = <Object?>{};
+    await startApp(tester, (request) {
+      if (request.uri.path == ApiPaths.loginUsers) {
+        keys.add(request.headers['X-Device-Key']);
+        return reply({
+          'branch': {'id': 'cn1'},
+          'deviceApproved': approved,
+          'users': [
+            if (approved)
+              {
+                'id': 'nv1',
+                'name': 'Tuấn',
+                'roleCode': 'WAITER',
+                'loginMethod': 'PIN',
+              },
+          ],
+        });
+      }
+      if (request.uri.path == ApiPaths.login) {
+        keys.add(request.headers['X-Device-Key']);
+        if (approved) return reply({...profile(), 'token': saved.token});
+        return reply({
+          'error': {
+            'code': 'DEVICE_PENDING',
+            'message': 'Máy này chưa được duyệt.',
+            'details': {'deviceCode': '482913'},
+          },
+        }, 403);
+      }
+      return standard(request);
+    }, restore: false);
+    await tester.enterText(find.byType(TextField).first, 'tuan');
+    await tester.enterText(find.byType(TextField).at(1), '1234');
+    await tap(tester, find.text('Đăng nhập'));
+    expect(find.text('Chờ quản lý duyệt máy này'), findsOneWidget);
+    expect(find.text('482 913'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('482 913'), findsOneWidget);
+    approved = true;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Máy đã được duyệt. Nhập PIN để vào.'), findsOneWidget);
+    await tap(tester, find.text('Tuấn'));
+    for (final digit in ['1', '2', '3', '4']) {
+      await tap(tester, find.text(digit));
+    }
+    expect(find.byKey(const ValueKey(homePath)), findsOneWidget);
+    expect(keys, {await storage.read(key: deviceKey)});
+    expect(keys.single, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+    await unmount(tester);
+  });
+  testWidgets('Mất kết nối: báo rõ, bấm Thử lại là vào được', (tester) async {
+    var online = false;
+    await startApp(tester, (request) {
+      if (!online) {
+        throw DioException.connectionError(
+          requestOptions: request,
+          reason: 'mất mạng',
+        );
+      }
+      return standard(request);
+    }, restore: false);
+    expect(
+      find.text('Chưa kết nối được máy chủ quán. Kiểm tra mạng rồi thử lại.'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextField), findsNWidgets(2));
+    online = true;
+    await tap(tester, find.text('Thử lại'));
+    expect(find.textContaining('Chưa kết nối được'), findsNothing);
+    await unmount(tester);
+  });
+  test('Phiên của máy chủ cũ trong quán bị bỏ khi quán lên VPS', () async {
+    final old = Session(
+      serverAddress('192.168.1.10:3000'),
+      saved.token,
+      'Tuấn',
+      expiry,
+    );
+    await storage.write(key: sessionKey, value: old.encode());
+    final api = AuthRepository(
+      PosClient(fakeDio((r) => fail('Không gọi máy chủ cũ'))),
       storage,
     );
     expect(await api.restore(), isNull);

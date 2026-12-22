@@ -116,19 +116,17 @@ class MenuCatalog {
 
   List<Product> search(String q, String? category) {
     final words = searchKey(q).split(RegExp(r'\s+'));
-    return products
+    final matched = products
         .where(
           (p) =>
               (category == null || p.category == category) &&
               words.every(p.key.contains),
         )
-        .toList()
-      ..sort(
-        (a, b) => a.available == b.available
-            ? a.name.compareTo(b.name)
-            : a.available
-            ? -1
-            : 1,
-      );
+        .toList();
+    // Giữ thứ tự thực đơn của quán, đưa món không chọn được xuống cuối.
+    return [
+      ...matched.where((p) => p.available),
+      ...matched.where((p) => !p.available),
+    ];
   }
 }

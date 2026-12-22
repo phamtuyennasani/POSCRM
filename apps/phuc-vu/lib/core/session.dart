@@ -1,13 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'network/json.dart';
 
 const homePath = '/phuc-vu';
+
+/// Địa chỉ của quán, gắn sẵn lúc đóng gói: --dart-define=POS_URL=https://ten-mien
 const defaultServer = String.fromEnvironment(
   'POS_URL',
   defaultValue: 'http://10.0.2.2:3000',
 );
+
+Uri get shopServer {
+  if (kReleaseMode && !const bool.hasEnvironment('POS_URL')) {
+    throw const PosError(
+      'Bản cài này chưa gắn máy chủ của quán. Hãy cài lại bản do quán cung cấp.',
+    );
+  }
+  return serverAddress(defaultServer);
+}
 
 Uri serverAddress(String input) {
   final address = input.trim();
@@ -22,7 +35,7 @@ Uri serverAddress(String input) {
       (uri.path.isNotEmpty && uri.path != '/') ||
       uri.port < 1 ||
       uri.port > 65535) {
-    throw const PosError('Nhập địa chỉ máy chủ của quán kèm cổng.');
+    throw const PosError('Địa chỉ máy chủ của quán không hợp lệ.');
   }
   final ip = InternetAddress.tryParse(uri.host);
   final local =

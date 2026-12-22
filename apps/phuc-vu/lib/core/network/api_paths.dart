@@ -2,6 +2,7 @@
 abstract final class ApiPaths {
   static const health = '/api/health';
   static const login = '/api/auth/login';
+  static const loginUsers = '/api/auth/users';
   static const me = '/api/auth/me';
   static const logout = '/api/auth/logout';
   static const events = '/api/events';
