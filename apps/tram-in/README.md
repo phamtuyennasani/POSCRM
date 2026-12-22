@@ -53,7 +53,7 @@ Trang của trạm ở `http://127.0.0.1:17600`.
 
 **In qua Windows.** In xong là Windows bỏ việc khỏi hàng ngay, dấu "đã in" chỉ hiện trong chớp mắt. Trạm nhờ Windows báo từng lần đổi trạng thái để không lỡ dấu này. Việc biến mất mà không có dấu là có người xóa tay trong hàng in, báo "không rõ". Việc kẹt quá lâu thì trạm xóa: chưa tới lượt in thì báo lỗi để in lại hoặc sang máy dự phòng, Windows đã bắt đầu gửi thì cũng "không rõ".
 
-**Nhẹ máy.** Trạm mở suốt ngày trên máy thu ngân, nên lúc chờ phiếu phải gần như không tốn gì. Đo trên Windows 10: dịch vụ và biểu tượng khay mỗi bên dùng khoảng 1,5 MB bộ nhớ, 0 ms CPU trong gần hai phút. Muốn giữ được vậy thì:
+**Nhẹ máy.** Trạm mở suốt ngày trên máy thu ngân, nên lúc chờ phiếu phải gần như không tốn gì. Đo lúc chờ phiếu: dịch vụ dùng 1,5 đến 2,6 MB bộ nhớ, biểu tượng khay khoảng 1,3 MB, cả hai 0 ms CPU. Muốn giữ được vậy thì:
 
 - Dịch vụ chạy một luồng. Việc phải đứng chờ, như gọi bộ in của Windows, đưa vào `spawn_blocking`; làm thẳng trong hàm `async` là các máy in khác chờ theo.
 - Biểu tượng khay không dùng tokio hay reqwest.
