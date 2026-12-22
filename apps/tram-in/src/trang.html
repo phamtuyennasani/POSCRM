@@ -3,133 +3,369 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Trạm in PosCRM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23103a31'/%3E%3Cpath d='M16 8.5 22.7 16 16 23.5 9.3 16Z' fill='%23d4b06a'/%3E%3C/svg%3E" />
 <style>
+  /* Màu, chữ, bo góc lấy đúng theo src/app/globals.css của PosCRM. Đổi ở đó thì đổi cả ở đây. */
+  @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; src: url(/chu/viet-400.woff2) format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB }
+  @font-face { font-family: "Be Vietnam Pro"; font-weight: 400; src: url(/chu/latin-400.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; src: url(/chu/viet-600.woff2) format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB }
+  @font-face { font-family: "Be Vietnam Pro"; font-weight: 600; src: url(/chu/latin-600.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD }
+  :root {
+    --page: #f3f6f5; --ink: #15221f; --muted: #465b55; --subtle: #556861; --ghost: #607068;
+    --line: #dee6e2; --line-2: #d3dfda; --line-soft: #e9eeeb; --sunk: #edf2f0;
+    --brand-950: #103a31; --brand-800: #005342; --brand-700: #006b54; --brand-600: #088064; --brand-200: #a1d8c6; --brand-100: #d4f1e5;
+    --gold: #d4b06a; --danger: #b42318; --danger-100: #f3d3cc; --danger-50: #fdecea; --warn: #805000; --warn-100: #ffedcc;
+    --em: cubic-bezier(.22, 1, .36, 1);
+  }
   * { box-sizing: border-box; margin: 0 }
-  body { font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: #15221f; background: #f3f6f5; padding: 28px 16px 48px }
-  main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px }
-  header { display: flex; align-items: baseline; gap: 10px }
-  h1 { font-size: 22px }
-  h2 { font-size: 16px; margin-bottom: 10px }
-  section { background: #fff; border: 1px solid #dee6e2; border-radius: 16px; padding: 20px }
-  .mo { color: #556861; font-size: 13px }
-  .trang-thai { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 600 }
-  .cham { width: 12px; height: 12px; border-radius: 50%; background: #9aa8a3; flex: none }
-  .tot .cham { background: #0b8a66 }
-  .loi .cham { background: #b42318 }
-  .loi { color: #b42318 }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin-top: 14px }
-  dt { color: #556861 }
-  dd { overflow-wrap: anywhere }
-  label { display: grid; gap: 6px; font-weight: 600; font-size: 14px }
-  input { font: inherit; font-size: 17px; padding: 10px 12px; border: 1px solid #c4d1cb; border-radius: 11px; width: 100% }
-  input:focus-visible, button:focus-visible { outline: 3px solid #a9dfcb; outline-offset: 1px }
-  #ma { text-transform: uppercase; letter-spacing: .12em }
-  form { display: grid; gap: 14px }
-  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 11px; border: 1px solid #c4d1cb; background: #fff; cursor: pointer; justify-self: start }
-  button.chinh { background: #006b54; border-color: #006b54; color: #fff }
-  button:disabled { opacity: .6; cursor: default }
-  .bao { background: #fdecea; color: #b42318; border-radius: 11px; padding: 10px 14px }
-  ul { list-style: none; padding: 0 }
-  li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid #eef2f0 }
-  li:first-child { border-top: 0 }
-  li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
-  pre { font: 12.5px/1.6 Consolas, ui-monospace, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto }
-  summary { cursor: pointer; font-weight: 600 }
   [hidden] { display: none !important }
+  body { font: 14px/20px "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--page); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased }
+  h1, h2, b, th, dd, .ten { font-weight: 600 }
+  h1 { font-size: 28px; line-height: 36px; text-wrap: balance }
+  h1:focus { outline: 0 }
+  h2 { font-size: 16px; line-height: 24px }
+  ul, ol { list-style: none; padding: 0 }
+  a { color: inherit; text-decoration-color: var(--line-2); text-underline-offset: 4px; transition: color 150ms }
+  a:hover { color: var(--brand-700) }
+  :is(a, button, summary):focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; border-radius: 4px }
+  .phu { color: var(--subtle); font-size: 13px; text-wrap: pretty }
+
+  .dau { background: #fff; border-bottom: 1px solid var(--line) }
+  .dau > div, main { max-width: 1128px; margin: 0 auto; padding: 0 24px }
+  .dau > div { display: flex; align-items: center; gap: 12px; height: 64px }
+  .dau p { line-height: 20px }
+  .dau b { display: block; font-size: 16px }
+  .dau #ban { margin-left: auto }
+  .logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--brand-950) }
+
+  main { display: grid; gap: 20px; padding-top: 24px; padding-bottom: 48px }
+  .the { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 6px rgb(18 32 27 / 5%) }
+  .hai:has(> [hidden]) { grid-template-columns: minmax(0, 1fr) !important }
+  .hai { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 20px; align-items: start }
+
+  /* Tình trạng, bên cạnh là khe in với phiếu mới nhất */
+  .chinh { display: grid; grid-template-columns: minmax(0, 1fr) 351px; min-height: 336px; overflow: hidden }
+  .trai { display: flex; flex-direction: column; gap: 32px; padding: 24px }
+  .trai [role="status"] { max-width: 520px }
+  .trai [role="status"] p { margin-top: 8px; color: var(--muted) }
+  .loi h1 { color: var(--danger) }
+  dl { margin-top: auto; max-width: 520px }
+  dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-top: 1px solid var(--line-soft) }
+  dl > div:last-child { padding-bottom: 0 }
+  dt { color: var(--subtle) }
+  dd { overflow-wrap: anywhere }
+
+  form { display: grid; gap: 16px; max-width: 400px }
+  label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; color: #334641 }
+  input { width: 100%; height: 44px; padding: 0 12px; font: 400 15px/20px "Be Vietnam Pro", "Segoe UI", sans-serif; color: var(--ink); background: #fff; border: 1px solid var(--line-2); border-radius: 10px; outline: 0; transition: border-color 150ms }
+  input::placeholder { color: var(--ghost); font-weight: 400 }
+  input:focus { border-color: var(--brand-700); box-shadow: 0 0 0 2px var(--brand-100) }
+  #ma { font-size: 18px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em }
+  .bao { padding: 12px 16px; font-size: 13px; color: var(--danger); background: var(--danger-50); border: 1px solid var(--danger-100); border-radius: 12px }
+  .chinh button { justify-self: start; height: 44px; margin-top: 4px; padding: 0 20px; font: 600 14px/20px "Be Vietnam Pro", "Segoe UI", sans-serif; color: #fff; background: var(--brand-700); border: 0; border-radius: 10px; cursor: pointer; transition: background-color 150ms, transform 150ms }
+  .chinh button:hover { background: var(--brand-800) }
+  .chinh button:active { transform: scale(.98) }
+  .chinh button:disabled { color: var(--ghost); background: var(--line-2); cursor: default; transform: none }
+
+  .may { position: relative; padding: 20px 24px 32px; background: var(--brand-950) }
+  .mat { display: flex; align-items: center; justify-content: space-between; height: 20px; font-size: 13px; color: var(--brand-200) }
+  .den { width: 10px; height: 10px; border-radius: 50%; background: #3d5d55; box-shadow: 0 0 0 3px rgb(255 255 255 / 8%); transition: background-color 150ms }
+  .tot .den { background: #46c08e }
+  .cho .den { background: var(--gold) }
+  .loi .den { background: #ef6a57 }
+  .khe { height: 12px; margin-top: 16px; border-radius: 6px; background: #071f19 }
+  .cua { margin: -6px 0 0; padding: 0 28px 24px; overflow: hidden } /* giấy chỉ hiện từ mép khe trở xuống */
+  .bong { filter: drop-shadow(0 6px 10px rgb(0 0 0 / 28%)) }
+  .bong.ra { animation: ra 420ms var(--em) }
+  @keyframes ra { from { transform: translateY(-100%) } }
+  .giay { padding: 28px 20px 32px; background: #fff; text-align: center; overflow-wrap: anywhere;
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x }
+  .giay:empty { display: none }
+  .giay .ten { font-size: 14px }
+  .giay .so { margin-top: 4px; font-size: 26px; line-height: 32px; font-weight: 600 }
+  .giay hr { margin: 16px 0; border: 0; border-top: 1px dashed #9fb0aa }
+  .giay .hang { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 24px; text-align: left }
+  .giay .hang > :first-child { flex: none }
+  .giay .hang > :last-child { text-align: right }
+  .giay .den-trang { margin-top: 12px; padding: 6px 8px; font-size: 13px; font-weight: 600; color: #fff; background: var(--ink) } /* chữ trắng nền đen như phiếu hủy món */
+  .giay .den-trang + p { margin-top: 8px; font-size: 13px; color: var(--muted) }
+  .giay ol { display: grid; gap: 12px; counter-reset: b; text-align: left }
+  .giay li { display: grid; grid-template-columns: 20px minmax(0, 1fr); counter-increment: b }
+  .giay li::before { content: counter(b); font-weight: 600 }
+
+  .tat :is(dl, .cua), .tat + .hai { opacity: .5 } /* trạm đang tắt: đây là dữ liệu cũ */
+
+  .khoi { padding: 20px 24px 12px }
+  table { width: 100%; margin-top: 8px; border-collapse: collapse; text-align: left }
+  th { padding: 8px 16px 8px 0; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--subtle) }
+  td { padding: 12px 16px 12px 0; vertical-align: top; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere }
+  th:last-child, td:last-child { width: 96px; padding-right: 0 }
+  td:first-child { width: 1px; white-space: nowrap; color: var(--subtle) }
+  td:nth-child(3) { width: 26% }
+  td p { font-size: 13px; color: var(--muted) }
+  .lien { white-space: nowrap }
+  .nhan { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--subtle) }
+  th:last-child { padding-left: 8px }
+  .nhan.loi { color: var(--danger); background: var(--danger-50) }
+  .nhan.ro { color: var(--warn); background: var(--warn-100) }
+  .nhan.dang { color: var(--brand-700); background: var(--brand-100) }
+  .them { width: 100%; height: 44px; font: 600 13px/20px "Be Vietnam Pro", "Segoe UI", sans-serif; color: var(--brand-700); background: none; border: 0; border-top: 1px solid var(--line-soft); cursor: pointer }
+  .them:hover { color: var(--brand-800) }
+  .trong { padding: 12px 0 16px; color: var(--subtle) }
+
+  #ds:not(:empty) { margin-top: 8px }
+  #ds li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere }
+  #ds .phu { grid-column: 2 / -1; grid-row: 2 }
+  #ds li:first-child { border-top: 0 }
+  #ds svg { margin-top: 1px; color: var(--subtle) }
+
+  details { padding: 0 24px }
+  summary { display: flex; align-items: center; gap: 8px; height: 56px; list-style: none; font-size: 16px; font-weight: 600; cursor: pointer }
+  summary::-webkit-details-marker { display: none }
+  summary svg { color: var(--subtle); transition: transform 150ms }
+  [open] > summary svg { transform: rotate(90deg) }
+  pre { max-height: 320px; margin-bottom: 20px; padding: 16px; overflow: auto; font: 12px/20px Consolas, ui-monospace, monospace; white-space: pre-wrap; color: var(--muted); background: var(--page); border-radius: 10px; scrollbar-width: thin }
+
+  @media (max-width: 1080px) { .hai { grid-template-columns: minmax(0, 1fr) } }
+  @media (max-width: 900px) {
+    .chinh { grid-template-columns: minmax(0, 1fr) }
+    .cua { max-width: 360px; margin-inline: auto }
+  }
+  @media (max-width: 560px) {
+    .dau > div, main { padding-inline: 16px }
+    h1 { font-size: 24px; line-height: 32px }
+    .khoi, .trai, .may, details { padding-inline: 16px }
+    thead { position: absolute; clip-path: inset(50%) }
+    tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line-soft) }
+    td, td:nth-child(n) { width: auto; padding: 0; border: 0 }
+    td:nth-child(2) { order: -2 }
+    td:nth-child(4) { order: -1 }
+    td:nth-child(3) { font-size: 13px; text-align: right; color: var(--subtle) }
+    td .nhan { float: right }
+    td .nhan:not(.loi, .ro, .dang) { padding: 0; line-height: 20px }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
 </style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-may-in" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /><rect x="6" y="14" width="12" height="8" rx="1" /></symbol>
+</svg>
+<header class="dau">
+  <div>
+    <span class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="#d4b06a" aria-hidden="true"><path d="M12 2 21 12 12 22 3 12Z" /></svg></span>
+    <p><b>PosCRM</b><span class="phu">Trạm in</span></p>
+    <span class="phu" id="ban"></span>
+  </div>
+</header>
 <main>
-  <header><h1>Trạm in PosCRM</h1><span class="mo" id="ban"></span></header>
-  <section>
-    <div class="trang-thai" id="tt" role="status"><span class="cham"></span><span id="tt-chu">Đang xem trạng thái…</span></div>
-    <p class="mo" id="tt-ly-do" style="margin-top:8px" hidden></p>
-    <dl id="noi" hidden>
-      <dt>Địa chỉ quán</dt><dd id="quan"></dd>
-      <dt>Chi nhánh</dt><dd id="cn"></dd>
-      <dt>Tên trạm</dt><dd id="tram"></dd>
-    </dl>
+  <section class="the chinh" id="chinh">
+    <div class="trai">
+      <div role="status"><h1 id="tt" tabindex="-1">Đang xem trạng thái…</h1><p id="ly-do" hidden></p></div>
+      <form id="f" hidden>
+        <label>Địa chỉ của quán<input id="dc" autocomplete="off" spellcheck="false" placeholder="tenquan.vn" required /></label>
+        <label>Mã ghép<input id="ma" autocomplete="off" spellcheck="false" placeholder="K7PM-4QXT" maxlength="12" required /></label>
+        <p class="bao" id="loi" role="alert" hidden></p>
+        <button id="nut">Ghép trạm</button>
+      </form>
+      <dl id="noi" hidden>
+        <div><dt>Địa chỉ quán</dt><dd><a id="quan" target="_blank" rel="noopener noreferrer"></a></dd></div>
+        <div><dt>Chi nhánh</dt><dd id="cn"></dd></div>
+        <div><dt>Tên trạm</dt><dd id="tram"></dd></div>
+      </dl>
+    </div>
+    <div class="may" id="may-ve">
+      <div class="mat"><span id="mat"></span><span class="den"></span></div>
+      <div class="khe"></div>
+      <div class="cua"><div class="bong" id="bong"><div class="giay" id="giay"></div></div></div>
+    </div>
   </section>
-  <section id="ghep" hidden>
-    <h2>Ghép với quán</h2>
-    <form id="f">
-      <p class="mo">Trên trang Quản lý, mở <b>Khu chế biến, máy in</b>, bấm <b>Thêm trạm in</b> để lấy mã. Mã dùng một lần, hết hạn sau 10 phút.</p>
-      <label>Địa chỉ của quán<input id="dc" autocomplete="off" spellcheck="false" placeholder="tenquan.vn" required /></label>
-      <label>Mã ghép<input id="ma" autocomplete="off" spellcheck="false" placeholder="K7PM-4QXT" maxlength="12" required /></label>
-      <p class="bao" id="loi" role="alert" hidden></p>
-      <button class="chinh" id="nut">Ghép trạm</button>
-    </form>
-  </section>
-  <section id="gan" hidden><h2>Phiếu gần đây</h2><ul id="phieu"></ul></section>
-  <section id="may" hidden><h2>Máy in tìm thấy</h2><ul id="ds"></ul></section>
-  <section>
-    <details><summary>Nhật ký</summary><pre id="nk" style="margin-top:12px"></pre></details>
+  <div class="hai" id="hai" hidden>
+    <section class="the khoi" id="gan">
+      <h2>Phiếu gần đây</h2>
+      <table id="bang"><thead><tr><th>Giờ</th><th>Phiếu</th><th>Máy in</th><th>Kết quả</th></tr></thead><tbody id="phieu"></tbody></table>
+      <button class="them" id="them" type="button" hidden></button>
+      <p class="trong" id="gan-trong">Chưa in phiếu nào</p>
+    </section>
+    <section class="the khoi" id="may">
+      <h2>Máy in tìm thấy</h2>
+      <ul id="ds"></ul>
+      <p class="trong" id="may-trong" role="status"></p>
+    </section>
+  </div>
+  <section class="the">
+    <details><summary><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>Nhật ký</summary><pre id="nk" tabindex="0">Chưa có gì</pre></details>
   </section>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
-  const CHU = {
-    "chua-ghep": ["Chưa ghép với quán", ""],
-    "dang-noi": ["Đang nối với máy chủ…", ""],
-    "dang-noi-tot": ["Đang nối, sẵn sàng in", "tot"],
-    "mat-ket-noi": ["Mất kết nối với máy chủ, đang tự nối lại", "loi"],
-    "da-go": ["Trạm đã bị gỡ trên trang Quản lý. Lấy mã mới để ghép lại.", "loi"],
-  };
-  const PHIEU = { xong: "Đã in", loi: "Lỗi", "dang-in": "Đang in", "khong-ro": "Không rõ" };
-  const gio = (t) => new Date(t).toLocaleTimeString("vi-VN");
-  function dong(ul, items) {
-    ul.replaceChildren(...items.map((parts) => {
-      const li = document.createElement("li");
-      li.append(...parts.map((t, i) => {
-        const e = document.createElement(i ? "span" : "div");
-        if (i) e.className = "mo";
-        e.textContent = t;
-        return e;
-      }));
+  const PHIEU = { xong: ["Đã in", ""], loi: ["Lỗi", "loi"], "dang-in": ["Đang in", "dang"], "khong-ro": ["Không rõ", "ro"] };
+  const VUA_DU = 10; // số phiếu hiện sẵn, còn lại bấm mới hiện
+  let cu = "", dangHoi = false, moHet = false, giayCu = null, vuaTim = false;
+
+  /** Tạo thẻ. Chữ vào thành nút văn bản, không thành HTML: tên phiếu, tên máy in do nơi khác gửi tới. */
+  function the(ten, lop, ...con) {
+    const e = document.createElement(ten);
+    if (lop) e.className = lop;
+    e.append(...con);
+    return e;
+  }
+  function gio(t) {
+    const d = new Date(t), hai = (n) => String(n).padStart(2, "0"), hm = hai(d.getHours()) + ":" + hai(d.getMinutes());
+    return d.toDateString() === new Date().toDateString() ? hm : `${hai(d.getDate())}/${hai(d.getMonth() + 1)} ${hm}`;
+  }
+
+  /** Mã ở cuối tên phiếu ("Hóa đơn DH-000479"), rỗng nếu không có. */
+  const ma = (ten) => ten.match(/[\s·]([A-ZĐ]+-?\d{3,})$/u)?.[1] ?? "";
+  const hong = (phieu) => phieu.s === "loi" || phieu.s === "khong-ro";
+
+  /** Ghép các câu thành một đoạn, mỗi câu đúng một dấu chấm. */
+  const cau = (...c) => c.filter(Boolean).map((x) => x.replace(/\.$/, "") + ".").join(" ");
+
+  /** Dòng tình trạng: [đèn, câu chính, câu phụ] */
+  function tinhTrang(s) {
+    switch (s.state) {
+      case "chua-ghep": return ["cho", "Ghép trạm với quán", "Trạm in nhận phiếu từ PosCRM qua internet rồi in ra máy in ở quán"];
+      case "dang-noi": return ["cho", "Đang nối với máy chủ…", ""];
+      case "dang-noi-tot": return ["tot", "Sẵn sàng in", s.since ? "Đã nối với máy chủ từ " + gio(s.since) : ""];
+      case "mat-ket-noi": return ["loi", "Mất kết nối với máy chủ", cau(s.problem, (s.since ? "Mất từ " + gio(s.since) + ", trạm" : "Trạm") + " đang tự nối lại")];
+      case "da-go": return ["loi", "Trạm không còn ghép với quán", cau(s.problem || "Trạm đã bị gỡ hoặc ghép lại ở máy khác", "Muốn in ở máy này thì lấy mã mới để ghép")];
+      default: return ["", s.state, s.problem];
+    }
+  }
+  function veTinhTrang([den, chinh, phu]) {
+    $("chinh").className = "the chinh " + den;
+    if ($("tt").textContent !== chinh) $("tt").textContent = chinh;
+    if ($("ly-do").textContent !== phu) $("ly-do").textContent = phu;
+    $("ly-do").hidden = !phu;
+  }
+
+  /** Tờ giấy ở khe in: cách lấy mã khi chưa ghép, còn lại là phiếu mới nhất. */
+  function veGiay(phieu, ghep) {
+    const khoa = ghep ? "huong-dan" : phieu ? phieu.k : "trong";
+    const giay = $("giay");
+    $("mat").textContent = ghep ? "Cách lấy mã ghép" : "Phiếu mới nhất";
+    if (ghep) {
+      giay.replaceChildren(
+        the("ol", "",
+          the("li", "", the("span", "", "Mở trang Quản lý, vào ", the("b", "", "Khu chế biến, máy in"))),
+          the("li", "", the("span", "", "Bấm ", the("b", "", "Thêm trạm in"), " để lấy mã")),
+          the("li", "", the("span", "", "Nhập địa chỉ của quán và mã vào trang này"))),
+        the("hr"),
+        the("p", "phu", "Mã dùng một lần, hết hạn sau 10 phút"));
+    } else if (!phieu) {
+      giay.replaceChildren(the("p", "ten", "Chưa in phiếu nào"), the("p", "phu", "Phiếu in ở trạm này sẽ hiện tại đây"));
+    } else {
+      const ten = phieu.n || "Phiếu";
+      const so = ma(ten), dau = ten.slice(0, ten.length - so.length).replace(/[\s·]+$/, "");
+      const hang = (a, b) => the("p", "hang", the("span", "phu", a), the("span", "", b));
+      const [ketQua] = PHIEU[phieu.s] ?? [phieu.s];
+      giay.replaceChildren(
+        the("p", "ten", dau),
+        ...(so ? [the("p", "so", so)] : []),
+        the("hr"),
+        ...(phieu.m ? [hang("Máy in", phieu.m)] : []),
+        hang("Lúc", gio(phieu.t)),
+        ...(hong(phieu) ? [the("p", "den-trang", ketQua), the("p", "", phieu.e ?? "")] : [hang("Kết quả", ketQua)]));
+    }
+    // Vẫn nối nhưng phiếu vừa rồi hỏng: đèn trên máy in đỏ, câu chính vẫn nói về kết nối.
+    $("may-ve").classList.toggle("loi", !ghep && !!phieu && hong(phieu));
+    const bong = $("bong");
+    if (khoa !== giayCu) {
+      bong.classList.remove("ra");
+      void bong.offsetWidth; // cho tờ mới chạy ra từ đầu
+      bong.classList.add("ra");
+      giayCu = khoa;
+    }
+  }
+
+  function vePhieu(ds) {
+    const an = moHet ? [] : ds.slice(VUA_DU);
+    $("phieu").replaceChildren(...ds.slice(0, ds.length - an.length).map((e) => {
+      const [chu, lop] = PHIEU[e.s] ?? [e.s, ""], ten = e.n || "Phiếu", so = ma(ten);
+      return the("tr", "",
+        the("td", "", gio(e.t)),
+        the("td", "", ten.slice(0, ten.length - so.length), the("span", "lien", so), ...(e.e ? [the("p", "", e.e)] : [])),
+        the("td", "", e.m || ""),
+        the("td", "", the("span", "nhan " + lop, chu)));
+    }));
+    const dem = (s, chu) => { const n = an.filter((e) => e.s === s).length; return n ? `, ${n} phiếu ${chu}` : ""; };
+    $("them").hidden = !an.length;
+    $("them").textContent = `Xem ${an.length} phiếu cũ hơn` + dem("loi", "lỗi") + dem("khong-ro", "không rõ");
+    $("bang").hidden = !ds.length;
+    $("gan-trong").hidden = !!ds.length;
+  }
+
+  function veMayIn(s) {
+    const TAT = " · đang tắt";
+    $("ds").replaceChildren(...s.devices.map((d) => {
+      const tat = d.detail.endsWith(TAT);
+      const li = the("li", "", the("p", "ten", d.name), the("p", "phu", tat ? d.detail.slice(0, -TAT.length) : d.detail));
+      li.insertAdjacentHTML("afterbegin", '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-may-in"/></svg>');
+      if (tat) li.append(the("div", "", the("span", "nhan ro", "Đang tắt")));
       return li;
     }));
+    // Trạm chỉ tìm máy in khi quán bảo, bật lại máy là danh sách trống dù vẫn in được. Chưa thấy lần tìm nào thì
+    // ẩn, đừng báo thiếu máy in.
+    vuaTim ||= s.scanning;
+    $("may-trong").hidden = !!s.devices.length;
+    $("may-trong").textContent = s.scanning ? "Đang tìm máy in…" : "Chưa tìm thấy máy in nào. Bật máy in, cắm dây rồi bấm Tìm máy in ở trang Quản lý.";
+    $("may").hidden = !s.devices.length && !vuaTim;
   }
-  async function xem() {
-    let s;
-    try {
-      s = await (await fetch("/api/trang-thai")).json();
-    } catch {
-      $("tt").className = "trang-thai loi";
-      $("tt-chu").textContent = "Trạm in đang không chạy trên máy này";
-      return;
-    }
-    const [chu, lop] = CHU[s.state] ?? [s.state, ""];
-    $("tt").className = "trang-thai " + lop;
-    $("tt-chu").textContent = chu;
-    $("tt-ly-do").hidden = !(s.problem && s.state === "mat-ket-noi");
-    $("tt-ly-do").textContent = s.problem;
+
+  function ve(s) {
+    const ghep = s.state === "chua-ghep" || s.state === "da-go";
+    veTinhTrang(tinhTrang(s));
     $("ban").textContent = "Bản " + s.version;
-    const ghep = s.state !== "chua-ghep";
-    $("noi").hidden = !ghep;
-    $("quan").textContent = s.server; $("cn").textContent = s.branch; $("tram").textContent = s.agent;
-    $("ghep").hidden = ghep && s.state !== "da-go";
-    if (!$("dc").value && s.server) $("dc").value = s.server.replace(/^https:\/\//, "");
-    $("gan").hidden = !s.recent.length;
-    dong($("phieu"), s.recent.map((e) => [(e.n || "Phiếu") + (e.e ? " · " + e.e : ""), e.m || "", PHIEU[e.s] ?? e.s, gio(e.t)]));
-    $("may").hidden = !s.devices.length;
-    dong($("ds"), s.devices.map((d) => [d.name, d.detail]));
+    $("noi").hidden = s.state === "chua-ghep";
+    $("quan").textContent = s.server.replace(/^https?:\/\//, "");
+    if (/^https?:\/\//.test(s.server)) $("quan").href = s.server;
+    $("cn").textContent = s.branch;
+    $("tram").textContent = s.agent;
+    if ($("f").hidden && ghep && !$("dc").value) $("dc").value = s.server.replace(/^https:\/\//, "");
+    $("f").hidden = !ghep;
+    veGiay(s.recent[0], ghep);
+    vePhieu(s.recent);
+    veMayIn(s);
+    $("gan").hidden = ghep && !s.recent.length;
+    $("hai").hidden = $("gan").hidden && $("may").hidden;
     $("nk").textContent = s.log.slice().reverse().join("\n") || "Chưa có gì";
   }
+  async function xem() {
+    if (dangHoi) return;
+    dangHoi = true;
+    try {
+      const moi = await (await fetch("/api/trang-thai", { signal: AbortSignal.timeout(5000) })).text();
+      if (moi !== cu) ve(JSON.parse(moi)); // không đổi thì để yên, chữ đang bôi đen không bị mất
+      cu = moi;
+    } catch {
+      cu = "";
+      veTinhTrang(["loi tat", "Trạm in đang không chạy", "Phiếu không in được ở máy này. Vài phút nữa vẫn vậy thì khởi động lại máy tính."]);
+    } finally {
+      dangHoi = false;
+    }
+  }
   async function gui(url, body) {
-    const r = await fetch(url, { method: "POST", headers: { "X-Tram-In": "1", "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    const r = await fetch(url, { method: "POST", headers: { "X-Tram-In": "1", "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
+      .catch(() => { throw new Error("Trạm in trên máy này không trả lời. Chờ vài giây rồi thử lại."); });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Không làm được, thử lại.");
   }
   $("f").addEventListener("submit", async (e) => {
     e.preventDefault();
-    $("nut").disabled = true; $("loi").hidden = true;
+    $("nut").disabled = true; $("nut").textContent = "Đang ghép…"; $("loi").hidden = true;
     try {
       await gui("/api/ghep", { server: $("dc").value, code: $("ma").value });
       $("ma").value = "";
+      $("tt").focus();
     } catch (x) {
       $("loi").textContent = x.message; $("loi").hidden = false;
     }
-    $("nut").disabled = false;
+    $("nut").disabled = false; $("nut").textContent = "Ghép trạm";
+    if (document.activeElement === document.body) $("nut").focus(); // nút tắt lúc đang gửi nên bị mất chỗ
     xem();
   });
+  $("them").addEventListener("click", () => { moHet = true; cu = ""; xem(); });
   xem();
-  setInterval(xem, 2000);
+  // Trang để ngỏ ở tab khác thì thôi hỏi, mở lại là hỏi ngay.
+  setInterval(() => document.hidden || xem(), 2000);
+  document.addEventListener("visibilitychange", () => document.hidden || xem());
 </script>
 </html>

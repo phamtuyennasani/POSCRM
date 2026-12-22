@@ -686,6 +686,8 @@ async fn trang_tren_may_nay() {
         ("POST", "/api/ghep", "127.0.0.1:17600", "", 403),        // trang web khác gửi biểu mẫu tới
         ("POST", "/api/ghep", "127.0.0.1:17600", "1", 422),       // đang ghép thì không đổi được
         ("GET", "/khac", "127.0.0.1:17600", "", 404),
+        ("GET", "/chu/latin-400.woff2", "127.0.0.1:17600", "", 200),
+        ("GET", "/chu/latin-400.woff2", "trang-la.vn:17600", "", 403),
     ] {
         let mut req = Request::builder()
             .method(method)

@@ -40,7 +40,8 @@ Trang của trạm ở `http://127.0.0.1:17600`.
 | `src/journal.rs` | Sổ phiếu trên đĩa. Ghi "đang in" trước khi gửi, "xong" sau khi gửi |
 | `src/printer.rs`, `src/windows/spool.rs` | Gửi tới máy LAN, hoặc qua bộ in của Windows ở dạng RAW |
 | `src/discover.rs` | Dò cổng 9100 trong mạng quán và liệt kê máy in của Windows |
-| `src/local_ui.rs`, `src/trang.html` | Trang ghép và xem tình trạng, chỉ mở được trên chính máy đó |
+| `src/local_ui.rs`, `src/trang.html` | Trang ghép và xem tình trạng, chỉ mở được trên chính máy đó. Màu và kiểu theo `src/app/globals.css` của PosCRM |
+| `src/chu/` | Phông Be Vietnam Pro của PosCRM (giấy phép OFL), gắn vào tệp chạy để trang hiện đúng khi máy không có mạng |
 | `src/update.rs` | Tự cập nhật: kiểm tra chữ ký, mở thử, thay tệp, quay về bản cũ nếu bản mới không chạy |
 | `src/windows/` | Dịch vụ Windows, cài và gỡ, biểu tượng khay |
 | `src/other.rs` | Phần thay thế để chạy thử trên Mac và Linux |

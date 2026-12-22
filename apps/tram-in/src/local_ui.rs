@@ -20,7 +20,21 @@ use tokio_util::sync::CancellationToken;
 use crate::agent::Agent;
 
 const PAGE: &str = include_str!("trang.html");
-const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
+const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
+
+/// Phông chữ của PosCRM, để trang của trạm giống phần mềm ngay cả khi máy không cài phông này.
+const FONTS: [(&str, &[u8]); 4] = [
+    (
+        "/chu/latin-400.woff2",
+        include_bytes!("chu/latin-400.woff2"),
+    ),
+    (
+        "/chu/latin-600.woff2",
+        include_bytes!("chu/latin-600.woff2"),
+    ),
+    ("/chu/viet-400.woff2", include_bytes!("chu/viet-400.woff2")),
+    ("/chu/viet-600.woff2", include_bytes!("chu/viet-600.woff2")),
+];
 
 pub type Reply = Response<Full<Bytes>>;
 
@@ -91,7 +105,9 @@ where
     }
     let mut reply = route(agent, req).await;
     let headers = reply.headers_mut();
-    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers
+        .entry(CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     reply
 }
@@ -138,6 +154,16 @@ where
                 Err(_) => empty(StatusCode::INTERNAL_SERVER_ERROR),
             }
         }
+        (&Method::GET, path) => match FONTS.iter().find(|(name, _)| *name == path) {
+            Some((_, font)) => {
+                let mut r = Response::new(Full::from(*font));
+                let headers = r.headers_mut();
+                headers.insert(CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
+                headers.insert(CACHE_CONTROL, HeaderValue::from_static("max-age=604800"));
+                r
+            }
+            None => empty(StatusCode::NOT_FOUND),
+        },
         _ => empty(StatusCode::NOT_FOUND),
     }
 }
