@@ -520,7 +520,15 @@ mod tests {
         );
         assert!(matches!(off, Err(PrintError::Unsure(_))), "{off:?}");
 
+        // Bật máy in lên: việc đã xóa có thể vẫn được gửi nốt. Chờ hàng in trống rồi mới thử tiếp.
         let calls = network_printer();
+        let late = settle(&network, &calls);
+        println!(
+            "\n::notice title=Máy in bật lại sau khi phiếu bị xóa::nhận {} trong {} byte",
+            late,
+            data.len()
+        );
+
         let print = |data: &[u8]| {
             let (name, data) = (network.clone(), data.to_vec());
             thread::spawn(move || send_windows(&name, &data, soon()))
@@ -568,9 +576,10 @@ mod tests {
         // vì máy chủ sẽ cho in lại.
         let started = Instant::now();
         let sent = print(&data);
-        let Ok(held) = calls.recv_timeout(Duration::from_secs(40)) else {
+        let Ok(mut held) = calls.recv_timeout(Duration::from_secs(40)) else {
             panic!("Windows không nối tới máy in mạng: {:?}", sent.join());
         };
+        held.read_exact(&mut vec![0; data.len()]).unwrap();
         let sent = sent.join().unwrap();
         println!(
             "\n::notice title=Máy in nhận đủ mà không đóng kết nối::{sent:?} sau {:?}",
@@ -578,6 +587,7 @@ mod tests {
         );
         assert!(matches!(sent, Err(PrintError::Unsure(_))), "{sent:?}");
         drop(held);
+        settle(&network, &calls);
 
         // Máy in đang nhận dở một phiếu, phiếu sau nằm chờ, thì có người xóa sạch hàng in của Windows.
         let first = print(&vec![b'x'; 8 << 20]);
@@ -585,13 +595,12 @@ mod tests {
             panic!("Windows không nối tới máy in mạng: {:?}", first.join());
         };
         let second = print(&data);
-        let queue = format!("Get-PrintJob -PrinterName '{network}'");
         let until = soon();
-        while powershell(&format!("@({queue}).Count")) != "2" {
+        while jobs(&network) != 2 {
             assert!(Instant::now() < until, "hàng in không đủ hai phiếu");
         }
         powershell(&format!(
-            "{queue} | Sort-Object Id -Descending | Remove-PrintJob"
+            "Get-PrintJob -PrinterName '{network}' | Sort-Object Id -Descending | Remove-PrintJob"
         ));
         sleep(Duration::from_secs(1));
         drop(half);
@@ -601,9 +610,28 @@ mod tests {
             assert!(matches!(sent, Err(PrintError::Unsure(_))), "{sent:?}");
         }
         for name in [&file, &direct, &network] {
-            let left = powershell(&format!("@(Get-PrintJob -PrinterName '{name}').Count"));
-            assert_eq!(left, "0", "{name}: còn sót việc trong hàng in");
+            assert_eq!(jobs(name), 0, "{name}: còn sót việc trong hàng in");
         }
+    }
+
+    /// Đóng vai máy in đang bật tới khi hàng in trống. Trả về số byte nhận được.
+    fn settle(name: &str, calls: &Receiver<TcpStream>) -> usize {
+        let until = Instant::now() + Duration::from_secs(150);
+        let mut got = Vec::new();
+        loop {
+            if let Ok(mut call) = calls.recv_timeout(Duration::from_secs(1)) {
+                let _ = call.read_to_end(&mut got);
+            } else if jobs(name) == 0 {
+                return got.len();
+            }
+            assert!(Instant::now() < until, "hàng in của {name} không trống");
+        }
+    }
+
+    /// Số việc đang nằm trong hàng in.
+    fn jobs(name: &str) -> usize {
+        let count = powershell(&format!("@(Get-PrintJob -PrinterName '{name}').Count"));
+        count.parse().unwrap()
     }
 
     fn powershell(script: &str) -> String {
