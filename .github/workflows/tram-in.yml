@@ -43,7 +43,14 @@ jobs:
           "TRAM_IN_MAY_IN_THANG=TramInThuThang" >> $env:GITHUB_ENV
           "TRAM_IN_MAY_IN_MANG=TramInThuMang" >> $env:GITHUB_ENV
       - name: Kiểm thử
-        run: cargo test --locked --workspace -- --nocapture
+        run: |
+          cargo test --locked --workspace -- --nocapture 2>&1 | Tee-Object -Variable ra
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          # Hiện lý do ngay ở trang kết quả của GitHub.
+          $ra | Out-String -Stream | Select-String "panicked at" -Context 0, 4 | ForEach-Object {
+            Write-Host "::error::$("$_".Replace("`r", '').Replace("`n", '%0A'))"
+          }
+          exit 1
       - name: Đóng gói bằng khóa thử
         env:
           TRAM_IN_KHOA: ${{ runner.temp }}\thu.khoa
