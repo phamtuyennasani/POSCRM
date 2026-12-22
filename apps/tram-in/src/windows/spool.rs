@@ -274,6 +274,7 @@ impl<'a> Spool<'a> {
         };
         Trail {
             events: (events != INVALID_HANDLE_VALUE && !events.is_null()).then_some(events),
+            heard: false,
             done: false,
             removed: false,
         }
@@ -309,8 +310,8 @@ impl<'a> Spool<'a> {
                 return Ok(());
             }
             let Some(status) = status else {
-                // Không thấy dấu đã in. Windows không ghi lại được thì đành coi việc biến mất êm là in xong.
-                return if trail.events.is_some() || bad_since.is_some() {
+                // Không thấy dấu đã in. Windows không báo lại gì thì đành coi việc biến mất êm là in xong.
+                return if trail.heard || bad_since.is_some() {
                     Err(lost())
                 } else {
                     Ok(())
@@ -339,8 +340,9 @@ impl<'a> Spool<'a> {
 /// Dấu vết của một việc in. Dấu "đã in" chỉ hiện trong chớp mắt trước khi Windows bỏ việc khỏi hàng, hỏi theo nhịp
 /// thì hay lỡ. Lỡ dấu này là không phân biệt được phiếu đã in với phiếu bị người ta xóa tay.
 struct Trail {
-    /// Không có: Windows không ghi lại được, ví dụ máy in chia sẻ từ máy khác.
     events: Option<HANDLE>,
+    /// Windows có báo về việc này. Máy in chia sẻ từ máy khác có thể không bao giờ báo.
+    heard: bool,
     done: bool,
     /// Bị xóa khi chưa in xong.
     removed: bool,
@@ -370,6 +372,7 @@ impl Trail {
         }
         for (job, status) in read_events(events) {
             if job == id {
+                self.heard = true;
                 self.note(status);
             }
         }
