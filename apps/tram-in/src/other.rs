@@ -5,7 +5,12 @@ use std::{
     time::Instant,
 };
 
-use crate::{Failure, api::Device, printer::PrintError, update::Updater};
+use crate::{
+    Failure,
+    api::Device,
+    printer::{Delivery, PrintError},
+    update::Updater,
+};
 
 pub fn seal(b: &[u8]) -> Result<Vec<u8>, Failure> {
     Ok(b.to_vec())
@@ -22,6 +27,11 @@ pub fn send_windows(_name: &str, _data: &[u8], _deadline: Instant) -> Result<(),
     Err(PrintError::Failed(
         "Máy này không phải Windows nên không in được máy in USB".into(),
     ))
+}
+
+/// Chỉ Windows mới cần hỏi: ở đây trả lời "không biết".
+pub fn delivery(_: &tokio::net::TcpStream, _len: usize) -> Option<Delivery> {
+    None
 }
 
 pub fn computer_name() -> String {

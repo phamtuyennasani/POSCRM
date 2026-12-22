@@ -15,8 +15,14 @@ fn main() {
         fs::write(&object, resources(&[16, 32, 48, 256])).unwrap();
         println!("cargo:rustc-link-arg-bins={}", object.display());
     }
+    // Chỉ nạp DLL từ thư mục của Windows. Lớp thứ hai, bên cạnh loadFrom trong bản kê khai.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
 }
 
+// Các dòng loadFrom: bộ cài chạy từ thư mục Tải về rồi xin quyền quản trị. Không có chúng thì một tệp giả tên
+// winspool.drv nằm cạnh bộ cài sẽ được Windows nạp thay cho tệp thật.
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="PosCRM.TramIn" version="1.0.0.0" processorArchitecture="amd64"/>
@@ -29,6 +35,10 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
   <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
     <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
   </windowsSettings></application>
+  <file name="winspool.drv" loadFrom="%SystemRoot%\system32\winspool.drv"/>
+  <file name="secur32.dll" loadFrom="%SystemRoot%\system32\secur32.dll"/>
+  <file name="sspicli.dll" loadFrom="%SystemRoot%\system32\sspicli.dll"/>
+  <file name="iphlpapi.dll" loadFrom="%SystemRoot%\system32\iphlpapi.dll"/>
   <dependency><dependentAssembly>
     <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="amd64" publicKeyToken="6595b64144ccf1df" language="*"/>
   </dependentAssembly></dependency>

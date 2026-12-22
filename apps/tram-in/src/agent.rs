@@ -112,18 +112,13 @@ async fn pause(stop: &CancellationToken, time: Duration, signal: Option<&Notify>
 }
 
 impl Agent {
-    pub fn new(
-        store: Store,
-        journal: Journal,
-        log: Log,
-        updater: Updater,
-    ) -> reqwest::Result<Self> {
-        Ok(Self {
+    pub fn new(store: Store, journal: Journal, log: Log, updater: Updater, http: Http) -> Self {
+        Self {
             store,
             journal,
             log,
             updater,
-            http: Http::new()?,
+            http,
             send: Box::new(|p, data| Box::pin(printer::send_ticket(p, data))),
             scan: Box::new(|| Box::pin(discover::find_printers())),
             live: Mutex::new(Live {
@@ -141,7 +136,7 @@ impl Agent {
             paired: Notify::new(),
             results: Notify::new(),
             jobs: TaskTracker::new(),
-        })
+        }
     }
 
     pub fn status(&self) -> Status {
@@ -324,6 +319,7 @@ impl Agent {
         while !stop.is_cancelled() {
             let results = self.journal.pending();
             let cfg = self.store.get();
+            let _ = self.journal.flush(); // vừa hết đầy đĩa thì ghi bù ngay, không chờ phiếu sau
             if results.is_empty() || cfg.key.is_empty() {
                 pause(stop, Duration::from_secs(30), Some(&self.results)).await;
                 continue;

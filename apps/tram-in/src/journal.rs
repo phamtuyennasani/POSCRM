@@ -68,6 +68,8 @@ struct Inner {
     file: Option<File>,
     entries: HashMap<String, Entry>,
     lines: usize,
+    /// Lần ghi trước bị lỗi (đầy đĩa), trên đĩa đang thiếu: lần sau viết lại cả sổ từ bộ nhớ.
+    behind: bool,
 }
 
 impl Journal {
@@ -95,9 +97,17 @@ impl Journal {
             file: None,
             entries,
             lines: 0,
+            behind: false,
         };
-        inner.compact()?;
+        // Đã đọc được sổ thì đĩa đầy vẫn phải in được: giữ trong bộ nhớ, ghi lại sau.
+        let _ = inner.compact();
         Ok(Self(Mutex::new(inner)))
+    }
+
+    /// Ghi nốt phần lần trước chưa ghi được.
+    pub fn flush(&self) -> io::Result<()> {
+        let mut j = self.0.lock().unwrap();
+        if j.behind { j.compact() } else { Ok(()) }
     }
 
     pub fn begin(&self, key: &str, title: &str, printer: &str) -> io::Result<()> {
@@ -214,7 +224,9 @@ impl Inner {
             buf.push(b'\n');
         }
         self.file = None;
+        self.behind = true;
         write_file_atomic(&self.path, &buf)?;
+        self.behind = false;
         self.lines = self.entries.len();
         Ok(())
     }
@@ -223,16 +235,23 @@ impl Inner {
         let mut line = serde_json::to_vec(&e)?;
         line.push(b'\n');
         self.entries.insert(e.key.clone(), e);
-        if self.lines > MAX_LINES {
+        if self.behind || self.lines > MAX_LINES {
             return self.compact();
         }
+        self.append(&line, sync).inspect_err(|_| {
+            self.file = None;
+            self.behind = true;
+        })
+    }
+
+    fn append(&mut self, line: &[u8], sync: bool) -> io::Result<()> {
         if self.file.is_none() {
             self.file = Some(private_file().create(true).append(true).open(&self.path)?);
         }
         let Some(f) = &mut self.file else {
             unreachable!()
         };
-        f.write_all(&line)?;
+        f.write_all(line)?;
         self.lines += 1;
         if sync { f.sync_all() } else { Ok(()) }
     }

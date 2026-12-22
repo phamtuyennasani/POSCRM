@@ -26,7 +26,7 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 - **Kiểm thử trên dữ liệu riêng** đạt 586/586 bài Vitest, 70 kịch bản Chrome (2 bài cần dữ liệu riêng được bỏ qua) và 46/46 bài Flutter. Bản phần mềm chép ra thư mục mới, cài và chạy giống cách của bộ cài cũng đạt.
 - **Chưa thử được** bộ cài, chứng chỉ HTTPS và nơi giữ bản sao lưu trên VPS thật. Các mục 8A.1, 8A.7, 8A.9, T8A.2 chờ C8.1; gửi bản sao thật chờ C8.4.
-- **Trạm in Windows (8B)** đã viết xong: ghép bằng mã một lần, in máy LAN và USB, mở két, chống in lặp khi rớt mạng, hỏi thu ngân với phiếu chờ quá lâu. Đã in thử trọn đường từ máy chủ tới máy in giả. **Chưa chạy trên Windows và máy in thật** nên 8B.9, 8B.10, M8B.1 đến M8B.3 còn mở. Xem [hướng dẫn cài](../VAN-HANH.md#trạm-in-windows).
+- **Trạm in Windows (8B)** đã viết xong: ghép bằng mã một lần, in máy LAN và USB, mở két, chống in lặp khi rớt mạng, hỏi thu ngân với phiếu chờ quá lâu. Đã in thử trọn đường từ máy chủ tới máy in giả. Chương trình ở quán viết bằng Rust, đạt bài thử tự động trên Windows của GitHub: cài, bị tắt ngang thì tự bật lại, cài đè, gỡ sạch, in qua bộ in của Windows ra tệp. **Chưa chạy trên máy in thật** nên 8B.9, 8B.10, M8B.1 đến M8B.3 còn mở. Xem [hướng dẫn cài](../VAN-HANH.md#trạm-in-windows).
 - **Chưa làm** máy in nối thẳng internet (8C) và in tạm tính từ ứng dụng phục vụ (8D.5).
 
 **19/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** đã triển khai 49/52 mục phần mềm và đạt 27/28 mục kiểm thử tự động. Tám nhóm đều có chức năng dùng trên máy quán. Còn dịch qua Internet, đọc cân trực tiếp, kết nối và thử hai máy chủ độc lập. Trang nhận đơn, lịch báo cáo và đồng bộ đều mặc định tắt. Xem [hướng dẫn vận hành](../VAN-HANH.md#20-dịch-vụ-mở-rộng-tại-quán).

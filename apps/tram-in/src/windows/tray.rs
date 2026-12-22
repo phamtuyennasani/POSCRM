@@ -265,6 +265,8 @@ fn watch_status(window: usize, tips: &Sender<String>) {
     };
     let Ok(client) = reqwest::Client::builder()
         .no_proxy()
+        // Mỗi lần hỏi một kết nối mới: trang của trạm đóng kết nối rảnh sau 5 giây, đúng nhịp hỏi ở dưới.
+        .pool_max_idle_per_host(0)
         .timeout(Duration::from_secs(5))
         .build()
     else {

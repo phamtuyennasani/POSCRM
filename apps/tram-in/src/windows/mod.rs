@@ -7,7 +7,7 @@ mod tray;
 
 use std::{
     io,
-    os::windows::ffi::OsStringExt,
+    os::windows::{ffi::OsStringExt, io::AsRawSocket},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
 };
@@ -15,6 +15,9 @@ use std::{
 use windows_sys::{
     Win32::{
         Foundation::LocalFree,
+        Networking::WinSock::{
+            SIO_TCP_INFO, TCP_INFO_v0, TCPSTATE_FIN_WAIT_2, TCPSTATE_TIME_WAIT, WSAIoctl,
+        },
         Security::Cryptography::{
             CRYPT_INTEGER_BLOB, CRYPTPROTECT_LOCAL_MACHINE, CRYPTPROTECT_UI_FORBIDDEN,
             CryptProtectData, CryptUnprotectData,
@@ -37,7 +40,7 @@ pub use install::run;
 pub use service::setup_updater;
 pub use spool::{send_windows, windows_printers};
 
-use crate::{Failure, LOCAL_ADDR};
+use crate::{Failure, LOCAL_ADDR, printer::Delivery};
 
 const APP_TITLE: &str = "Trạm in PosCRM";
 const SERVICE_NAME: &str = "PosCRMTramIn";
@@ -137,6 +140,35 @@ fn check(ok: BOOL) -> io::Result<()> {
     } else {
         Ok(())
     }
+}
+
+/// Hỏi Windows máy in đã xác nhận nhận được bao nhiêu byte. Windows nhận cả phiếu vào bộ nhớ của mình ngay khi
+/// gửi, nên gửi không lỗi chưa có nghĩa là máy in đã nhận. Windows 10 trước bản 1703 không trả lời được.
+pub fn delivery(conn: &tokio::net::TcpStream, len: usize) -> Option<Delivery> {
+    let (version, mut info, mut size) = (0u32, TCP_INFO_v0::default(), 0);
+    // SAFETY: truyền đúng độ dài của hai vùng nhớ, và gọi kiểu chờ xong mới trả về.
+    let result = unsafe {
+        WSAIoctl(
+            conn.as_raw_socket() as usize,
+            SIO_TCP_INFO,
+            (&raw const version).cast(),
+            size_of::<u32>() as u32,
+            (&raw mut info).cast(),
+            size_of::<TCP_INFO_v0>() as u32,
+            &mut size,
+            null_mut(),
+            None,
+        )
+    };
+    if result != 0 {
+        return None;
+    }
+    let bytes = info.BytesOut.saturating_sub(info.BytesInFlight.into());
+    // Máy in xác nhận cả lời báo "hết dữ liệu" của trạm thì chắc chắn đã nhận đủ phần trước đó. Kết nối đã đóng
+    // thì chỉ còn cách đếm, trừ đi phần phải gửi lại để không đếm dư.
+    let all = matches!(info.State, TCPSTATE_FIN_WAIT_2 | TCPSTATE_TIME_WAIT)
+        || bytes.saturating_sub(info.BytesRetrans.into()) >= len as u64;
+    Some(Delivery { bytes, all })
 }
 
 fn message_box(text: &str, style: u32) -> i32 {

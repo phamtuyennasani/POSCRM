@@ -6,10 +6,10 @@ use std::{
 };
 
 use tokio::{
-    io::AsyncWriteExt,
+    io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpStream, lookup_host},
     task::spawn_blocking,
-    time::{Instant, timeout, timeout_at},
+    time::{Instant, sleep, timeout, timeout_at},
 };
 
 use crate::{api::Printer, config::is_private, platform};
@@ -40,9 +40,17 @@ pub async fn send_ticket(p: Printer, data: Vec<u8>) -> Result<(), PrintError> {
     }
     // TRAM_IN_THU=1 cho phép 127.0.0.1 khi chạy thử.
     let testing = std::env::var("TRAM_IN_THU").is_ok_and(|v| v == "1");
-    send_lan(&p.host, p.port, &data, testing)
-        .await
-        .map_err(PrintError::Failed)
+    send_lan(&p.host, p.port, &data, testing, STALL).await
+}
+
+/// Máy in không nhận thêm byte nào trong khoảng này thì coi là kẹt.
+const STALL: Duration = Duration::from_secs(20);
+
+/// Máy in đã xác nhận nhận được bao nhiêu byte, và đã đủ cả phiếu chưa.
+#[derive(Clone, Copy, Debug)]
+pub struct Delivery {
+    pub bytes: u64,
+    pub all: bool,
 }
 
 /// Chỉ cho gửi tới máy trong mạng nội bộ: máy chủ có bị chiếm cũng không dùng trạm để gọi ra nơi khác được.
@@ -55,8 +63,41 @@ pub fn allowed_printer(ip: IpAddr, testing: bool) -> bool {
     is_private(ip) || link_local || (testing && ip.is_loopback())
 }
 
-pub async fn send_lan(host: &str, port: u16, data: &[u8], testing: bool) -> Result<(), String> {
+pub async fn send_lan(
+    host: &str,
+    port: u16,
+    data: &[u8],
+    testing: bool,
+    stall: Duration,
+) -> Result<(), PrintError> {
     let name = format!("{host}:{port}");
+    let mut conn = connect(host, port, testing)
+        .await
+        .map_err(PrintError::Failed)?;
+    let sent = matches!(timeout(stall, conn.write_all(data)).await, Ok(Ok(())));
+    // Báo hết dữ liệu rồi chờ máy in nhận đủ.
+    let _ = conn.shutdown().await;
+    let received = if sent {
+        wait_received(&mut conn, data.len(), stall).await
+    } else {
+        Err(platform::delivery(&conn, data.len()).map_or(1, |d| d.bytes))
+    };
+    received.map_err(|bytes| {
+        // Bỏ phần còn nằm trong bộ nhớ của máy tính, để nó không tự in ra lúc máy in chạy lại.
+        let _ = conn.set_zero_linger();
+        if bytes == 0 {
+            PrintError::Failed(format!(
+                "Máy in {name} không nhận phiếu (kiểm tra giấy, nắp máy, rồi tắt bật lại máy in)"
+            ))
+        } else {
+            PrintError::Unsure(format!(
+                "Máy in {name} ngừng nhận giữa chừng, có thể phiếu đã ra một phần. Kiểm tra giấy và dây mạng"
+            ))
+        }
+    })
+}
+
+async fn connect(host: &str, port: u16, testing: bool) -> Result<TcpStream, String> {
     let deadline = Instant::now() + Duration::from_secs(5);
     let addr = match timeout_at(deadline, lookup_host((host, port))).await {
         Ok(Ok(mut found)) => found.next(),
@@ -70,25 +111,51 @@ pub async fn send_lan(host: &str, port: u16, data: &[u8], testing: bool) -> Resu
             "Địa chỉ máy in {host} không nằm trong mạng của quán"
         ));
     }
-    let mut conn = timeout_at(deadline, TcpStream::connect(addr))
+    timeout_at(deadline, TcpStream::connect(addr))
         .await
         .unwrap_or_else(|_| Err(ErrorKind::TimedOut.into()))
-        .map_err(|e| format!("Máy in {name} {}", connect_reason(&e)))?;
-    if !matches!(
-        timeout(Duration::from_secs(20), conn.write_all(data)).await,
-        Ok(Ok(()))
-    ) {
-        return Err(format!("Gửi phiếu tới máy in {name} bị đứt giữa chừng"));
+        .map_err(|e| format!("Máy in {host}:{port} {}", connect_reason(&e)))
+}
+
+/// Chờ máy in nhận đủ phiếu. Lỗi kèm số byte máy in đã nhận: 0 là chắc chắn chưa in gì.
+async fn wait_received(conn: &mut TcpStream, len: usize, stall: Duration) -> Result<(), u64> {
+    let (mut received, mut moved) = (0, Instant::now());
+    let (mut closed, mut broken) = (false, false);
+    loop {
+        // Nơi không hỏi được thì tin là máy in đã nhận khi gửi không lỗi.
+        let d = platform::delivery(conn, len).unwrap_or(Delivery {
+            bytes: len as u64,
+            all: true,
+        });
+        if d.all {
+            // Chờ thêm cho máy in đóng kết nối. Đóng ngay khi máy in còn gửi trạng thái về có thể làm mất phần
+            // cuối phiếu.
+            if !closed && !broken {
+                let _ = timeout(
+                    Duration::from_secs(2),
+                    tokio::io::copy(conn, &mut tokio::io::sink()),
+                )
+                .await;
+            }
+            return Ok(());
+        }
+        if d.bytes > received {
+            (received, moved) = (d.bytes, Instant::now());
+        }
+        if broken || moved.elapsed() > stall {
+            return Err(received);
+        }
+        const STEP: Duration = Duration::from_millis(50);
+        if closed {
+            sleep(STEP).await;
+            continue;
+        }
+        match timeout(STEP, conn.read(&mut [0; 512])).await {
+            Ok(Ok(0)) => closed = true,
+            Ok(Err(_)) => broken = true, // máy in ngắt ngang: xem lại lần cuối đã nhận đủ chưa
+            _ => {}
+        }
     }
-    // Báo hết dữ liệu rồi chờ máy in đóng kết nối. Đóng ngay khi máy in còn gửi trạng thái về có thể làm mất
-    // phần cuối phiếu.
-    let _ = conn.shutdown().await;
-    let _ = timeout(
-        Duration::from_secs(2),
-        tokio::io::copy(&mut conn, &mut tokio::io::sink()),
-    )
-    .await;
-    Ok(())
 }
 
 fn connect_reason(e: &io::Error) -> String {

@@ -188,7 +188,7 @@ impl<'a> Spool<'a> {
         }
     }
 
-    fn write(&self, data: &[u8]) -> Result<u32, String> {
+    fn write(&self, data: &[u8]) -> Result<u32, PrintError> {
         let (mut title, mut datatype) = (wide("PosCRM"), wide(self.datatype()));
         let doc = DOC_INFO_1W {
             pDocName: title.as_mut_ptr(),
@@ -198,17 +198,22 @@ impl<'a> Spool<'a> {
         // SAFETY: `doc` và các chuỗi của nó còn sống trong lúc gọi.
         let id = unsafe { StartDocPrinterW(self.handle, 1, &doc) };
         if id == 0 {
-            return Err(format!(
-                "Máy in {} không nhận phiếu: {}",
-                self.name,
-                io::Error::last_os_error()
-            ));
+            let e = io::Error::last_os_error();
+            return Err(PrintError::Failed(format!(
+                "Máy in {} không nhận phiếu: {e}",
+                self.name
+            )));
         }
         self.write_page(data).map_err(|e| {
             // SAFETY: việc in đang mở trên `handle`.
             unsafe { EndDocPrinter(self.handle) };
-            self.cancel(id);
-            format!("Gửi phiếu tới máy in {} bị lỗi: {e}", self.name)
+            let why = format!("Gửi phiếu tới máy in {} bị lỗi: {e}", self.name);
+            // Không xóa được khỏi hàng, ví dụ bộ in của Windows vừa tắt: phiếu có thể đã hoặc sẽ ra giấy.
+            if self.cancel(id) {
+                PrintError::Failed(why)
+            } else {
+                PrintError::Unsure(why)
+            }
         })?;
         Ok(id)
     }
@@ -254,7 +259,7 @@ pub fn send_windows(name: &str, data: &[u8], deadline: Instant) -> Result<(), Pr
     if let Some(why) = s.trouble() {
         return Err(PrintError::Failed(format!("Máy in {name} {why}")));
     }
-    let id = s.write(data).map_err(PrintError::Failed)?;
+    let id = s.write(data)?;
     let lost = || {
         PrintError::Unsure(format!(
             "Windows không cho biết máy in {name} đã in xong chưa, có thể phiếu đã ra giấy."
@@ -272,6 +277,8 @@ pub fn send_windows(name: &str, data: &[u8], deadline: Instant) -> Result<(), Pr
             return Ok(());
         }
         if status & JOB_STATUS_DELETED != 0 {
+            // Không báo lỗi mà biến mất thì coi là in xong. Có người xóa tay đúng lúc này thì Windows cũng trả lời
+            // như vậy, không phân biệt được.
             // Đang báo lỗi rồi biến mất: có thể in xong sau khi thay giấy, cũng có thể có người xóa trong Windows.
             return if bad_since.is_some() {
                 Err(lost())

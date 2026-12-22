@@ -41,13 +41,13 @@ Trang của trạm ở `http://127.0.0.1:17600`.
 | `src/printer.rs`, `src/windows/spool.rs` | Gửi tới máy LAN, hoặc qua bộ in của Windows ở dạng RAW |
 | `src/discover.rs` | Dò cổng 9100 trong mạng quán và liệt kê máy in của Windows |
 | `src/local_ui.rs`, `src/trang.html` | Trang ghép và xem tình trạng, chỉ mở được trên chính máy đó |
-| `src/update.rs` | Tự cập nhật: kiểm tra chữ ký, thay tệp, quay về bản cũ nếu bản mới không chạy |
+| `src/update.rs` | Tự cập nhật: kiểm tra chữ ký, mở thử, thay tệp, quay về bản cũ nếu bản mới không chạy |
 | `src/windows/` | Dịch vụ Windows, cài và gỡ, biểu tượng khay |
 | `src/other.rs` | Phần thay thế để chạy thử trên Mac và Linux |
 | `build.rs` | Vẽ biểu tượng và gắn vào tệp chạy |
 | `dong-goi/` | Đóng gói và ký |
 
-**Không in hai lần.** Mỗi phiếu có mã `phiếu:lượt`. Mã đã có "xong" trong sổ thì trạm chỉ báo lại kết quả. Trạm tắt giữa lúc in thì phiếu báo "không rõ" và máy chủ hỏi thu ngân. Người bấm in lại thì lượt tăng lên, thành mã mới.
+**Không in hai lần.** Mỗi phiếu có mã `phiếu:lượt`. Mã đã có "xong" trong sổ thì trạm chỉ báo lại kết quả. Trạm tắt giữa lúc in, hoặc máy in LAN ngừng nhận giữa chừng, thì phiếu báo "không rõ" và máy chủ hỏi thu ngân. Người bấm in lại thì lượt tăng lên, thành mã mới.
 
 **Khóa.** Khóa của trạm mã hóa bằng DPAPI theo máy, chép thư mục sang máy khác không dùng được. Khóa ký bản cập nhật nằm ở `~/.poscrm/tram-in.khoa` trên máy đóng gói, không đưa vào mã nguồn; `khoa-cong-khai.txt` là nửa công khai.
 

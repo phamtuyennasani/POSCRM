@@ -58,8 +58,14 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    if args.first().is_some_and(|a| a == "chay") {
-        return run_console(&args[1..]);
+    match args.first().map(String::as_str) {
+        Some("chay") => return run_console(&args[1..]),
+        // Bản đang chạy hỏi bản vừa tải về xem có mở được trên máy này không.
+        Some(update::CHECK_COMMAND) => {
+            println!("{VERSION}");
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
     }
     platform::run(&args)
 }
@@ -108,15 +114,21 @@ pub fn runtime() -> Result<tokio::runtime::Runtime, Failure> {
 pub async fn run_agent(stop: CancellationToken, dir: &Path, addr: &str) -> Result<(), Failure> {
     fs::create_dir_all(dir)?;
     let log = log::Log::open(dir.join("nhat-ky.log"));
-    let store = config::Store::open(dir.join("cau-hinh.json"))?;
-    let journal = journal::Journal::open(dir.join("phieu-da-in.jsonl"))?;
     log.line(format!("Trạm in {VERSION} bắt đầu"));
-    let agent = Arc::new(agent::Agent::new(
-        store,
-        journal,
-        log,
-        update::Updater::new(dir),
-    )?);
+    let open = || -> Result<_, Failure> {
+        Ok((
+            config::Store::open(dir.join("cau-hinh.json"))?,
+            journal::Journal::open(dir.join("phieu-da-in.jsonl"))?,
+            api::Http::new()?,
+        ))
+    };
+    let (store, journal, http) =
+        open().inspect_err(|e| log.line(format!("Không khởi động được: {}", describe(&**e))))?;
+    if let Err(e) = journal.flush() {
+        log.line(format!("Chưa ghi được sổ phiếu, sẽ thử lại: {e}"));
+    }
+    let updater = update::Updater::new(dir);
+    let agent = Arc::new(agent::Agent::new(store, journal, log, updater, http));
     tokio::spawn(local_ui::serve(
         stop.clone(),
         addr.to_owned(),

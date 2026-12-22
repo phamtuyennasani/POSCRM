@@ -1,6 +1,7 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -10,7 +11,10 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::time::{Instant, sleep};
+use tokio::{
+    task::spawn_blocking,
+    time::{Instant, sleep},
+};
 
 use crate::{
     Failure, PUBLIC_KEY, VERSION,
@@ -99,6 +103,12 @@ impl Updater {
 
     /// Gọi khi trạm đã nối tốt được một lúc.
     pub fn healthy(&self) {
+        // Đang thay bản thì để yên: dọn lúc này là xóa luôn dấu dùng để quay về bản cũ. Giữ khóa tới khi dọn
+        // xong để lượt cập nhật không chen vào.
+        let turn = self.turn.lock().unwrap();
+        if turn.running {
+            return;
+        }
         if let Some(settle) = self.settle.lock().unwrap().take() {
             settle();
         }
@@ -147,7 +157,7 @@ impl Agent {
         });
     }
 
-    async fn update(&self, cfg: &Config, r: &Release) -> Result<(), Failure> {
+    async fn update(self: &Arc<Self>, cfg: &Config, r: &Release) -> Result<(), Failure> {
         self.log.line(format!("Đang tải bản {}", r.version));
         let path = self.download(cfg, r).await?;
         // Thay bản là khởi động lại trạm: trong lúc tải mà có phiếu mới thì chờ in xong đã.
@@ -156,10 +166,12 @@ impl Agent {
         }
         self.log
             .line(format!("Cập nhật từ {VERSION} lên {}", r.version));
-        match &self.updater.apply {
-            Some(apply) => apply(&path, r),
+        let (me, r) = (self.clone(), r.clone());
+        spawn_blocking(move || match &me.updater.apply {
+            Some(apply) => apply(&path, &r),
             None => Ok(()),
-        }
+        })
+        .await?
     }
 
     async fn download(&self, cfg: &Config, r: &Release) -> Result<PathBuf, Failure> {
@@ -209,6 +221,34 @@ impl Agent {
         }
         Ok(())
     }
+}
+
+pub const CHECK_COMMAND: &str = "kiem-tra";
+
+/// Mở thử bản mới trước khi thay. Phần quay về bản cũ nằm trong chính chương trình, nên bản mới mà Windows
+/// không mở được (phần mềm diệt virus chặn, Windows cũ thiếu hàm) thì không tự quay về được.
+pub fn can_start(exe: &Path, version: &str) -> Result<(), Failure> {
+    let mut child = Command::new(exe)
+        .arg(CHECK_COMMAND)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("bản mới không mở được trên máy này: {e}"))?;
+    let until = std::time::Instant::now() + Duration::from_secs(15);
+    while child.try_wait()?.is_none() {
+        if std::time::Instant::now() > until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("bản mới mở thử không thấy trả lời".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let out = child.wait_with_output()?;
+    if !out.status.success() || String::from_utf8_lossy(&out.stdout).trim() != version {
+        return Err(format!("bản mới mở thử bị lỗi ({})", out.status).into());
+    }
+    Ok(())
 }
 
 pub fn hex(bytes: &[u8]) -> String {

@@ -13,21 +13,22 @@ use http_body_util::{BodyExt, Full};
 use hyper::{Request, StatusCode, body::Bytes};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use socket2::SockRef;
 use tokio::{net::TcpListener, task::JoinHandle, time::sleep};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     VERSION,
     agent::{Agent, State},
-    api::{Device, Printer, Ticket},
+    api::{Device, Http, Printer, Ticket},
     config::{Config, Store, clean_server},
     discover::{local_targets, scan_lan},
     journal::{Journal, Outcome, TicketState},
     local_ui,
     log::Log,
     platform,
-    printer::{PrintError, allowed_printer, send_lan},
-    update::{Release, Updater, check_swap, hex, newer, settle_swap, swap_exe},
+    printer::{PrintError, allowed_printer, send_lan, send_ticket},
+    update::{Release, Updater, can_start, check_swap, hex, newer, settle_swap, swap_exe},
 };
 
 async fn eventually(what: &str, ok: impl Fn() -> bool) {
@@ -230,7 +231,8 @@ fn new_agent(dir: &Path, printer: &FakePrinter) -> Agent {
     let store = Store::open(dir.join("cau-hinh.json")).unwrap();
     let journal = Journal::open(dir.join("phieu.jsonl")).unwrap();
     let log = Log::open(dir.join("nhat-ky.log"));
-    let mut agent = Agent::new(store, journal, log, Updater::new(dir)).unwrap();
+    let http = Http::new().unwrap();
+    let mut agent = Agent::new(store, journal, log, Updater::new(dir), http);
     let printer = printer.clone();
     agent.send = Box::new(move |p, data| Box::pin(printer.clone().send(p, data)));
     agent.scan = Box::new(|| {
@@ -366,7 +368,10 @@ async fn khoi_dong_lai_van_nho_phieu_da_in() {
     let (dir, shop, printer) = (temp(), Shop::open().await, FakePrinter::default());
     let a = start(dir.path(), &shop, &printer);
     shop.give(&[("A:0", "bep")]);
-    eventually("in xong", || shop.got("A:0").0 == 1).await;
+    eventually("trạm nhận được lời xác nhận", || {
+        shop.got("A:0").0 == 1 && a.journal.pending().is_empty()
+    })
+    .await;
     a.stop().await;
     // Máy tắt đột ngột giữa lúc in một phiếu khác
     let journal = Journal::open(dir.path().join("phieu.jsonl")).unwrap();
@@ -509,28 +514,54 @@ fn dia_chi_quan() {
     }
 }
 
-#[tokio::test]
-async fn in_may_lan() {
+/// Máy in LAN giả: nhận tối đa `take` byte rồi làm việc `then` với kết nối. Trả về những gì đã nhận.
+fn lan_printer(
+    take: usize,
+    then: impl FnOnce(std::net::TcpStream) + Send + 'static,
+) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // Bộ nhớ nhận nhỏ như máy in thật, nếu không Windows nhận hộ cả phiếu.
+    SockRef::from(&listener).set_recv_buffer_size(8192).unwrap();
     let port = listener.local_addr().unwrap().port();
-    let data = b"PosCRM".repeat(40_000);
-    let refused = send_lan("127.0.0.1", port, &data, false).await.unwrap_err();
-    assert!(refused.contains("không nằm trong mạng"), "{refused}");
-
     let paper = std::thread::spawn(move || {
         let (mut c, _) = listener.accept().unwrap();
         std::io::Write::write_all(&mut c, &[0x12]).unwrap(); // máy in gửi trạng thái về giữa chừng
         let mut got = Vec::new();
-        c.read_to_end(&mut got).unwrap();
+        std::io::Read::by_ref(&mut c)
+            .take(take as u64)
+            .read_to_end(&mut got)
+            .unwrap();
+        then(c);
         got
     });
-    send_lan("127.0.0.1", port, &data, true).await.unwrap();
+    (port, paper)
+}
+
+/// Việc máy in giả làm với kết nối sau khi nhận.
+type Ending = fn(std::net::TcpStream);
+
+/// Ngắt kết nối ngay, không đóng êm.
+fn cut_off(c: std::net::TcpStream) {
+    SockRef::from(&c).set_linger(Some(Duration::ZERO)).unwrap();
+}
+
+const STALL: Duration = Duration::from_millis(700);
+
+#[tokio::test]
+async fn in_may_lan() {
+    let data = b"PosCRM".repeat(40_000);
+    let (port, paper) = lan_printer(usize::MAX, drop);
+    let refused = send_lan("127.0.0.1", port, &data, false, STALL).await;
+    let refused = refused.unwrap_err().to_string();
+    assert!(refused.contains("không nằm trong mạng"), "{refused}");
+    send_lan("127.0.0.1", port, &data, true, STALL)
+        .await
+        .unwrap();
     assert!(paper.join().unwrap() == data, "máy in nhận thiếu hoặc sai");
-    let off = send_lan("127.0.0.1", port, &data, true).await.unwrap_err();
-    assert!(
-        off.contains("từ chối kết nối"),
-        "máy tắt phải báo rõ: {off}"
-    );
+    match send_lan("127.0.0.1", port, &data, true, STALL).await {
+        Err(PrintError::Failed(why)) if why.contains("từ chối kết nối") => {}
+        other => panic!("máy tắt phải báo rõ: {other:?}"),
+    }
     for (ip, want) in [
         ("192.168.1.50", true),
         ("10.0.0.9", true),
@@ -541,6 +572,70 @@ async fn in_may_lan() {
     ] {
         let ip: IpAddr = ip.parse().unwrap();
         assert_eq!(allowed_printer(ip, false), want, "{ip}");
+    }
+}
+
+/// Máy in nhận đủ rồi mới đóng, giữ kết nối, hay ngắt ngang thì đều là đã in.
+#[tokio::test]
+async fn may_in_lan_nhan_du_thi_da_in() {
+    let data = vec![7; 200_000];
+    let endings: [(&str, Ending); 2] = [
+        ("giữ kết nối", |c| {
+            std::thread::sleep(Duration::from_secs(3));
+            drop(c);
+        }),
+        ("ngắt ngang", cut_off),
+    ];
+    for (how, then) in endings {
+        let (port, paper) = lan_printer(data.len(), then);
+        let sent = send_lan("127.0.0.1", port, &data, true, STALL).await;
+        assert_eq!(sent, Ok(()), "{how}");
+        assert_eq!(paper.join().unwrap().len(), data.len(), "{how}");
+    }
+}
+
+/// Máy in chậm nhưng vẫn nhận thì chờ, dù lâu hơn thời hạn kẹt.
+#[tokio::test]
+async fn may_in_lan_cham_thi_cho() {
+    let data = vec![7; 200_000];
+    let len = data.len();
+    let (port, paper) = lan_printer(0, move |mut c| {
+        let (mut got, mut part) = (0, [0; 8192]);
+        while got < len {
+            std::thread::sleep(Duration::from_millis(60));
+            got += c.read(&mut part).unwrap();
+        }
+    });
+    let started = Instant::now();
+    let sent = send_lan("127.0.0.1", port, &data, true, STALL).await;
+    assert_eq!(sent, Ok(()));
+    assert!(
+        started.elapsed() > STALL,
+        "bài thử này phải lâu hơn thời hạn kẹt"
+    );
+    paper.join().unwrap();
+}
+
+/// Hết giấy hoặc mất điện giữa chừng: không được báo đã in.
+#[cfg(windows)]
+#[tokio::test]
+async fn may_in_lan_ket_thi_bao_khong_ro() {
+    let data = vec![7; 200_000];
+    let endings: [(&str, Ending); 2] = [
+        ("ngừng nhận", |c| {
+            std::thread::sleep(Duration::from_secs(2));
+            drop(c);
+        }),
+        ("mất điện", cut_off),
+    ];
+    for (how, then) in endings {
+        let (port, paper) = lan_printer(12_288, then);
+        let sent = send_lan("127.0.0.1", port, &data, true, STALL).await;
+        assert!(
+            matches!(sent, Err(PrintError::Unsure(_))),
+            "{how}: {sent:?}"
+        );
+        paper.join().unwrap();
     }
 }
 
@@ -706,6 +801,66 @@ fn ban_moi_khong_chay_thi_quay_ve_ban_cu() {
     assert_eq!(read(), "mới 2");
 }
 
+/// Trạm vừa chạy ổn đúng lúc đang thay bản: không được dọn mất dấu dùng để quay về bản cũ.
+#[tokio::test]
+async fn dang_thay_ban_thi_khong_don() {
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server = format!("http://{}", listener.local_addr().unwrap());
+    let stop = CancellationToken::new();
+    tokio::spawn(local_ui::accept(listener, stop.clone(), |_| async {
+        Ok::<_, std::io::Error>(hyper::Response::new(Full::from("MZ")))
+    }));
+    let mut r = Release {
+        version: "9.0.0".into(),
+        sha256: hex(&Sha256::digest("MZ")),
+        size: 2,
+        signature: String::new(),
+    };
+    r.signature = BASE64.encode(key.sign(r.message().as_bytes()).to_bytes());
+
+    let dir = temp();
+    let mut agent = new_agent(dir.path(), &FakePrinter::default());
+    let settled = Arc::new(Mutex::new(false));
+    let seen = settled.clone();
+    let (applying, finish) = (CancellationToken::new(), CancellationToken::new());
+    let (started, wait) = (applying.clone(), finish.clone());
+    agent.updater.public_key = BASE64.encode(key.verifying_key().as_bytes());
+    agent.updater.settle = Mutex::new(Some(Box::new(move || *seen.lock().unwrap() = true)));
+    agent.updater.apply = Some(Box::new(move |_, _| {
+        started.cancel();
+        while !wait.is_cancelled() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }));
+    let agent = Arc::new(agent);
+    let cfg = Config {
+        server,
+        ..Config::default()
+    };
+    agent.consider_update(&cfg, Some(r));
+    applying.cancelled().await;
+    agent.updater.healthy();
+    assert!(!*settled.lock().unwrap(), "dọn trong lúc đang thay bản");
+    finish.cancel();
+    eventually("xong lượt cập nhật", || !agent.updater.running()).await;
+    agent.updater.healthy();
+    assert!(*settled.lock().unwrap(), "xong rồi thì phải dọn");
+    stop.cancel();
+}
+
+#[test]
+fn ban_moi_khong_mo_duoc_thi_khong_thay() {
+    let dir = temp();
+    let broken = dir.path().join("TramIn.moi");
+    fs::write(&broken, "MZ không phải chương trình").unwrap();
+    can_start(&broken, "9.0.0").unwrap_err();
+    // Chương trình mở được nhưng không phải Trạm in: chính tệp chạy bài thử này.
+    let other = std::env::current_exe().unwrap();
+    can_start(&other, "9.0.0").unwrap_err();
+}
+
 #[test]
 fn so_phieu_hong_dong_cuoi() {
     let dir = temp();
@@ -718,6 +873,60 @@ fn so_phieu_hong_dong_cuoi() {
     assert_eq!(j.state("A:0"), None, "phiếu cũ đã báo phải được dọn");
     let keys: Vec<String> = j.pending().into_iter().map(|r| r.key).collect();
     assert_eq!(keys, ["B:0"], "phải còn đúng phiếu chưa báo");
+}
+
+/// Đầy đĩa: vẫn in được, và khi ghi lại được thì không quên phiếu nào đã in.
+#[test]
+fn khong_ghi_duoc_so_thi_ghi_bu_sau() {
+    let dir = temp();
+    let path = dir.path().join("so.jsonl");
+    fs::write(&path, "{\"k\":\"A:0\",\"s\":\"xong\",\"t\":1}\n").unwrap();
+    // Thư mục trùng tên tệp tạm làm mọi lần viết lại sổ đều lỗi.
+    let blocker = dir.path().join("so.jsonl.tam");
+    fs::create_dir(&blocker).unwrap();
+    let j = Journal::open(path.clone()).unwrap();
+    assert_eq!(j.state("A:0"), Some(TicketState::Printed));
+    j.flush().unwrap_err();
+    j.begin("B:0", "Phiếu B", "Bếp").unwrap_err();
+    j.finish("B:0", &Ok(())).unwrap_err();
+    fs::remove_dir(&blocker).unwrap();
+    j.begin("C:0", "Phiếu C", "Bếp").unwrap();
+    drop(j);
+    let j = Journal::open(path).unwrap();
+    assert_eq!(j.state("A:0"), Some(TicketState::Printed));
+    assert_eq!(j.state("B:0"), Some(TicketState::Printed));
+    assert_eq!(j.state("C:0"), Some(TicketState::Unsure));
+}
+
+/// Không khai báo TRAM_IN_THU thì trạm không gọi ra chính máy này, dù máy chủ bảo.
+#[tokio::test]
+async fn phieu_that_khong_gui_toi_may_nay() {
+    if std::env::var_os("TRAM_IN_THU").is_some() {
+        return; // đang chạy thử với máy in giả
+    }
+    let local = Printer {
+        host: "127.0.0.1".into(),
+        port: 9100,
+        ..Printer::default()
+    };
+    for (data, want) in [
+        (vec![1], "không nằm trong mạng"),
+        (vec![], "Phiếu không có nội dung"),
+    ] {
+        match send_ticket(local.clone(), data).await {
+            Err(PrintError::Failed(why)) if why.contains(want) => {}
+            other => panic!("phải báo {want:?}: {other:?}"),
+        }
+    }
+    let no_printer = Printer {
+        windows: Some("May in khong co that".into()),
+        ..local
+    };
+    let e = send_ticket(no_printer, vec![1]).await.unwrap_err();
+    assert!(
+        e.to_string().contains("Windows"),
+        "phải in qua Windows: {e}"
+    );
 }
 
 #[test]
@@ -766,6 +975,8 @@ async fn in_qua_windows() {
         std::env::var("TRAM_IN_MAY_IN"),
         std::env::var("TRAM_IN_GIAY"),
     ) else {
+        // Trên GitHub thì phải có máy in thử, không được lặng lẽ bỏ qua.
+        assert!(std::env::var_os("CI").is_none(), "thiếu máy in thử");
         eprintln!("bỏ qua: chưa khai báo máy in thử");
         return;
     };

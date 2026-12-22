@@ -36,7 +36,7 @@ use windows_sys::Win32::{
 use super::{SERVICE_NAME, check, data_dir, installed_exe, program_dir, same_path, wide};
 use crate::{
     LOCAL_ADDR, run_agent, runtime,
-    update::{Updater, check_swap, settle_swap, swap_exe},
+    update::{Updater, can_start, check_swap, settle_swap, swap_exe},
 };
 
 define_windows_service!(ffi_service_main, service_main);
@@ -132,6 +132,9 @@ pub fn setup_updater(u: &mut Updater) {
     let settled = exe.clone();
     u.settle = Mutex::new(Some(Box::new(move || settle_swap(&settled))));
     u.apply = Some(Box::new(move |new_exe, r| {
+        can_start(new_exe, &r.version).inspect_err(|_| {
+            let _ = std::fs::remove_file(new_exe);
+        })?;
         swap_exe(&exe, new_exe, &r.version)?;
         // Thoát như bị lỗi để Windows tự bật lại dịch vụ, lần này bằng bản mới.
         process::exit(1);
