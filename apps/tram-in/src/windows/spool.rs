@@ -461,9 +461,9 @@ mod tests {
         env, fs,
         io::Read,
         net::{TcpListener, TcpStream},
+        panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
         process::Command,
         sync::{
-            Arc,
             atomic::{AtomicBool, Ordering},
             mpsc::{Receiver, channel},
         },
@@ -533,44 +533,31 @@ mod tests {
             let (name, data) = (network.clone(), data.to_vec());
             thread::spawn(move || send_windows(&name, &data, soon()))
         };
-        let sent = print(&data);
-        let mut got = Vec::new();
-        let Ok(mut call) = calls.recv_timeout(Duration::from_secs(40)) else {
-            panic!("Windows không nối tới máy in mạng: {:?}", sent.join());
-        };
-        call.read_to_end(&mut got).unwrap();
-        drop(call); // Windows chờ máy in đóng kết nối rồi mới coi là in xong
-        assert_eq!(sent.join().unwrap(), Ok(()));
-        assert!(got == data, "lệnh in ra mạng bị đổi");
+        let (calls, got) = while_printer_reads(calls, || {
+            assert_eq!(send_windows(&network, &data, soon()), Ok(()));
+        });
+        let sizes: Vec<_> = got.iter().map(Vec::len).collect();
+        println!("\n::notice title=Các kết nối của một phiếu in qua mạng::{sizes:?} byte");
+        assert!(got.concat() == data, "lệnh in ra mạng bị đổi: {sizes:?}");
 
         // Biến mất mà không thấy dấu đã in thì `follow` coi là có người xóa tay. In bình thường mà sót dấu này thì
         // phiếu nào cũng báo không rõ, nên thử nhiều lần ở từng kiểu máy in.
-        let enough = Arc::new(AtomicBool::new(false));
-        let stop = enough.clone();
-        let reader = thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
-                if let Ok(mut c) = calls.recv_timeout(Duration::from_millis(200)) {
-                    let _ = c.read_to_end(&mut Vec::new());
+        let (calls, _) = while_printer_reads(calls, || {
+            for name in [&file, &direct, &network] {
+                let mut ways = BTreeMap::new();
+                for _ in 0..TRIES {
+                    *ways.entry(statuses(name, &data)).or_insert(0) += 1;
+                }
+                println!("\n::notice title=Trạng thái khi in ở {name}::{ways:x?}");
+                for _ in 0..TRIES {
+                    assert_eq!(
+                        send_windows(name, &data, soon()),
+                        Ok(()),
+                        "{name}: {ways:x?}"
+                    );
                 }
             }
-            calls
         });
-        for name in [&file, &direct, &network] {
-            let mut ways = BTreeMap::new();
-            for _ in 0..TRIES {
-                *ways.entry(statuses(name, &data)).or_insert(0) += 1;
-            }
-            println!("\n::notice title=Trạng thái khi in ở {name}::{ways:x?}");
-            for _ in 0..TRIES {
-                assert_eq!(
-                    send_windows(name, &data, soon()),
-                    Ok(()),
-                    "{name}: {ways:x?}"
-                );
-            }
-        }
-        enough.store(true, Ordering::Relaxed);
-        let calls = reader.join().unwrap();
 
         // Máy in nhận đủ mà không đóng kết nối thì Windows coi là chưa in xong. Quá hạn không được báo là chưa in,
         // vì máy chủ sẽ cho in lại.
@@ -612,6 +599,33 @@ mod tests {
         for name in [&file, &direct, &network] {
             assert_eq!(jobs(name), 0, "{name}: còn sót việc trong hàng in");
         }
+    }
+
+    /// Máy in mạng nhận mọi thứ gửi tới trong lúc làm `work`. Trả về nội dung từng kết nối.
+    fn while_printer_reads(
+        calls: Receiver<TcpStream>,
+        work: impl FnOnce(),
+    ) -> (Receiver<TcpStream>, Vec<Vec<u8>>) {
+        let stop = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let mut pages = Vec::new();
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok(mut call) = calls.recv_timeout(Duration::from_millis(200)) {
+                        let mut page = Vec::new();
+                        let _ = call.read_to_end(&mut page);
+                        pages.push(page);
+                    }
+                }
+                (calls, pages)
+            });
+            // `work` không đạt thì vẫn phải bảo máy in thôi nhận, nếu không bài thử treo mãi.
+            let result = catch_unwind(AssertUnwindSafe(work));
+            stop.store(true, Ordering::Relaxed);
+            let read = reader.join().unwrap();
+            result.unwrap_or_else(|e| resume_unwind(e));
+            read
+        })
     }
 
     /// Đóng vai máy in đang bật tới khi hàng in trống. Trả về số byte nhận được.
