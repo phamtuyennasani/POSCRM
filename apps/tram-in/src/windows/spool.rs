@@ -120,11 +120,11 @@ impl<'a> Spool<'a> {
         }
     }
 
-    /// Cho biết máy in có đang ở trạng thái không in được không.
-    fn trouble(&self) -> Option<&'static str> {
+    /// Các cờ thiết lập và trạng thái lúc này của máy in.
+    fn flags(&self) -> Option<(u32, u32)> {
         let mut need = 0;
         // SAFETY: như `windows_printers`.
-        let (attributes, status) = unsafe {
+        unsafe {
             GetPrinterW(self.handle, 2, null_mut(), 0, &mut need);
             if need == 0 {
                 return None;
@@ -135,8 +135,13 @@ impl<'a> Spool<'a> {
                 return None;
             }
             let info = &*p.cast::<PRINTER_INFO_2W>();
-            (info.Attributes, info.Status)
-        };
+            Some((info.Attributes, info.Status))
+        }
+    }
+
+    /// Cho biết máy in có đang ở trạng thái không in được không.
+    fn trouble(&self) -> Option<&'static str> {
+        let (attributes, status) = self.flags()?;
         if attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE != 0 {
             return Some("đang tắt hoặc chưa cắm dây");
         }
@@ -210,8 +215,9 @@ impl<'a> Spool<'a> {
                 self.name
             )));
         }
-        self.write_page(data).map_err(|e| {
+        self.write_page(data, trail).map_err(|e| {
             // Xóa trước rồi mới đóng: đóng trước thì Windows đem in luôn phần đã nhận.
+            trail.refresh(id);
             let cancelled = self.cancel(id);
             // SAFETY: việc in đang mở trên `handle`.
             unsafe { EndDocPrinter(self.handle) };
@@ -226,19 +232,26 @@ impl<'a> Spool<'a> {
         Ok(id)
     }
 
-    fn write_page(&self, mut data: &[u8]) -> io::Result<()> {
+    fn write_page(&self, mut data: &[u8], trail: &mut Trail) -> io::Result<()> {
+        // Máy in đặt "in thẳng, không qua hàng chờ" thì ghi tới đâu là tới máy in tới đó, và Windows không đếm số
+        // byte đã gửi.
+        let direct = self
+            .flags()
+            .is_some_and(|(attributes, _)| attributes & PRINTER_ATTRIBUTE_DIRECT != 0);
         // SAFETY: con trỏ và độ dài lấy từ cùng một lát cắt.
         unsafe {
             check(StartPagePrinter(self.handle))?;
             while !data.is_empty() {
                 let part = &data[..data.len().min(64 << 10)];
                 let mut wrote = 0;
-                check(WritePrinter(
+                let result = check(WritePrinter(
                     self.handle,
                     part.as_ptr().cast(),
                     part.len() as u32,
                     &mut wrote,
-                ))?;
+                ));
+                trail.sent |= direct && wrote > 0;
+                result?;
                 if wrote == 0 {
                     return Err(io::ErrorKind::WriteZero.into());
                 }
@@ -255,13 +268,14 @@ impl<'a> Spool<'a> {
         unsafe { SetJobW(self.handle, id, 0, null(), JOB_CONTROL_DELETE) != 0 }
     }
 
-    /// Nhờ Windows ghi lại mọi trạng thái các việc in đi qua. Gọi trước khi gửi phiếu để không sót.
+    /// Nhờ Windows báo mọi trạng thái các việc in đi qua và số byte đã gửi. Gọi trước khi gửi phiếu để không sót.
     fn trail(&self) -> Trail {
-        let mut field = JOB_NOTIFY_FIELD_STATUS as u16;
+        let mut fields =
+            [JOB_NOTIFY_FIELD_STATUS, JOB_NOTIFY_FIELD_BYTES_PRINTED].map(|f| f as u16);
         let mut kind = PRINTER_NOTIFY_OPTIONS_TYPE {
             Type: JOB_NOTIFY_TYPE as u16,
-            Count: 1,
-            pFields: &mut field,
+            Count: fields.len() as u32,
+            pFields: fields.as_mut_ptr(),
             ..Default::default()
         };
         let options = PRINTER_NOTIFY_OPTIONS {
@@ -277,8 +291,7 @@ impl<'a> Spool<'a> {
         Trail {
             events: (events != INVALID_HANDLE_VALUE && !events.is_null()).then_some(events),
             heard: false,
-            started: false,
-            bad: false,
+            sent: false,
             done: false,
             removed: false,
         }
@@ -331,7 +344,8 @@ impl<'a> Spool<'a> {
                 let why = self
                     .trouble()
                     .unwrap_or("không in được phiếu, kiểm tra giấy và dây cắm");
-                // Vừa in xong đúng lúc định xóa, hoặc máy in đang nhận phiếu.
+                trail.refresh(id);
+                // Vừa in xong đúng lúc định xóa, hoặc máy in đã nhận một phần.
                 if !self.cancel(id) || trail.maybe_printed(id) {
                     return Err(lost());
                 }
@@ -348,10 +362,8 @@ struct Trail {
     events: Option<HANDLE>,
     /// Windows có báo về việc này. Máy in chia sẻ từ máy khác có thể không bao giờ báo.
     heard: bool,
-    /// Windows đã bắt đầu gửi việc này tới máy in.
-    started: bool,
-    /// Lần cuối nghe thì việc này đang báo lỗi: hết giấy, máy in tắt...
-    bad: bool,
+    /// Đã có dữ liệu gửi tới máy in.
+    sent: bool,
     done: bool,
     /// Bị xóa khi chưa in xong.
     removed: bool,
@@ -363,8 +375,6 @@ impl Trail {
     }
 
     fn note(&mut self, status: u32) {
-        self.started |= status & JOB_STATUS_PRINTING != 0;
-        self.bad = status & BAD_JOB != 0;
         if status & DONE != 0 {
             self.done = true;
         } else if status & REMOVED != 0 {
@@ -372,17 +382,32 @@ impl Trail {
         }
     }
 
-    /// Việc trạm vừa xóa có thể đã ra giấy không. Nghe tới khi Windows báo hết rồi mới trả lời. Windows báo lỗi thì
-    /// coi là chưa in, để máy chủ in lại hoặc chuyển sang máy dự phòng.
+    /// Việc trạm vừa xóa có thể đã ra giấy không. Nghe tới khi Windows báo hết rồi mới trả lời.
     fn maybe_printed(&mut self, id: u32) -> bool {
-        let bad = self.bad; // đang xóa thì dấu báo lỗi có thể mất
         let until = Instant::now() + Duration::from_secs(2);
-        while !self.done && Instant::now() < until {
+        while !self.sent && !self.done && Instant::now() < until {
             if !self.wait(id, Duration::from_millis(300)) {
                 break;
             }
         }
-        self.done || (self.started && !bad && !self.bad)
+        self.sent || self.done
+    }
+
+    /// Hỏi số đếm lúc này. Windows chỉ tự báo số byte đã gửi khi gửi xong một đoạn.
+    fn refresh(&mut self, id: u32) {
+        if let Some(events) = self.events {
+            self.take(id, read_events(events, true));
+        }
+    }
+
+    fn take(&mut self, id: u32, events: Vec<Event>) {
+        for event in events.into_iter().filter(|e| e.job == id) {
+            self.heard = true;
+            match event.field {
+                JOB_NOTIFY_FIELD_STATUS => self.note(event.value),
+                _ => self.sent |= event.value > 0,
+            }
+        }
     }
 
     /// Chờ tới khi hàng in có thay đổi rồi ghi nhận phần của việc này. `false` là hết giờ mà không có gì.
@@ -395,12 +420,7 @@ impl Trail {
         if unsafe { WaitForSingleObject(events, time.as_millis() as u32) } != WAIT_OBJECT_0 {
             return false;
         }
-        for (job, status) in read_events(events) {
-            if job == id {
-                self.heard = true;
-                self.note(status);
-            }
-        }
+        self.take(id, read_events(events, false));
         true
     }
 }
@@ -414,12 +434,26 @@ impl Drop for Trail {
     }
 }
 
-/// Các lần đổi trạng thái chưa đọc: mã việc in và trạng thái mới.
-fn read_events(events: HANDLE) -> Vec<(u32, u32)> {
+/// Một thay đổi Windows báo về một việc in.
+struct Event {
+    job: u32,
+    /// JOB_NOTIFY_FIELD_STATUS hoặc JOB_NOTIFY_FIELD_BYTES_PRINTED
+    field: u32,
+    value: u32,
+}
+
+/// Các thay đổi chưa đọc, hoặc với `refresh` là số liệu lúc này của mọi việc trong hàng.
+fn read_events(events: HANDLE, refresh: bool) -> Vec<Event> {
+    let options = PRINTER_NOTIFY_OPTIONS {
+        Version: 2,
+        Flags: PRINTER_NOTIFY_OPTIONS_REFRESH,
+        ..Default::default()
+    };
+    let options = if refresh { &raw const options } else { null() };
     let (mut change, mut raw) = (0, null_mut());
     // SAFETY: Windows cấp vùng nhớ cho `raw` kèm số phần tử của nó, đọc xong thì trả lại.
     unsafe {
-        if FindNextPrinterChangeNotification(events, &mut change, null(), &mut raw) == 0
+        if FindNextPrinterChangeNotification(events, &mut change, options.cast(), &mut raw) == 0
             || raw.is_null()
         {
             return Vec::new();
@@ -428,11 +462,12 @@ fn read_events(events: HANDLE) -> Vec<(u32, u32)> {
         let first = (&raw const (*info).aData).cast::<PRINTER_NOTIFY_INFO_DATA>();
         let list = std::slice::from_raw_parts(first, (*info).Count as usize)
             .iter()
-            .filter(|d| {
-                u32::from(d.Type) == JOB_NOTIFY_TYPE
-                    && u32::from(d.Field) == JOB_NOTIFY_FIELD_STATUS
+            .filter(|d| u32::from(d.Type) == JOB_NOTIFY_TYPE)
+            .map(|d| Event {
+                job: d.Id,
+                field: d.Field.into(),
+                value: d.NotifyData.adwData[0],
             })
-            .map(|d| (d.Id, d.NotifyData.adwData[0]))
             .collect();
         FreePrinterNotifyInfo(info);
         list
@@ -649,8 +684,10 @@ mod tests {
             // SAFETY: `events` còn mở tới khi `trail` bị bỏ.
             let new = unsafe { WaitForSingleObject(events, 200) } == WAIT_OBJECT_0;
             if new {
-                let of_job = read_events(events).into_iter().filter(|e| e.0 == id);
-                seen.extend(of_job.map(|e| e.1));
+                let of_job = read_events(events, false)
+                    .into_iter()
+                    .filter(|e| e.job == id && e.field == JOB_NOTIFY_FIELD_STATUS);
+                seen.extend(of_job.map(|e| e.value));
             } else if gone && seen.iter().any(|s| s & DONE != 0) {
                 seen.dedup();
                 return seen;
