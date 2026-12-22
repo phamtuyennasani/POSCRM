@@ -14,7 +14,7 @@ use std::{
 
 use windows_sys::{
     Win32::{
-        Foundation::LocalFree,
+        Foundation::{LocalFree, SYSTEMTIME},
         Networking::WinSock::{
             SIO_TCP_INFO, TCP_INFO_v0, TCPSTATE_FIN_WAIT_2, TCPSTATE_TIME_WAIT, WSAIoctl,
         },
@@ -25,8 +25,10 @@ use windows_sys::{
         System::{
             Com::CoTaskMemFree,
             SystemInformation::{
-                ComputerNamePhysicalDnsHostname, GetComputerNameExW, GetSystemDirectoryW,
+                ComputerNamePhysicalDnsHostname, GetComputerNameExW, GetLocalTime,
+                GetSystemDirectoryW,
             },
+            Threading::{GetCurrentProcess, SetProcessWorkingSetSize},
         },
         UI::{
             Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath, ShellExecuteW},
@@ -85,6 +87,23 @@ fn system_dir() -> io::Result<PathBuf> {
         return Err(io::Error::last_os_error());
     }
     Ok(std::ffi::OsString::from_wide(&buf[..n]).into())
+}
+
+/// Giờ trên máy, dạng 22/12 21:05:09.
+pub fn clock() -> String {
+    let mut t = SYSTEMTIME::default();
+    // SAFETY: Windows chỉ ghi vào `t`.
+    unsafe { GetLocalTime(&mut t) };
+    format!(
+        "{:02}/{:02} {:02}:{:02}:{:02}",
+        t.wDay, t.wMonth, t.wHour, t.wMinute, t.wSecond
+    )
+}
+
+/// Trả lại cho Windows phần bộ nhớ chỉ dùng lúc khởi động. Gọi khi đã rảnh; phần nào cần lại thì Windows tự nạp.
+pub fn trim_memory() {
+    // SAFETY: hai số -1 là cách Windows quy định để thu gọn bộ nhớ của chính tiến trình này.
+    unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
 }
 
 pub fn computer_name() -> String {

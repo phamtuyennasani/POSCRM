@@ -34,6 +34,13 @@ pub fn delivery(_: &tokio::net::TcpStream, _len: usize) -> Option<Delivery> {
     None
 }
 
+/// Giờ trên máy, dạng 22/12 21:05:09.
+pub fn clock() -> String {
+    chrono::Local::now().format("%d/%m %H:%M:%S").to_string()
+}
+
+pub fn trim_memory() {}
+
 pub fn computer_name() -> String {
     match Command::new("hostname").output() {
         Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_owned(),

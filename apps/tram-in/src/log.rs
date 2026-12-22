@@ -6,7 +6,10 @@ use std::{
     sync::Mutex,
 };
 
-use crate::config::{private_file, with_suffix};
+use crate::{
+    config::{private_file, with_suffix},
+    platform,
+};
 
 const MAX_LOG: u64 = 2 << 20;
 const KEEP_LINES: usize = 200;
@@ -43,7 +46,7 @@ impl Log {
     pub fn line(&self, text: impl AsRef<str>) {
         let line = format!(
             "{}  {}",
-            chrono::Local::now().format("%d/%m %H:%M:%S"),
+            platform::clock(),
             text.as_ref().replace(['\r', '\n'], " ")
         );
         let mut l = self.inner.lock().unwrap();
