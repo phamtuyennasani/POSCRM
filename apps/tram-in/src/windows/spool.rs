@@ -496,6 +496,7 @@ mod tests {
             panic!("Windows không nối tới máy in mạng: {:?}", sent.join());
         };
         call.read_to_end(&mut got).unwrap();
+        drop(call); // Windows chờ máy in đóng kết nối rồi mới coi là in xong
         assert_eq!(sent.join().unwrap(), Ok(()));
         assert!(got == data, "lệnh in ra mạng bị đổi");
 
