@@ -21,6 +21,8 @@ const BAD_JOB: u32 = JOB_STATUS_PAUSED
     | JOB_STATUS_PAPEROUT
     | JOB_STATUS_BLOCKED_DEVQ
     | JOB_STATUS_USER_INTERVENTION;
+const DONE: u32 = JOB_STATUS_PRINTED | JOB_STATUS_COMPLETE;
+const REMOVED: u32 = JOB_STATUS_DELETING | JOB_STATUS_DELETED;
 
 /// Vùng nhớ nhận dữ liệu của Windows. Dùng u64 để thẳng hàng với các con trỏ bên trong.
 fn buffer(bytes: u32) -> Vec<u64> {
@@ -91,6 +93,14 @@ impl Drop for Spool<'_> {
         // SAFETY: `handle` do OpenPrinterW mở và chỉ đóng ở đây.
         unsafe { ClosePrinter(self.handle) };
     }
+}
+
+/// Việc in đã đưa vào hàng của Windows.
+struct Sent {
+    id: u32,
+    /// Windows giữ việc lại trong hàng sau khi in, tới khi trạm xem xong. Nếu không, in xong và bị xóa tay đều
+    /// chỉ thấy là biến mất, phiếu bị xóa sẽ báo nhầm là đã in.
+    kept: bool,
 }
 
 /// Trạng thái một việc in trong hàng của Windows.
@@ -188,7 +198,7 @@ impl<'a> Spool<'a> {
         }
     }
 
-    fn write(&self, data: &[u8]) -> Result<u32, PrintError> {
+    fn write(&self, data: &[u8]) -> Result<Sent, PrintError> {
         let (mut title, mut datatype) = (wide("PosCRM"), wide(self.datatype()));
         let doc = DOC_INFO_1W {
             pDocName: title.as_mut_ptr(),
@@ -204,18 +214,21 @@ impl<'a> Spool<'a> {
                 self.name
             )));
         }
+        let kept = self.control(id, JOB_CONTROL_RETAIN);
         self.write_page(data).map_err(|e| {
             // SAFETY: việc in đang mở trên `handle`.
             unsafe { EndDocPrinter(self.handle) };
             let why = format!("Gửi phiếu tới máy in {} bị lỗi: {e}", self.name);
             // Không xóa được khỏi hàng, ví dụ bộ in của Windows vừa tắt: phiếu có thể đã hoặc sẽ ra giấy.
-            if self.cancel(id) {
+            let cancelled = self.cancel(id);
+            self.control(id, JOB_CONTROL_RELEASE);
+            if cancelled {
                 PrintError::Failed(why)
             } else {
                 PrintError::Unsure(why)
             }
         })?;
-        Ok(id)
+        Ok(Sent { id, kept })
     }
 
     fn write_page(&self, mut data: &[u8]) -> io::Result<()> {
@@ -241,10 +254,63 @@ impl<'a> Spool<'a> {
         }
     }
 
-    /// Xóa việc khỏi hàng của Windows; `false` là việc không còn ở đó để xóa.
-    fn cancel(&self, id: u32) -> bool {
+    fn control(&self, id: u32, command: u32) -> bool {
         // SAFETY: chỉ truyền số.
-        unsafe { SetJobW(self.handle, id, 0, null(), JOB_CONTROL_DELETE) != 0 }
+        unsafe { SetJobW(self.handle, id, 0, null(), command) != 0 }
+    }
+
+    /// Xóa việc khỏi hàng của Windows; `false` là không xóa được hoặc đã in mất rồi.
+    fn cancel(&self, id: u32) -> bool {
+        let deleted = self.control(id, JOB_CONTROL_DELETE);
+        // Việc đang được giữ lại thì in xong rồi vẫn "xóa" được.
+        deleted && !matches!(self.job(id), Ok(Job::Waiting(status)) if status & DONE != 0)
+    }
+
+    fn follow(&self, sent: &Sent, deadline: Instant) -> Result<(), PrintError> {
+        let name = self.name;
+        let lost = || {
+            PrintError::Unsure(format!(
+                "Windows không cho biết máy in {name} đã in xong chưa, có thể phiếu đã ra giấy."
+            ))
+        };
+        let mut bad_since: Option<Instant> = None;
+        let mut waited = false;
+        let mut step = Duration::from_millis(20);
+        loop {
+            let status = match self.job(sent.id) {
+                Err(_) => return Err(lost()),
+                Ok(Job::Waiting(status)) => status,
+                // Đang báo lỗi rồi biến mất, hoặc nằm chờ trong hàng rồi biến mất dù đã xin giữ lại.
+                Ok(Job::Gone) if bad_since.is_some() || (sent.kept && waited) => return Err(lost()),
+                // Máy in đặt "in thẳng, không qua hàng chờ" thì gửi xong là Windows bỏ việc ngay.
+                Ok(Job::Gone) => return Ok(()),
+            };
+            if status & DONE != 0 {
+                return Ok(());
+            }
+            // Bị xóa mà chưa có dấu đã in: có người xóa phiếu trong hàng in của Windows.
+            if status & REMOVED != 0 {
+                return Err(lost());
+            }
+            waited = true;
+            if status & BAD_JOB == 0 {
+                bad_since = None;
+            } else {
+                bad_since.get_or_insert_with(Instant::now);
+            }
+            let stuck = bad_since.is_some_and(|t| t.elapsed() > Duration::from_secs(8));
+            if stuck || Instant::now() > deadline {
+                let why = self
+                    .trouble()
+                    .unwrap_or("không in được phiếu, kiểm tra giấy và dây cắm");
+                if !self.cancel(sent.id) {
+                    return Err(lost()); // vừa in xong đúng lúc định xóa
+                }
+                return Err(PrintError::Failed(format!("Máy in {name} {why}")));
+            }
+            sleep(step);
+            step = (step * 2).min(Duration::from_millis(200));
+        }
     }
 }
 
@@ -259,47 +325,13 @@ pub fn send_windows(name: &str, data: &[u8], deadline: Instant) -> Result<(), Pr
     if let Some(why) = s.trouble() {
         return Err(PrintError::Failed(format!("Máy in {name} {why}")));
     }
-    let id = s.write(data)?;
-    let lost = || {
-        PrintError::Unsure(format!(
-            "Windows không cho biết máy in {name} đã in xong chưa, có thể phiếu đã ra giấy."
-        ))
-    };
-    let deadline = deadline.min(Instant::now() + Duration::from_secs(30));
-    let mut bad_since: Option<Instant> = None;
-    let mut deleting = false;
-    loop {
-        let status = match s.job(id) {
-            Err(_) => return Err(lost()),
-            Ok(Job::Waiting(status)) => status,
-            // Không báo lỗi mà biến mất là in xong. Đang báo lỗi rồi biến mất thì có thể in xong sau khi thay giấy,
-            // cũng có thể có người xóa trong Windows.
-            Ok(Job::Gone) if deleting || bad_since.is_some() => return Err(lost()),
-            Ok(Job::Gone) => return Ok(()),
-        };
-        if status & (JOB_STATUS_PRINTED | JOB_STATUS_COMPLETE) != 0 {
-            return Ok(());
-        }
-        // Đang bị xóa mà chưa có dấu đã in: có người xóa phiếu trong hàng in của Windows.
-        deleting |= status & (JOB_STATUS_DELETING | JOB_STATUS_DELETED) != 0;
-        if status & BAD_JOB == 0 {
-            bad_since = None;
-        } else {
-            bad_since.get_or_insert_with(Instant::now);
-        }
-        let stuck = bad_since.is_some_and(|t| t.elapsed() > Duration::from_secs(8));
-        if stuck || Instant::now() > deadline {
-            let why = s
-                .trouble()
-                .unwrap_or("không in được phiếu, kiểm tra giấy và dây cắm");
-            // Đã có người xóa, hoặc vừa in xong đúng lúc định xóa.
-            if deleting || !s.cancel(id) {
-                return Err(lost());
-            }
-            return Err(PrintError::Failed(format!("Máy in {name} {why}")));
-        }
-        sleep(Duration::from_millis(200));
-    }
+    let sent = s.write(data)?;
+    let result = s.follow(
+        &sent,
+        deadline.min(Instant::now() + Duration::from_secs(30)),
+    );
+    s.control(sent.id, JOB_CONTROL_RELEASE);
+    result
 }
 
 #[cfg(test)]
@@ -320,18 +352,18 @@ mod tests {
 
     use super::*;
 
-    const DONE: u32 = JOB_STATUS_PRINTED | JOB_STATUS_COMPLETE;
-    const REMOVED: u32 = JOB_STATUS_DELETING | JOB_STATUS_DELETED;
     /// Cổng của máy in mạng thử, phải giống .github/workflows/tram-in.yml
     const NETWORK_PORT: u16 = 19100;
 
     /// Chỉ chạy được khi có máy in thử, .github/workflows/tram-in.yml tạo sẵn: TRAM_IN_MAY_IN là máy in ghi ra tệp
-    /// TRAM_IN_GIAY, TRAM_IN_MAY_IN_MANG là máy in mạng ở 127.0.0.1.
+    /// TRAM_IN_GIAY, TRAM_IN_MAY_IN_THANG cũng ghi ra tệp nhưng không qua hàng chờ, TRAM_IN_MAY_IN_MANG là máy in
+    /// mạng ở 127.0.0.1.
     #[test]
     fn in_qua_windows() {
-        let (Ok(file), Ok(paper), Ok(network)) = (
+        let (Ok(file), Ok(paper), Ok(direct), Ok(network)) = (
             env::var("TRAM_IN_MAY_IN"),
             env::var("TRAM_IN_GIAY"),
+            env::var("TRAM_IN_MAY_IN_THANG"),
             env::var("TRAM_IN_MAY_IN_MANG"),
         ) else {
             // Trên GitHub thì phải có máy in thử, không được lặng lẽ bỏ qua.
@@ -340,7 +372,7 @@ mod tests {
             return;
         };
         let found = windows_printers();
-        for name in [&file, &network] {
+        for name in [&file, &direct, &network] {
             let known = found.iter().any(|d| d.name == *name);
             assert!(known, "không thấy {name}: {found:?}");
         }
@@ -355,6 +387,8 @@ mod tests {
         }
         assert!(fs::read(&paper).unwrap() == data, "lệnh in ra tệp bị đổi");
 
+        send_windows(&direct, &data, soon()).unwrap();
+
         let calls = network_printer();
         let print = |data: &[u8]| {
             let (name, data) = (network.clone(), data.to_vec());
@@ -362,12 +396,15 @@ mod tests {
         };
         let sent = print(&data);
         let mut got = Vec::new();
-        calls.recv().unwrap().read_to_end(&mut got).unwrap();
+        let Ok(mut call) = calls.recv_timeout(Duration::from_secs(40)) else {
+            panic!("Windows không nối tới máy in mạng: {:?}", sent.join());
+        };
+        call.read_to_end(&mut got).unwrap();
         assert_eq!(sent.join().unwrap(), Ok(()));
         assert!(got == data, "lệnh in ra mạng bị đổi");
 
-        // `send_windows` coi "đang bị xóa" mà chưa có dấu đã in là có người xóa tay. In bình thường mà cũng hiện như
-        // vậy thì phiếu nào cũng báo không rõ, nên xem thật kỹ các trạng thái Windows đi qua.
+        // Bị xóa hay biến mất mà chưa có dấu đã in thì `follow` coi là có người xóa tay. In bình thường mà cũng hiện
+        // như vậy thì phiếu nào cũng báo không rõ, nên xem thật kỹ các trạng thái Windows đi qua.
         let enough = Arc::new(AtomicBool::new(false));
         let stop = enough.clone();
         let reader = thread::spawn(move || {
@@ -378,35 +415,55 @@ mod tests {
             }
             calls
         });
-        for name in [&file, &network] {
+        for name in [&file, &direct, &network] {
             let mut ways = BTreeMap::new();
             for _ in 0..TRIES {
                 *ways.entry(statuses(name, &data)).or_insert(0) += 1;
             }
             println!("\n::notice title=Trạng thái khi in ở {name}::{ways:x?}");
-            let odd = |s: &u32| s & REMOVED != 0 && s & DONE == 0;
-            assert!(!ways.keys().flatten().any(odd), "{name}: {ways:x?}");
+            for way in ways.keys() {
+                let removed = way.iter().any(|s| s & REMOVED != 0 && s & DONE == 0);
+                let done = way.last().is_none_or(|s| s & DONE != 0);
+                assert!(done && !removed, "{name}: {ways:x?}");
+            }
         }
         enough.store(true, Ordering::Relaxed);
         let calls = reader.join().unwrap();
 
-        // Máy in đang nhận dở thì có người xóa phiếu trong hàng in của Windows.
-        let started = Instant::now();
-        let sent = print(&vec![b'x'; 8 << 20]);
-        let half = calls.recv().unwrap();
-        let script = format!("Get-PrintJob -PrinterName '{network}' | Remove-PrintJob");
-        let removed = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &script])
-            .status();
-        assert!(removed.unwrap().success());
+        // Máy in đang nhận dở một phiếu, phiếu sau nằm chờ, thì có người xóa sạch hàng in của Windows.
+        let first = print(&vec![b'x'; 8 << 20]);
+        let Ok(half) = calls.recv_timeout(Duration::from_secs(40)) else {
+            panic!("Windows không nối tới máy in mạng: {:?}", first.join());
+        };
+        let second = print(&data);
+        let queue = format!("Get-PrintJob -PrinterName '{network}'");
+        let until = soon();
+        while powershell(&format!("@({queue}).Count")) != "2" {
+            assert!(Instant::now() < until, "hàng in không đủ hai phiếu");
+        }
+        powershell(&format!(
+            "{queue} | Sort-Object Id -Descending | Remove-PrintJob"
+        ));
         sleep(Duration::from_secs(1));
         drop(half);
-        let sent = sent.join().unwrap();
-        println!(
-            "\n::notice title=Xóa tay khi đang in::{sent:?} sau {:?}",
-            started.elapsed()
-        );
-        assert!(matches!(sent, Err(PrintError::Unsure(_))), "{sent:?}");
+        let (first, second) = (first.join().unwrap(), second.join().unwrap());
+        println!("\n::notice title=Xóa tay phiếu đang in, phiếu đang chờ::{first:?} {second:?}");
+        for sent in [first, second] {
+            assert!(matches!(sent, Err(PrintError::Unsure(_))), "{sent:?}");
+        }
+        for name in [&file, &direct, &network] {
+            let left = powershell(&format!("@(Get-PrintJob -PrinterName '{name}').Count"));
+            assert_eq!(left, "0", "{name}: còn sót việc trong hàng in");
+        }
+    }
+
+    fn powershell(script: &str) -> String {
+        let out = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", script])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{script}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 
     const TRIES: usize = 40;
@@ -425,18 +482,22 @@ mod tests {
         receiver
     }
 
-    /// Các trạng thái Windows báo từ lúc nhận phiếu tới lúc bỏ khỏi hàng.
+    /// Các trạng thái Windows báo từ lúc nhận phiếu tới lúc in xong hoặc bỏ khỏi hàng.
     fn statuses(name: &str, data: &[u8]) -> Vec<u32> {
         let s = Spool::open(name).unwrap();
-        let id = s.write(data).unwrap();
+        let id = s.write(data).unwrap().id;
         let until = Instant::now() + Duration::from_secs(30);
         let mut seen = Vec::new();
         while let Job::Waiting(status) = s.job(id).unwrap() {
             if seen.last() != Some(&status) {
                 seen.push(status);
             }
+            if status & DONE != 0 {
+                break;
+            }
             assert!(Instant::now() < until, "{name} không in xong: {seen:x?}");
         }
+        s.control(id, JOB_CONTROL_RELEASE);
         seen
     }
 }

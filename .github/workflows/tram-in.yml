@@ -24,7 +24,7 @@ jobs:
             ~/.cargo/registry
             apps/tram-in/target
           key: tram-in-${{ runner.os }}-${{ hashFiles('apps/tram-in/Cargo.lock') }}
-      - name: Tạo máy in thử ghi ra tệp và máy in mạng thử
+      - name: Tạo các máy in thử
         run: |
           Set-Service Spooler -StartupType Automatic
           Start-Service Spooler
@@ -32,10 +32,15 @@ jobs:
           Add-PrinterDriver -Name "Generic / Text Only"
           Add-PrinterPort -Name $giay
           Add-Printer -Name "TramInThu" -DriverName "Generic / Text Only" -PortName $giay
+          Add-PrinterPort -Name "$giay.thang"
+          Add-Printer -Name TramInThuThang -DriverName "Generic / Text Only" -PortName "$giay.thang"
+          Start-Process rundll32 'printui.dll,PrintUIEntry /Xs /n "TramInThuThang" attributes +Direct' -Wait
+          Get-CimInstance Win32_Printer | Format-Table Name, PortName, Direct
           Add-PrinterPort -Name TramInThuMang -PrinterHostAddress 127.0.0.1 -PortNumber 19100
           Add-Printer -Name TramInThuMang -DriverName "Generic / Text Only" -PortName TramInThuMang
           "TRAM_IN_MAY_IN=TramInThu" >> $env:GITHUB_ENV
           "TRAM_IN_GIAY=$giay" >> $env:GITHUB_ENV
+          "TRAM_IN_MAY_IN_THANG=TramInThuThang" >> $env:GITHUB_ENV
           "TRAM_IN_MAY_IN_MANG=TramInThuMang" >> $env:GITHUB_ENV
       - name: Kiểm thử
         run: cargo test --locked --workspace -- --nocapture

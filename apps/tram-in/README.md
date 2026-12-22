@@ -51,6 +51,14 @@ Trang của trạm ở `http://127.0.0.1:17600`.
 
 **Khóa.** Khóa của trạm mã hóa bằng DPAPI theo máy, chép thư mục sang máy khác không dùng được. Khóa ký bản cập nhật nằm ở `~/.poscrm/tram-in.khoa` trên máy đóng gói, không đưa vào mã nguồn; `khoa-cong-khai.txt` là nửa công khai.
 
+**In qua Windows.** Trạm xin Windows giữ việc in lại trong hàng cho tới khi thấy dấu đã in, rồi mới cho bỏ. Việc biến mất hoặc bị xóa trước đó là có người xóa tay trong hàng in, báo "không rõ".
+
+**Nhẹ máy.** Trạm mở suốt ngày trên máy thu ngân, nên lúc chờ phiếu phải gần như không tốn gì. Đo trên Windows 10: dịch vụ và biểu tượng khay mỗi bên dùng khoảng 1,5 MB bộ nhớ, 0 ms CPU trong gần hai phút. Muốn giữ được vậy thì:
+
+- Dịch vụ chạy một luồng. Việc phải đứng chờ, như gọi bộ in của Windows, đưa vào `spawn_blocking`; làm thẳng trong hàm `async` là các máy in khác chờ theo.
+- Biểu tượng khay không dùng tokio hay reqwest.
+- Không hỏi theo nhịp ngắn. Có việc thì máy chủ trả lời ngay ở kết nối đang giữ.
+
 ## Kiểm thử trên Windows
 
-`.github/workflows/tram-in.yml` chạy trên máy Windows của GitHub mỗi khi thư mục này đổi: in qua bộ in của Windows ra tệp rồi so từng byte, cài dịch vụ, tắt ngang để xem có tự bật lại, cài đè, gỡ sạch. Một máy Linux đóng gói thử để chắc rằng máy không phải Windows cũng ra được tệp chạy. Máy in thật và khởi động lại máy vẫn phải thử bằng tay (M8B.1 đến M8B.3).
+`.github/workflows/tram-in.yml` chạy trên máy Windows của GitHub mỗi khi thư mục này đổi: in qua bộ in của Windows ra tệp và ra máy in mạng rồi so từng byte, xóa tay các phiếu trong hàng in, cài dịch vụ, tắt ngang để xem có tự bật lại, cài đè, gỡ sạch. `kiem-thu/ghep-in-cap-nhat.mjs` chạy trên trạm đã cài: ghép, tự cập nhật, in, khởi động lại bộ in của Windows rồi in tiếp, đo bộ nhớ và CPU (số đo hiện ở trang kết quả). Một máy Linux đóng gói thử để chắc rằng máy không phải Windows cũng ra được tệp chạy. Máy in thật và khởi động lại máy vẫn phải thử bằng tay (M8B.1 đến M8B.3).

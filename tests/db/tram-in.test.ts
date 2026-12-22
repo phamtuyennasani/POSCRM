@@ -107,8 +107,13 @@ async function print(printerId: string, extra: Partial<PrintPayload> & { by?: Au
   return j.id;
 }
 
+let inUse: string[];
+
 beforeAll(async () => {
   const { branch } = await ensureSeed();
+  // Mỗi bài ở đây tắt hết máy in đang có. Xong thì trả lại, vì các tệp chạy sau cũng dùng.
+  const printers = await prisma.printer.findMany({ where: { active: true, deletedAt: null } });
+  inUse = printers.map((p) => p.id);
   actor = { branchId: branch.id, userId: null, userName: "Thử" };
   const b2 = await prisma.branch.create({ data: { code: "TI2", name: "Trạm in chi nhánh 2" } });
   other = { branchId: b2.id, userId: null, userName: "Thử" };
@@ -125,6 +130,10 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await prisma.outboxJob.deleteMany({});
+  await prisma.printer.updateMany({
+    where: { id: { in: inUse } },
+    data: { active: true, deletedAt: null },
+  });
   await prisma.branch.update({
     where: { id: other.branchId },
     data: { active: false, deletedAt: new Date() },

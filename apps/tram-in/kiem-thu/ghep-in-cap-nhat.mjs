@@ -1,9 +1,13 @@
 // Kiểm thử trạm đã cài thành dịch vụ trên Windows thật (.github/workflows/tram-in.yml chạy sau khi cài): ghép với
 // một máy chủ giả, tự cập nhật, in qua bộ in của Windows, rồi đo bộ nhớ và số luồng.
-//   node kiem-thu/ghep-in-cap-nhat.mjs <thư mục bản mới>   cần TRAM_IN_MAY_IN và TRAM_IN_GIAY
+//   node kiem-thu/ghep-in-cap-nhat.mjs <thư mục bản mới>
+// Cần TRAM_IN_MAY_IN_MANG: máy in trong Windows nối tới 127.0.0.1:19100. Máy in ghi ra tệp thì không thử được ở
+// đây, vì bộ in của Windows không nhận ghi tệp cho dịch vụ của hệ thống.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 
 // Hiện lý do ngay ở trang kết quả của GitHub.
@@ -13,8 +17,7 @@ process.on("uncaughtException", (e) => {
 });
 
 const newDir = process.argv[2];
-const printer = process.env.TRAM_IN_MAY_IN;
-const paper = process.env.TRAM_IN_GIAY;
+const windowsPrinter = process.env.TRAM_IN_MAY_IN_MANG;
 const release = JSON.parse(fs.readFileSync(path.join(newDir, "ban.json"), "utf8"));
 const installed = path.join(process.env.ProgramFiles, "PosCRM", "TramIn", "TramIn.exe");
 const page = "http://127.0.0.1:17600";
@@ -47,6 +50,7 @@ const processes = () =>
 
 const tickets = [];
 const results = new Map();
+let devices = null;
 let offered = null;
 const shop = http.createServer((req, res) => {
   let raw = "";
@@ -60,11 +64,14 @@ const shop = http.createServer((req, res) => {
         for (let i = 0; i < 20 && !tickets.length; i++) await sleep(100);
         return send({
           tickets: tickets.splice(0),
-          scan: false,
+          scan: !devices,
           agent: "Quầy",
           branch: "Chi nhánh thử",
           release: offered,
         });
+      case "/api/tram-in/may-in":
+        devices = JSON.parse(raw).devices;
+        return send({ ok: true });
       case "/api/tram-in/ket-qua":
         for (const r of JSON.parse(raw).results) results.set(r.key, r);
         return send({ ok: true });
@@ -78,7 +85,31 @@ const shop = http.createServer((req, res) => {
 });
 await new Promise((r) => shop.listen(0, "127.0.0.1", r));
 
-async function print(key) {
+/** Máy in giả: mỗi kết nối là một tờ giấy. */
+async function printerAt(host, port) {
+  const pages = [];
+  const server = net.createServer((c) => {
+    const parts = [];
+    c.on("data", (d) => parts.push(d));
+    c.on("close", () => pages.push(Buffer.concat(parts)));
+    c.on("error", () => {});
+  });
+  await new Promise((ok, no) => server.on("error", no).listen(port, host, ok));
+  return pages;
+}
+const lanHost = Object.values(os.networkInterfaces())
+  .flat()
+  .find((a) => a.family === "IPv4" && /^(10|172|192)\./.test(a.address)).address;
+const throughWindows = {
+  pages: await printerAt("127.0.0.1", 19100),
+  to: { windows: windowsPrinter, host: "", port: 0 },
+};
+const overLan = {
+  pages: await printerAt(lanHost, 9100),
+  to: { windows: null, host: lanHost, port: 9100 },
+};
+
+async function print(key, { pages, to }) {
   const data = Buffer.concat([
     Buffer.from([0x1b, 0x40, 0, 0xff]),
     Buffer.from(`${key}\n`.repeat(3000)),
@@ -87,13 +118,11 @@ async function print(key) {
     key,
     title: `Phiếu ${key}`,
     data: data.toString("base64"),
-    printer: { id: "quay", name: "Quầy", windows: printer, host: "", port: 9100 },
+    printer: { id: to.windows ?? to.host, name: "Quầy", ...to },
   });
   const r = await until(`${key}: trạm báo kết quả`, 60, async () => results.get(key));
   if (!r.ok) throw new Error(`${key} không in được: ${JSON.stringify(r)}`);
-  await until(`${key}: giấy ra đúng từng byte`, 10, async () =>
-    fs.readFileSync(paper).equals(data),
-  );
+  await until(`${key}: giấy ra đúng từng byte`, 10, async () => pages.at(-1).equals(data));
 }
 
 const before = await status();
@@ -106,6 +135,9 @@ const paired = await fetch(`${page}/api/ghep`, {
 });
 if (!paired.ok) throw new Error(`không ghép được: ${await paired.text()}`);
 await until("nối với máy chủ", 20, async () => (await status()).state === "dang-noi-tot");
+await until("tìm thấy máy in của Windows", 30, async () =>
+  devices.some((d) => d.name === windowsPrinter),
+);
 const old = processes().map((p) => p.pid);
 
 offered = release;
@@ -117,16 +149,22 @@ await until("biểu tượng ở khay mở lại bằng bản mới", 60, async 
   const now = processes();
   return now.length === 2 && now.every((p) => !old.includes(p.pid));
 });
-await print("sau-cap-nhat");
+await print("qua-windows", throughWindows);
+await print("qua-mang-lan", overLan);
 powershell("Restart-Service Spooler -Force");
-await print("sau-khi-bo-in-khoi-dong-lai");
+await print("sau-khi-bo-in-khoi-dong-lai", throughWindows);
+if (throughWindows.pages.length !== 2 || overLan.pages.length !== 1)
+  throw new Error("số tờ giấy không đúng");
 await until("chạy ổn thì dọn bản cũ", 120, async () => !fs.existsSync(`${installed}.cu`));
 
 // Đo khi đã rảnh. Ngưỡng cao hơn mức đo được khoảng hai lần, để bắt lỗi rò rỉ chứ không báo động nhầm.
 await sleep(30_000);
 const first = processes();
 await sleep(30_000);
-for (const p of processes()) {
+const last = processes();
+if (last.length !== 2)
+  throw new Error(`dịch vụ hoặc biểu tượng khay đã tắt: ${JSON.stringify(last)}`);
+for (const p of last) {
   const what = p.session === 0 ? "Dịch vụ" : "Biểu tượng khay";
   const mb = (n) => (n / 2 ** 20).toFixed(1);
   const cpu = p.cpu - first.find((x) => x.pid === p.pid).cpu;
