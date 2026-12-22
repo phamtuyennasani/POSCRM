@@ -10,6 +10,7 @@ import { createAgent, removeAgent, renewAgentCode, requestScan } from "@/modules
 import { newer } from "@/modules/printing/agent-release";
 import { pollForAgent } from "@/modules/printing/agent-poll";
 import { decideHeld, printQueue, sweepDeliveries } from "@/modules/printing/delivery";
+import { kitchenPrintVersion } from "@/modules/printing/kitchen-print";
 import { queuePrint, type PrintPayload } from "@/modules/printing/print-service";
 import { counterOutput, openCashDrawer, printAtCounter } from "@/modules/printing/receipt-printer";
 import { getPosSetup } from "@/modules/orders/pos-setup";
@@ -101,6 +102,8 @@ async function print(printerId: string, extra: Partial<PrintPayload> & { by?: Au
     branchId: by.branchId,
     printerId,
     doc: { title: `Phiếu ${++seq}`, blocks: [{ type: "text", text: "Bò lúc lắc" }] },
+    // Phiếu bếp thật luôn kèm số này; thiếu thì bị coi là lệnh cũ khi quán từng tắt bật in phiếu bếp.
+    kitchenPrintVersion: (await kitchenPrintVersion(by.branchId)) ?? undefined,
     ...rest,
   });
   await processOnce();
@@ -366,6 +369,7 @@ describe("T8B.4 và 8B.6 nhiều trạm, máy dự phòng", () => {
     const ids: string[] = [];
     for (let i = 0; i < 4; i++) ids.push(await print(main, { backupPrinterId: backup }));
     const got = (await Promise.all([a.take(), b.take(), a.take(), b.take()])).flat();
+    expect(got.length).toBeGreaterThan(0);
     expect(got.map((t) => t.key)).toEqual([...new Set(got.map((t) => t.key))]);
     expect(got.every((t) => t.printer.id === main)).toBe(true);
   });

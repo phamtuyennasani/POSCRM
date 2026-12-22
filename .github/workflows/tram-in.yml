@@ -35,7 +35,7 @@ jobs:
           Add-PrinterPort -Name "$giay.thang"
           Add-Printer -Name TramInThuThang -DriverName "Generic / Text Only" -PortName "$giay.thang"
           Start-Process rundll32 'printui.dll,PrintUIEntry /Xs /n "TramInThuThang" attributes +Direct' -Wait
-          Get-CimInstance Win32_Printer | Format-Table Name, PortName, Direct
+          if (-not (Get-CimInstance Win32_Printer -Filter "Name='TramInThuThang'").Direct) { throw "TramInThuThang chưa ở chế độ in thẳng" }
           Add-PrinterPort -Name TramInThuMang -PrinterHostAddress 127.0.0.1 -PortNumber 19100
           Add-Printer -Name TramInThuMang -DriverName "Generic / Text Only" -PortName TramInThuMang
           "TRAM_IN_MAY_IN=TramInThu" >> $env:GITHUB_ENV
