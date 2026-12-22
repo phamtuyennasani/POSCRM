@@ -369,6 +369,10 @@ test("Hồ sơ khách tự đổi từ hai cột sang một cột và không m�
   await birthday.fill("1994-11-23");
   await birthday.blur();
   await expect(dialog.getByText("23/11/1994", { exact: true })).toBeVisible();
+  // Hộp thoại đang trượt vào thì hai ô được đo ở hai thời điểm khác nhau
+  await dialog.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
   const at = async () => Promise.all([name.boundingBox(), phone.boundingBox()]);
   const [left, right] = await at();
   expect(left!.y).toBe(right!.y);

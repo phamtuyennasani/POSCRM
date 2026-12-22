@@ -173,6 +173,18 @@ export const SETTINGS = {
     default: true,
     label: "Tự in hóa đơn khi thu đủ tiền",
   },
+  // Nơi in của quầy (KE-HOACH quyết định 114): máy chủ trên VPS không thấy máy in trong quán,
+  // nên mặc định dùng hộp thoại in của trình duyệt trên máy thu ngân.
+  "receipt.printVia": {
+    schema: z.enum(["browser", "printer"]),
+    default: "browser",
+    label: "In hóa đơn, tạm tính bằng",
+  },
+  "receipt.browserPaper": {
+    schema: z.union([z.literal(80), z.literal(58)]),
+    default: 80,
+    label: "Khổ giấy khi in từ trình duyệt (mm)",
+  },
   "receipt.copies": {
     schema: z.number().int().min(1).max(3),
     default: 1,
@@ -229,12 +241,6 @@ export const SETTINGS = {
     schema: z.boolean(),
     default: true,
     label: "Sao lưu sau mỗi lần kết ca",
-  },
-  // Địa chỉ máy chủ chủ quán đã chọn cho các thiết bị (1B.7.3); đổi thì trang quản lý báo
-  "server.address": {
-    schema: z.union([z.ipv4(), z.literal("")]),
-    default: "",
-    label: "Địa chỉ máy chủ cho các thiết bị",
   },
 } as const;
 

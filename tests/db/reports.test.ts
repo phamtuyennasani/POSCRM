@@ -427,6 +427,43 @@ describe("1B.5.1 danh sách hóa đơn", () => {
     ).toEqual([orders.a]);
   });
 
+  it("kỳ có hơn 5.000 hóa đơn vẫn đếm đủ, cộng đủ, lật trang không sót không trùng", async () => {
+    const day = "2025-03-10";
+    const count = 5205;
+    const open = vn(day, "09:00").getTime();
+    await prisma.order.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        branchId: actor.branchId,
+        code: `NHIEU-${String(i).padStart(5, "0")}`,
+        type: "TAKEAWAY" as const,
+        status: "COMPLETED" as const,
+        paymentStatus: "PAID" as const,
+        businessDay: day,
+        // Nhiều đơn đóng cùng một giây
+        completedAt: new Date(open + Math.floor(i / 3) * 1000),
+        total: 1000,
+      })),
+    });
+    try {
+      const at = (offset: number, limit = 200) =>
+        listInvoices(actor.branchId, { from: day, to: day, offset, limit });
+      const first = await at(0);
+      expect(first.total).toBe(count);
+      expect(first.summary).toMatchObject({ receipts: count, revenue: count * 1000 });
+      expect(first.rows).toHaveLength(200);
+      expect(first.rows[0].code).toMatch(/^NHIEU-0520[234]$/); // mới nhất trước
+      const last = await at(5200);
+      expect(last.rows).toHaveLength(5);
+      expect(last.rows.at(-1)!.code).toMatch(/^NHIEU-0000[012]$/);
+      const seen = new Set([...first.rows, ...(await at(200)).rows].map((r) => r.id));
+      expect(seen.size).toBe(400);
+      const all = await listInvoices(actor.branchId, { from: day, to: day }, { all: true });
+      expect(new Set(all.rows.map((r) => r.id)).size).toBe(count);
+    } finally {
+      await prisma.order.deleteMany({ where: { code: { startsWith: "NHIEU-" } } });
+    }
+  });
+
   it("thu ngân không xem sổ hóa đơn quản lý, chủ quán xem chi tiết và xuất Excel", async () => {
     const res = await invoicesRoute.GET(
       request(`/api/invoices?from=${D1}&to=${D2}`, { token: cashierToken }),

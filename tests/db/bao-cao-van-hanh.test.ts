@@ -177,6 +177,7 @@ beforeAll(async () => {
   ids.beef = await mk("VH bò", 200_000, food.id);
   ids.rice = await mk("VH cơm", 100_000, food.id);
   ids.beer = await mk("VH bia", 20_000, drink.id);
+  await prisma.product.update({ where: { id: ids.beer }, data: { kitchenHidden: true } });
   ids.area = (await saveArea(minh, null, { name: "VH khu", active: true })).id;
   await bulkCreateTables(minh, { areaId: ids.area, prefix: "VH", start: 1, count: 40, seats: 4 });
   tables = (
@@ -460,9 +461,16 @@ describe("T2.12 dấu hiệu bất thường", () => {
       count: 4,
       afterProvisional: 3,
     });
-    expect((await lossReport(branchId, day(ODD))).cancels).toMatchObject({
-      count: 4,
-      afterProvisional: 3,
+    const losses = await lossReport(branchId, day(ODD));
+    expect(losses.cancels).toMatchObject({ count: 4, afterProvisional: 3 });
+    // Khách trả bia khi kiểm đồ: có trong báo cáo, không cộng vào tiền hủy món
+    expect(losses.returns).toMatchObject({ count: 1, amount: 40_000 });
+    expect(losses.returns.lines[0]).toMatchObject({
+      what: "2 VH bia · nhập lại kho",
+      reason: "Khách không mở",
+      by: "Minh",
+      approvedBy: null,
+      flag: "sau tạm tính",
     });
   });
 
@@ -611,7 +619,7 @@ describe("T2.12 dấu hiệu bất thường", () => {
 describe("API báo cáo vận hành", () => {
   const routes = [
     ["sales", salesRoute.GET, 8],
-    ["losses", lossesRoute.GET, 8],
+    ["losses", lossesRoute.GET, 9],
     ["anomalies", anomaliesRoute.GET, 3],
   ] as const;
 

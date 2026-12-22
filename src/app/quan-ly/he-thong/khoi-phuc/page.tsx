@@ -149,7 +149,9 @@ export default async function RestoreGuidePage() {
           <Step n={5} title="Khôi phục vào cơ sở dữ liệu chính">
             <Cmd>{`pnpm restore -- "${file}" --db ${main} --yes`}</Cmd>
             Dữ liệu cũ được lưu trước thành file có chữ <code>truoc-khoi-phuc</code> trong thư mục
-            sao lưu trên máy chủ.
+            sao lưu trên máy chủ. Sau đó chạy lệnh dưới để bổ sung phần còn thiếu nếu bản sao được
+            tạo trước lần cập nhật phần mềm gần nhất. Đã đủ thì lệnh không đổi gì.
+            <Cmd>pnpm db:deploy</Cmd>
           </Step>
           <Step n={6} title="Chạy lại phần mềm và kiểm tra">
             <div className="mt-1 grid gap-x-4 md:grid-cols-3 print:grid-cols-3">

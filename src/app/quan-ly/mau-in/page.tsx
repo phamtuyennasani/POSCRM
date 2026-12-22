@@ -26,6 +26,7 @@ export default async function PrintTemplatesPage() {
           paperWidth: (p.paperWidth === 58 ? 58 : 80) as 58 | 80,
           purposes: (p.purposes as string[]) ?? [],
         }))}
+      browserPrint={s["receipt.printVia"] === "browser"}
       taxMethod={s["tax.method"]}
       hasLogo={!!s["store.logo"]}
     />

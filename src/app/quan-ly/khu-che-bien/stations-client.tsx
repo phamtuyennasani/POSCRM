@@ -14,6 +14,7 @@ import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useKitchenPrint } from "@/components/kitchen/use-kitchen-screen";
 import { useServerEvents } from "@/lib/client/events";
+import { PrintModeCard } from "./print-mode-card";
 
 interface PrinterRow {
   id: string;
@@ -71,6 +72,8 @@ function categoryTree(categories: CategoryRow[]) {
 
 export function StationsClient({
   printEnabled,
+  printVia,
+  browserPaper,
   canSettings,
   printers,
   stations,
@@ -78,6 +81,8 @@ export function StationsClient({
   unassignedCount,
 }: {
   printEnabled: boolean;
+  printVia: "browser" | "printer";
+  browserPaper: 58 | 80;
   canSettings: boolean;
   printers: PrinterRow[];
   stations: StationRow[];
@@ -174,13 +179,14 @@ export function StationsClient({
           )
         }
       />
-      {!kitchenPrint && (
-        <Notice tone="gold">
-          <strong>Đang tắt in phiếu bếp toàn quán.</strong> Các khu vẫn giữ máy in và số bản đã
-          chọn.
-        </Notice>
-      )}
-      {unassignedCount > 0 ? (
+      <PrintModeCard
+        kitchenPrint={kitchenPrint}
+        printVia={printVia}
+        paper={browserPaper}
+        canSettings={canSettings}
+        hasReceiptPrinter={printers.some((p) => p.active && p.purposes.includes("receipt"))}
+      />
+      {kitchenPrint && unassignedCount > 0 ? (
         <Notice tone="gold">
           Có {unassignedCount} món đang bán chưa về khu chế biến nào nên sẽ không ra phiếu bếp (đúng
           với nước đóng chai, khăn lạnh…). Gán nhóm món cho khu ở dưới, hoặc đổi khu cho từng món ở

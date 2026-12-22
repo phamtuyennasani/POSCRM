@@ -11,6 +11,8 @@ import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { ReportView } from "@/components/reports/report-view";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { printed } from "@/lib/client/print-slip";
+import type { PrintOutcome } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
 import { formatDateTime, formatDayKey, formatTime } from "@/lib/format";
 import { addDays, type SalesReport } from "@/modules/reports/shared";
@@ -91,11 +93,11 @@ export function ReportsClient({
     if (!url) return;
     setPrinting(true);
     try {
-      const r = await apiFetch<{ printer: string }>(
+      const r = await apiFetch<PrintOutcome>(
         tab === "day" ? "/api/reports/day" : `/api/reports/shift/${shiftId}`,
         { method: "POST", body: tab === "day" ? { day } : undefined },
       );
-      toast.success("Đã gửi lệnh in báo cáo", r.printer);
+      printed(r, "Đã gửi lệnh in báo cáo");
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     } finally {

@@ -3,7 +3,7 @@
 import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { HardDrive, Printer } from "lucide-react";
+import { CloudUpload, HardDrive, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
 import { Badge, type Tone } from "@/components/ui/badge";
@@ -24,6 +24,8 @@ interface Overview {
   localBytes: number;
   externalCount: number | null;
   externalPresent: boolean | null;
+  offsite: { on: boolean; lastOkAt: string | null; count: number | null };
+  domain: boolean;
   alerts: SystemAlert[];
   rows: BackupRow[];
 }
@@ -137,21 +139,37 @@ export function BackupTab() {
             >
               <Input value={data?.dir ?? ""} readOnly disabled />
             </Field>
-            <Field
-              label="Chép ra ổ cứng ngoài"
-              hint={
-                form.externalDir
-                  ? "Thư mục phải có sẵn trên ổ ngoài. Để trống nếu chưa có ổ ngoài."
-                  : "Đường dẫn đầy đủ, ví dụ /Volumes/BACKUP-01/PosCRM hoặc E:\\PosCRM. Để trống nếu chưa có ổ ngoài."
-              }
-            >
-              <Input
-                value={form.externalDir}
-                onChange={(e) => set({ externalDir: e.target.value })}
-                placeholder="Chưa khai báo"
-                spellCheck={false}
-              />
-            </Field>
+            {data?.domain || data?.offsite.on ? (
+              <div className="rounded-xl border border-line p-3">
+                <div className="flex items-center gap-2 font-semibold">
+                  <CloudUpload size={16} className="text-brand-700" /> Bản sao ngoài VPS
+                </div>
+                <p className="mt-1 text-xs text-subtle">
+                  {!data.offsite.on
+                    ? "Chưa khai báo. Người cài máy chủ làm theo mục Sao lưu ra ngoài VPS trong hướng dẫn vận hành."
+                    : data.offsite.lastOkAt
+                      ? `Gửi gần nhất ${formatDateTime(data.offsite.lastOkAt)}${data.offsite.count ? ` · đang giữ ${data.offsite.count} bản` : ""}. Đã mã hóa, cần mã khóa mới mở được.`
+                      : "Đã khai báo, chưa gửi bản nào. Bấm Sao lưu ngay để kiểm tra."}
+                </p>
+              </div>
+            ) : null}
+            {!data?.domain || form.externalDir ? (
+              <Field
+                label="Chép ra ổ cứng ngoài"
+                hint={
+                  form.externalDir
+                    ? "Thư mục phải có sẵn trên ổ ngoài. Để trống nếu chưa có ổ ngoài."
+                    : "Đường dẫn đầy đủ, ví dụ /Volumes/BACKUP-01/PosCRM hoặc E:\\PosCRM. Để trống nếu chưa có ổ ngoài."
+                }
+              >
+                <Input
+                  value={form.externalDir}
+                  onChange={(e) => set({ externalDir: e.target.value })}
+                  placeholder="Chưa khai báo"
+                  spellCheck={false}
+                />
+              </Field>
+            ) : null}
             {data?.settings.externalDir ? (
               <div className="flex items-center gap-2 text-xs">
                 <HardDrive size={15} className="text-subtle" />

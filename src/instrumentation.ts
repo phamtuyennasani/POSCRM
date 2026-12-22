@@ -6,7 +6,7 @@ export async function register() {
   env(); // kiểm tra .env ngay khi khởi động, sai thì dừng với thông báo rõ (0.1.7)
   await import("@/server/jobs");
   const { startWorker } = await import("@/modules/queue/queue");
-  await startWorker();
+  startWorker();
   const { startScheduler } = await import("@/modules/system/scheduler");
   startScheduler();
   console.log("[PosCRM] hàng đợi công việc đã chạy");

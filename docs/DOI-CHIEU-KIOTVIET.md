@@ -212,7 +212,7 @@ Nếu bạn đang dùng KiotViet và thấy một chức năng không có trong 
 | Số bản in; in riêng từng món một phiếu; tách món combo về đúng máy in | ＋ | 1 | |
 | Phiếu hủy món, phiếu chuyển bàn | ✓ | 1 | |
 | Báo lỗi máy in (kẹt giấy, mất kết nối), in lại | ＋ | 1 | |
-| In từ điện thoại cần máy tính hoặc máy bán hàng làm trung gian | ✓ | 1 | Ta đơn giản hơn: mọi thiết bị gửi lệnh, máy chủ in |
+| In từ điện thoại cần máy tính hoặc máy bán hàng làm trung gian | ✓ | 1, 8 | Bản đặt tại quán: mọi thiết bị gửi lệnh, máy chủ in. Bản VPS: Trạm in Windows hoặc máy in nối thẳng internet (KE-HOACH quyết định 115, 116) |
 | In tem dán ly | ✗ | | Bỏ ngày 18/12/2026 (KE-HOACH quyết định 86) |
 | Mở két tiền khi thanh toán | ＋ | 1 | |
 

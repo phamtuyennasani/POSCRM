@@ -1,6 +1,6 @@
 # Kế hoạch xây dựng PosCRM cho nhà hàng
 
-Cập nhật: 14/12/2026 (lần 9: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
+Cập nhật: 22/12/2026 (lần 10: mỗi quán chạy trên một VPS riêng, thêm Giai đoạn 8 gồm Trạm in Windows và máy in nối thẳng internet, quyết định 113 đến 122; lần 9, 14/12/2026: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
 
 Tài liệu đi kèm:
 
@@ -20,9 +20,9 @@ Tài liệu này là nguồn gốc cho mọi quyết định. Khi có thay đổ
 | 2 | Có **món bán theo cân** | Số lượng lưu dạng số lẻ 3 chữ số thập phân. Món theo cân có bước "chờ cân", chưa cân thì chưa thanh toán được. |
 | 3 | Có **combo, set** | Combo là một dòng có giá, kèm các dòng con giá 0 để bếp nhận từng món và để trừ kho. |
 | 4 | Có **đơn giao hàng qua app** (GrabFood, ShopeeFood...) | Nhập tay vào phần mềm (các app này không mở kết nối cho quán nhỏ). Có "kênh bán", bảng giá riêng theo kênh, phần trăm chiết khấu của app, và hình thức thanh toán "app đối soát" không tính vào tiền trong két. |
-| 5 | **Máy chủ đặt tại quán**, mất internet vẫn bán được qua wifi nội bộ | Xem mục 3. Sao lưu là việc bắt buộc, không phải tùy chọn. |
+| 5 | ~~Máy chủ đặt tại quán, mất internet vẫn bán được qua wifi nội bộ~~. Từ 22/12/2026: **mỗi quán một VPS riêng** (quyết định 113) | Mất internet là ngừng bán, nên cần mạng 4G dự phòng. Máy in trong quán đi qua Trạm in hoặc máy in nối thẳng internet (GĐ8). Trong lúc chuyển đổi, bản đặt tại quán vẫn chạy như mục 3. Sao lưu là việc bắt buộc và phải có bản nằm ngoài VPS. |
 | 6 | **Hóa đơn điện tử cần ngay từ đầu** | Đơn đã thanh toán là bất biến. Mọi chỉnh sửa sau đó đi qua chứng từ hủy, điều chỉnh. Gửi hóa đơn qua hàng đợi có tự thử lại vì quán có thể mất mạng. |
-| 7 | Dùng nội bộ cho một nhà hàng | Không làm phần đăng ký thuê bao, không làm đa khách hàng. Vẫn gắn mã chi nhánh vào mọi bảng để sau này mở thêm chi nhánh không phải sửa. |
+| 7 | Dùng nội bộ cho nhà hàng, **mỗi quán một bản cài và một cơ sở dữ liệu riêng** (sửa 22/12/2026) | Không làm phần đăng ký thuê bao, không trộn dữ liệu nhiều quán trong một máy chủ. Vẫn gắn mã chi nhánh vào mọi bảng để một quán mở thêm chi nhánh không phải sửa. |
 | 8 | Màn hình thu ngân phải **đầy đủ chức năng bán hàng nhà hàng ngay từ bản đầu**: chuyển, ghép, tách bàn, tách hóa đơn, giảm giá, hủy món có duyệt... | Các chức năng này chuyển từ GĐ2 lên GĐ1. Quan hệ giữa đơn và bàn là nhiều với nhiều (một đơn ngồi nhiều bàn, một bàn có nhiều hóa đơn). Xem mục 5.7 và 7.1. |
 | 9 | Phải có **đủ chức năng của KiotViet nhà hàng** và **cải tiến thêm** | Mọi chức năng KiotViet đều được xếp vào một giai đoạn hoặc vào nhóm Nâng cấp lần sau (mục 13) trong bảng đối chiếu. Các cải tiến nằm ở mục 12. Khối lượng tăng nhiều, nên thứ tự ưu tiên là: bán hàng và hóa đơn điện tử trước (GĐ1, GĐ2), phần còn lại sau khi quán đã dùng chính thức. |
 | 10 | Đưa cả **8 nhóm mở rộng** vào kế hoạch: tính tiền theo giờ, buffet, nhiều ngôn ngữ, nhiều loại tiền tệ, cân điện tử và tem mã vạch, website đặt món, trợ lý hỏi số liệu, nhiều chi nhánh | Thành Giai đoạn 6, làm sau khi quán dùng chính thức. Ba việc phải chuẩn bị ngay từ GĐ0 và GĐ1 để sau không sửa lại: mã định danh không trùng giữa các máy chủ, khoản thu có sẵn cột loại tiền và tỷ giá, loại món có sẵn chỗ cho "tính giờ" và "vé buffet". |
@@ -56,6 +56,29 @@ Về pháp lý hóa đơn điện tử: văn bản hiện hành là **Nghị đ�
 
 ## 3. Kiến trúc
 
+### Hướng mới: mỗi quán một VPS (quyết định 113, GĐ8)
+
+```
+        VPS của quán (tên miền riêng, HTTPS)
+        ┌───────────────────────────────┐
+        │  Next.js + MySQL + hàng đợi   │──► Hóa đơn điện tử, sao lưu ngoài VPS
+        └───────────────▲───────────────┘
+                        │ internet, thiết bị ở quán tự gọi ra
+   ┌──────────┬─────────┴──┬──────────────┬────────────────┐
+┌──┴─────┐ ┌──┴────┐ ┌─────┴─────┐ ┌──────┴──────┐ ┌───────┴────────┐
+│Thu ngân│ │Phục vụ│ │Màn hình   │ │ Trạm in     │ │ Máy in nối     │
+│        │ │ (app) │ │bếp        │ │ (Windows)   │ │ thẳng internet │
+└────────┘ └───────┘ └───────────┘ └──────┬──────┘ └────────────────┘
+                                          │ LAN, USB
+                                   Máy in hóa đơn, bếp, két
+```
+
+Chi tiết và thứ tự làm ở [plans/GD8-vps-tram-in.md](plans/GD8-vps-tram-in.md). Code của chặng 8A (HTTPS, duyệt máy, sao lưu ngoài VPS, bộ cài) đã viết ngày 22/12/2026. **Chưa bán hàng thật trên VPS trước khi cài thử và chạy đủ một ngày** (M8A.1).
+
+Luồng gọi món: ứng dụng phục vụ gửi đơn lên VPS → VPS ghi đơn, đẩy ngay về màn thu ngân của chi nhánh → bấm gửi bếp thì VPS chuyển món tới đúng khu chế biến của chi nhánh đó. Ứng dụng không nối thẳng tới quầy, bếp hay máy in.
+
+### Bản đang chạy: máy chủ tại quán
+
 ```
                      Wifi nội bộ của quán
   ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐
@@ -84,7 +107,7 @@ Về pháp lý hóa đơn điện tử: văn bản hiện hành là **Nghị đ�
 | Kiểm tra dữ liệu | Zod | Một định nghĩa dùng cho cả form và máy chủ |
 | Cập nhật tức thời | SSE (máy chủ đẩy sự kiện xuống trình duyệt) | Đủ cho một máy chủ, không cần thêm dịch vụ |
 | Đăng nhập | Tự làm: tên + mã PIN cho nhân viên, mật khẩu cho chủ quán, phiên lưu trong MySQL | Không phụ thuộc dịch vụ ngoài, chạy được khi mất internet |
-| In | Máy chủ gửi thẳng lệnh ESC/POS tới máy in qua mạng | Tự in phiếu bếp, không hiện hộp thoại in |
+| In | Phiếu bếp: máy chủ gửi thẳng lệnh ESC/POS tới máy in qua mạng, bật tắt được. Hóa đơn, tạm tính: tạm thời dùng hộp thoại in của trình duyệt, hoặc chọn máy in mạng (quyết định 114) | Phiếu bếp tự in, không hiện hộp thoại. Hóa đơn in được cả khi máy chủ không thấy máy in. Lên VPS thì cả hai đi qua Trạm in (quyết định 115) |
 | Kiểm thử | Vitest (công thức tính tiền, trạng thái đơn), Playwright (luồng bán hàng chính) | Phần tiền bạc phải có kiểm thử tự động |
 
 ### Hệ quả của việc đặt máy chủ tại quán
@@ -146,8 +169,9 @@ Hai trạng thái độc lập:
 Trạng thái: `nháp` (chưa gửi bếp) → `đã gửi` → `đang làm` → `xong` → `đã ra món`, hoặc `đã hủy`.
 
 - Dòng `nháp` sửa, xóa tự do. Dòng đã gửi bếp chỉ hủy được khi có quyền và phải nhập lý do; bếp nhận phiếu báo hủy.
+- **Kiểm đồ (khách trả lại trước khi thu tiền)**: đồ lấy trực tiếp (nước đóng chai, bia lon, khăn lạnh) ai gọi món được cũng ghi trả lại được. Món qua bếp chỉ trả lại phần đã mang ra, phải có lý do và quyền hủy món (thu ngân, phục vụ cần PIN quản lý). Phần chưa mang ra dùng hủy món.
 - Mỗi lần bấm "gửi bếp" tạo một **phiếu bếp**, tách theo khu chế biến.
-- **Món theo cân**: gọi món với số lượng ước tính, đánh dấu "chờ cân". Bếp hoặc thu ngân nhập cân thực tế. Thành tiền = đơn giá × số cân, làm tròn tới đồng.
+- **Món theo cân**: gọi món với số lượng ước tính, đánh dấu "chờ cân". Bếp hoặc thu ngân nhập cân thực tế. Thành tiền = đơn giá × số cân, làm tròn tới đồng. Món đã gửi bếp, đã cân mà cân lại nhẹ hơn thì phải có lý do và quyền hủy món (thu ngân, bếp cần PIN quản lý); cân lại nặng hơn thì không cần.
 - **Combo**: dòng cha mang giá; các dòng con giá 0, đi về đúng khu chế biến và dùng để trừ kho. Doanh thu tính trên dòng cha.
 - **Topping, lựa chọn** (ít đá, thêm trứng...): gắn vào dòng món, có thể cộng tiền.
 - **Món khách gọi qua mã QR** (GĐ5): dòng mới ở trạng thái `chờ xác nhận`, đứng trước `nháp`. Dòng này hiện biểu tượng QR, không in phiếu bếp, không tính vào tạm tính. Phục vụ hoặc thu ngân xác nhận thì dòng chuyển thẳng sang `đã gửi` và in phiếu bếp; bỏ thì dòng đóng lại kèm lý do. Quá hạn mà chưa ai xác nhận thì tự hủy.
@@ -308,7 +332,7 @@ Chủ quán (admin) có quyền vào `/quan-ly`. Quản lý và Thu ngân chỉ 
 | Gọi món, gửi bếp | ✓ | ✓ | ✓ | API ứng dụng | |
 | Xem và tạo lịch hẹn tại POS | ✓ | ✓ | ✓ | | |
 | Thu tiền, mở và kết ca | ✓ | ✓ | ✓ | | |
-| Hủy món đã gửi bếp, giảm giá, sửa giá tại POS, mở két | ✓ | ✓ | cần PIN quản lý | | |
+| Hủy món đã gửi bếp, trả lại món bếp đã làm, cân lại nhẹ hơn, giảm giá, sửa giá tại POS, mở két | ✓ | ✓ | cần PIN quản lý | | |
 | Hoàn tiền, hủy đơn đã trả | ✓ | ✓ | | | |
 | Xem báo cáo ca đang mở tại POS, xếp lịch làm việc | ✓ | ✓ | | | |
 | Cập nhật trạng thái món trên màn bếp | ✓ | | | | ✓ |
@@ -320,7 +344,7 @@ Quản lý chọn **Điều hành ca** ngay trên POS. Quyền duyệt bằng PI
 
 Hạn mức giảm giá của thu ngân (người có quyền giảm giá ở mức "cần PIN quản lý"): chủ quán cài số % và số tiền tối đa thu ngân tự giảm không cần PIN, riêng cho giảm giá món và giảm giá cả đơn. Giảm theo % so với hạn mức %, giảm theo số tiền so với hạn mức tiền. Mặc định là 0, nghĩa là mọi lần giảm giá của thu ngân đều cần PIN quản lý như bảng trên. Bỏ giảm giá không cần duyệt. Sửa giá món theo quyền riêng "Sửa giá món tại thu ngân".
 
-- **Sao chép vai trò**: chỉ sao chép các quyền trong phạm vi vai trò mới. Quyền truy cập trang Quản lý và quyền Điều hành ca không truyền sang vai trò sao chép. Không chép người dùng sang.
+- **Sao chép vai trò**: chỉ sao chép các quyền trong phạm vi vai trò mới. Quyền truy cập trang Quản lý và quyền Điều hành ca không truyền sang vai trò sao chép. Không chép người dùng sang. Vai trò Phục vụ không sao chép được: mỗi chi nhánh dùng một vai trò Phục vụ, không chia theo tầng (quyết định 121).
 - **Giờ được đăng nhập** đặt riêng cho từng người, để trống là không giới hạn, phải nhập đủ cả giờ bắt đầu và giờ kết thúc; khoảng giờ qua nửa đêm được (ví dụ 16:00 đến 02:00, tính theo giờ Việt Nam). Ngoài giờ thì không đăng nhập, không mở khóa màn hình và không dùng mã PIN để duyệt thao tác cho người khác. Đang đăng nhập mà hết giờ thì phiên kết thúc: thao tác kế tiếp đưa về màn đăng nhập, phần đã lưu (món đã gọi, tiền đã thu) giữ nguyên. Người có vai trò Chủ quán không bị giới hạn giờ.
 - Tùy chọn giới hạn báo cáo của cá nhân chỉ thu hẹp phạm vi. Quyền cũ trong dữ liệu không cho phép Thu ngân hoặc Quản lý vào trang quản trị.
 
@@ -373,7 +397,7 @@ Chi tiết khi tách:
   - *Phòng bàn*: đơn ngồi nhiều bàn tính cả cho bàn chính (bàn đầu tiên lúc thu tiền), không chia. Có thời gian ngồi trung bình. Đơn mang về, đơn app để dòng riêng.
   - *Kênh bán*: tại quán, mang về, từng app. **Còn lại = doanh thu − tiền hoàn trong kỳ − chiết khấu app − phí app.** Chiết khấu và phí lấy đúng số ở trang Đối soát app. Xem lãi sau khi trừ thêm giá vốn ở **Tài chính → Lãi lỗ → Lãi theo kênh**.
 - **Hủy món, giảm giá, hoàn tiền**: mỗi loại xem tổng, theo lý do, theo người làm, từng lần kèm người duyệt.
-  - Hủy món: như quy tắc hủy món ở trên. Kèm danh sách đơn hủy cả đơn.
+  - Hủy món: như quy tắc hủy món ở trên. Kèm danh sách đơn hủy cả đơn. Món khách trả lại khi kiểm đồ và món cân lại nhẹ hơn liệt kê riêng, không cộng vào tiền hủy món.
   - Giảm giá: lấy ở các hóa đơn thu đủ tiền trong kỳ, gồm giảm giá món và giảm giá cả đơn, nên khớp với báo cáo cuối ngày. Sửa giá món liệt kê riêng, không cộng vào tiền giảm giá.
   - Hoàn tiền: các phiếu hoàn lập trong kỳ.
 - **Dấu hiệu bất thường**: liệt kê để chủ quán xem lại, không chặn thao tác, không kết luận ai làm sai.
@@ -400,8 +424,9 @@ Chi tiết khi tách:
 - **Báo lỗi**: người có quyền hệ thống thấy cảnh báo ở đầu trang quản lý và trên Tổng quan: màu đỏ khi lần sao lưu hoặc lần chép ra ổ ngoài gần nhất bị lỗi; màu vàng khi đã hơn 30 giờ chưa có bản mới, hoặc đang không thấy ổ cứng ngoài. Cảnh báo tự hết khi lần sau thành công. Gửi thông báo về điện thoại chủ quán làm ở GĐ5 (5.7.5).
 - **Khôi phục** chỉ làm trên máy chủ bằng lệnh, theo "Hướng dẫn khôi phục" in ra đặt cạnh máy chủ (trang in trong phần mềm điền sẵn đường dẫn và tên cơ sở dữ liệu của quán). Không có nút khôi phục trên giao diện web vì khôi phục ghi đè toàn bộ dữ liệu và phải dừng phần mềm. Lệnh khôi phục: kiểm tra file trọn vẹn trước, tự tạo cơ sở dữ liệu nếu máy mới chưa có, tự sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính, thiếu xác nhận thì không chạy.
 - **Chạy như dịch vụ**: máy chủ chạy phần mềm bằng trình quản lý dịch vụ của hệ điều hành: tự chạy khi bật máy (không cần đăng nhập vào máy), tự chạy lại sau khoảng 10 giây đến 1 phút nếu bị tắt do lỗi. Có tập lệnh cài cho macOS, Windows và Linux; chọn theo máy chủ của quán (mục 2, D).
-- **Địa chỉ cố định**: lúc cài, chủ quán bấm "Dùng địa chỉ này cho các thiết bị" ở tab "Kết nối, thiết bị" (trang Hàng đợi, sao lưu). Từ đó nếu máy chủ không còn địa chỉ ấy (bộ phát wifi cấp địa chỉ khác), trang quản lý báo để đặt trước địa chỉ trên bộ phát wifi.
-- **Biểu tượng mở nhanh**: phần mềm có tên và biểu tượng riêng khi "Thêm vào màn hình chính". Tab "Kết nối, thiết bị" có mã QR chứa địa chỉ máy chủ để quét bằng tablet, kèm cách thêm biểu tượng trên iPad, tablet Android và máy tính.
+- **Khi chạy trên VPS** (GĐ8 · 8A.6, 8A.7): thay ổ cứng ngoài bằng một nơi giữ ngoài VPS. Bản sao được mã hóa trên VPS rồi mới gửi. Trang quản lý báo đỏ khi chưa khai báo nơi giữ hoặc gửi lỗi, báo vàng khi quá 30 giờ chưa có bản ngoài mới. Địa chỉ mở phần mềm là tên miền của quán, máy mới phải được duyệt một lần (quyết định 118). Lên bản mới bằng một lệnh, bản mới không chạy được thì tự quay về bản cũ.
+- **Địa chỉ mở phần mềm**: phục vụ dùng ứng dụng nên không cần địa chỉ. Máy thu ngân, bếp, quản lý gõ tên miền của quán (hoặc địa chỉ máy chủ khi đặt tại quán) vào trình duyệt. Trang quản lý không có khung địa chỉ, mã QR hay cách thêm biểu tượng (quyết định 120).
+- **Biểu tượng mở nhanh**: phần mềm có tên và biểu tượng riêng khi "Thêm vào màn hình chính".
 
 ## 6. Cấu trúc dữ liệu
 
@@ -575,6 +600,7 @@ Danh sách chức năng:
 | Sơ đồ bàn | Xem bàn theo khu vực; lọc bàn trống, có khách, chờ thanh toán | 1 |
 | Sơ đồ bàn | Mỗi bàn hiện số khách, thời gian đã ngồi, số tiền tạm tính | 1 |
 | Sơ đồ bàn | Mở bàn, nhập số khách | 1 |
+| Sơ đồ bàn | Thanh dưới luôn hiện tên chi nhánh đang làm việc | 6 |
 | Sơ đồ bàn | Nhiều đơn mở cùng lúc, chuyển qua lại bằng thẻ ở thanh trên | 1 |
 | Sơ đồ bàn | Thanh trên hiện tối đa 4 thẻ đơn gần nhất; nút "+N đơn" mở danh sách mọi đơn đang mở, tìm theo bàn, khu, mang về | 1 |
 | Sơ đồ bàn | Bàn phục vụ gọi thanh toán hiện màu đỏ, có băng thông báo và chuông; mở thẳng màn thanh toán | 2 |
@@ -642,7 +668,7 @@ Có trong kế hoạch nhưng chưa vẽ, vẽ khi rà lại giai đoạn tươn
 
 ## 8. Lộ trình
 
-Thứ tự ưu tiên: GĐ0 đến GĐ2 đưa quán vào dùng chính thức. GĐ3 đến GĐ5 hoàn thiện cho đủ chức năng như KiotViet. GĐ6 là tám nhóm mở rộng. GĐ7 là ứng dụng phục vụ viết bằng Flutter, làm sau cùng (quyết định 18).
+Thứ tự ưu tiên: GĐ0 đến GĐ2 đưa quán vào dùng chính thức. GĐ3 đến GĐ5 hoàn thiện cho đủ chức năng như KiotViet. GĐ6 là tám nhóm mở rộng. GĐ7 là ứng dụng phục vụ viết bằng Flutter (quyết định 18). GĐ8 đưa hệ thống lên VPS của từng quán, kèm Trạm in và máy in nối thẳng internet (quyết định 113 đến 116).
 
 Mỗi giai đoạn làm theo cùng một trình tự: mô tả màn hình và luồng để bạn duyệt → viết code kèm kiểm thử → bạn thử với dữ liệu thật của quán → sửa lỗi → chốt. Yêu cầu mới phát sinh giữa chừng được ghi vào mục 10 và xử lý sau khi chốt giai đoạn, trừ khi nó làm sai nghiệp vụ.
 
@@ -898,13 +924,27 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 - Dùng lại API JSON của máy chủ, không viết lại quy tắc nghiệp vụ trong ứng dụng.
 - Nghiệm thu: phục vụ dùng điện thoại và tablet trọn một ca, bếp nhận món trong vòng 2 giây, thu ngân nhận yêu cầu thanh toán đúng hình thức khách chọn.
 
+### Giai đoạn 8: Chạy trên VPS, Trạm in và máy in qua internet
+
+Ngày 22/12/2026 bạn quyết định mỗi quán mua một VPS để chạy phần mềm (quyết định 113). Chi tiết ở [plans/GD8-vps-tram-in.md](plans/GD8-vps-tram-in.md).
+
+- **8.0 In tạm thời** (đã xong): bật tắt phiếu bếp; hóa đơn, tạm tính và các phiếu ở quầy in bằng hộp thoại của trình duyệt.
+- **8A Lên VPS**: tên miền và HTTPS cho từng quán, duyệt thiết bị trước khi đăng nhập bằng PIN, sao lưu ra ngoài VPS, bộ cài và cập nhật.
+- **8B Trạm in Windows**: chương trình nhỏ trên một máy tính ở mỗi chi nhánh, nhận phiếu từ VPS rồi in ra máy LAN hoặc USB, mở két. Máy in, khổ giấy, khu bếp khai báo trên trang Quản lý theo từng chi nhánh.
+- **8C Máy in nối thẳng internet**: máy in tự lấy phiếu từ VPS, không cần máy tính; làm theo model quán chọn.
+- **8D Ứng dụng phục vụ**: chỉ hỏi tên và PIN, chi nhánh lấy theo tài khoản, không nhập địa chỉ (quyết định 117).
+- Nghiệm thu: một chi nhánh chạy trọn một ngày trên VPS, phiếu bếp ra giấy trong vòng 3 giây, rớt mạng rồi nối lại không in lặp và không mất phiếu.
+
 ## 9. Rủi ro và cách xử lý
 
 | Rủi ro | Mức độ | Cách xử lý |
 |---|---|---|
 | Máy in lỗi dấu tiếng Việt hoặc không hỗ trợ in qua mạng | Cao | Thử trên máy in thật ngay ở GĐ0; in dạng ảnh; nếu chỉ có cổng USB thì in từ máy chủ cắm trực tiếp |
 | Nhà cung cấp hóa đơn điện tử không mở kết nối, hoặc quy trình cấp phép lâu | Cao | Hỏi nhà cung cấp ngay từ GĐ0; lớp kết nối tách riêng để đổi nhà cung cấp được |
-| Máy chủ tại quán hỏng, mất dữ liệu | Cao | Sao lưu tự động ra ổ ngoài và cloud; thử khôi phục trước khi dùng chính thức; UPS |
+| Máy chủ hỏng, mất dữ liệu | Cao | Sao lưu tự động ra nơi khác (ổ ngoài khi đặt tại quán, kho lưu trữ riêng khi ở VPS); thử khôi phục trước khi dùng chính thức |
+| Quán mất internet khi máy chủ ở VPS | Cao | Mạng 4G dự phòng ở từng chi nhánh; quy trình ghi giấy ở VAN-HANH mục 18; ứng dụng phục vụ giữ món nháp |
+| Trang đăng nhập nằm trên internet, PIN chỉ có 4 số | Cao | Chỉ thiết bị đã duyệt mới dùng được PIN; giới hạn số lần thử; xong trước khi mở cho quán đầu tiên (8A.3, 8A.4) |
+| Máy tính cài Trạm in tắt hoặc hỏng | Trung bình | Báo ngay trên thu ngân; chuyển sang máy in dự phòng ở trạm khác; hóa đơn in tạm bằng trình duyệt |
 | Hai người cùng sửa một bàn | Trung bình | Số phiên bản trên đơn, cập nhật tức thời |
 | Wifi chập chờn làm bấm thu tiền hai lần | Trung bình | Mã chống trùng trên mọi lệnh thu tiền và tạo đơn |
 | Yêu cầu phát sinh làm dự án phình ra | Trung bình | Ghi vào mục 10, xử lý sau khi chốt giai đoạn |
@@ -1134,6 +1174,21 @@ Ngày 14/12/2026 bạn quyết định ứng dụng cho phục vụ viết bằn
 | 111 | Chỉ triển khai cục bộ. Dùng gợi ý dịch tại máy, xác nhận đơn bằng mã do thu ngân đọc, trợ lý từ khóa và trung tâm dữ liệu dùng chung máy quán. Không bật dịch vụ ngoài. | GĐ6 · 6C, 6F–6H |
 | 112 | Mỗi phiên giữ chính sách lúc mở. Khấu trừ phút tặng một lần, làm tròn tổng thời gian còn phải trả một lần. Buffet giới hạn theo nhóm cho cả bàn mỗi lượt. Quy đổi ngoại tệ làm tròn nửa lên đến đồng. Các quy ước này chờ nghiệm thu. | GĐ6 · N6A.1, N6B.1, N6D.1 |
 
+**22/12/2026: chuyển sang VPS và cách in mới.** Sửa mục 1, 3, 8, 9, 11, 12; thêm [Giai đoạn 8](plans/GD8-vps-tram-in.md).
+
+| # | Thay đổi | Nơi sửa trong `plans/` |
+|---|---|---|
+| 113 | Mỗi quán mua một VPS riêng để chạy phần mềm, không đặt máy chủ tại quán nữa. Thay quyết định 5, sửa quyết định 7 và 111. Các chi nhánh của một quán dùng chung VPS của quán đó | GĐ8 · 8A, 8D |
+| 114 | Tạm thời: bật tắt in phiếu bếp cho cả chi nhánh; hóa đơn, tạm tính và các phiếu ở quầy in bằng hộp thoại của trình duyệt (mặc định), đổi lại được sang máy in mạng. Trình duyệt không mở được két và ứng dụng phục vụ không in được, nên hai việc này chờ Trạm in | GĐ8 · 8.0 |
+| 115 | Làm Trạm in bản Windows: cài ở từng chi nhánh, tự gọi ra VPS lấy phiếu, in máy LAN và USB, mở két. Khai báo máy in trên trang Quản lý | GĐ8 · 8B |
+| 116 | Làm thêm cách nối máy in thẳng qua internet cho dòng máy hỗ trợ. Không mở cổng máy in ra internet | GĐ8 · 8C |
+| 117 | Ứng dụng phục vụ chỉ hỏi tên đăng nhập và PIN. Chi nhánh lấy theo tài khoản. Địa chỉ quán gắn sẵn trong bản cài của quán đó, không có ô nhập địa chỉ, không quét mã. Thay cách nhập địa chỉ ở 7.1.2 và 8D cũ | GĐ8 · 8D |
+| 118 | Khi vào bằng tên miền, máy mới phải được duyệt một lần mới dùng được PIN. Máy hiện mã 6 số, quản lý chi nhánh hoặc chủ quán đối chiếu rồi bấm Duyệt. Chủ quán có mật khẩu mạnh vào được từ máy chưa duyệt để duyệt máy đầu tiên. Cài đặt chạy trong mạng quán giữ như cũ | GĐ8 · 8A.3 |
+| 119 | Bản sao lưu ngoài VPS được mã hóa trên VPS trước khi gửi. Mã khóa phải được chủ quán cất ở nơi khác, mất mã khóa thì không ai mở được bản sao | GĐ8 · 8A.6 |
+| 120 | Bỏ khung "Địa chỉ máy chủ cho các thiết bị" (địa chỉ, mã QR, cách thêm biểu tượng) khỏi trang quản lý, kèm cảnh báo đổi địa chỉ máy chủ. Phục vụ dùng ứng dụng hết nên không cần. Thay quyết định 44 | GĐ8 · 8A.10 |
+| 121 | Mỗi chi nhánh dùng một vai trò Phục vụ, không chia theo tầng. Không cho sao chép vai trò Phục vụ, vì bản sao không vào được ứng dụng Phục vụ | GĐ6 · 6H.10 |
+| 122 | Tên chi nhánh luôn hiện ở thanh dưới của màn thu ngân, thay cho dòng nhắc phím F3, F4, F10, F9. Các phím vẫn dùng như cũ, xem ở **Phím tắt** | GĐ6 · 6H.11 |
+
 ## 11. Ngoài phạm vi
 
 Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sau (mục 13), phần ngoài phạm vi chỉ còn:
@@ -1142,7 +1197,7 @@ Sau khi 13 mục "không làm" được chuyển sang nhóm Nâng cấp lần sa
 - Ứng dụng cài từ App Store, Google Play cho thu ngân, bếp, quản lý: các màn này vẫn là trang web. Riêng ứng dụng phục vụ viết bằng Flutter (GĐ7, quyết định 18) cài trực tiếp lên thiết bị của quán; đưa lên kho ứng dụng hay không quyết định khi làm GĐ7.
 - Kết nối trực tiếp với máy cà thẻ. Thay bằng ghi nhận hình thức "thẻ" bằng tay.
 - Quản lý người giao, phí ship, thu hộ khi quán tự giao (quyết định 85); màn hình phụ cho khách, in tem dán ly, tiền tip (quyết định 86).
-- Bán phần mềm cho quán khác.
+- Bán phần mềm theo thuê bao, nhiều quán chung một máy chủ. Mỗi quán một bản cài riêng trên VPS của quán (quyết định 113).
 
 ## 12. Cải tiến so với KiotViet
 
@@ -1151,10 +1206,10 @@ Mỗi cải tiến dựa trên một giới hạn đọc được từ chính t�
 | # | Cải tiến của PosCRM | KiotViet hiện tại (theo tài liệu) | GĐ |
 |---|---|---|:-:|
 | 1 | Hóa đơn bán khi mất mạng tự phát hành hóa đơn điện tử khi có mạng lại, có cảnh báo sắp quá hạn | Không phát hành hóa đơn điện tử cho hóa đơn offline | 2 |
-| 2 | Mất internet vẫn đủ mọi chức năng trong quán; hóa đơn vẫn ghi vào ca | Hóa đơn offline không ghi vào ca; một số chức năng bị khóa | 1 |
+| 2 | Mất internet vẫn đủ mọi chức năng trong quán; hóa đơn vẫn ghi vào ca. **Chỉ còn đúng với bản đặt máy chủ tại quán; chạy trên VPS thì không còn** (quyết định 113) | Hóa đơn offline không ghi vào ca; một số chức năng bị khóa | 1 |
 | 3 | Màn hình bếp chạy qua trình duyệt trên tablet ngang, tivi, máy tính, có đồng hồ chờ từng món đổi màu khi quá lâu | Màn hình bếp chỉ hỗ trợ trên máy tính | 2 |
 | 4 | Bếp báo hết món thì món tự khóa ở thu ngân, điện thoại phục vụ và thực đơn QR | Báo hết ở bếp và "hết món tạm thời" là hai chức năng độc lập | 2 |
-| 5 | In thẳng từ máy chủ, không cần ứng dụng trung gian; chống in lặp; tự chuyển sang máy in dự phòng khi máy chính lỗi | Cần ứng dụng chạy ngầm trên máy tính; có cảnh báo in lặp khi in từ điện thoại | 1 |
+| 5 | Chống in lặp; tự chuyển sang máy in dự phòng khi máy chính lỗi. Bản đặt tại quán in thẳng từ máy chủ; bản VPS dùng Trạm in, hoặc máy in nối thẳng internet thì không cần máy tính trung gian (GĐ8) | Cần ứng dụng chạy ngầm trên máy tính; có cảnh báo in lặp khi in từ điện thoại | 1 |
 | 6 | Báo cáo dấu hiệu bất thường: hủy món sau khi in tạm tính, in tạm tính nhiều lần, tỷ lệ hủy và giảm giá theo từng nhân viên, đơn mở quá lâu, mở két không có giao dịch | Có báo cáo hủy món theo lý do và nhân viên | 2 |
 | 7 | Sơ đồ bàn theo mặt bằng thật, kéo thả sắp xếp | Tài liệu chỉ mô tả danh sách bàn theo khu vực | Nâng cấp lần sau (mục 13, #14) |
 | 8 | Chia đều hóa đơn theo đầu người | Không tìm thấy trong tài liệu | 1 |

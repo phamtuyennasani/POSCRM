@@ -13,6 +13,7 @@ import {
   setWeight,
   sendToKitchen,
   returnItem,
+  serveItem,
   cancelItem,
   type NewItem,
 } from "@/modules/orders/orders";
@@ -359,7 +360,9 @@ it("Kiểm đồ không nhập lại, hủy sau chế biến và chặn bán âm
   const {
     itemIds: [itemId],
   } = await addItems(a, id, null, [{ productId: p, quantity: 2 }]);
-  await returnItem(a, id, null, itemId, 1, "Đổ", false);
+  await sendToKitchen(a, id, null);
+  await serveItem(a, id, null, itemId, 1);
+  await returnItem(a, id, null, itemId, 1, "Đổ", false, { allowed: true, by: null });
   await prisma.orderItem.update({ where: { id: itemId }, data: { status: "READY" } });
   await cancelItem(a, id, null, itemId, { reason: "Hỏng" }, null);
   expect((await stock(x)).qty).toBe(0);

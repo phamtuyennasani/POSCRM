@@ -386,6 +386,35 @@ describe.skipIf(!shadow)("T1B.26 khôi phục", () => {
     restoreTimeout,
   );
 
+  it(
+    "bản sao tạo trước lần nâng cấp: xóa bảng mới hơn để db:deploy chạy lại được; không đụng dữ liệu phần mềm khác",
+    async () => {
+      const dir = path.join(root, "khoi-phuc");
+      const old = path.join(
+        dir,
+        (await readdir(dir)).find((f) => f.endsWith("_thu-cong.sql.gz"))!,
+      );
+      const names = () => mysqlQuery(shadowUrl(), "SHOW TABLES");
+      const before = await names();
+      await mysqlQuery(
+        shadowUrl(),
+        "CREATE TABLE bang_moi_hon (id INT PRIMARY KEY, branch_id CHAR(26) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, FOREIGN KEY (branch_id) REFERENCES branches (id))",
+      );
+      const input = { url: TEST_URL, target: shadow!, file: old, backupDir: dir };
+      await restoreFromBackup(input);
+      expect(await names()).toEqual(before);
+
+      await mysqlQuery(shadowUrl(), "RENAME TABLE _prisma_migrations TO khong_phai_poscrm");
+      try {
+        await expect(restoreFromBackup(input)).rejects.toThrow(/không phải của PosCRM/);
+        expect(await names()).toHaveLength(before.length);
+      } finally {
+        await mysqlQuery(shadowUrl(), "RENAME TABLE khong_phai_poscrm TO _prisma_migrations");
+      }
+    },
+    restoreTimeout,
+  );
+
   it("file thiếu phần cuối bị từ chối, dữ liệu đang có không bị đụng", async () => {
     const before = await dataSummary(shadowUrl());
     const whole = await readFile(

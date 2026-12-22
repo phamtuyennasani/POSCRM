@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { prisma } from "@/lib/db";
+import { prisma, transaction } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { findSession } from "@/modules/auth/session";
 import { actorOf } from "@/server/auth";
@@ -555,6 +555,37 @@ describe("1B.3.2 in tạm tính", () => {
 });
 
 describe("1B.3.8, 1B.3.9 khách hàng, hóa đơn công ty", () => {
+  it("nhiều máy gắn cùng một khách vào các đơn khác nhau cùng lúc thì đều được", async () => {
+    const c = await createCustomer(actor, { name: "Khách quen", phone: "0903111222" });
+    const opened = [];
+    for (let i = 0; i < 8; i++) opened.push(await openOrder(actor, { type: "TAKEAWAY" }));
+    for (const customerId of [c.id, null, c.id])
+      await Promise.all(opened.map((o) => setOrderCustomer(actor, o.id, null, customerId)));
+    expect(await prisma.order.count({ where: { customerId: c.id } })).toBe(8);
+    for (const o of opened) await cancelOrder(actor, o.id, null, "Thử khách", null);
+  });
+
+  it("hai giao dịch khóa chéo nhau thì tự chạy lại, không báo lỗi ra ngoài", async () => {
+    const a = await createCustomer(actor, { name: "Khóa A", phone: "0903111333" });
+    const b = await createCustomer(actor, { name: "Khóa B", phone: "0903111444" });
+    let runs = 0;
+    let ready = 0;
+    let go = () => {};
+    const both = new Promise<void>((r) => (go = r));
+    const cross = (first: string, second: string) =>
+      transaction(async (tx) => {
+        runs += 1;
+        const write = (id: string) =>
+          tx.customer.update({ where: { id }, data: { updatedAt: new Date() } });
+        await write(first);
+        if (++ready === 2) go();
+        await both; // cả hai đã giữ dòng của mình rồi mới xin dòng của nhau
+        await write(second);
+      });
+    await Promise.all([cross(a.id, b.id), cross(b.id, a.id)]);
+    expect(runs).toBe(3);
+  });
+
   it("thêm khách, tìm theo một phần số điện thoại, gắn vào đơn; số trùng bị báo", async () => {
     const c = await createCustomer(actor, { name: "Anh Tuấn", phone: "+84 903 456 789" });
     expect(c.phone).toBe("0903456789");

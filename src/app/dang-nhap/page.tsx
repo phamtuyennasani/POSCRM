@@ -13,7 +13,8 @@ export const metadata: Metadata = { title: "Đăng nhập" };
 export default async function LoginPage({ searchParams }: PageProps<"/dang-nhap">) {
   const params = await searchParams;
   // Một thẻ khác có thể nhận 401 trước sự kiện đổi phiên. Màn khóa tự xác minh cookie.
-  const lock = (await cookies()).get(LOCK_COOKIE)?.value;
+  // Máy chưa duyệt không được mở màn khóa, để nguyên ở đây kẻo hai trang chuyển qua lại mãi.
+  const lock = params["may-la"] === "1" ? undefined : (await cookies()).get(LOCK_COOKIE)?.value;
   if (
     params.khoa === "1" ||
     (params["het-phien"] === "1" && lock) ||

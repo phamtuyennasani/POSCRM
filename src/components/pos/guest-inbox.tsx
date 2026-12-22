@@ -8,6 +8,8 @@ import { QrCode } from "lucide-react";
 import { useApi } from "@/lib/client/use-api";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
+import { openSlip } from "@/lib/client/print-slip";
+import type { BrowserSlip } from "@/modules/printing/document";
 import { toast } from "@/components/ui/toast";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -65,7 +67,10 @@ export function GuestInbox() {
     if (busy) return;
     wait(true);
     try {
-      await apiFetch(url, { body, idempotencyKey: newKey() });
+      // Xác nhận khoản tiền về làm đơn thu đủ thì máy chủ trả kèm hóa đơn để in
+      openSlip(
+        await apiFetch<{ slip?: BrowserSlip | null }>(url, { body, idempotencyKey: newKey() }),
+      );
       toast.success("Đã xử lý");
       reload();
     } catch (e) {

@@ -1,5 +1,6 @@
 import { workplace } from "@/modules/auth/branch-access";
 import "server-only";
+import { shopOrigin } from "@/modules/access/zone";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db";
@@ -56,6 +57,7 @@ export async function lockedScreen(value: string | undefined) {
     users: manager ? users.filter((u) => u.id === userId || u.id === manager.id) : users,
     duty: !!manager,
     qrAttendanceEnabled: qrAttendanceEnabled(),
+    online: shopOrigin() !== null,
     status: {
       liveConnections: listenerCount(),
       lastBackup: backup

@@ -1,15 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  MonitorCheck,
-  MonitorOff,
-  Plus,
-  Printer,
-  PrinterX,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
+import { MonitorCheck, MonitorOff, Plus, Printer, PrinterX, Trash2 } from "lucide-react";
+import { SettingSwitch } from "@/components/admin/setting-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
@@ -27,47 +20,6 @@ interface DefaultItem {
   active: boolean;
 }
 
-function KitchenSwitch({
-  icon: Icon,
-  title,
-  label,
-  hint,
-  enabled,
-  onChange,
-}: {
-  icon: LucideIcon;
-  title: string;
-  label?: string;
-  hint: string;
-  enabled: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 p-4 sm:gap-4 sm:p-5">
-      <span
-        className={`hidden size-11 shrink-0 place-items-center rounded-xl sm:grid ${enabled ? "bg-brand-50 text-brand-700" : "bg-sunk text-muted"}`}
-      >
-        <Icon size={22} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-3">
-          <span className="text-base font-semibold">{title}</span>
-          <span className="flex shrink-0 items-center gap-2.5">
-            <span
-              aria-hidden
-              className={`hidden text-sm font-semibold sm:block ${enabled ? "text-brand-700" : "text-muted"}`}
-            >
-              {enabled ? "Bật" : "Tắt"}
-            </span>
-            <Switch label={label ?? title} checked={enabled} onChange={onChange} />
-          </span>
-        </span>
-        <span className="mt-1.5 block text-sm leading-5 text-subtle">{hint}</span>
-      </span>
-    </label>
-  );
-}
-
 // Tab "Gọi món, bếp" (1A.4.8, 1A.4.9, 1A.4.14, 1A.4.20, 1A.4.21, 1B.1.9)
 export function OrderingTab({
   s,
@@ -82,7 +34,7 @@ export function OrderingTab({
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <Card className="grid divide-y divide-line lg:grid-cols-2 lg:divide-x lg:divide-y-0 xl:col-span-2">
-        <KitchenSwitch
+        <SettingSwitch
           icon={enabled ? MonitorCheck : MonitorOff}
           title="Màn hình bếp"
           label="Dùng màn hình bếp"
@@ -94,7 +46,7 @@ export function OrderingTab({
           enabled={enabled}
           onChange={(v) => set("kitchen.screenEnabled", v)}
         />
-        <KitchenSwitch
+        <SettingSwitch
           icon={printing ? Printer : PrinterX}
           title="In phiếu bếp toàn quán"
           hint={

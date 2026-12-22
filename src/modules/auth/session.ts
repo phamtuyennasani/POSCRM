@@ -1,7 +1,7 @@
 import { workplace } from "@/modules/auth/branch-access";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { prisma } from "@/lib/db";
+import { prisma, type Tx } from "@/lib/db";
 import { writeAudit } from "@/modules/audit/audit";
 import { getSetting } from "@/modules/settings/settings";
 import { outsideLoginHours } from "./hours";
@@ -55,6 +55,7 @@ export async function createSession(opts: {
   deviceName?: string | null;
   userAgent?: string | null;
   ip?: string | null;
+  deviceId?: string | null;
 }) {
   const token = (opts.client === "app" ? APP_PREFIX : "") + newToken();
   const expiresAt = new Date(Date.now() + opts.hours * 3600_000);
@@ -66,6 +67,7 @@ export async function createSession(opts: {
       deviceName: opts.deviceName?.slice(0, 100) ?? null,
       userAgent: opts.userAgent?.slice(0, 255) ?? null,
       ip: opts.ip?.slice(0, 64) ?? null,
+      deviceId: opts.deviceId ?? null,
       expiresAt,
     },
   });
@@ -165,7 +167,10 @@ async function resolveSession(
   // Gia hạn phiên trượt: cập nhật tối đa 5 phút một lần để không ghi liên tục.
   const now = Date.now();
   if (!locked && now - s.lastSeenAt.getTime() > 5 * 60_000) {
-    const lifetime = s.expiresAt.getTime() - s.createdAt.getTime();
+    // Mỗi lần gia hạn thêm đúng thời hạn của phiên, tính từ lần dùng trước (không tính từ lúc đăng nhập,
+    // vì cách đó làm phiên dài thêm mãi) và không quá số giờ trong cài đặt.
+    const hours = await getSetting(s.branchId, "auth.sessionHours");
+    const lifetime = Math.min(s.expiresAt.getTime() - s.lastSeenAt.getTime(), hours * 3600_000);
     await prisma.session.update({
       where: { id: s.id },
       data: { lastSeenAt: new Date(now), expiresAt: new Date(now + Math.max(lifetime, 3600_000)) },
@@ -196,9 +201,14 @@ export async function revokeSession(sessionId: string) {
   await prisma.session.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
 }
 
-export async function revokeUserSessions(userId: string) {
-  await prisma.session.updateMany({
-    where: { OR: [{ userId }, { dutyCashierId: userId }], revokedAt: null },
+/** Đẩy một người ra khỏi mọi máy. `except` giữ lại phiên đang dùng để tự đổi mật khẩu của mình. */
+export async function revokeUserSessions(userId: string, opts: { except?: string; db?: Tx } = {}) {
+  await (opts.db ?? prisma).session.updateMany({
+    where: {
+      OR: [{ userId }, { dutyCashierId: userId }],
+      revokedAt: null,
+      ...(opts.except ? { id: { not: opts.except } } : {}),
+    },
     data: { revokedAt: new Date() },
   });
 }

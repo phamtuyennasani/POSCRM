@@ -58,7 +58,7 @@ export async function apiFetch<T = unknown>(
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiError("NETWORK", "Mất kết nối tới máy chủ quán. Kiểm tra wifi rồi thử lại.", 0);
+    throw new ApiError("NETWORK", "Chưa kết nối được máy chủ quán. Kiểm tra mạng rồi thử lại.", 0);
   }
   const text = await res.text();
   let data: unknown = null;

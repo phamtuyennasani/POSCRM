@@ -15,6 +15,7 @@ export const GET = reportApi({
     ...r,
     cancels: cut(r.cancels),
     cancelledOrders: r.cancelledOrders.slice(0, LINE_LIMIT),
+    returns: cut(r.returns),
     discounts: cut(r.discounts),
     prices: cut(r.prices),
     refunds: cut(r.refunds),

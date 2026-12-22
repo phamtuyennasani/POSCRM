@@ -219,7 +219,9 @@ export async function dailyMessages(branchId: string, today: string) {
         where: {
           branchId,
           status: { in: ["FAILED", "RETRYING"] },
-          type: { in: ["backup", "backup.copy", "einvoice.issue", "einvoice.correct"] },
+          type: {
+            in: ["backup", "backup.copy", "backup.offsite", "einvoice.issue", "einvoice.correct"],
+          },
           updatedAt: { gte: new Date(Date.now() - 86400000) },
         },
         take: 100,

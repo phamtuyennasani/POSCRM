@@ -10,6 +10,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { openSlip } from "@/lib/client/print-slip";
+import type { BrowserSlip } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatQty } from "@/lib/format";
 import { P } from "@/modules/auth/permissions";
@@ -101,7 +103,12 @@ export function RefundDialog({
           what: `Hoàn ${formatMoney(calc.ok.amount)}đ cho hóa đơn ${basis.orderCode}`,
         },
         (approval) =>
-          apiFetch<{ code: string; message: string; printError: string | null }>("/api/refunds", {
+          apiFetch<{
+            code: string;
+            message: string;
+            printError: string | null;
+            slip: BrowserSlip | null;
+          }>("/api/refunds", {
             body: {
               orderId,
               lines: selection.lines.map((l) => ({ id: l.id, quantity: l.quantity / 1000 })),
@@ -119,6 +126,7 @@ export function RefundDialog({
         r.message,
         method.kind === "CASH" ? "Lấy tiền mặt từ két trả khách." : undefined,
       );
+      openSlip(r);
       if (r.printError) toast.error("Chưa in được phiếu hoàn", r.printError);
       onDone();
       onClose();

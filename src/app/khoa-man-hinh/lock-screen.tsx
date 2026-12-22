@@ -62,7 +62,7 @@ export function LockScreen({
           <ul className="mt-8 hidden space-y-4 lg:block border-t border-white/15 pt-6 text-sm text-white/90">
             <li className="flex items-center gap-2.5">
               <span className="h-2 w-2 rounded-full bg-[#5ED39A]" />
-              Máy chủ tại quán đang chạy
+              Máy chủ của quán đang chạy
               {data ? ` · ${data.status.liveConnections} thiết bị kết nối` : ""}
             </li>
             <li className="flex items-center gap-2.5">
@@ -96,7 +96,7 @@ export function LockScreen({
           </ul>
         </div>
         <div className="mt-8 hidden lg:flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/15 pt-5 text-[13px] text-white/80 lg:mt-auto [&>span]:w-full">
-          <span>Mất internet vẫn bán bình thường qua wifi của quán.</span>
+          {data && !data.online && <span>Mất internet vẫn bán bình thường qua wifi của quán.</span>}
           {data?.qrAttendanceEnabled && (
             <a className="font-semibold text-white underline" href="/cham-ca">
               Chấm công

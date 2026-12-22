@@ -123,6 +123,17 @@ function Cancels({ r }: { r: LossReport }) {
           by="Người hủy"
         />
       ) : null}
+      {r.returns.count ? (
+        <Lines
+          title="Khách trả lại, cân lại nhẹ hơn"
+          description={`${formatMoney(r.returns.amount)}đ đã trừ khỏi đơn trước khi thu tiền. Liệt kê riêng, không cộng vào tiền hủy món.`}
+          count={r.returns.count}
+          lines={r.returns.lines}
+          what="Món"
+          by="Người ghi"
+          testId="bang-tra-lai"
+        />
+      ) : null}
     </>
   );
 }

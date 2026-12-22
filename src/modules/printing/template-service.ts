@@ -8,6 +8,7 @@ import type { PaperWidth } from "./document";
 import type { StoreInfo } from "./docs";
 import { renderDoc } from "./render";
 import { queuePrint } from "./print-service";
+import { browserSlip } from "./receipt-printer";
 import { sampleTemplateDoc, type SampleTax } from "./samples";
 import {
   resolveTemplateOptions,
@@ -148,18 +149,20 @@ export async function previewTemplate(
   };
 }
 
-/** In thử mẫu (1A.3.5) ra một máy in qua hàng đợi, bằng dữ liệu mẫu. */
+/** In thử mẫu (1A.3.5) bằng dữ liệu mẫu: ra một máy in qua hàng đợi, hoặc trả phiếu cho trình duyệt. */
 export async function testPrintTemplate(
   actor: AuditActor,
   kind: TemplateKind,
   input: unknown,
-  printerId: string,
+  target: { printerId: string | null; paper: PaperWidth },
 ) {
-  const printer = await prisma.printer.findFirst({
-    where: { id: printerId, branchId: actor.branchId, deletedAt: null },
-  });
-  if (!printer) throw notFound("Không tìm thấy máy in");
-  if (!printer.active) throw badRequest(`Máy in ${printer.name} đang ngừng dùng`);
+  const printer = target.printerId
+    ? await prisma.printer.findFirst({
+        where: { id: target.printerId, branchId: actor.branchId, deletedAt: null },
+      })
+    : null;
+  if (target.printerId && !printer) throw notFound("Không tìm thấy máy in");
+  if (printer && !printer.active) throw badRequest(`Máy in ${printer.name} đang ngừng dùng`);
   const options = parseOptions(kind, await getTemplateOptions(actor.branchId, kind), input);
   const doc = sampleTemplateDoc(
     kind,
@@ -167,13 +170,21 @@ export async function testPrintTemplate(
     await storeInfo(actor.branchId),
     await taxOf(actor.branchId),
   );
+  const title = `In thử mẫu ${TEMPLATE_INFO[kind].name.toLowerCase()}`;
+  if (!printer) {
+    const slip = await browserSlip({ ...doc, title }, target.paper);
+    await writeAudit(prisma, actor, {
+      action: "print.test",
+      entityType: "printer",
+      entityLabel: "Hộp thoại in của trình duyệt",
+      after: { mau: TEMPLATE_INFO[kind].name },
+    });
+    return { jobId: null, printer: null, file: false, slip };
+  }
   const job = await queuePrint({
     branchId: actor.branchId,
-    printerId,
-    doc: {
-      ...doc,
-      title: `In thử mẫu ${TEMPLATE_INFO[kind].name.toLowerCase()} · ${printer.name}`,
-    },
+    printerId: printer.id,
+    doc: { ...doc, title: `${title} · ${printer.name}` },
     dedupeKey: `print:template:${newId()}`,
   });
   await writeAudit(prisma, actor, {
@@ -183,5 +194,5 @@ export async function testPrintTemplate(
     entityLabel: printer.name,
     after: { mau: TEMPLATE_INFO[kind].name },
   });
-  return { jobId: job.id, printer: printer.name, file: printer.host === "file" };
+  return { jobId: job.id, printer: printer.name, file: printer.host === "file", slip: null };
 }

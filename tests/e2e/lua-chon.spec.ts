@@ -32,7 +32,7 @@ test("Ô chọn trong form, khu bếp và công tắc hoạt động khi bấm n
   const enabled = page.getByRole("checkbox", { name: /Mở trang đặt món/ });
   await expect(enabled).toHaveCSS("appearance", "none");
   const before = await enabled.isChecked();
-  await page.getByText("Mở trang đặt món trong mạng nội bộ").click();
+  await page.getByText("Mở trang đặt món cho khách").click();
   await expect(enabled).toBeChecked({ checked: !before });
   expect(
     await enabled.evaluate((el: HTMLInputElement) => new FormData(el.form!).has(el.name)),

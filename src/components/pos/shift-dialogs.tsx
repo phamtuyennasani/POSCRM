@@ -28,6 +28,8 @@ import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
 import { apiFetch, ApiError, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
+import { openSlip, printed } from "@/lib/client/print-slip";
+import type { BrowserSlip, PrintOutcome } from "@/modules/printing/document";
 import { formatMoney, formatTime, formatSigned } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
@@ -49,7 +51,7 @@ import { usePos } from "./pos-app";
 
 /** Nút ca ở thanh trên cùng: chưa mở ca thì nhắc; đang mở thì mở menu phiếu thu chi, kết ca. */
 export function ShiftChip() {
-  const { shift, setDialog, can } = usePos();
+  const { shift, setDialog, can, browserPrint } = usePos();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -114,7 +116,7 @@ export function ShiftChip() {
           >
             <ArrowUpRight size={16} /> Phiếu thu, phiếu chi
           </button>
-          {can(P.DRAWER_OPEN) ? (
+          {can(P.DRAWER_OPEN) && !browserPrint ? (
             <button
               type="button"
               className={item}
@@ -387,24 +389,26 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
     if (blocked) return;
     setBusy(true);
     try {
-      const r = await apiFetch<{ code: string; printError: string | null }>(
-        "/api/cash-transactions",
-        {
-          body: {
-            kind,
-            category,
-            includeInProfit,
-            amount,
-            person: person.trim() || null,
-            note: note.trim() || null,
-            print,
-          },
-          idempotencyKey: key,
+      const r = await apiFetch<{
+        code: string;
+        printError: string | null;
+        slip: BrowserSlip | null;
+      }>("/api/cash-transactions", {
+        body: {
+          kind,
+          category,
+          includeInProfit,
+          amount,
+          person: person.trim() || null,
+          note: note.trim() || null,
+          print,
         },
-      );
+        idempotencyKey: key,
+      });
+      const inBrowser = openSlip(r);
       toast.success(
         `Đã lưu ${CASH_KIND_LABEL[kind].toLowerCase()} ${r.code}`,
-        `${category} · ${formatMoney(amount!)}đ${print ? " · đã gửi lệnh in" : ""}`,
+        `${category} · ${formatMoney(amount!)}đ${print && !inBrowser ? " · đã gửi lệnh in" : ""}`,
       );
       if (r.printError) toast.info("Chưa in được phiếu", r.printError);
       setAmount(null);
@@ -670,7 +674,7 @@ export function CashVoucherDialog({ onClose }: { onClose: () => void }) {
 // ───────────────────────────── Kết ca ─────────────────────────────
 
 export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
-  const { shift, reloadShift, setup, selectOrder, setMode } = usePos();
+  const { shift, reloadShift, setup, selectOrder, setMode, browserPrint } = usePos();
   const [view, setView] = useState<ShiftView | null>(shift.detail);
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [reason, setReason] = useState("");
@@ -729,22 +733,24 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
     if (!view || blocked) return;
     setBusy(true);
     try {
-      const r = await apiFetch<{ shift: ShiftView; printError: string | null }>(
-        `/api/shifts/${view.id}/close`,
-        {
-          body: {
-            foreignCount: fxRows,
-            expectedCash: expected,
-            countedCash: counted,
-            cashCount: rows.filter((r) => r.qty > 0),
-            reason: reason.trim() || null,
-            cardSlips: terminals.map((t) => ({ terminal: t, amount: slips[t] ?? null })),
-            print,
-          },
-          idempotencyKey: key,
+      const r = await apiFetch<{
+        shift: ShiftView;
+        printError: string | null;
+        slip: BrowserSlip | null;
+      }>(`/api/shifts/${view.id}/close`, {
+        body: {
+          foreignCount: fxRows,
+          expectedCash: expected,
+          countedCash: counted,
+          cashCount: rows.filter((r) => r.qty > 0),
+          reason: reason.trim() || null,
+          cardSlips: terminals.map((t) => ({ terminal: t, amount: slips[t] ?? null })),
+          print,
         },
-      );
+        idempotencyKey: key,
+      });
       setDone(r);
+      openSlip(r);
       if (r.printError) toast.info("Chưa in được phiếu bàn giao", r.printError);
       await reloadShift();
     } catch (e) {
@@ -767,8 +773,8 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
 
   async function reprint(id: string) {
     try {
-      await apiFetch(`/api/shifts/${id}/print`, { method: "POST" });
-      toast.success("Đã gửi lệnh in lại phiếu bàn giao ca");
+      const r = await apiFetch<PrintOutcome>(`/api/shifts/${id}/print`, { method: "POST" });
+      printed(r, "Đã gửi lệnh in lại phiếu bàn giao ca");
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     }
@@ -788,7 +794,7 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
             </b>
             <br />
             {d.summary.receipts} hóa đơn · doanh thu {formatMoney(d.summary.revenue)}đ
-            {print && !done.printError ? " · đã gửi lệnh in phiếu bàn giao" : ""}
+            {print && !browserPrint && !done.printError ? " · đã gửi lệnh in phiếu bàn giao" : ""}
           </div>
           <div className="mt-2 flex flex-wrap justify-center gap-2.5">
             <Button variant="outline" size="lg" onClick={() => void reprint(d.id)}>
@@ -989,9 +995,11 @@ export function CloseShiftDialog({ onClose }: { onClose: () => void }) {
           <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[15px] font-bold">Đếm tiền trong két</h3>
-              <Button size="sm" variant="outline" onClick={() => void openDrawer()}>
-                <Vault size={15} /> Mở két
-              </Button>
+              {browserPrint ? null : (
+                <Button size="sm" variant="outline" onClick={() => void openDrawer()}>
+                  <Vault size={15} /> Mở két
+                </Button>
+              )}
             </div>
             {rows.map((r) => (
               <div key={r.value} className="flex items-center gap-3">

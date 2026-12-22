@@ -5,10 +5,12 @@ import { Delete, Minus, Plus, Scale, Star } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { useApproval } from "@/components/auth/approval";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/client/api";
 import { formatMoney, formatQty } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { P } from "@/modules/auth/permissions";
 import { ProductImage } from "./menu-view";
 import { useOrderTitle, usePos } from "./pos-app";
 import type { CatalogProduct, OrderLine } from "./types";
@@ -640,16 +642,21 @@ export function NumberDialog({
   mode: "weight" | "estimate" | "qty";
   onClose: () => void;
 }) {
-  const { mutate, patchItem, removeItem } = usePos();
+  const { mutate, patchItem, removeItem, me } = usePos();
+  const withApproval = useApproval();
   const title = useOrderTitle();
   const initial =
     mode === "weight" ? "" : formatQty(Math.round(line.quantity * 1000)).replace(/\./g, "");
   const [text, setText] = useState(initial);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const value = useMemo(() => {
     const n = Number(text.replace(",", "."));
     return text && Number.isFinite(n) ? n : 0;
   }, [text]);
+  // Món đã gửi bếp, đã cân: sửa nhẹ hơn là bớt tiền của khách nên cần lý do và quyền hủy món
+  const weighed = mode === "weight" && !line.pendingWeight;
+  const lighter = weighed && line.status !== "DRAFT" && value > 0 && value < line.quantity;
   const unitPrice = line.unitPrice + line.modifierTotal;
   const amount = Math.round(unitPrice * value);
   const press = (k: string) =>
@@ -669,9 +676,14 @@ export function NumberDialog({
     if (mode === "weight") {
       ok = !!(await mutate(
         (o) =>
-          apiFetch(`/api/orders/${o.id}/items/${line.id}/weight`, {
-            body: { weight: String(v), version: o.version },
-          }),
+          withApproval(
+            { permission: P.VOID_DISCOUNT, what: "cân lại nhẹ hơn", userName: me.name },
+            (approval) =>
+              apiFetch(`/api/orders/${o.id}/items/${line.id}/weight`, {
+                body: { weight: String(v), version: o.version, reason: reason.trim() || null },
+                approval,
+              }),
+          ),
         { ok: "Đã lưu cân" },
       ));
     } else if (v <= 0) {
@@ -718,7 +730,7 @@ export function NumberDialog({
             variant={mode === "qty" && value <= 0 ? "danger-solid" : "primary"}
             className="min-w-28"
             loading={busy}
-            disabled={mode !== "qty" && value <= 0}
+            disabled={(mode !== "qty" && value <= 0) || (lighter && !reason.trim())}
             onClick={() => void save(value)}
             data-testid="luu-so"
           >
@@ -741,7 +753,7 @@ export function NumberDialog({
           </div>
           {mode === "weight" ? (
             <div className="text-right text-[13px] text-subtle">
-              Ước tính lúc gọi
+              {weighed ? "Đã cân" : "Ước tính lúc gọi"}
               <div className="num text-lg font-semibold text-ink">
                 {formatQty(Math.round(line.quantity * 1000))} {line.unit}
               </div>
@@ -770,7 +782,16 @@ export function NumberDialog({
             </button>
           ))}
         </div>
-        {mode === "weight" ? (
+        {lighter ? (
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Lý do cân lại nhẹ hơn, bắt buộc"
+            aria-label="Lý do cân lại nhẹ hơn"
+            maxLength={255}
+          />
+        ) : null}
+        {mode === "weight" && !weighed ? (
           <>
             <button
               type="button"

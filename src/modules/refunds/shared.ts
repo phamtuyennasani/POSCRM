@@ -27,6 +27,8 @@ export const refundFilterSchema = z.object({
     .optional(),
   q: z.string().trim().max(50).optional(),
   approver: z.string().length(26).optional(),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 
 export type MethodKind = "CASH" | "BANK" | "CARD" | "APP";
@@ -78,6 +80,7 @@ export interface RefundList {
   from: string;
   to: string;
   today: string;
+  /** Phần đang xem; `stats` tính trên mọi phiếu của kỳ */
   rows: RefundRow[];
   approvers: { id: string; name: string }[];
   stats: {

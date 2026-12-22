@@ -15,6 +15,7 @@ export const GET = api({}, async ({ req, user, actor }) => {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const result = await listRefunds(user.branchId, sp, {
     onlyUser: scope === "OWN" ? user.userId : undefined,
+    all: sp.export === "xlsx",
   });
   if (sp.export !== "xlsx") return result;
   await writeAudit(prisma, actor, {

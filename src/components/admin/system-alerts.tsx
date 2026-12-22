@@ -7,8 +7,8 @@ import { useApi } from "@/lib/client/use-api";
 import { cn } from "@/lib/cn";
 import type { SystemAlert } from "@/modules/system/alerts";
 
-// Cảnh báo hệ thống ở đầu trang quản lý (1B.7.1, 1B.7.3): sao lưu lỗi, lâu chưa có bản mới,
-// không thấy ổ cứng ngoài, địa chỉ máy chủ đã đổi. Tự cập nhật khi hàng đợi đổi và mỗi 5 phút.
+// Cảnh báo hệ thống ở đầu trang quản lý (1B.7.1): sao lưu lỗi, lâu chưa có bản mới,
+// không thấy ổ cứng ngoài. Tự cập nhật khi hàng đợi đổi và mỗi 5 phút.
 export function SystemAlerts() {
   const { data, reload } = useApi<{ alerts: SystemAlert[] }>("/api/admin/alerts", [
     "queue.changed",

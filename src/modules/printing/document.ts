@@ -44,6 +44,20 @@ export interface PrintDoc {
 
 export type PaperWidth = 58 | 80;
 
+/** Phiếu trả về cho trình duyệt để in bằng hộp thoại in. */
+export interface BrowserSlip {
+  title: string;
+  paper: PaperWidth;
+  copies: number;
+  svg: string;
+}
+
+/** Kết quả một lần in tại quầy: tên máy in mạng đã nhận lệnh, hoặc phiếu để trình duyệt in. */
+export interface PrintOutcome {
+  printer: string | null;
+  slip: BrowserSlip | null;
+}
+
 /** Số điểm in theo chiều ngang (203 dpi): khổ 80mm in được 72mm = 576 điểm, khổ 58mm in được 48mm = 384 điểm. */
 export function paperDots(width: PaperWidth): number {
   return width === 58 ? 384 : 576;

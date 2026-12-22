@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { mulRatio } from "@/lib/money";
 import { findSession } from "@/modules/auth/session";
@@ -584,5 +585,57 @@ describe("T2.17 hoàn nhiều lần tới hết", () => {
     expect(list.rows).toHaveLength(4);
     expect(list.stats.amount).toBe(sale.total);
     expect(list.stats.rateBp).toBe(Math.round((sale.total * 10000) / list.stats.revenue));
+  });
+
+  it("kỳ có hơn 2.000 phiếu hoàn vẫn đếm đủ, cộng đủ, xem thêm không sót, Excel đủ phiếu", async () => {
+    const sale = await sell();
+    const shift = await prisma.shift.findFirstOrThrow({ where: { id: shiftId } });
+    const day = "2025-04-10";
+    const count = 2150;
+    const start = Date.parse(`${day}T03:00:00Z`);
+    await prisma.refund.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        branchId,
+        code: `NH-${String(i).padStart(5, "0")}`,
+        orderId: sale.orderId,
+        shiftId: shift.id,
+        businessDay: day,
+        methodId: cash,
+        kind: "CASH" as const,
+        methodName: "Tiền mặt",
+        amount: 1000,
+        reason: "Thử nhiều phiếu",
+        createdBy: actor.userId!,
+        // Nhiều phiếu lập cùng một giây
+        createdAt: new Date(start + Math.floor(i / 3) * 1000),
+      })),
+    });
+    try {
+      const at = (offset: number) => listRefunds(branchId, { from: day, to: day, offset });
+      const first = await at(0);
+      expect(first.stats).toMatchObject({ count, amount: count * 1000, einvoicePending: 0 });
+      expect(first.rows).toHaveLength(100);
+      const seen = new Set<string>();
+      for (let offset = 0; offset < count; offset += 100)
+        for (const r of (await at(offset)).rows) seen.add(r.id);
+      expect(seen.size).toBe(count);
+
+      const res = await refundsRoute.GET(
+        request(`/api/refunds?from=${day}&to=${day}&export=xlsx`, {
+          token: await loginAs("minh", "chuquan123"),
+        }),
+        noParams,
+      );
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await res.arrayBuffer());
+      const codes = new Set<unknown>();
+      wb.worksheets[0].eachRow((row) => {
+        const code = row.getCell(1).value;
+        if (String(code).startsWith("NH-")) codes.add(code);
+      });
+      expect(codes.size).toBe(count);
+    } finally {
+      await prisma.refund.deleteMany({ where: { code: { startsWith: "NH-" } } });
+    }
   });
 });

@@ -27,6 +27,10 @@ import type { OrderLine } from "./types";
 
 const qtyText = (n: number) => formatQty(Math.round(n * 1000));
 
+/** Số khách trả lại được: đồ lấy trực tiếp thì phần còn tính tiền, món qua bếp chỉ phần đã mang ra. */
+const returnable = (l: OrderLine) =>
+  Math.floor((l.directServe ? l.quantity : l.servedQty) - l.returnedQty);
+
 type LineCommand = {
   key: string;
   icon: LucideIcon;
@@ -96,13 +100,15 @@ export function LineActions({ line, onClose }: { line: OrderLine; onClose?: () =
         : "Cần quản lý duyệt nếu vượt hạn mức",
       invoke: () => setDialog({ kind: "item-discount", line }),
     });
-    if (!line.byWeight && !line.children.length) {
+    if (!line.byWeight && !line.children.length && returnable(line) >= 1) {
       actions.push({
         key: "return",
         icon: Undo2,
         title: "Kiểm đồ · khách trả lại",
         label: "Trả lại",
-        detail: "Trừ số lượng khách trả và chọn nhập lại kho",
+        detail: line.directServe
+          ? "Trừ số lượng khách trả và chọn nhập lại kho"
+          : "Món đã mang ra. Cần lý do và quyền hủy món",
         invoke: () => setDialog({ kind: "return", line }),
       });
     }
@@ -405,19 +411,26 @@ export function CancelItemDialog({ line, onClose }: { line: OrderLine; onClose: 
 
 // Kiểm đồ: khách trả lại trước khi thanh toán (1A.4.19)
 export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () => void }) {
-  const { mutate } = usePos();
-  const max = line.quantity - line.returnedQty;
+  const { mutate, me } = usePos();
+  const withApproval = useApproval();
+  const max = returnable(line);
+  const viaKitchen = !line.directServe;
   const [qty, setQty] = useState(1);
-  const [restock, setRestock] = useState(true);
+  const [restock, setRestock] = useState(!viaKitchen);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
     const r = await mutate(
       (o) =>
-        apiFetch(`/api/orders/${o.id}/items/${line.id}/return`, {
-          body: { version: o.version, quantity: qty, reason: reason.trim() || null, restock },
-        }),
+        withApproval(
+          { permission: P.VOID_DISCOUNT, what: "trả lại món bếp đã làm", userName: me.name },
+          (approval) =>
+            apiFetch(`/api/orders/${o.id}/items/${line.id}/return`, {
+              body: { version: o.version, quantity: qty, reason: reason.trim() || null, restock },
+              approval,
+            }),
+        ),
       { ok: `Đã trừ ${qtyText(qty)} ${line.unit} ${line.name}` },
     );
     setBusy(false);
@@ -429,13 +442,19 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
       onClose={onClose}
       size="sm"
       title={`Kiểm đồ · ${line.name}`}
-      description={`Đang tính ${qtyText(max)} ${line.unit}; số trả lại được trừ khỏi tiền`}
+      description={`Trả được tối đa ${qtyText(max)} ${line.unit}; số trả lại được trừ khỏi tiền`}
       footer={
         <>
           <Button size="lg" onClick={onClose}>
             Đóng
           </Button>
-          <Button size="lg" variant="primary" loading={busy} onClick={() => void submit()}>
+          <Button
+            size="lg"
+            variant="primary"
+            disabled={viaKitchen && !reason.trim()}
+            loading={busy}
+            onClick={() => void submit()}
+          >
             Trả lại {qtyText(qty)}
           </Button>
         </>
@@ -455,7 +474,7 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
           <button
             type="button"
             className="h-14 w-14 rounded-[14px] border border-line-2 text-2xl"
-            onClick={() => setQty((q) => Math.min(Math.floor(max), q + 1))}
+            onClick={() => setQty((q) => Math.min(max, q + 1))}
             aria-label="Thêm"
           >
             +
@@ -464,7 +483,8 @@ export function ReturnDialog({ line, onClose }: { line: OrderLine; onClose: () =
         <Input
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Ghi chú, ví dụ: khách không mở"
+          placeholder={viaKitchen ? "Lý do khách trả, bắt buộc" : "Ghi chú, ví dụ: khách không mở"}
+          aria-label={viaKitchen ? "Lý do khách trả" : "Ghi chú"}
           maxLength={255}
         />
         <label className="flex items-center gap-2">

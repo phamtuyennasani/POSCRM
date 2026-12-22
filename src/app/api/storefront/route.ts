@@ -1,16 +1,16 @@
 import { publicApi, readJson } from "@/server/api";
 import { badRequest, forbidden, AppError } from "@/lib/errors";
 import { metaFromRequest } from "@/server/auth";
-import { isLocal, limit } from "@/modules/access/zone";
+import { atShop, limit, limitKey } from "@/modules/access/zone";
 import { place, shopper, storefront, track, verifyOrder } from "@/modules/extensions/shop";
 export const POST = publicApi(async ({ req }) => {
-  if (!isLocal(req)) throw forbidden();
+  if (!atShop(req)) throw forbidden();
   if (
     !req.headers.get("content-type")?.includes("application/json") ||
     Number(req.headers.get("content-length")) > 32000
   )
     throw badRequest("Kiểm tra dữ liệu gửi");
-  const ip = metaFromRequest(req).ip ?? "local";
+  const ip = limitKey(metaFromRequest(req).ip);
   if (!limit("shop:" + ip, 180)) throw badRequest("Vui lòng thử lại sau");
   try {
     const d = await readJson(req, shopper);

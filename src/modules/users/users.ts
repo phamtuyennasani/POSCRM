@@ -149,7 +149,13 @@ async function requireAccountScope(actor: AuditActor, roles: { branchId: string 
     );
 }
 
-export async function updateUser(actor: AuditActor, id: string, input: UserInput) {
+/** `sessionId` là phiên của người đang sửa: tự đổi mật khẩu của mình thì không bị đăng xuất máy này. */
+export async function updateUser(
+  actor: AuditActor,
+  id: string,
+  input: UserInput,
+  sessionId?: string,
+) {
   const existing = await prisma.user.findFirst({
     where: { id, deletedAt: null, branchRoles: { some: { branchId: actor.branchId } } },
     include: { branchRoles: { include: { role: true } } },
@@ -214,6 +220,8 @@ export async function updateUser(actor: AuditActor, id: string, input: UserInput
       before,
       after,
     });
+    // Đổi PIN hoặc mật khẩu thì máy đang đăng nhập bằng mã cũ phải đăng nhập lại (mất điện thoại, lộ mã).
+    if (hashed) await revokeUserSessions(id, { except: sessionId, db: tx });
     return user;
   });
 }

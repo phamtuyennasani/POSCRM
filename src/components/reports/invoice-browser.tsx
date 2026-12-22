@@ -9,6 +9,8 @@ import { Card, Empty, Notice } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { printed } from "@/lib/client/print-slip";
+import type { PrintOutcome } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
 import { formatDayKey, formatMoney, formatQty, formatShortDate, formatTime } from "@/lib/format";
 import { toMilli } from "@/lib/quantity";
@@ -512,10 +514,10 @@ function InvoicePanel({
 
   async function reprintRefund(refundId: string, code: string) {
     try {
-      const r = await apiFetch<{ printer: string }>(`/api/refunds/${refundId}/print`, {
+      const r = await apiFetch<PrintOutcome>(`/api/refunds/${refundId}/print`, {
         method: "POST",
       });
-      toast.success(`Đã gửi lệnh in lại ${code}`, r.printer);
+      printed(r, `Đã gửi lệnh in lại ${code}`);
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     }
@@ -525,10 +527,10 @@ function InvoicePanel({
     if (!d) return;
     setBusy(true);
     try {
-      const r = await apiFetch<{ printer: string }>(`/api/orders/${d.order.id}/receipt`, {
+      const r = await apiFetch<PrintOutcome>(`/api/orders/${d.order.id}/receipt`, {
         method: "POST",
       });
-      toast.success(`Đã gửi lệnh in lại ${d.order.code}`, r.printer);
+      printed(r, `Đã gửi lệnh in lại ${d.order.code}`);
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     } finally {

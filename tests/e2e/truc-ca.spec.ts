@@ -41,6 +41,7 @@ test("Giao quầy trên hai tab, khóa, mở và trở lại điều hành bằn
       "true",
     );
     await duty(page).click({ trial: true });
+    await expect(page.getByTestId("ten-chi-nhanh")).toBeVisible();
     expect(
       await bar(page).evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 90),
     ).toBe(true);

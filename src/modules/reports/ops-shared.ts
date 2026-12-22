@@ -213,6 +213,8 @@ export interface LossReport extends Period {
   revenue: number;
   cancels: LossPart & { afterProvisional: number };
   cancelledOrders: LossLine[];
+  /** Khách trả lại khi kiểm đồ, món cân lại nhẹ hơn: tiền đã trừ khỏi đơn trước khi thu, liệt kê riêng, không cộng vào hủy món */
+  returns: LossPart;
   discounts: LossPart & { items: number; orders: number };
   /** Sửa giá món: chênh lệch so với giá gốc, số dương là bán thấp hơn giá gốc */
   prices: LossPart;

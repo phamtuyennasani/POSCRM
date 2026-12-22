@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { prisma, transaction } from "@/lib/db";
+import { prisma, transaction, type Tx } from "@/lib/db";
 import { badRequest } from "@/lib/errors";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { ensureCategoryPath } from "./categories";
@@ -112,6 +112,7 @@ export async function exportMenu(branchId: string): Promise<Buffer> {
     "Giá bán là số đồng, không có dấu chấm phẩy cũng được (ví dụ 45000). Món theo cân là giá mỗi kg.",
     "Thuế suất: Theo cài đặt chung, 10%, 8%, 5%, 0% hoặc Không chịu thuế.",
     "Cỡ: ghi tên cỡ và giá, cách nhau dấu chấm phẩy, ví dụ: Nhỏ:45000; Lớn:65000.",
+    "Cỡ trùng tên với cỡ đang có thì chỉ đổi giá, giữ giá riêng trong bảng giá và định lượng kho. Muốn đổi tên cỡ thì sửa ở trang Món; đổi tên trong file là bỏ cỡ cũ, thêm cỡ mới.",
     "Có một dòng lỗi thì không dòng nào được nhập; sửa theo thông báo rồi nhập lại.",
     "Combo khai báo ở trang Combo, không nhập bằng file này.",
   ].forEach((t) => note.addRow([t]));
@@ -138,6 +139,32 @@ interface ParsedRow {
   variants: { name: string; price: number }[];
   description: string | null;
   active: boolean;
+}
+
+const sizeName = (s: string) => s.normalize("NFC").trim().toLowerCase();
+
+/**
+ * Cỡ trùng tên thì sửa tại chỗ: bảng giá, định lượng kho và combo trỏ theo mã cỡ nên phải giữ mã. Mã SKU và
+ * trạng thái ẩn của cỡ không có trong file nên giữ nguyên. Cỡ không còn trong file thì bỏ.
+ */
+async function saveVariants(tx: Tx, productId: string, sizes: ParsedRow["variants"]) {
+  const left = await tx.productVariant.findMany({
+    where: { productId, deletedAt: null },
+    orderBy: { sortOrder: "asc" },
+  });
+  for (const [sortOrder, { name, price }] of sizes.entries()) {
+    const at = left.findIndex((v) => sizeName(v.name) === sizeName(name));
+    if (at < 0) await tx.productVariant.create({ data: { productId, name, price, sortOrder } });
+    else {
+      const [same] = left.splice(at, 1);
+      await tx.productVariant.update({ where: { id: same.id }, data: { name, price, sortOrder } });
+    }
+  }
+  if (left.length)
+    await tx.productVariant.updateMany({
+      where: { id: { in: left.map((v) => v.id) } },
+      data: { deletedAt: new Date() },
+    });
 }
 
 /** Đọc file, kiểm tra từng dòng. Trả về danh sách lỗi; không lỗi thì nhập trong một giao dịch. */
@@ -286,20 +313,7 @@ export async function importMenu(actor: AuditActor, file: ArrayBuffer, dryRun = 
         ).id;
         created++;
       }
-      if (r.variants.length) {
-        await tx.productVariant.updateMany({
-          where: { productId, deletedAt: null },
-          data: { deletedAt: new Date() },
-        });
-        await tx.productVariant.createMany({
-          data: r.variants.map((v, i) => ({
-            productId,
-            name: v.name,
-            price: v.price,
-            sortOrder: i,
-          })),
-        });
-      }
+      if (r.variants.length) await saveVariants(tx, productId, r.variants);
     }
     await writeAudit(tx, actor, {
       action: "menu.import",

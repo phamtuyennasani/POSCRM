@@ -23,6 +23,8 @@ import { Button, Spinner } from "@/components/ui/button";
 import { Checkbox, Field, Input, Switch, Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/client/api";
+import { openSlip, printed } from "@/lib/client/print-slip";
+import type { BrowserSlip, PrintOutcome } from "@/modules/printing/document";
 import { newKey } from "@/lib/client/key";
 import { formatMoney, formatQty, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -59,6 +61,7 @@ interface PayResult {
   change: number;
   remaining: number;
   printError: string | null;
+  slip?: BrowserSlip | null;
 }
 
 interface Done {
@@ -107,7 +110,17 @@ function useQrImage(data: string | null) {
  * đơn đó chưa tải xong thì chờ, không hiện nhầm đơn cũ.
  */
 export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose: () => void }) {
-  const { order, setup, me, printers, mutate, selectOrder, setDialog, printProvisional } = usePos();
+  const {
+    order,
+    setup,
+    me,
+    printers,
+    browserPrint,
+    mutate,
+    selectOrder,
+    setDialog,
+    printProvisional,
+  } = usePos();
   const [pickedKind, setKind] = useState<Kind | null>(null); // null: hình thức chọn sẵn của đơn
   const [entry, setEntry] = useState<number | null>(null); // null: dùng số mặc định
   const [splitCount, setSplitCount] = useState<number | null>(null);
@@ -305,6 +318,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
       /* mạng chập chờn: hiện theo đơn đang có */
     }
     setDone({ order: view, change: r.change, printError: r.printError });
+    openSlip(r);
   }
 
   async function crmPay(crm: Credit, amount: number) {
@@ -385,10 +399,10 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   async function reprint() {
     if (!done) return;
     try {
-      const r = await apiFetch<{ printer: string }>(`/api/orders/${done.order.id}/receipt`, {
+      const r = await apiFetch<PrintOutcome>(`/api/orders/${done.order.id}/receipt`, {
         body: {},
       });
-      toast.success("Đã gửi in lại hóa đơn", r.printer);
+      printed(r, "Đã gửi in lại hóa đơn");
     } catch (e) {
       toast.error("Chưa in lại được", e instanceof Error ? e.message : String(e));
     }
@@ -1174,15 +1188,19 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
               checked={print}
               onChange={setPrint}
               label="In hóa đơn khi thu đủ"
-              disabled={!receiptPrinter}
+              disabled={!browserPrint && !receiptPrinter}
             />
-            <Checkbox
-              checked={drawer}
-              onChange={setDrawer}
-              label="Mở két khi có tiền mặt"
-              disabled={!receiptPrinter}
-            />
-            {!receiptPrinter ? (
+            {browserPrint ? null : (
+              <Checkbox
+                checked={drawer}
+                onChange={setDrawer}
+                label="Mở két khi có tiền mặt"
+                disabled={!receiptPrinter}
+              />
+            )}
+            {browserPrint ? (
+              <p className="text-xs text-subtle">Hóa đơn in bằng hộp thoại của trình duyệt.</p>
+            ) : !receiptPrinter ? (
               <p className="text-xs text-warn-900">
                 Chưa có máy in hóa đơn. Chủ quán vào Quản lý → Máy in, chọn một máy dùng để in hóa
                 đơn.

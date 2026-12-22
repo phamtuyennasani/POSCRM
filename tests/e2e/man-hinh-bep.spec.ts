@@ -247,7 +247,11 @@ test("Chủ quán tắt màn bếp khi POS đang mở, chốt bằng F10 và b�
 
     const panel = pos.getByTestId("vung-don");
     await expect(panel.getByRole("button", { name: /^Chốt món/ })).toBeVisible();
-    await expect(pos.locator("footer")).toContainText("Chốt món");
+    await pos.keyboard.press("F1");
+    const keys = pos.getByRole("dialog", { name: "Phím tắt thu ngân" });
+    await expect(keys).toContainText("Chốt món");
+    await pos.keyboard.press("Escape");
+    await expect(keys).toHaveCount(0);
     await pos.keyboard.press("F10");
     await expect(panel).toContainText("Chờ phục vụ");
     await expect(panel.getByRole("button", { name: /Nhắc bếp/ })).toHaveCount(0);

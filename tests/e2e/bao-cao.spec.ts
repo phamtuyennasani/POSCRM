@@ -48,8 +48,9 @@ test("T2.22 in tạm tính hai lần, hủy món sau tạm tính, mở két: ch�
     drawer: await countOf(admin, "DRAWER"),
   };
 
-  // Mở két cần ca đang mở
+  // Mở két cần ca đang mở, và lệnh mở két chỉ có khi hóa đơn in ra máy in mạng
   await ensureShift(admin);
+  await call(admin, "PUT", "/api/admin/settings", { "receipt.printVia": "printer" });
 
   await openPos(pos, SEED.cashier);
   await freeTable(pos, TABLE);
@@ -104,6 +105,7 @@ test("T2.22 in tạm tính hai lần, hủy món sau tạm tính, mở két: ch�
   await expect(events.getByRole("row").nth(1)).toContainText(TABLE);
 
   await cancelCurrentOrder(pos);
+  await call(admin, "PUT", "/api/admin/settings", { "receipt.printVia": "browser" });
   await a.close();
   await b.close();
 });

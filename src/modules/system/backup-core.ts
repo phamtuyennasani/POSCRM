@@ -1,7 +1,7 @@
 // Sao lưu và khôi phục cơ sở dữ liệu (0.11.1, 1B.7). Dùng chung cho lệnh dòng lệnh và việc nền.
 // Không phụ thuộc Next.js để chạy được bằng `pnpm backup`, `pnpm restore`.
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -251,6 +251,22 @@ export async function tableCount(url: string): Promise<number | null> {
   return rows.length ? Number(rows[0]) : null;
 }
 
+/**
+ * Xóa mọi bảng trước khi nạp bản sao lưu. File sao lưu chỉ thay các bảng có trong nó; bảng thêm ở lần nâng
+ * cấp sau vẫn còn thì `pnpm db:deploy` báo lỗi "bảng đã có" và phần mềm không cập nhật được nữa.
+ */
+async function dropAllTables(url: string) {
+  const names = await mysqlQuery(
+    url,
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'",
+  );
+  if (!names.length) return;
+  await mysqlQuery(
+    url,
+    `SET FOREIGN_KEY_CHECKS = 0; DROP TABLE ${names.map(quoteIdent).join(", ")}`,
+  );
+}
+
 /** Tóm tắt dữ liệu sau khi khôi phục để người làm đối chiếu. */
 export async function dataSummary(url: string) {
   const [row] = await mysqlQuery(
@@ -266,6 +282,42 @@ export async function dataSummary(url: string) {
   };
 }
 
+const COUNTED: [label: string, sql: string, money?: true][] = [
+  ["Đơn hàng", "SELECT COUNT(*) FROM orders"],
+  [
+    "Tổng tiền các đơn đã xong",
+    "SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'COMPLETED'",
+    true,
+  ],
+  ["Dòng món trong đơn", "SELECT COUNT(*) FROM order_items"],
+  ["Lượt thu tiền", "SELECT COUNT(*) FROM payments"],
+  ["Tổng tiền đã thu", "SELECT COALESCE(SUM(amount), 0) FROM payments", true],
+  ["Tổng tiền đã hoàn", "SELECT COALESCE(SUM(amount), 0) FROM refunds", true],
+  ["Ca bán hàng", "SELECT COUNT(*) FROM shifts"],
+  ["Hóa đơn điện tử", "SELECT COUNT(*) FROM einvoices"],
+  ["Món", "SELECT COUNT(*) FROM products"],
+  ["Khách hàng", "SELECT COUNT(*) FROM customers"],
+  ["Lượt nhập xuất kho", "SELECT COUNT(*) FROM stock_movements"],
+  ["Chi nhánh", "SELECT COUNT(*) FROM branches"],
+  ["Nhân viên có tài khoản", "SELECT COUNT(*) FROM users"],
+];
+
+/**
+ * Số liệu để so hai bên khi chuyển máy (8A.9). `code` gộp mọi con số, hai máy cùng mã là khớp hết, khỏi dò
+ * từng dòng. Chạy khi phần mềm ở cả hai bên đang dừng.
+ */
+export async function reconcile(url: string) {
+  const [row] = await mysqlQuery(url, `SELECT ${COUNTED.map(([, sql]) => `(${sql})`).join(", ")}`);
+  const values = (row ?? "").split("\t");
+  const lines = COUNTED.map(([label, , money], i) => ({
+    label,
+    value: Number(values[i]),
+    money: !!money,
+  }));
+  const code = createHash("sha256").update(values.join("|")).digest("hex").slice(0, 8);
+  return { lines, code: `${code.slice(0, 4)} ${code.slice(4)}`.toUpperCase() };
+}
+
 export interface RestoreInput {
   /** Chuỗi kết nối cơ sở dữ liệu chính. */
   url: string;
@@ -279,7 +331,8 @@ export interface RestoreInput {
 
 /**
  * Khôi phục theo đúng các bước an toàn (1B.7.2): kiểm tra file trọn vẹn, tạo cơ sở dữ liệu nếu
- * máy mới chưa có, sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính, nạp file, tóm tắt.
+ * máy mới chưa có, sao lưu dữ liệu đang có trước khi ghi đè cơ sở dữ liệu chính, xóa bảng cũ, nạp file,
+ * tóm tắt. Bản sao tạo trước một lần nâng cấp thì chạy `pnpm db:deploy` sau đó để bổ sung bảng mới.
  */
 export async function restoreFromBackup(input: RestoreInput) {
   const log = input.log ?? (() => {});
@@ -297,10 +350,21 @@ export async function restoreFromBackup(input: RestoreInput) {
       `CREATE DATABASE ${quoteIdent(input.target)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
       false,
     );
-  } else if (tables > 0 && input.target === dbParts(input.url).database) {
-    log("Sao lưu dữ liệu đang có trước khi ghi đè...");
-    safety = await backupDatabase(input.url, input.backupDir, "truoc-khoi-phuc");
-    log(`Đã lưu dữ liệu cũ vào ${safety.file}`);
+  } else if (tables > 0) {
+    if (input.target === dbParts(input.url).database) {
+      log("Sao lưu dữ liệu đang có trước khi ghi đè...");
+      safety = await backupDatabase(input.url, input.backupDir, "truoc-khoi-phuc");
+      log(`Đã lưu dữ liệu cũ vào ${safety.file}`);
+    } else {
+      // Gõ nhầm tên cơ sở dữ liệu của phần mềm khác thì dừng, không xóa bảng của họ.
+      const [ours] = await mysqlQuery(target, "SHOW TABLES LIKE '\\_prisma\\_migrations'");
+      if (!ours)
+        throw new Error(
+          `Cơ sở dữ liệu ${input.target} đang có bảng nhưng không phải của PosCRM. Chọn tên khác.`,
+        );
+    }
+    log(`Xóa các bảng cũ trong ${input.target}...`);
+    await dropAllTables(target);
   }
   log(`Đang nạp vào ${input.target}...`);
   await restoreDatabase(target, input.file);

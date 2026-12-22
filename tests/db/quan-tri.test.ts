@@ -167,6 +167,13 @@ describe("T1B.22 giờ được đăng nhập", () => {
     const log = await prisma.auditLog.findFirst({ where: { entityId: copy.id } });
     expect(log?.action).toBe("role.copy");
   });
+
+  it("không sao chép vai trò Phục vụ: mỗi chi nhánh một vai trò, không chia theo tầng", async () => {
+    await expect(createRole(actor, "Phục vụ tầng 2", role.WAITER)).rejects.toMatchObject({
+      code: "RULE_VIOLATION",
+    });
+    expect(await prisma.role.count({ where: { name: "Phục vụ tầng 2" } })).toBe(0);
+  });
 });
 
 // Dữ liệu ngày 01/10/2026: ca của quản lý "bt.xem", ca của chủ quán, đơn trong từng ca.

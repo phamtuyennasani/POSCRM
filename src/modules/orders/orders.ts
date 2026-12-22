@@ -1,5 +1,6 @@
 import { closePaymentRequest } from "@/modules/payments/request-state";
 import { workplace } from "@/modules/auth/branch-access";
+import { P } from "@/modules/auth/permissions";
 import { startService, stopCancelled, isService } from "@/modules/extensions/session";
 import { serviceConfig } from "@/modules/extensions/time";
 import { eventMessage } from "@/modules/messages/service";
@@ -13,9 +14,9 @@ import { prisma, transaction, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { AppError, badRequest, conflict, notFound, ruleViolation } from "@/lib/errors";
 import { businessDay } from "@/lib/business-day";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatQty } from "@/lib/format";
 import { newId } from "@/lib/id";
-import { milliToDecimalString, toMilli, type Milli } from "@/lib/quantity";
+import { lineAmount, milliToDecimalString, toMilli, type Milli } from "@/lib/quantity";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
 import { getSettings } from "@/modules/settings/settings";
@@ -36,6 +37,13 @@ import { MAX_ORDER_TABLES, orderedSeats } from "./seating";
 
 // Lõi đơn hàng (1A.4): mở đơn, gọi món, gửi bếp, hủy món, nhập cân, ra món, kiểm đồ.
 // Mọi lệnh sửa đơn mang số phiên bản (1A.4.11); lệnh tạo đơn và thêm món có mã chống trùng (1A.4.12).
+
+/** Người có quyền hủy món đã đồng ý chưa; `by` là người nhập PIN duyệt, để trống khi người làm tự có quyền. */
+export interface Approved {
+  allowed: boolean;
+  by: { id: string; name: string } | null;
+}
+const NOT_APPROVED: Approved = { allowed: false, by: null };
 
 const id = z.string().length(26);
 const qtySchema = z.union([z.number(), z.string()]).transform((v, ctx) => {
@@ -896,13 +904,19 @@ export async function removeDraftItem(
   return result;
 }
 
-/** Nhập cân thực tế cho món theo cân (1A.4.7). */
+/**
+ * Nhập cân thực tế cho món theo cân (1A.4.7). Món đã gửi bếp và đã cân mà cân lại nhẹ hơn thì cũng là bớt
+ * món đã gửi (KE-HOACH 5.2): phải có lý do và người có quyền hủy món. Cân lần đầu, cân lại nặng hơn, món
+ * còn nháp thì tự do.
+ */
 export async function setWeight(
   actor: AuditActor,
   orderId: string,
   version: number | null,
   itemId: string,
   weightRaw: number | string,
+  reason?: string | null,
+  approval: Approved = NOT_APPROVED,
 ) {
   const weight = toMilli(weightRaw);
   if (weight <= 0 || weight > 999_000) throw badRequest("Số cân không hợp lệ");
@@ -911,6 +925,17 @@ export async function setWeight(
     const item = await tx.orderItem.findFirst({ where: { id: itemId, orderId } });
     if (!item || !item.byWeight) throw badRequest("Món này không bán theo cân");
     if (item.status === "CANCELLED") throw ruleViolation("Món đã hủy");
+    const less = item.pendingWeight ? 0 : toMilli(item.quantity) - weight;
+    const reduced = less > 0 && item.status !== "DRAFT" && item.status !== "PENDING_CONFIRM";
+    if (reduced) {
+      if (!approval.allowed)
+        throw new AppError(
+          "APPROVAL_REQUIRED",
+          `Món đã cân ${formatQty(toMilli(item.quantity))} ${item.unit}. Sửa nhẹ hơn cần quản lý duyệt bằng PIN tại quầy thu ngân.`,
+          { permission: P.VOID_DISCOUNT },
+        );
+      if (!reason) throw badRequest("Phải nhập lý do cân lại nhẹ hơn");
+    }
     const weighed = await tx.orderItem.update({
       where: { id: itemId },
       data: { quantity: milliToDecimalString(weight), pendingWeight: false },
@@ -925,7 +950,11 @@ export async function setWeight(
       entityId: orderId,
       entityLabel: `Đơn ${order.code} · ${item.name}`,
       before: { so_luong: Number(item.quantity), cho_can: item.pendingWeight },
-      after: { so_luong: weight / 1000 },
+      after: {
+        so_luong: weight / 1000,
+        ...(reduced ? { tien_giam: lineAmount(item.unitPrice + item.modifierTotal, less) } : {}),
+      },
+      ...(reduced ? { reason, approvedBy: approval.by, sensitive: true } : {}),
     });
     await recalcOrder(tx, orderId);
     return { version: order.version };
@@ -1396,7 +1425,12 @@ export async function serveItem(
   return result;
 }
 
-/** Kiểm đồ (1A.4.19): khách trả lại trước thanh toán, tính lại tiền, ghi nhật ký. */
+/**
+ * Kiểm đồ (1A.4.19): khách trả lại trước thanh toán, tính lại tiền, ghi nhật ký.
+ * Đồ lấy trực tiếp (nước đóng chai, bia lon, khăn lạnh) trả lại được ngay. Món qua bếp bị trừ tiền thì
+ * cũng là bỏ món đã gửi bếp (KE-HOACH 5.2): chỉ nhận phần đã mang ra, phải có lý do và người có quyền
+ * hủy món. Phần chưa mang ra dùng Hủy món để bếp nhận phiếu hủy.
+ */
 export async function returnItem(
   actor: AuditActor,
   orderId: string,
@@ -1405,6 +1439,7 @@ export async function returnItem(
   qtyRaw: number | string,
   reason?: string | null,
   restock = true,
+  approval: Approved = NOT_APPROVED,
 ) {
   const qty = toMilli(qtyRaw);
   if (qty <= 0) throw badRequest("Số lượng trả lại không hợp lệ");
@@ -1414,8 +1449,24 @@ export async function returnItem(
     if (!item || item.status === "CANCELLED") throw notFound("Không tìm thấy dòng món");
     if (await isService(tx, itemId)) throw ruleViolation("Không trả lẻ dịch vụ");
     if (item.byWeight) throw ruleViolation("Món theo cân không kiểm đồ được, sửa bằng nhập cân");
+    if (item.status === "DRAFT" || item.status === "PENDING_CONFIRM")
+      throw ruleViolation("Món chưa gửi bếp, sửa số lượng hoặc xóa trực tiếp được");
     const left = toMilli(item.quantity) - toMilli(item.returnedQty);
     if (qty > left) throw badRequest(`Chỉ còn ${left / 1000} ${item.unit} để trả lại`);
+    const viaKitchen = !(await directItems(tx, actor.branchId, [item])).length;
+    if (viaKitchen) {
+      if (qty > toMilli(item.servedQty) - toMilli(item.returnedQty))
+        throw ruleViolation(
+          "Món chưa mang ra thì dùng Hủy món kèm lý do, bếp sẽ nhận phiếu hủy. Món đã ra rồi thì bấm Đã mang ra trước.",
+        );
+      if (!approval.allowed)
+        throw new AppError(
+          "APPROVAL_REQUIRED",
+          "Trả lại món bếp đã làm cần quản lý duyệt bằng PIN tại quầy thu ngân.",
+          { permission: P.VOID_DISCOUNT },
+        );
+      if (!reason) throw badRequest("Phải nhập lý do khách trả món");
+    }
     await tx.orderItem.update({
       where: { id: itemId },
       data: { returnedQty: milliToDecimalString(toMilli(item.returnedQty) + qty) },
@@ -1448,6 +1499,7 @@ export async function returnItem(
       before: { so_luong: left / 1000 },
       after: { tra_lai: qty / 1000, con_tinh_tien: (left - qty) / 1000 },
       reason: reason || null,
+      ...(viaKitchen ? { approvedBy: approval.by, sensitive: true } : {}),
     });
     await recalcOrder(tx, orderId);
     return { version: order.version };

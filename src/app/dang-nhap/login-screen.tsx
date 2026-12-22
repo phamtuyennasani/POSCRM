@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Building2, Eye, EyeOff, KeyRound, ScanLine, UserRound } from "lucide-react";
 import { DeviceName } from "@/components/auth/device-name";
 import { enterWorkspace } from "@/components/auth/idle-lock";
 import { LogoMark } from "@/components/ui/logo";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { ApiError, apiFetch, errorMessage } from "@/lib/client/api";
 import { Cafe } from "./cafe";
 
 export function LoginScreen({
@@ -22,6 +22,22 @@ export function LoginScreen({
   const [visible, reveal] = useState(false);
   const [error, showError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  // Máy mới đang chờ duyệt: hỏi mỗi 5 giây để tự mở lại ô PIN khi quản lý bấm Duyệt (8A.3).
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => {
+      apiFetch<{ deviceApproved?: boolean }>("/api/auth/users")
+        .then((d) => {
+          if (d.deviceApproved === false) return;
+          setWaiting(null);
+          setNotice("Máy đã được duyệt. Nhập lại mã PIN để vào.");
+        })
+        .catch(() => {}); // mất mạng thì lần sau hỏi lại
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
   const secret = useRef<HTMLInputElement>(null);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -33,6 +49,7 @@ export function LoginScreen({
       return;
     }
     showError("");
+    setNotice("");
     setBusy(true);
     try {
       const { home } = await apiFetch<{ home: string }>("/api/auth/login", {
@@ -42,7 +59,12 @@ export function LoginScreen({
     } catch (e) {
       setBusy(false);
       reveal(false);
-      showError(errorMessage(e));
+      const code =
+        e instanceof ApiError && e.code === "DEVICE_PENDING"
+          ? (e.details as { deviceCode?: string } | null)?.deviceCode
+          : null;
+      setWaiting(code ?? null);
+      showError(code ? "" : errorMessage(e));
       if (secret.current) {
         secret.current.value = "";
         secret.current.focus();
@@ -70,7 +92,24 @@ export function LoginScreen({
           <p className="mt-2 text-[15px] leading-6 text-subtle">
             Sử dụng tài khoản được cấp tại quán.
           </p>
-          {expired && !error && (
+          {waiting && (
+            <div role="status" className="mt-6 rounded-xl border border-gold-500 bg-gold-50 p-4">
+              <p className="text-sm font-bold text-gold-900">Chờ quản lý duyệt máy này</p>
+              <p className="num mt-2 text-[34px] leading-none font-bold tracking-[.12em] text-brand-950">
+                {waiting.slice(0, 3)} {waiting.slice(3)}
+              </p>
+              <p className="mt-3 text-sm leading-6 text-ink-2">
+                Đọc mã này cho quản lý. Máy mới chỉ cần duyệt một lần, duyệt xong trang này tự báo.
+                Chủ quán thấy thông báo này thì kiểm tra lại mật khẩu.
+              </p>
+            </div>
+          )}
+          {notice && (
+            <p role="status" className="mt-5 rounded-xl bg-brand-50 p-3 text-sm text-brand-800">
+              {notice}
+            </p>
+          )}
+          {expired && !error && !waiting && !notice && (
             <p role="status" className="mt-5 rounded-xl bg-gold-50 p-3 text-sm text-gold-900">
               Phiên làm việc đã hết. Vui lòng đăng nhập lại.
             </p>

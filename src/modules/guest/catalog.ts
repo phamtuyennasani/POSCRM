@@ -1,6 +1,7 @@
 import { dictionary } from "@/modules/extensions/translations";
 import { Prisma } from "@/generated/prisma/client";
 import "server-only";
+import { shopOrigin } from "@/modules/access/zone";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { prisma, type Tx } from "@/lib/db";
@@ -77,7 +78,7 @@ export function signed(p: Pick<GuestPolicy, "branchId" | "revision">, id: string
 export function guestBase() {
   return process.env.POS_GUEST_HOST
     ? "https://" + process.env.POS_GUEST_HOST
-    : (process.env.POS_LAN_URL ?? "").replace(/\/$/, "");
+    : (shopOrigin() ?? (process.env.POS_LAN_URL ?? "").replace(/\/$/, ""));
 }
 export async function verify(db: Tx, code: string) {
   const [branchId, , id] = code.split(".");

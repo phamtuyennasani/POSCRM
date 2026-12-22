@@ -381,7 +381,7 @@ export function CustomItemDialog({ onClose }: { onClose: () => void }) {
 
 // Máy in lỗi (1A.6.4): hiện ngay trên thu ngân
 export function PrintersDialog({ onClose }: { onClose: () => void }) {
-  const { printers, can, setDialog, order, kitchenScreen, kitchenPrint } = usePos();
+  const { printers, can, setDialog, order, kitchenScreen, kitchenPrint, browserPrint } = usePos();
   return (
     <Dialog open onClose={onClose} size="md" title="Máy in">
       <div className="flex flex-col gap-2">
@@ -411,8 +411,9 @@ export function PrintersDialog({ onClose }: { onClose: () => void }) {
               {kitchenScreen ? "Lịch sử gửi bếp" : "Lịch sử chốt món"} của từng đơn.
             </>
           ) : (
-            "Quán đang tắt in phiếu bếp ở tất cả các khu. Máy in hóa đơn và tạm tính vẫn hoạt động theo cấu hình riêng."
-          )}
+            "Quán đang tắt in phiếu bếp ở tất cả các khu."
+          )}{" "}
+          {browserPrint ? "Hóa đơn, tạm tính in bằng hộp thoại của trình duyệt." : null}
         </p>
         <div className="flex gap-2">
           {order ? (

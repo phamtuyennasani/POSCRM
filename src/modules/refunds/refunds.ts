@@ -15,16 +15,11 @@ import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { getSettings } from "@/modules/settings/settings";
 import { getOrder, type OrderView } from "@/modules/orders/queries";
 import { publish } from "@/modules/realtime/bus";
-import { kickWorker } from "@/modules/queue/queue";
 import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
-import { queuePrint } from "@/modules/printing/print-service";
+import type { BrowserSlip } from "@/modules/printing/document";
 import { refundDoc } from "@/modules/printing/docs";
 import { storeInfo } from "@/modules/printing/template-service";
-import {
-  NO_RECEIPT_PRINTER,
-  openCashDrawer,
-  receiptPrinter,
-} from "@/modules/printing/receipt-printer";
+import { counterOutput, openCashDrawer, printAtCounter } from "@/modules/printing/receipt-printer";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { requireShift } from "@/modules/shifts/lock";
 import { shiftName } from "@/modules/shifts/shared";
@@ -361,9 +356,10 @@ export async function createRefund(
 
   // In phiếu (tiền mặt thì mở két); lỗi máy in không làm mất phiếu
   let printError: string | null = null;
+  let slip: BrowserSlip | null = null;
   try {
     if (input.print ?? true)
-      await printRefund(actor.branchId, result.id, `print:refund:${result.id}`);
+      slip = (await printRefund(actor.branchId, result.id, `print:refund:${result.id}`)).slip;
     else if (result.kind === "CASH")
       await openCashDrawer(actor.branchId, `drawer:refund:${result.id}`);
   } catch (e) {
@@ -386,14 +382,14 @@ export async function createRefund(
     amount: result.amount,
     message: `Đã lập ${result.code}, hoàn ${formatMoney(result.amount)}đ`,
     printError,
+    slip,
   };
 }
 
 // ───────────────────────────── In phiếu hoàn ─────────────────────────────
 
 async function printRefund(branchId: string, id: string, dedupeKey: string, reprint = false) {
-  const printer = await receiptPrinter(branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const out = await counterOutput(branchId);
   const r = await prisma.refund.findUniqueOrThrow({
     where: { id },
     include: {
@@ -426,15 +422,12 @@ async function printRefund(branchId: string, id: string, dedupeKey: string, repr
     },
     await storeInfo(branchId),
   );
-  await queuePrint({
+  return printAtCounter(out, {
     branchId,
-    printerId: printer.id,
     doc,
     openDrawer: !reprint && r.kind === "CASH",
     dedupeKey,
   });
-  kickWorker();
-  return { printer: printer.name };
 }
 
 /** In lại phiếu hoàn: có chữ "IN LẠI", không mở két; ghi nhật ký. */
@@ -485,8 +478,7 @@ async function refundRows(branchId: string, where: Prisma.RefundWhereInput): Pro
       shift: { select: { dayIndex: true, businessDay: true } },
       einvoiceCorrection: { select: { kind: true, status: true, error: true } },
     },
-    orderBy: { createdAt: "desc" },
-    take: 2000,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
   const who = await userNames(rows.flatMap((r) => [r.createdBy, r.approvedBy]));
   return rows.map((r) => {
@@ -534,11 +526,17 @@ export function orderRefunds(branchId: string, orderId: string) {
   return refundRows(branchId, { orderId });
 }
 
-/** Danh sách phiếu hoàn theo kỳ (ngày bán hàng lúc lập phiếu), kèm tổng và tỷ lệ trên doanh thu. */
+/** Số phiếu đọc chi tiết mỗi lượt khi xuất Excel, để một câu lệnh không quá dài. */
+const DETAIL_BATCH = 1000;
+
+/**
+ * Danh sách phiếu hoàn theo kỳ (ngày bán hàng lúc lập phiếu), kèm tổng và tỷ lệ trên doanh thu. Đếm và cộng
+ * trên mọi phiếu của kỳ; chi tiết chỉ đọc cho phần đang xem, hoặc tất cả khi xuất Excel (`all`).
+ */
 export async function listRefunds(
   branchId: string,
   raw: unknown,
-  opts: { onlyUser?: string } = {},
+  opts: { onlyUser?: string; all?: boolean } = {},
 ): Promise<RefundList> {
   const f = refundFilterSchema.parse(raw);
   const day = await today(branchId);
@@ -549,11 +547,28 @@ export async function listRefunds(
     businessDay: { gte: from, lte: to },
     ...(opts.onlyUser ? { createdBy: opts.onlyUser } : {}),
   };
-  const rows = await refundRows(branchId, {
+  const matching: Prisma.RefundWhereInput = {
+    branchId,
     ...where,
     ...(f.approver ? { approvedBy: f.approver } : {}),
     ...(f.q ? { OR: [{ code: { contains: f.q } }, { order: { code: { contains: f.q } } }] } : {}),
-  });
+  };
+  const [found, einvoicePending] = await Promise.all([
+    prisma.refund.findMany({
+      where: matching,
+      select: { id: true, amount: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+    prisma.refund.count({
+      where: { AND: [matching, { einvoiceCorrection: { status: { not: "ISSUED" } } }] },
+    }),
+  ]);
+  const shown = opts.all ? found : found.slice(f.offset, f.offset + f.limit);
+  const rows: RefundRow[] = [];
+  for (let i = 0; i < shown.length; i += DETAIL_BATCH) {
+    const ids = shown.slice(i, i + DETAIL_BATCH).map((r) => r.id);
+    rows.push(...(await refundRows(branchId, { id: { in: ids } })));
+  }
   const { start, end } = await dayRange(branchId, from, to);
   const revenue =
     (
@@ -562,7 +577,7 @@ export async function listRefunds(
         _sum: { total: true },
       })
     )._sum.total ?? 0;
-  const amount = rows.reduce((s, r) => s + r.amount, 0);
+  const amount = found.reduce((s, r) => s + r.amount, 0);
   const approverIds = await prisma.refund.findMany({
     where: { branchId, ...where, approvedBy: { not: null } },
     select: { approvedBy: true },
@@ -577,12 +592,10 @@ export async function listRefunds(
     approvers: [...names].map(([id, name]) => ({ id, name })),
     stats: {
       amount,
-      count: rows.length,
+      count: found.length,
       revenue,
       rateBp: revenue > 0 ? Math.round((amount * 10000) / revenue) : null,
-      einvoicePending: rows.filter(
-        (r) => r.einvoice.state !== "none" && r.einvoice.state !== "done",
-      ).length,
+      einvoicePending,
     },
   };
 }

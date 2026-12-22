@@ -236,4 +236,45 @@ describe("T1A.13 nhập thực đơn từ Excel", () => {
     expect(again.created).toBe(0);
     expect(await prisma.product.count({ where: { deletedAt: null } })).toBe(count);
   });
+
+  it("nhập lại món có cỡ: cỡ cùng tên giữ mã, SKU và trạng thái ẩn nên giá riêng, định lượng còn nguyên", async () => {
+    const category = await createCategory(actor, { name: "Cỡ Excel", active: true });
+    const { id } = await saveProduct(actor, null, {
+      name: "Trà cỡ",
+      code: "TRACO",
+      categoryId: category.id,
+      price: 30000,
+      variants: [
+        { name: "Nhỏ", code: "TRA-N", price: 30000 },
+        { name: "Lớn", code: "TRA-L", price: 40000 },
+        { name: "Khổng lồ", code: "TRA-K", price: 60000, active: false },
+        { name: "Bỏ", price: 1000 },
+      ],
+    });
+    const sizes = () =>
+      prisma.productVariant.findMany({
+        where: { productId: id, deletedAt: null },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, name: true, code: true, price: true, active: true },
+      });
+    const before = await sizes();
+    const again = await importMenu(actor, new Uint8Array(await exportMenu(actor.branchId)).buffer);
+    expect(again.errors).toEqual([]);
+    expect(await sizes()).toEqual(before);
+
+    const row = (variants: string) => [
+      ["TRACO", "Trà cỡ", "Cỡ Excel", "", "ly", 30000, "", "", "", "", variants, "", "Có"],
+    ];
+    await importMenu(actor, await xlsx(row("lớn:45000; Nhỏ:32000; Vừa:36000; Khổng lồ:60000")));
+    const after = await sizes();
+    expect(after.map((v) => [v.name, v.price, v.code, v.active])).toEqual([
+      ["lớn", 45000, "TRA-L", true],
+      ["Nhỏ", 32000, "TRA-N", true],
+      ["Vừa", 36000, null, true],
+      ["Khổng lồ", 60000, "TRA-K", false],
+    ]);
+    expect(after[0].id).toBe(before[1].id);
+    expect(after[1].id).toBe(before[0].id);
+    expect(after[3].id).toBe(before[2].id);
+  });
 });

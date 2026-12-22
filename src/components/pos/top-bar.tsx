@@ -24,7 +24,11 @@ import {
 } from "lucide-react";
 import { LogoMark } from "@/components/ui/logo";
 import { lockScreen, signOut } from "@/components/auth/idle-lock";
-import { useConnectionStatus } from "@/lib/client/events";
+import { useConnectionStatus, useServerEvents } from "@/lib/client/events";
+import { useApi } from "@/lib/client/use-api";
+import { toast } from "@/components/ui/toast";
+import { DEVICE_EVENTS } from "@/components/auth/device-list";
+import type { DeviceList } from "@/modules/auth/devices";
 import { useNow } from "@/lib/client/clock";
 import { formatDuration, formatMoney } from "@/lib/format";
 import { initials, matchesSearch } from "@/lib/text";
@@ -47,6 +51,7 @@ export function TopBar() {
   const { floor, order, recentIds, mode, selectOrder, focusTableSearch, printers, setDialog, me } =
     usePos();
   const [tools, showTools] = useState(false);
+  const waiting = useWaitingDevices();
   const [duty, showDuty] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const status = useConnectionStatus();
@@ -176,8 +181,8 @@ export function TopBar() {
             <button
               type="button"
               className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-ctl bg-brand-50 px-3 text-sm font-semibold text-brand-800 hover:bg-brand-100"
-              title="Điều hành ca"
-              aria-label="Điều hành ca"
+              title={waiting ? `Điều hành ca · ${waiting} máy chờ duyệt` : "Điều hành ca"}
+              aria-label={waiting ? `Điều hành ca, ${waiting} máy chờ duyệt` : "Điều hành ca"}
               onClick={() => showTools(true)}
             >
               <ClipboardList size={17} />
@@ -188,8 +193,13 @@ export function TopBar() {
               >
                 Điều hành ca
               </span>
+              {waiting > 0 && (
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-danger-600 px-1 text-xs font-bold text-white">
+                  {waiting}
+                </span>
+              )}
             </button>
-            {tools && <ShiftTools close={() => showTools(false)} />}
+            {tools && <ShiftTools close={() => showTools(false)} devicesFirst={waiting > 0} />}
           </>
         )}
         <ShiftChip />
@@ -209,7 +219,7 @@ export function TopBar() {
             "hidden h-10 items-center gap-2 rounded-lg px-2 text-[13px] whitespace-nowrap lg:flex",
             status === "online" ? "pos-online text-subtle" : "bg-danger-50 text-danger-700",
           )}
-          title="Kết nối tới máy chủ trong quán"
+          title="Kết nối tới máy chủ của quán"
         >
           <span
             className={cn(
@@ -238,6 +248,22 @@ export function TopBar() {
       </div>
     </header>
   );
+}
+
+/** Số máy chờ duyệt, chỉ hỏi khi chạy trên tên miền và người đang dùng là quản lý (8A.3). */
+function useWaitingDevices() {
+  const { setup, me } = usePos();
+  const on = setup.deviceApproval && canLeadShift(me.roleCode);
+  const { data } = useApi<DeviceList>(on ? "/api/devices" : null, DEVICE_EVENTS);
+  useServerEvents(["device.request"], (e) => {
+    if (!on || e.type !== "device.request") return;
+    const d = e.data as { code: string; userName: string };
+    toast.info(
+      `${d.userName} xin duyệt máy ${d.code.slice(0, 3)} ${d.code.slice(3)}`,
+      "Mở Điều hành ca, chọn Duyệt máy.",
+    );
+  });
+  return data?.devices.filter((d) => d.waiting).length ?? 0;
 }
 
 function UserMenu({

@@ -2,7 +2,7 @@ import { requireQrAttendance } from "@/modules/staff/clock-config";
 import { api } from "@/server/api";
 import { P, hasFull } from "@/modules/auth/permissions";
 import { forbidden } from "@/lib/errors";
-import { isLocal } from "@/modules/access/zone";
+import { atShop } from "@/modules/access/zone";
 import { openPhoto } from "@/modules/staff/clock-photo";
 import { writeAudit } from "@/modules/audit/audit";
 import { prisma } from "@/lib/db";
@@ -10,7 +10,7 @@ export const GET = api<{ id: string }>(
   { permission: P.SYSTEM },
   async ({ user, actor, params, req }) => {
     requireQrAttendance();
-    if (!isLocal(req) || !hasFull(user.grants, P.SYSTEM)) throw forbidden();
+    if (!atShop(req) || !hasFull(user.grants, P.SYSTEM)) throw forbidden();
     const image = await openPhoto(user.branchId, params.id);
     await writeAudit(prisma, actor, {
       action: "staff.photo_view",

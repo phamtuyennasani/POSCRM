@@ -1,10 +1,11 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import {
   enqueue,
   processOnce,
   registerJobHandler,
   PermanentJobError,
+  recoverOwnJobs,
   recoverStaleJobs,
   backoffMs,
 } from "@/modules/queue/queue";
@@ -109,6 +110,43 @@ describe("T0.9 mã chống trùng", () => {
     await processOnce();
     expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
       "DONE",
+    );
+  });
+
+  it("cơ sở dữ liệu lỗi giữa lượt: việc đã in không in lại, việc chưa chạy chạy tiếp, không cần khởi động lại", async () => {
+    const jobs: { id: string }[] = [];
+    for (const n of [1, 2, 3])
+      jobs.push(
+        await enqueue({ branchId, type: "test.ok", payload: { n }, dedupeKey: `test:mat:${n}` }),
+      );
+    const other = await enqueue({ branchId, type: "test.ok", payload: {}, dedupeKey: "test:khac" });
+    await prisma.outboxJob.update({
+      where: { id: other.id },
+      data: { status: "RUNNING", lockedAt: new Date(), lockedBy: "may-khac:1:x" },
+    });
+    // Lần ghi kết quả đầu tiên bị mất kết nối
+    const lost = vi
+      .spyOn(prisma.outboxJob, "updateMany")
+      .mockRejectedValueOnce(new Error("mất kết nối cơ sở dữ liệu"));
+    await expect(processOnce()).rejects.toThrow("mất kết nối");
+    lost.mockRestore();
+    const status = async () =>
+      (
+        await prisma.outboxJob.findMany({
+          where: { id: { in: jobs.map((j) => j.id) } },
+          orderBy: { dedupeKey: "asc" },
+        })
+      ).map((j) => j.status);
+    expect(await status()).toEqual(["RUNNING", "RUNNING", "RUNNING"]);
+
+    expect(await recoverOwnJobs()).toBe(2);
+    expect((await status()).filter((s) => s === "DONE")).toHaveLength(1);
+    await processOnce();
+    expect(await status()).toEqual(["DONE", "DONE", "DONE"]);
+    for (const n of [1, 2, 3]) expect(calls[`test:mat:${n}`]).toBe(1);
+    // Việc máy khác đang chạy không bị giành lại
+    expect((await prisma.outboxJob.findUniqueOrThrow({ where: { id: other.id } })).status).toBe(
+      "RUNNING",
     );
   });
 });

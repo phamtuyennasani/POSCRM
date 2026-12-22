@@ -14,7 +14,7 @@ import { useConnectionStatus, useServerEvents } from "@/lib/client/events";
 import { formatTime } from "@/lib/format";
 import { ExportTab } from "./export-tab";
 import { BackupTab } from "./backup-tab";
-import { ConnectCard } from "./connect-tab";
+import { DeviceApprovals } from "@/components/auth/device-list";
 
 interface Job {
   id: string;
@@ -36,6 +36,7 @@ const TYPE_LABEL: Record<string, string> = {
   "einvoice.correct": "Sửa HĐĐT",
   backup: "Sao lưu",
   "backup.copy": "Chép sao lưu ra ổ ngoài",
+  "backup.offsite": "Gửi sao lưu ra ngoài VPS",
 };
 
 const STATUS: Record<Job["status"], { label: string; tone: Tone }> = {
@@ -51,11 +52,14 @@ type Tab = "queue" | "backup" | "live" | "export";
 export function SystemClient({
   canSystem,
   canExport,
+  deviceApproval,
   today,
   initialTab,
 }: {
   canSystem: boolean;
   canExport: boolean;
+  /** Chạy trên tên miền thì máy mới phải được duyệt (8A.3). */
+  deviceApproval: boolean;
   today: string;
   initialTab: Tab;
 }) {
@@ -89,7 +93,17 @@ export function SystemClient({
         <BackupTab />
       ) : (
         <div className="flex flex-col gap-5">
-          <ConnectCard />
+          {deviceApproval ? (
+            <Card className="pb-5">
+              <CardHeader
+                title="Duyệt máy"
+                description="Máy lạ biết PIN cũng không vào được khi chưa duyệt."
+              />
+              <div className="px-5 pt-3">
+                <DeviceApprovals />
+              </div>
+            </Card>
+          ) : null}
           <LiveTab />
         </div>
       )}
@@ -215,7 +229,7 @@ function LiveTab() {
     <Card className="max-w-3xl pb-5">
       <CardHeader
         title="Thử cập nhật tức thời"
-        description="Mở trang này trên hai thiết bị trong wifi quán. Bấm ở máy này, máy kia phải thấy trong vòng 2 giây."
+        description="Mở trang này trên hai thiết bị. Bấm ở máy này, máy kia phải thấy trong vòng 2 giây."
         actions={
           <Button variant="primary" onClick={ping}>
             Gửi tín hiệu thử

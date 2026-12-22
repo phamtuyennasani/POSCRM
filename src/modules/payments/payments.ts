@@ -26,13 +26,8 @@ import { formatMoney } from "@/lib/format";
 import { newId } from "@/lib/id";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { getSettings } from "@/modules/settings/settings";
-import { kickWorker } from "@/modules/queue/queue";
-import { queuePrint } from "@/modules/printing/print-service";
-import {
-  NO_RECEIPT_PRINTER,
-  openCashDrawer,
-  receiptPrinter,
-} from "@/modules/printing/receipt-printer";
+import { counterOutput, openCashDrawer, printAtCounter } from "@/modules/printing/receipt-printer";
+import type { BrowserSlip } from "@/modules/printing/document";
 import { billDoc, type BillData } from "@/modules/printing/docs";
 import { getTemplateOptions, storeInfo } from "@/modules/printing/template-service";
 import { lockOrder, notify, sendDraftsInTx } from "@/modules/orders/orders";
@@ -486,21 +481,23 @@ async function afterPayment(
   input: { print?: boolean; openDrawer?: boolean },
   settings: Awaited<ReturnType<typeof getSettings>>,
   hasCash: boolean,
-): Promise<{ printError: string | null }> {
+): Promise<{ printError: string | null; slip: BrowserSlip | null }> {
   const drawer = hasCash && (input.openDrawer ?? settings["payment.openDrawerOnCash"]);
   const print = r.completed && (input.print ?? settings["receipt.autoPrint"]);
   try {
+    let slip: BrowserSlip | null = null;
     if (print) {
-      await printReceipt(actor.branchId, orderId, {
+      const out = await printReceipt(actor.branchId, orderId, {
         openDrawer: drawer,
         dedupeKey: `print:receipt:${orderId}`,
       });
+      slip = out.slip;
     } else if (drawer) {
       await openCashDrawer(actor.branchId, `drawer:${r.paymentId}`);
     }
-    return { printError: null };
+    return { printError: null, slip };
   } catch (e) {
-    return { printError: e instanceof Error ? e.message : String(e) };
+    return { printError: e instanceof Error ? e.message : String(e), slip: null };
   }
 }
 
@@ -679,8 +676,7 @@ export async function printProvisional(
   version: number | null,
   idempotencyKey?: string | null,
 ) {
-  const printer = await receiptPrinter(actor.branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const out = await counterOutput(actor.branchId);
   const settings = await getSettings(actor.branchId);
   const result = await runIdempotent(
     idempotencyKey,
@@ -735,15 +731,13 @@ export async function printProvisional(
     await getTemplateOptions(actor.branchId, "PROVISIONAL"),
     await storeInfo(actor.branchId),
   );
-  await queuePrint({
+  const printed = await printAtCounter(out, {
     branchId: actor.branchId,
-    printerId: printer.id,
     doc,
     dedupeKey: `print:provisional:${orderId}:${result.count}`,
   });
-  kickWorker();
   notify(actor.branchId, orderId, result.version, true);
-  return { version: result.version, count: result.count, printer: printer.name };
+  return { version: result.version, count: result.count, ...printed };
 }
 
 /** Dữ liệu hóa đơn của đơn đã thu: khoản thu, tiền khách đưa, tiền thừa, người mua. */
@@ -826,20 +820,15 @@ export async function printReceipt(
   orderId: string,
   opts: { openDrawer?: boolean; reprint?: boolean; dedupeKey: string },
 ) {
-  const printer = await receiptPrinter(branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const out = await counterOutput(branchId);
   const s = await getSettings(branchId);
-  const doc = await receiptDoc(branchId, orderId, !!opts.reprint);
-  await queuePrint({
+  return printAtCounter(out, {
     branchId,
-    printerId: printer.id,
-    doc,
+    doc: await receiptDoc(branchId, orderId, !!opts.reprint),
     copies: opts.reprint ? 1 : s["receipt.copies"],
     openDrawer: opts.openDrawer,
     dedupeKey: opts.dedupeKey,
   });
-  kickWorker();
-  return { printer: printer.name };
 }
 
 /** In lại hóa đơn đơn đã thu (1B.3.13): ghi chữ "IN LẠI", ghi nhật ký. */

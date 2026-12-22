@@ -169,15 +169,17 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
                   <div className="truncate text-sm font-semibold">{r.name}</div>
                   <div className="text-xs text-subtle">{r.userCount} người</div>
                 </button>
-                <button
-                  className="text-[15px] font-semibold text-brand-700 hover:text-brand-800"
-                  onClick={() => {
-                    setName(`${r.name} (bản sao)`);
-                    setDialog({ mode: "copy", role: r });
-                  }}
-                >
-                  Sao chép
-                </button>
+                {r.code !== "WAITER" ? (
+                  <button
+                    className="text-[15px] font-semibold text-brand-700 hover:text-brand-800"
+                    onClick={() => {
+                      setName(`${r.name} (bản sao)`);
+                      setDialog({ mode: "copy", role: r });
+                    }}
+                  >
+                    Sao chép
+                  </button>
+                ) : null}
                 {!r.isSystem && r.userCount === 0 ? (
                   <button
                     aria-label={`Xóa ${r.name}`}

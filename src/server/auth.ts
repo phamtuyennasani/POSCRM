@@ -1,5 +1,6 @@
 import { workplace } from "@/modules/auth/branch-access";
 import "server-only";
+import { clientIp } from "@/modules/access/zone";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -79,7 +80,7 @@ function buildMeta(
   return {
     token: tokenFrom(get("authorization"), cookie(SESSION_COOKIE)),
     deviceName,
-    ip: (get("x-forwarded-for")?.split(",")[0] ?? get("x-real-ip") ?? null)?.trim() ?? null,
+    ip: clientIp(get),
     userAgent: get("user-agent"),
   };
 }

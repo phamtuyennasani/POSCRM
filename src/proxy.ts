@@ -1,6 +1,6 @@
 import { qrAttendanceEnabled } from "@/modules/staff/clock-config";
 import { NextResponse, type NextRequest } from "next/server";
-import { allowedPath, zone, limit } from "@/modules/access/zone";
+import { allowedPath, clientIp, limit, limitKey, zone } from "@/modules/access/zone";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export function proxy(req: NextRequest) {
@@ -64,18 +64,22 @@ export function proxy(req: NextRequest) {
   if (
     (path === "/api/auth/login" || path === "/api/remote/login") &&
     !limit(
-      "auth:" + area + ":" + (req.headers.get("x-forwarded-for")?.split(",").at(-1) ?? "local"),
-      area === "lan" ? 120 : 10,
+      "auth:" + area + ":" + limitKey(clientIp((name) => req.headers.get(name))),
+      // Cả quán ra internet bằng một địa chỉ nên tên miền của quán cần rộng hơn trang báo cáo từ xa.
+      area === "lan" ? 120 : area === "staff" ? 40 : 10,
     )
   )
     return NextResponse.json({ error: { message: "Thử lại sau một phút" } }, { status: 429 });
   if (!publicPage && !path.startsWith("/api/") && !req.cookies.get("poscrm_sid")?.value) {
+    if (area === "staff") return NextResponse.redirect("https://" + host + "/dang-nhap");
     const url = req.nextUrl.clone();
     url.pathname = "/dang-nhap";
     url.search = "";
     return NextResponse.redirect(url);
   }
   const res = NextResponse.next();
+  // Tệp tĩnh có mã băm trong tên. Trình duyệt giữ lại được thì mở trang qua internet mới nhanh.
+  if (path.startsWith("/_next/static/")) return res;
   if (
     area !== "lan" ||
     path.startsWith("/api/guest") ||

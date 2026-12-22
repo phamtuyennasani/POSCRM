@@ -43,7 +43,7 @@ function Board({ large = false, origin }: { large?: boolean; origin: string }) {
         warning(
           address.protocol !== "https:" ||
             ["localhost", "127.0.0.1", "[::1]"].includes(address.hostname)
-            ? "Để quét bằng điện thoại, mở quản lý bằng địa chỉ HTTPS nội bộ của quán hoặc đặt POS_LAN_URL."
+            ? "Để quét bằng điện thoại, mở trang quản lý bằng địa chỉ https của quán."
             : "",
         );
         message("");

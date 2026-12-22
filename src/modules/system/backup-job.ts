@@ -4,11 +4,13 @@ import { env } from "@/lib/env";
 import { enqueue, registerJobHandler, PermanentJobError } from "@/modules/queue/queue";
 import { getSettings } from "@/modules/settings/settings";
 import { backupDatabase, pruneBackups, syncBackups } from "./backup-core";
+import { offsiteConfig, syncOffsite } from "./backup-offsite";
 
 // Sao lưu tự động (1B.7.1, KE-HOACH 5.10). Chạy qua hàng đợi để có trạng thái, tự thử lại và xem được lỗi.
 // Bước 1 "backup": xuất cơ sở dữ liệu ra thư mục trên máy chủ, kiểm tra trọn vẹn, giữ đúng số bản.
 // Bước 2 "backup.copy": chép ra ổ cứng ngoài. Tách riêng để ổ ngoài không cắm thì bản trên máy chủ
 // vẫn còn, việc chép báo lỗi riêng và bấm "Chạy lại" sau khi cắm ổ là xong.
+// Bước 3 "backup.offsite": mã hóa rồi gửi ra ngoài VPS khi đã khai báo BACKUP_REMOTE (8A.6).
 
 export const BACKUP_REASONS: Record<string, string> = {
   dem: "Hằng đêm",
@@ -49,6 +51,15 @@ export async function runBackup(
     });
     copyJobId = job.id;
   }
+  if (process.env.BACKUP_REMOTE?.trim())
+    await enqueue({
+      branchId,
+      type: "backup.offsite",
+      payload: { localDir },
+      label: `Gửi ra ngoài VPS · ${BACKUP_REASONS[opts.reason] ?? opts.reason}`,
+      dedupeKey: `backup:offsite:${branchId}:${name}`,
+      maxAttempts: 8,
+    });
   return {
     file: name,
     dir: localDir,
@@ -69,6 +80,23 @@ export async function runBackupCopy(branchId: string, opts: { localDir?: string 
   return { dir: ext, copied: r.copied.length, removed: r.removed.length };
 }
 
+export async function runBackupOffsite(branchId: string, opts: { localDir?: string }) {
+  let config;
+  try {
+    config = offsiteConfig();
+  } catch (e) {
+    throw new PermanentJobError(e instanceof Error ? e.message : String(e));
+  }
+  if (!config) throw new PermanentJobError("Chưa khai báo nơi lưu ngoài VPS (BACKUP_REMOTE)");
+  const s = await getSettings(branchId);
+  const r = await syncOffsite(
+    config,
+    path.resolve(opts.localDir ?? env().BACKUP_DIR),
+    s["backup.keep"],
+  );
+  return { file: r.latest, sent: r.sent.length, removed: r.removed, count: r.count };
+}
+
 registerJobHandler("backup", async (job) => {
   const payload = (job.payload ?? {}) as { reason?: string };
   return runBackup(job.branchId, { reason: payload.reason ?? "tu-dong", jobId: job.id });
@@ -77,4 +105,9 @@ registerJobHandler("backup", async (job) => {
 registerJobHandler("backup.copy", async (job) => {
   const payload = (job.payload ?? {}) as { localDir?: string };
   return runBackupCopy(job.branchId, { localDir: payload.localDir });
+});
+
+registerJobHandler("backup.offsite", async (job) => {
+  const payload = (job.payload ?? {}) as { localDir?: string };
+  return runBackupOffsite(job.branchId, { localDir: payload.localDir });
 });

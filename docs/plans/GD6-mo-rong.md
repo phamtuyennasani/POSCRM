@@ -182,6 +182,8 @@ Mô hình hiện tại dùng nhiều chi nhánh chung một máy chủ tại qu�
 - [x] 6H.7 Migration: `stock_transfers`, `stock_transfer_items`; chuyển hàng giữa chi nhánh, chi nhánh nhận sửa số thực nhận (19/12/2026)
 - [x] 6H.8 Báo cáo gộp và theo từng chi nhánh (19/12/2026)
 - [x] 6H.9 Hóa đơn điện tử ghi đúng địa điểm kinh doanh của từng chi nhánh (19/12/2026)
+- [x] 6H.10 Mỗi chi nhánh một vai trò Phục vụ: không cho sao chép vai trò này (KE-HOACH quyết định 121) (22/12/2026)
+- [x] 6H.11 Tên chi nhánh luôn hiện ở thanh dưới của màn thu ngân, thay dòng nhắc phím tắt (KE-HOACH quyết định 122) (22/12/2026)
 
 ### Kiểm thử
 

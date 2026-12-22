@@ -12,13 +12,17 @@ import {
   findLockedDuty,
 } from "@/modules/auth/session";
 import { writeAudit } from "@/modules/audit/audit";
+import { secureCookie } from "@/server/session-cookie";
+import { deviceApproved } from "@/server/device";
 import { prisma } from "@/lib/db";
 
 export const POST = publicApi(async ({ req }) => {
   const meta = metaFromRequest(req);
   const host = req.headers.get("host") ?? "";
   const remote = zone(host) === "remote";
-  const wantsLock = !remote && new URL(req.url).searchParams.get("lock") === "1";
+  // Màn khóa có tên nhân viên nên máy chưa duyệt (chủ quán vào bằng mật khẩu) khóa là đăng xuất hẳn.
+  const wantsLock =
+    !remote && new URL(req.url).searchParams.get("lock") === "1" && (await deviceApproved(req));
   const user = await findSession(meta.token);
   const locked = wantsLock && user?.dutyManager ? await lockDuty(user, meta) : null;
   if (!user && !isAppToken(meta.token)) {
@@ -54,6 +58,7 @@ export const POST = publicApi(async ({ req }) => {
       res.cookies.set(LOCK_COOKIE, locked?.token ?? lockHint(user), {
         httpOnly: true,
         sameSite: "lax",
+        secure: secureCookie(req),
         path: "/",
         expires: user.expiresAt,
       });

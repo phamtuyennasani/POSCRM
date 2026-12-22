@@ -15,11 +15,18 @@ Tài liệu gốc về nghiệp vụ và thiết kế: [KE-HOACH.md](../KE-HOACH
 | 4 | [GD4-kho-tai-chinh.md](GD4-kho-tai-chinh.md) | Kho, giá vốn, sổ quỹ, lãi lỗ |
 | 5 | [GD5-nhan-vien-ket-noi.md](GD5-nhan-vien-ket-noi.md) | Nhân viên, truy cập từ xa, khách tự gọi món |
 | 6 | [GD6-mo-rong.md](GD6-mo-rong.md) | Tám nhóm mở rộng |
-| 7 | [GD7-ung-dung-phuc-vu-flutter.md](GD7-ung-dung-phuc-vu-flutter.md) | Ứng dụng phục vụ viết bằng Flutter, làm sau cùng |
+| 7 | [GD7-ung-dung-phuc-vu-flutter.md](GD7-ung-dung-phuc-vu-flutter.md) | Ứng dụng phục vụ viết bằng Flutter |
+| 8 | [GD8-vps-tram-in.md](GD8-vps-tram-in.md) | Mỗi quán một VPS, Trạm in Windows, máy in nối thẳng internet |
 
-Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạn 3, 4 làm theo thứ tự nào cũng được; 5 và 6 có điều kiện riêng ghi ở đầu từng file. Giai đoạn 7 (ứng dụng phục vụ Flutter) làm sau cùng, khi các giai đoạn khác đã xong.
+Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạn 3, 4 làm theo thứ tự nào cũng được; 5 và 6 có điều kiện riêng ghi ở đầu từng file. Giai đoạn 7 (ứng dụng phục vụ Flutter) làm khi các giai đoạn trước đã xong. Giai đoạn 8 phải xong chặng 8A trước khi quán đầu tiên chạy thật trên VPS.
 
 ## Tiến độ
+
+**22/12/2026 · [Giai đoạn 8](GD8-vps-tram-in.md)** đã xong phần in tạm thời và viết đủ code để lên VPS (chặng 8A): vào bằng tên miền, duyệt máy mới, sao lưu mã hóa ra ngoài, bộ cài và chuyển dữ liệu. Ứng dụng phục vụ chỉ còn hỏi tên và PIN. Xem [hướng dẫn chạy trên VPS](../VAN-HANH.md#21-chạy-trên-vps) và [hướng dẫn in](../VAN-HANH.md#7-máy-in).
+
+- **Kiểm thử trên dữ liệu riêng** đạt 586/586 bài Vitest, 70 kịch bản Chrome (2 bài cần dữ liệu riêng được bỏ qua) và 46/46 bài Flutter. Bản phần mềm chép ra thư mục mới, cài và chạy giống cách của bộ cài cũng đạt.
+- **Chưa thử được** bộ cài, chứng chỉ HTTPS và nơi giữ bản sao lưu trên VPS thật. Các mục 8A.1, 8A.7, 8A.9, T8A.2 chờ C8.1; gửi bản sao thật chờ C8.4.
+- **Chưa làm** Trạm in Windows (8B), máy in nối thẳng internet (8C) và in tạm tính từ ứng dụng phục vụ (8D.5).
 
 **19/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** đã triển khai 49/52 mục phần mềm và đạt 27/28 mục kiểm thử tự động. Tám nhóm đều có chức năng dùng trên máy quán. Còn dịch qua Internet, đọc cân trực tiếp, kết nối và thử hai máy chủ độc lập. Trang nhận đơn, lịch báo cáo và đồng bộ đều mặc định tắt. Xem [hướng dẫn vận hành](../VAN-HANH.md#20-dịch-vụ-mở-rộng-tại-quán).
 
@@ -56,9 +63,10 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 | 3. Khách hàng | 37/37 | 13/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 37/37 | 15/15 | 0/4 | 0/4 | 0/5 |
 | 5. Nhân viên, kết nối | 36/38 | 14/14 | 0/7 | 0/5 | 0/5 |
-| 6. Mở rộng | 49/52 | 27/28 | 0/7 | 0/8 | 0/0 |
-| 7. Ứng dụng phục vụ (Flutter) | 0/19 | 0/4 | 0/3 | 0/2 | 0/2 |
-| **Tổng** | **375/406** | **147/152** | **0/54** | **0/42** | **0/29** |
+| 6. Mở rộng | 51/54 | 27/28 | 0/7 | 0/8 | 0/0 |
+| 7. Ứng dụng phục vụ (Flutter) | 17/19 | 4/4 | 0/3 | 0/2 | 0/2 |
+| 8. VPS, Trạm in | 15/35 | 5/11 | 0/7 | 0/5 | 0/6 |
+| **Tổng** | **409/443** | **156/163** | **0/61** | **0/47** | **0/35** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 

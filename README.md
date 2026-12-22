@@ -1,10 +1,11 @@
 # PosCRM
 
-Phần mềm bán hàng cho nhà hàng: thu ngân, bếp, quản lý, chạy trên một máy chủ đặt tại quán, các máy tính và tablet khác mở bằng trình duyệt qua wifi của quán (không làm giao diện cho điện thoại; phục vụ có ứng dụng Flutter riêng ở Giai đoạn 7).
+Phần mềm bán hàng cho nhà hàng: thu ngân, bếp, quản lý, chạy trên một máy chủ đặt tại quán, các máy tính và tablet khác mở bằng trình duyệt qua wifi của quán (không làm giao diện cho điện thoại; phục vụ có ứng dụng Flutter riêng ở Giai đoạn 7). Từ 22/12/2026 chuyển hướng sang mỗi quán một VPS riêng, xem [Giai đoạn 8](docs/plans/GD8-vps-tram-in.md); chưa đưa bản hiện tại lên internet trước khi xong chặng 8A.
 
 - Kế hoạch và nghiệp vụ: [docs/KE-HOACH.md](docs/KE-HOACH.md)
 - Việc cần làm theo từng giai đoạn và tiến độ: [docs/plans/README.md](docs/plans/README.md)
 - Hướng dẫn vận hành tại quán (máy chủ, địa chỉ cố định, sao lưu, khôi phục): [docs/VAN-HANH.md](docs/VAN-HANH.md)
+- Cài trên VPS bằng tên miền riêng của quán: [docs/VAN-HANH.md, mục 21](docs/VAN-HANH.md#21-chạy-trên-vps)
 
 ## Cần cài trước
 
@@ -61,6 +62,7 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 - `pnpm test` xóa dữ liệu trong `poscrm_test`. Bài khôi phục tạo lại `poscrm_shadow` trên cùng máy chủ. Chỉ dùng hai cơ sở dữ liệu dành riêng cho kiểm thử.
 - Trước khi chạy `pnpm test:e2e`, đặt `DB_DATABASE` trên máy chủ thử thành tên cơ sở dữ liệu riêng (ví dụ `poscrm_review`) đã chạy `pnpm db:deploy`, rồi chạy `pnpm db:seed -- --demo` để có thực đơn và bàn mẫu. Không cần tạo giao dịch trước.
 - Playwright dùng máy chủ tại `E2E_BASE_URL` (mặc định `http://localhost:3000`) và ghi giao dịch vào đó. Chỉ chạy với dữ liệu mẫu, máy in thử và nhà cung cấp hóa đơn điện tử tắt hoặc giả lập.
+- [ten-mien.spec.ts](tests/e2e/ten-mien.spec.ts) thử đường vào bằng tên miền. Bài này tự bỏ qua nếu máy chủ thử và lệnh chạy bài không cùng đặt `POS_STAFF_HOST=quan.localhost` và `POS_EDGE_SECRET` (ít nhất 32 ký tự).
 
 ## Lệnh thường dùng
 
@@ -77,6 +79,9 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 | `pnpm db:deploy` | Áp migration lên cơ sở dữ liệu |
 | `pnpm backup` | Sao lưu cơ sở dữ liệu ra file nén trong `BACKUP_DIR` |
 | `pnpm restore -- <file> --db <tên> --yes` | Khôi phục từ file sao lưu (ghi đè toàn bộ) |
+| `pnpm restore -- --ngoai` | Xem các bản sao lưu đang giữ ngoài VPS |
+| `pnpm doi-chieu` | In số đơn, số tiền và mã đối chiếu để so hai máy khi chuyển dữ liệu |
+| `sudo bash scripts/vps/poscrm-vps.sh cai-dat <tên miền>` | Cài mới trên VPS Ubuntu 26.04 |
 | `bash scripts/tien-do.sh` | Đếm tiến độ từ các ô đánh dấu trong kế hoạch |
 
 ## Cấu trúc thư mục
@@ -90,7 +95,7 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 | `src/components` | Thành phần giao diện dùng chung theo bộ thiết kế Figma |
 | `prisma` | Cấu trúc cơ sở dữ liệu, migration, dữ liệu mẫu |
 | `tests/unit`, `tests/db`, `tests/e2e` | Kiểm thử đơn vị, kiểm thử có cơ sở dữ liệu, kiểm thử luồng |
-| `scripts` | Sao lưu, khôi phục, đếm tiến độ |
+| `scripts` | Sao lưu, khôi phục, cài trên VPS, đếm tiến độ |
 
 ## Quy ước quan trọng
 

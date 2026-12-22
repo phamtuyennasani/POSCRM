@@ -1,6 +1,12 @@
 import "server-only";
 import path from "node:path";
-import { createCanvas, GlobalFonts, loadImage, type SKRSContext2D } from "@napi-rs/canvas";
+import {
+  createCanvas,
+  GlobalFonts,
+  loadImage,
+  SvgExportFlag,
+  type SKRSContext2D,
+} from "@napi-rs/canvas";
 import QRCode from "qrcode";
 import { paperDots, type PaperWidth, type PrintDoc, type PrintBlock, type Align } from "./document";
 import { fitPaper, GUTTER, MARGIN as PAD } from "./paper-layout";
@@ -301,7 +307,7 @@ export interface RenderedReceipt {
   bits: Uint8Array;
 }
 
-export async function renderDoc(doc: PrintDoc, paper: PaperWidth = 80): Promise<RenderedReceipt> {
+async function compose(doc: PrintDoc, paper: PaperWidth) {
   ensureFonts();
   const width = paperDots(paper);
   const measure = createCanvas(width, 10).getContext("2d");
@@ -312,17 +318,41 @@ export async function renderDoc(doc: PrintDoc, paper: PaperWidth = 80): Promise<
   });
   for (const b of blocks) ops.push(await layout(measure, b, width));
   const height = Math.max(40, ops.reduce((s, o) => s + o.height + 4, 0) + 24);
+  const paint = async (ctx: SKRSContext2D) => {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#000";
+    ctx.textBaseline = "alphabetic";
+    let y = 8;
+    for (const op of ops) {
+      await op.draw(ctx, y);
+      y += op.height + 4;
+    }
+  };
+  return { width, height, paint };
+}
+
+/**
+ * Cùng bố cục với máy in nhiệt nhưng là hình vẽ nét để in từ trình duyệt: chữ đã đổi thành nét
+ * nên không phụ thuộc phông của máy khách và không nhòe khi trình điều khiển máy in co giãn.
+ */
+export async function renderSvg(doc: PrintDoc, paper: PaperWidth = 80): Promise<string> {
+  const { width, height, paint } = await compose(doc, paper);
+  const canvas = createCanvas(width, height, SvgExportFlag.ConvertTextToPaths);
+  await paint(canvas.getContext("2d"));
+  // Một phần mười điểm in là đủ nét; bớt số lẻ để phiếu nhẹ hơn khi tải qua mạng.
+  return canvas
+    .getContent()
+    .toString("utf8")
+    .replace(/>\s+</g, "><")
+    .replace(/ d="[^"]+"/g, (d) => d.replace(/-?\d+\.\d+/g, (n) => String(+Number(n).toFixed(1))));
+}
+
+export async function renderDoc(doc: PrintDoc, paper: PaperWidth = 80): Promise<RenderedReceipt> {
+  const { width, height, paint } = await compose(doc, paper);
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = "#000";
-  ctx.textBaseline = "alphabetic";
-  let y = 8;
-  for (const op of ops) {
-    await op.draw(ctx, y);
-    y += op.height + 4;
-  }
+  await paint(ctx);
   const data = ctx.getImageData(0, 0, width, height).data;
   const rowBytes = width / 8;
   const bits = new Uint8Array(rowBytes * height);

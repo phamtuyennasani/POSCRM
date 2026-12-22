@@ -1,6 +1,14 @@
 "use client";
 import { useState } from "react";
-import { CalendarDays, ChartColumn, RefreshCw, ReceiptText, Search } from "lucide-react";
+import {
+  CalendarDays,
+  ChartColumn,
+  MonitorSmartphone,
+  RefreshCw,
+  ReceiptText,
+  Search,
+} from "lucide-react";
+import { DeviceApprovals } from "@/components/auth/device-list";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Empty } from "@/components/ui/card";
@@ -20,12 +28,27 @@ const sections = [
   { key: "report", label: "Báo cáo ca", icon: ChartColumn },
   { key: "refund", label: "Hoàn tiền", icon: ReceiptText },
   { key: "schedule", label: "Lịch làm việc", icon: CalendarDays },
+  { key: "devices", label: "Duyệt máy", icon: MonitorSmartphone },
 ] as const;
 type SectionKey = (typeof sections)[number]["key"];
 
-export default function ShiftTools({ close }: { close: () => void }) {
-  const { can, shift, setDialog, reloadShift } = usePos();
-  const [tab, choose] = useState<SectionKey>(can(P.PAYMENT) ? "report" : "schedule");
+export default function ShiftTools({
+  close,
+  devicesFirst,
+}: {
+  close: () => void;
+  devicesFirst?: boolean;
+}) {
+  const { can, shift, setDialog, reloadShift, setup } = usePos();
+  const [tab, choose] = useState<SectionKey>(
+    devicesFirst ? "devices" : can(P.PAYMENT) ? "report" : "schedule",
+  );
+  const visible = (key: SectionKey) =>
+    key === "refund"
+      ? can(P.REFUND)
+      : key === "report"
+        ? can(P.PAYMENT)
+        : key !== "devices" || setup.deviceApproval;
   const [revision, bump] = useState(0);
   const refresh = () => {
     bump((v) => v + 1);
@@ -52,7 +75,7 @@ export default function ShiftTools({ close }: { close: () => void }) {
         <div className="grid w-full auto-cols-fr grid-flow-col gap-1 rounded-xl bg-sunk p-1 lg:w-auto">
           {sections.map(
             ({ key, label, icon: Icon }) =>
-              (key === "refund" ? can(P.REFUND) : key === "report" ? can(P.PAYMENT) : true) && (
+              visible(key) && (
                 <button
                   type="button"
                   key={key}
@@ -83,7 +106,9 @@ export default function ShiftTools({ close }: { close: () => void }) {
           )}
         </div>
       </div>
-      {tab === "schedule" ? (
+      {tab === "devices" ? (
+        <DeviceApprovals />
+      ) : tab === "schedule" ? (
         <WorkSchedule revision={revision} refresh={refresh} />
       ) : !current ? (
         <Empty title="Chưa mở ca bán hàng">Mở ca để xem doanh thu và hoàn tiền cho khách.</Empty>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { badRequest } from "@/lib/errors";
+import { shopOrigin } from "@/modules/access/zone";
 import type { AuditActor } from "@/modules/audit/audit";
 import { getSettings, updateSettings } from "@/modules/settings/settings";
 import { SETTINGS } from "@/modules/settings/registry";
@@ -106,6 +107,13 @@ export async function backupOverview(branchId: string) {
     localBytes: local.reduce((a, b) => a + b.bytes, 0),
     externalCount: external?.length ?? null,
     externalPresent: status.externalPresent,
+    offsite: {
+      on: status.offsite.on,
+      lastOkAt: status.offsite.lastOkAt?.toISOString() ?? null,
+      count: status.offsite.count,
+    },
+    // Trên VPS không cắm được ổ cứng ngoài nên ẩn phần này
+    domain: shopOrigin() !== null,
     alerts: status.alerts,
     rows,
   };

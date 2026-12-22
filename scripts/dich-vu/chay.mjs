@@ -3,7 +3,7 @@
 //   node scripts/dich-vu/chay.mjs
 // Ghi nhật ký vào logs/may-chu.log. Chờ 10 giây rồi chạy lại, lỗi liên tục thì chờ dần tới 1 phút.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -28,6 +28,8 @@ function log(line) {
 
 function main() {
   const port = process.env.PORT ?? "3000";
+  // Trên VPS chỉ nghe nội bộ, internet phải đi qua cổng vào HTTPS (8A.1). Ở quán thì mở cho cả mạng wifi.
+  const bind = process.env.POS_BIND || "0.0.0.0";
   const next = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
   let child = null;
   let stopping = false;
@@ -52,8 +54,8 @@ function main() {
       return;
     }
     const startedAt = Date.now();
-    log(`Chạy máy chủ ở cổng ${port}`);
-    child = spawn(process.execPath, [next, "start", "-H", "0.0.0.0", "-p", port], {
+    log(`Chạy máy chủ ở ${bind}:${port}`);
+    child = spawn(process.execPath, [next, "start", "-H", bind, "-p", port], {
       cwd: ROOT,
       env: { ...process.env, NODE_ENV: "production" },
       stdio: ["ignore", "pipe", "pipe"],
@@ -75,4 +77,6 @@ function main() {
   start();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+// Trên VPS thư mục "hien-tai" là đường dẫn tắt tới bản đang chạy nên phải so bằng đường dẫn thật.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
+  main();

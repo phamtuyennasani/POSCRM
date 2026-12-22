@@ -1,5 +1,13 @@
 import { test, expect } from "@playwright/test";
-import { SEED, addProduct, cancelCurrentOrder, freeTable, openPos, openTable } from "./helpers";
+import {
+  SEED,
+  addProduct,
+  call,
+  cancelCurrentOrder,
+  freeTable,
+  openPos,
+  openTable,
+} from "./helpers";
 
 // Luồng gọi món trên màn thu ngân (T1A.15, T1A.16). Dùng thực đơn và bàn mẫu
 // (tsx prisma/seed.ts --demo). Mỗi bài tự hủy đơn của mình khi xong để bàn trở về trống.
@@ -78,4 +86,83 @@ test("T1A.16 hai máy cùng mở một bàn: thêm món ở máy này, máy kia 
   await expect(pb.getByTestId(`ban-${table}`)).toContainText("Trống", { timeout: 5_000 });
   await a.close();
   await b.close();
+});
+
+test("mạng chậm, chạm bàn này rồi chạm ngay bàn khác: màn hình là bàn chạm sau cùng", async ({
+  page,
+}) => {
+  const [first, second] = ["Bàn 9", "Bàn 10"];
+  await openPos(page, SEED.cashier);
+  await freeTable(page, first);
+  await freeTable(page, second);
+  type Floor = { tables: { id: string; name: string }[] };
+  const { tables } = await call<Floor>(page, "GET", "/api/pos/floor");
+  const ids: string[] = [];
+  for (const name of [first, second]) {
+    const { id } = await call<{ id: string }>(page, "POST", "/api/orders", {
+      type: "DINE_IN",
+      tableIds: [tables.find((t) => t.name === name)!.id],
+      guestCount: 2,
+    });
+    ids.push(id);
+  }
+  const panel = page.getByTestId("vung-don");
+  // Đơn chạm trước về sau khi đã chạm bàn thứ hai nhưng trước đơn thứ hai, rồi đảo lại
+  for (const [slow, fast] of [
+    [500, 900],
+    [900, 300],
+  ]) {
+    await page.reload();
+    await expect(page.locator("[data-ready='1']")).toBeVisible();
+    for (const [i, ms] of [slow, fast].entries())
+      await page.route(`**/api/orders/${ids[i]}`, async (route) => {
+        await new Promise((r) => setTimeout(r, ms));
+        await route.continue();
+      });
+    const replies = ids.map((id) => page.waitForResponse((r) => r.url().endsWith(id)));
+    await page.getByTestId(`ban-${first}`).click();
+    await page.getByTestId(`ban-${second}`).click();
+    await Promise.all(replies);
+    await expect(panel).toContainText(second);
+    await page.waitForTimeout(300);
+    await expect(panel).toContainText(second);
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  for (const id of ids)
+    await call(page, "POST", `/api/orders/${id}/cancel`, { reason: "Mở nhầm bàn" });
+});
+
+test("món đã cân: sửa nhẹ hơn phải ghi lý do và có PIN quản lý", async ({ page }) => {
+  const table = "Bàn 8";
+  await openPos(page, SEED.cashier);
+  await freeTable(page, table);
+  await openTable(page, table);
+  await addProduct(page, "DEMO-H01");
+  await page.getByRole("button", { name: /^Gửi bếp/ }).click();
+  await expect(page.getByTestId("dong-nhap")).toHaveCount(0);
+
+  const line = page.getByTestId("vung-don");
+  const dialog = page.getByRole("dialog", { name: /Nhập cân thực tế/ });
+  const type = async (weight: string) => {
+    await line
+      .getByRole("button", { name: /Nhập cân/ })
+      .first()
+      .click();
+    for (const k of weight) await dialog.getByRole("button", { name: k, exact: true }).click();
+  };
+  await type("1,5");
+  await dialog.getByTestId("luu-so").click();
+  await expect(dialog).toBeHidden();
+
+  await type("1,2");
+  await expect(dialog).toContainText("Đã cân");
+  await expect(dialog.getByTestId("luu-so")).toBeDisabled();
+  await dialog.getByLabel("Lý do cân lại nhẹ hơn").fill("Cân nhầm cả khay");
+  await dialog.getByTestId("luu-so").click();
+  const pin = page.getByRole("dialog", { name: "Cần quản lý duyệt" });
+  await expect(pin).toContainText("cân lại nhẹ hơn");
+  for (const d of SEED.manager.pin) await pin.getByRole("button", { name: d, exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(line).toContainText("1,2");
+  await cancelCurrentOrder(page);
 });

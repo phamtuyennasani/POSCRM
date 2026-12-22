@@ -11,8 +11,8 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Đặt món nội bộ"
-        description="Dùng trong mạng quán. Thu ngân đọc mã xác nhận cho khách qua điện thoại. Không gửi SMS."
+        title="Đặt món online"
+        description="Khách đặt trên địa chỉ của quán. Thu ngân đọc mã xác nhận cho khách qua điện thoại. Không gửi SMS."
       />
       <Card>
         <CardHeader
@@ -55,7 +55,7 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           </p>
           <label>
             <input type="checkbox" name="enabled" defaultChecked={config.enabled} /> Mở trang đặt
-            món trong mạng nội bộ
+            món cho khách
           </label>
           <label>
             <input type="checkbox" name="pause" defaultChecked={config.pause} /> Tạm ngưng nhận đơn

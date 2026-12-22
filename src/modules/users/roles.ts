@@ -48,6 +48,9 @@ export async function createRole(actor: AuditActor, name: string, copyFromId?: s
       })
     : null;
   if (copyFromId && !source) throw notFound("Không tìm thấy vai trò để sao chép");
+  // Bản sao không vào được ứng dụng Phục vụ mà lại mở màn thu ngân (quyết định 121).
+  if (source?.code === "WAITER")
+    throw ruleViolation("Mỗi chi nhánh dùng một vai trò Phục vụ, không sao chép vai trò này");
   const copied = source
     ? effectivePermissions(source).filter((p) => roleAllowsPermission(null, p.permission))
     : [];

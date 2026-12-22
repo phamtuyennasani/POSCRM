@@ -1,7 +1,8 @@
 import { qrAttendanceEnabled } from "@/modules/staff/clock-config";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { publicApi, readJson } from "@/server/api";
+import { errorResponse, publicApi, readJson } from "@/server/api";
+import { deviceKeyOf, deviceRequired, keepDeviceKey, newDeviceKey } from "@/server/device";
 import { isAppRequest, metaFromRequest, requestCookie } from "@/server/auth";
 import { setSessionCookie } from "@/server/session-cookie";
 import { unlockDuty } from "@/modules/auth/duty";
@@ -16,6 +17,7 @@ import {
 import { forbidden, unauthorized } from "@/lib/errors";
 import { LOCK_COOKIE } from "@/modules/auth/screen-lock";
 import { homePathFor } from "@/modules/auth/home";
+import { admitDevice, deviceUsed, hideFromStranger } from "@/modules/auth/devices";
 
 const schema = z.object({
   userId: z.string().length(26).optional(),
@@ -28,6 +30,28 @@ const schema = z.object({
 
 export const POST = publicApi(async ({ req }) => {
   const body = await readJson(req, schema);
+  if (!deviceRequired(req)) return signIn(req, body, null);
+  // Vào bằng tên miền: xét máy trước, chưa duyệt thì không kiểm tra PIN (8A.3).
+  const key = deviceKeyOf(req) ?? newDeviceKey();
+  const { deviceName, ip, userAgent } = metaFromRequest(req);
+  let approved = false;
+  try {
+    const device = await admitDevice({
+      key,
+      kind: isAppRequest(req) ? "app" : "web",
+      name: deviceName,
+      userAgent,
+      ip,
+      ...body,
+    });
+    approved = device.approved;
+    return keepDeviceKey(req, await signIn(req, body, device.deviceId), key);
+  } catch (e) {
+    return keepDeviceKey(req, errorResponse(approved ? e : hideFromStranger(e, key)), key);
+  }
+});
+
+async function signIn(req: Request, body: z.infer<typeof schema>, deviceId: string | null) {
   const meta = metaFromRequest(req);
   // Đổi người dùng nhanh: phiên cũ trên thiết bị này bị thu hồi.
   const isApp = isAppRequest(req);
@@ -42,6 +66,7 @@ export const POST = publicApi(async ({ req }) => {
     const me = await findSession(restored.token);
     if (!me) throw unauthorized();
     return setSessionCookie(
+      req,
       NextResponse.json({
         user: { id: me.userId, name: me.displayName, roleName: me.roleName, roleCode: me.roleCode },
         home: homePathFor(me),
@@ -60,10 +85,12 @@ export const POST = publicApi(async ({ req }) => {
     deviceName: body.deviceName ?? meta.deviceName,
     userAgent: meta.userAgent,
     ip: meta.ip,
+    deviceId,
   });
   if (previous) await revokeSession(previous.sessionId);
   const me = await findSession(result.token);
   if (!me) throw unauthorized();
+  if (deviceId) await deviceUsed(deviceId, me);
   const res = NextResponse.json({
     user: {
       id: result.user.id,
@@ -81,5 +108,8 @@ export const POST = publicApi(async ({ req }) => {
     expiresAt: result.session.expiresAt,
   });
   if (isApp) return res;
-  return setSessionCookie(res, { token: result.token, expiresAt: result.session.expiresAt });
-});
+  return setSessionCookie(req, res, {
+    token: result.token,
+    expiresAt: result.session.expiresAt,
+  });
+}

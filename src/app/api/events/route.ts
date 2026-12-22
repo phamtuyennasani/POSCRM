@@ -39,6 +39,14 @@ export async function GET(req: Request) {
           }
           return;
         }
+        if (e.type === "session.revoked") {
+          if (e.data === user.sessionId) {
+            send("event: session-revoked\ndata: {}\n\n");
+            cleanup();
+            controller.close();
+          }
+          return;
+        }
         send(`event: message\ndata: ${JSON.stringify(e)}\n\n`);
       });
       // Nhịp tim mỗi 15 giây để kết nối không bị cắt và trình duyệt biết máy chủ còn sống.

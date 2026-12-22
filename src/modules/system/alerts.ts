@@ -1,13 +1,13 @@
 import "server-only";
-import { networkInterfaces } from "node:os";
 import { stat } from "node:fs/promises";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { getSettings } from "@/modules/settings/settings";
+import { shopOrigin } from "@/modules/access/zone";
 import { einvoiceCounts } from "@/modules/einvoice/admin";
 
-// Cảnh báo hệ thống cho người có quyền hệ thống (1B.7.1, 1B.7.3, KE-HOACH 5.10):
-// sao lưu lỗi, lâu chưa có bản mới, không thấy ổ cứng ngoài, địa chỉ máy chủ đã đổi.
+// Cảnh báo hệ thống cho người có quyền hệ thống (1B.7.1, KE-HOACH 5.10):
+// sao lưu lỗi, lâu chưa có bản mới, không thấy ổ cứng ngoài.
 
 export type AlertLevel = "error" | "warn";
 export interface SystemAlert {
@@ -23,6 +23,56 @@ export const BACKUP_STALE_HOURS = 30;
 function short(text: string | null) {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
   return t.length > 160 ? `${t.slice(0, 160)}…` : t;
+}
+
+/**
+ * Bản sao lưu ngoài VPS (8A.6). Chạy trên tên miền mà chưa khai báo thì cũng báo, vì hỏng VPS là mất cả
+ * dữ liệu lẫn mọi bản sao lưu nằm trên đó.
+ */
+async function offsiteStatus(branchId: string, tz: string, now: Date) {
+  const href = "/quan-ly/he-thong?tab=sao-luu";
+  const on = !!process.env.BACKUP_REMOTE?.trim();
+  const alerts: SystemAlert[] = [];
+  if (!on) {
+    if (shopOrigin())
+      alerts.push({
+        key: "backup.offsite",
+        level: "error",
+        text: "Chưa có nơi lưu bản sao ngoài VPS. Hỏng VPS là mất hết dữ liệu.",
+        href,
+      });
+    return { on, lastOkAt: null, count: null, alerts };
+  }
+  const where = { branchId, type: "backup.offsite" };
+  const [ok, last] = await Promise.all([
+    prisma.outboxJob.findFirst({
+      where: { ...where, status: "DONE" },
+      orderBy: { finishedAt: "desc" },
+    }),
+    prisma.outboxJob.findFirst({
+      where: { ...where, status: { in: ["DONE", "FAILED"] } },
+      orderBy: { finishedAt: "desc" },
+    }),
+  ]);
+  const lastOkAt = ok?.finishedAt ?? null;
+  const late = !lastOkAt || now.getTime() - lastOkAt.getTime() > BACKUP_STALE_HOURS * 3_600_000;
+  if (last?.status === "FAILED")
+    alerts.push({
+      key: "backup.offsite",
+      level: "error",
+      text: `Chưa gửi được bản sao lưu ra ngoài VPS: ${short(last.lastError)}`,
+      href,
+    });
+  else if (late)
+    alerts.push({
+      key: "backup.offsite",
+      level: "warn",
+      text: lastOkAt
+        ? `Đã hơn ${BACKUP_STALE_HOURS} giờ chưa gửi bản sao lưu ra ngoài VPS (lần gần nhất ${formatDateTime(lastOkAt, tz)}).`
+        : "Chưa gửi bản sao lưu nào ra ngoài VPS. Bấm Sao lưu ngay để kiểm tra.",
+      href,
+    });
+  return { on, lastOkAt, count: (ok?.result as { count?: number } | null)?.count ?? null, alerts };
 }
 
 export async function backupStatus(branchId: string, now = new Date()) {
@@ -46,6 +96,7 @@ export async function backupStatus(branchId: string, now = new Date()) {
       orderBy: { updatedAt: "desc" },
     }),
   ]);
+  const offsite = await offsiteStatus(branchId, tz, now);
   const ext = s["backup.externalDir"];
   const externalPresent = ext ? !!(await stat(ext).catch(() => null))?.isDirectory() : null;
   const alerts: SystemAlert[] = [];
@@ -92,41 +143,15 @@ export async function backupStatus(branchId: string, now = new Date()) {
       href,
     });
   }
+  alerts.push(...offsite.alerts);
   return {
+    offsite: { on: offsite.on, lastOkAt: offsite.lastOkAt, count: offsite.count },
     lastOkAt,
     lastOkFile: (lastOk?.result as { file?: string } | null)?.file ?? null,
     externalDir: ext || null,
     externalPresent,
     alerts,
   };
-}
-
-/** Địa chỉ IPv4 trong mạng nội bộ của máy chủ (bỏ địa chỉ nội bộ máy 127.x). */
-export function lanAddresses(): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.family === "IPv4" && !a.internal) out.push(a.address);
-    }
-  }
-  return out;
-}
-
-export async function serverAddressStatus(branchId: string, current = lanAddresses()) {
-  const s = await getSettings(branchId);
-  const saved = s["server.address"] || null;
-  const alerts: SystemAlert[] = [];
-  if (saved && !current.includes(saved)) {
-    alerts.push({
-      key: "server.address",
-      level: "warn",
-      text: current.length
-        ? `Địa chỉ máy chủ đã đổi từ ${saved} sang ${current.join(", ")}. Các máy khác sẽ không mở được phần mềm bằng địa chỉ cũ; đặt trước địa chỉ trên bộ phát wifi.`
-        : `Máy chủ đang không kết nối mạng nội bộ (địa chỉ đã chọn ${saved}).`,
-      href: "/quan-ly/he-thong?tab=ket-noi",
-    });
-  }
-  return { saved, current, alerts };
 }
 
 /** Hóa đơn điện tử lỗi dữ liệu, quá hạn, sắp quá hạn gửi, đang mất kết nối (2.1.6, 2.1.9). */
@@ -168,12 +193,8 @@ export async function einvoiceAlerts(branchId: string, now = new Date()): Promis
 }
 
 export async function systemAlerts(branchId: string): Promise<SystemAlert[]> {
-  const [b, a, e] = await Promise.all([
-    backupStatus(branchId),
-    serverAddressStatus(branchId),
-    einvoiceAlerts(branchId),
-  ]);
-  return [...e, ...b.alerts, ...a.alerts].sort((x, y) =>
+  const [b, e] = await Promise.all([backupStatus(branchId), einvoiceAlerts(branchId)]);
+  return [...e, ...b.alerts].sort((x, y) =>
     x.level === y.level ? 0 : x.level === "error" ? -1 : 1,
   );
 }

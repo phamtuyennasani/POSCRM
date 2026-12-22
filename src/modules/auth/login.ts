@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { AppError, badRequest } from "@/lib/errors";
+import { createKeyedGate } from "@/lib/gate";
 import { getSettings } from "@/modules/settings/settings";
 import { writeAudit } from "@/modules/audit/audit";
 import { verifySecret } from "./password";
@@ -20,6 +21,7 @@ export interface LoginInput {
   deviceName?: string | null;
   userAgent?: string | null;
   ip?: string | null;
+  deviceId?: string | null;
 }
 
 export class LoginError extends AppError {}
@@ -38,20 +40,42 @@ export async function defaultBranch() {
   return b;
 }
 
+// Mỗi tài khoản chỉ kiểm tra một mã tại một thời điểm. Gửi nhiều mã cùng lúc thì mã sau vẫn thấy số lần
+// sai của mã trước, nên không dò được PIN bằng cách gửi dồn. Để ở globalThis vì Next có thể nạp module
+// này nhiều bản.
+const g = globalThis as unknown as { __poscrmLoginGate?: ReturnType<typeof createKeyedGate> };
+const oneAtATime = (g.__poscrmLoginGate ??= createKeyedGate(10_000));
+
+interface CredentialInput {
+  userId?: string;
+  username?: string;
+  secret: string;
+  branchId: string;
+}
+interface CredentialMeta {
+  deviceName?: string | null;
+  ip?: string | null;
+  purpose: "login" | "approval";
+}
+
 /**
  * Kiểm tra PIN hoặc mật khẩu của một người dùng, có tính lần sai và khóa tạm.
  * Dùng chung cho đăng nhập và cho hộp thoại "nhập PIN quản lý để duyệt".
  */
-export async function checkCredentials(
-  input: { userId?: string; username?: string; secret: string; branchId: string },
-  meta: { deviceName?: string | null; ip?: string | null; purpose: "login" | "approval" },
-) {
+export async function checkCredentials(input: CredentialInput, meta: CredentialMeta) {
   if (!input.secret) throw badRequest("Chưa nhập mã PIN hoặc mật khẩu");
-  const user = await prisma.user.findFirst({
+  const found = await prisma.user.findFirst({
     where: input.userId
       ? { id: input.userId }
       : { username: input.username?.trim().toLowerCase() ?? "" },
+    select: { id: true },
   });
+  if (!found) throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
+  return oneAtATime(found.id, () => checkUser(found.id, input, meta));
+}
+
+async function checkUser(userId: string, input: CredentialInput, meta: CredentialMeta) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user || !user.active || user.deletedAt) {
     throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
   }
@@ -166,7 +190,7 @@ export async function checkCredentials(
 }
 
 // Tên đăng nhập là duy nhất. Không lấy chi nhánh đầu tiên của hệ thống cho nhân viên.
-async function homeBranch(input: LoginInput) {
+export async function homeBranch(input: Pick<LoginInput, "userId" | "username">) {
   const account = input.userId
     ? { userId: input.userId }
     : { user: { username: input.username?.trim().toLowerCase() ?? "" } };
@@ -219,6 +243,7 @@ export async function login(input: LoginInput) {
     deviceName: input.deviceName,
     userAgent: input.userAgent,
     ip: input.ip,
+    deviceId: input.deviceId,
   });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAudit(

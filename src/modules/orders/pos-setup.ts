@@ -1,5 +1,6 @@
 import { qrAttendanceEnabled } from "@/modules/staff/clock-config";
 import "server-only";
+import { shopOrigin } from "@/modules/access/zone";
 import { walletFeatures } from "@/modules/crm/wallet-config";
 import { prisma } from "@/lib/db";
 import { P } from "@/modules/auth/permissions";
@@ -23,7 +24,19 @@ export async function getPosSetup(branchId: string) {
     getSettings(branchId),
     prisma.printer.findMany({
       where: { branchId, deletedAt: null, active: true },
-      select: { id: true, name: true, lastStatus: true, lastError: true, purposes: true },
+      select: {
+        id: true,
+        name: true,
+        lastStatus: true,
+        lastError: true,
+        purposes: true,
+        _count: {
+          select: {
+            stations: { where: { active: true, deletedAt: null } },
+            backupStations: { where: { active: true, deletedAt: null } },
+          },
+        },
+      },
     }),
     listSurcharges(branchId, true),
     listPaymentMethods(branchId, true),
@@ -34,6 +47,8 @@ export async function getPosSetup(branchId: string) {
   });
   return {
     qrAttendanceEnabled: qrAttendanceEnabled(),
+    // Chạy trên tên miền thì quản lý duyệt máy mới ngay ở Điều hành ca (8A.3)
+    deviceApproval: shopOrigin() !== null,
     wallet: walletFeatures(),
     staff: staff.map((s) => ({ id: s.userId, name: s.name, roleName: s.roleName })),
     defaultItems: defaults.flatMap((d) => {
@@ -97,6 +112,7 @@ export async function getPosSetup(branchId: string) {
       ok: p.lastStatus !== "error",
       error: p.lastError,
       receipt: Array.isArray(p.purposes) && (p.purposes as string[]).includes("receipt"),
+      kitchen: p._count.stations + p._count.backupStations > 0,
     })),
     // Thu tiền (1B.3): hình thức đang dùng, mặc định khi mở màn thanh toán
     payment: {
@@ -111,6 +127,7 @@ export async function getPosSetup(branchId: string) {
       defaultAmount: settings["payment.defaultAmount"],
       openDrawerOnCash: settings["payment.openDrawerOnCash"],
       autoPrint: settings["receipt.autoPrint"],
+      printVia: settings["receipt.printVia"],
       autoSendOnPayment: settings["order.autoSendOnPayment"],
     },
   };

@@ -2,7 +2,9 @@
 
 **Dành cho thu ngân, phục vụ và bếp.** [In hướng dẫn ca bán hàng trên một trang A4](../output/pdf/huong-dan-ca.pdf) hoặc [mở bản HTML](HUONG-DAN-CA.html). Tờ hướng dẫn đi từ mở ca đến bàn giao, kèm cách kiểm tra khi chưa rõ đã thu tiền hay chưa.
 
-Tài liệu cho người cài đặt và chủ quán. Viết cho máy chủ đặt tại quán, các máy khác (máy tính thu ngân, tablet) mở bằng trình duyệt qua wifi của quán. Phần mềm web không làm giao diện cho điện thoại; phục vụ dùng điện thoại sẽ có ứng dụng riêng ở Giai đoạn 7.
+**Chạy trên VPS thì đọc [mục 21](#21-chạy-trên-vps) thay cho mục 1, 2, 3 và 6.** Các mục còn lại dùng chung.
+
+Tài liệu cho người cài đặt và chủ quán. Mục 1 đến 3 viết cho máy chủ đặt tại quán, các máy khác (máy tính thu ngân, tablet) mở bằng trình duyệt qua wifi của quán. Phần mềm web không làm giao diện cho điện thoại; phục vụ dùng điện thoại sẽ có ứng dụng riêng ở Giai đoạn 7.
 
 ## 1. Máy chủ
 
@@ -57,16 +59,15 @@ Các máy khác mở phần mềm bằng địa chỉ IP của máy chủ, nên 
 1. Xem địa chỉ hiện tại của máy chủ (ví dụ `192.168.1.10`): Windows chạy `ipconfig`, macOS vào Cài đặt hệ thống → Mạng.
 2. Vào trang quản trị bộ phát wifi (thường là `192.168.1.1`), tìm mục **DHCP** → **Đặt trước địa chỉ** (DHCP reservation / Static lease), gán địa chỉ đó cho máy chủ theo địa chỉ MAC.
 3. Khởi động lại máy chủ, kiểm tra địa chỉ vẫn như cũ.
-4. Trong phần mềm vào **Hệ thống → Hàng đợi, sao lưu → Kết nối, thiết bị**, bấm **Dùng … cho các thiết bị** ở đúng địa chỉ này. Từ đó nếu máy chủ bị đổi địa chỉ, đầu trang quản lý báo để đặt lại trên bộ phát wifi.
 
 Nếu bộ phát không có mục này, đặt địa chỉ tĩnh ngay trên máy chủ, chọn số nằm ngoài dải địa chỉ bộ phát tự cấp.
 
 ## 3. Mở phần mềm từ máy khác
 
 1. Máy tính thu ngân, tablet kết nối cùng wifi của quán.
-2. Mở trình duyệt (Chrome hoặc Safari), gõ `http://<địa chỉ máy chủ>:3000`, ví dụ `http://192.168.1.10:3000`. Tablet có thể quét mã QR ở **Hệ thống → Hàng đợi, sao lưu → Kết nối, thiết bị**.
+2. Mở trình duyệt (Chrome hoặc Safari), gõ `http://<địa chỉ máy chủ>:3000`, ví dụ `http://192.168.1.10:3000`.
 3. Lần đầu trên mỗi máy: bấm **Đặt tên thiết bị** ở màn đăng nhập (ví dụ "Quầy thu ngân", "Tablet tầng 2"). Tên này hiện trong nhật ký thao tác.
-4. Thêm biểu tượng PosCRM để mở nhanh, không phải gõ lại địa chỉ (cách làm cho từng loại máy có ở trang Kết nối, thiết bị):
+4. Thêm biểu tượng PosCRM để mở nhanh, không phải gõ lại địa chỉ:
    - iPad: Safari → Chia sẻ → "Thêm vào MH chính".
    - Tablet Android: Chrome → menu ⋮ → "Thêm vào màn hình chính".
    - Máy tính: Chrome → menu ⋮ → "Truyền, lưu và chia sẻ" → "Tạo lối tắt…" → chọn "Mở dưới dạng cửa sổ"; Edge → menu … → "Ứng dụng" → "Cài đặt trang này dưới dạng ứng dụng".
@@ -138,7 +139,7 @@ Trong phần mềm: **Quản lý → Hệ thống → Hàng đợi, sao lưu** x
 pnpm backup
 ```
 
-- Mỗi tháng nên mang một bản ra khỏi quán (USB khác, Google Drive) phòng cháy, mất trộm.
+- Mỗi tháng nên mang một bản ra khỏi quán (USB khác, Google Drive) phòng cháy, mất trộm. Máy chủ ở VPS thì phần mềm tự gửi bản đã mã hóa ra ngoài, xem [mục 21.4](#214-sao-lưu-ra-ngoài-vps).
 
 ## 6. Khôi phục
 
@@ -160,22 +161,56 @@ pnpm restore -- <đường dẫn file>.sql.gz --db poscrm_thu --yes
 pnpm restore -- <đường dẫn file>.sql.gz --db poscrm --yes
 ```
 
-5. Chạy lại dịch vụ, đăng nhập, xem đơn và báo cáo ngày gần nhất có đủ không.
+5. Bổ sung phần còn thiếu nếu bản sao được tạo trước lần cập nhật phần mềm gần nhất. Đã đủ thì lệnh không đổi gì:
 
-Lệnh khôi phục tự làm các việc an toàn: kiểm tra file trọn vẹn (file bị cắt giữa chừng bị từ chối, dữ liệu đang có không bị đụng); tạo cơ sở dữ liệu nếu máy mới chưa có; ghi đè cơ sở dữ liệu chính thì sao lưu dữ liệu đang có trước thành file `..._truoc-khoi-phuc.sql.gz`; khôi phục xong in số đơn, số ca, giờ đơn mới nhất để đối chiếu. Thiếu `--yes` thì lệnh từ chối chạy, để tránh gõ nhầm.
+```bash
+pnpm db:deploy
+```
+
+6. Chạy lại dịch vụ, đăng nhập, xem đơn và báo cáo ngày gần nhất có đủ không.
+
+Lệnh khôi phục tự làm các việc an toàn: kiểm tra file trọn vẹn (file bị cắt giữa chừng bị từ chối, dữ liệu đang có không bị đụng); tạo cơ sở dữ liệu nếu máy mới chưa có; ghi đè cơ sở dữ liệu chính thì sao lưu dữ liệu đang có trước thành file `..._truoc-khoi-phuc.sql.gz`; xóa các bảng cũ rồi mới nạp, để dữ liệu khớp hoàn toàn với bản sao; từ chối cơ sở dữ liệu của phần mềm khác; khôi phục xong in số đơn, số ca, giờ đơn mới nhất để đối chiếu. Thiếu `--yes` thì lệnh từ chối chạy, để tránh gõ nhầm.
 
 Phải thử khôi phục thật sang một máy khác ít nhất một lần trước khi dùng chính thức.
 
 ## 7. Máy in
 
+Vào **Quản lý → Quán → Khu chế biến, máy in**. Đầu trang có hai lựa chọn cho chi nhánh, đổi là lưu ngay (cần quyền quản lý hệ thống):
+
+| Lựa chọn | Ý nghĩa |
+| --- | --- |
+| **In phiếu bếp** bật hoặc tắt | Bật thì phiếu tự ra máy in của từng khu. Tắt khi bếp chỉ dùng màn hình. |
+| **In hóa đơn, tạm tính** | **Hộp thoại của trình duyệt** (mặc định) hoặc **Máy in mạng**. Áp dụng cho cả phiếu thu chi, phiếu hoàn, phiếu bàn giao ca và báo cáo khổ cuộn. |
+
+### In hóa đơn bằng hộp thoại của trình duyệt
+
+Chuẩn bị một lần trên máy thu ngân:
+
+1. Cài driver của máy in hóa đơn, chọn khổ giấy 80mm hoặc 58mm trong phần tùy chọn in của Windows, đặt làm máy in mặc định.
+2. Trong PosCRM chọn đúng **Giấy 80mm** hoặc **Giấy 58mm**, bấm **In thử hóa đơn**.
+3. Ở hộp thoại in, chọn máy in hóa đơn, để tỷ lệ mặc định (100%). Các lần sau trình duyệt nhớ máy in đã chọn.
+
+Khi bán hàng:
+
+- Bấm **In tạm tính** hoặc thu đủ tiền thì hộp thoại in tự mở, bấm **In** (hoặc Enter). Bỏ chọn **In hóa đơn khi thu đủ** nếu khách không lấy hóa đơn.
+- Bấm **Hủy** trong hộp thoại vẫn tính là một lần in tạm tính. Hóa đơn in lại có chữ **IN LẠI**.
+- Phần mềm **không mở được két** ở cách in này, nên các nút mở két được ẩn. Dùng chìa khóa, hoặc bật mở két khi in trong driver nếu máy in có tùy chọn đó.
+- Ứng dụng phục vụ không in được tạm tính. Phục vụ gửi yêu cầu thanh toán, thu ngân in cho bàn đó.
+- Đơn được thu tự động từ báo có không tự mở hộp thoại in. Mở **Hóa đơn và ca** để in lại.
+- Sau khi đổi cách in, tải lại trang trên các máy thu ngân đang mở để nút mở két ẩn hoặc hiện đúng.
+
+### Máy in mạng
+
+Máy chủ phải cùng mạng với máy in. Khi phần mềm chạy trên VPS thì chưa dùng được cách này cho tới khi có Trạm in ([Giai đoạn 8](plans/GD8-vps-tram-in.md)); trong lúc đó tắt **In phiếu bếp** và dùng màn hình bếp.
+
 - Máy in nhiệt nối mạng (cổng 9100) nên đặt địa chỉ cố định giống máy chủ (mục 2).
-- Khai báo ở **Quản lý → Quán → Khu chế biến, máy in**, bấm **In thử** để kiểm tra dấu tiếng Việt và khổ giấy.
+- Khai báo máy in ở cùng trang, bấm **In thử** để kiểm tra dấu tiếng Việt và khổ giấy.
 - Máy in mất kết nối: phiếu nằm chờ trong hàng đợi và tự in lại khi máy in có mạng, không in trùng. Khu chế biến có máy in dự phòng thì từ lần thử thứ hai phiếu chuyển sang máy dự phòng.
 - Chưa có máy in thật: máy in có địa chỉ `file` sẽ in ra file ảnh trong thư mục `PRINT_DRY_RUN_DIR` để xem thử.
 
 ## 8. Mất internet
 
-Phần mềm chạy trong mạng wifi của quán nên mất internet vẫn bán, in, thu tiền mặt bình thường. Các việc cần internet (hóa đơn điện tử, kiểm tra chuyển khoản) nằm chờ trong hàng đợi và tự gửi khi có mạng lại.
+Khi máy chủ đặt tại quán, phần mềm chạy trong mạng wifi của quán nên mất internet vẫn bán, in, thu tiền mặt bình thường. Khi máy chủ ở VPS thì mất internet là không dùng được phần mềm: chuyển sang mạng 4G dự phòng hoặc ghi giấy theo mục 18. Các việc cần internet (hóa đơn điện tử, kiểm tra chuyển khoản) nằm chờ trong hàng đợi và tự gửi khi có mạng lại.
 
 ## 9. Hóa đơn điện tử
 
@@ -215,7 +250,7 @@ Chủ quán vào **Quản lý → Hệ thống → Cài đặt chung → Gọi m
 
 ### In phiếu bếp toàn quán
 
-Từ **Quán → Khu chế biến, máy in**, chủ quán cũng có thể chọn **Cài đặt in phiếu bếp** để mở thẳng hai công tắc. Nút **In thử** trên từng máy vẫn dùng được để kiểm tra giấy và kết nối.
+Có thể bật tắt nhanh ngay ở **Quán → Khu chế biến, máy in**, công tắc **In phiếu bếp**, hoặc chọn **Cài đặt in phiếu bếp** để mở thẳng hai công tắc này. Nút **In thử** trên từng máy vẫn dùng được để kiểm tra giấy và kết nối.
 
 - **Tắt** để ngừng in phiếu gọi món, nhắc bếp, hủy món và báo chuyển, ghép hoặc tách bàn ở mọi khu. POS và màn bếp sẽ ẩn nút in lại. Hóa đơn khách, tạm tính và phiếu bàn giao ca vẫn in theo cài đặt riêng.
 - Nếu để **Màn hình bếp** bật, bếp vẫn nhận món và cập nhật tiến độ. Mở lịch sử đơn bằng **Shift+F3** để xem phiếu nào ghi **Không in theo cài đặt**. Phiếu đã chuyển tới máy in trước khi tắt có thể vẫn ra giấy.
@@ -242,6 +277,9 @@ Tablet ngang, tivi hoặc máy tính đặt ở bếp mở địa chỉ máy ch�
 - Khi bấm **Gửi bếp**, món ẩn và món lẻ không gán khu chế biến vào nhóm **Lấy trực tiếp** trên đơn, ở trạng thái **Chờ mang ra**. Khi giao cho khách, bấm **Đã mang ra** ở dòng món hoặc trên chuông thông báo. Đơn mang về trả trước vẫn xác nhận được qua chuông. Món vẫn tính tiền. Phiếu chỉ in khi quán bật in phiếu bếp và khu có máy in.
 - Ẩn khi đơn đang mở cũng chuyển phần còn chờ sang lấy trực tiếp. Món chờ cân phải nhập cân trước. Lọc theo khu trên riêng một màn hình không làm thay đổi trạng thái món.
 - Khách trả lại hết nước chưa dùng thì chọn **Thao tác → Kiểm đồ · khách trả lại**. POS trừ tiền, hiện **Đã trả hết** và dừng nhắc giao.
+- Chỉ món thuộc nhóm **Lấy trực tiếp** trả lại được ngay. Món qua bếp phải bấm **Đã mang ra** trước, nhập lý do và có PIN quản lý. Món chưa mang ra thì dùng **Hủy món**. Nước đóng chai mà bị hỏi PIN nghĩa là món đó chưa nằm trong danh sách ẩn khỏi màn bếp ở trên. Phục vụ gặp món cần duyệt thì báo quầy thu ngân.
+- Món theo cân đã gửi bếp và đã cân: cân lại nặng hơn thì lưu ngay, cân lại nhẹ hơn thì nhập lý do và cần PIN quản lý. Gõ nhầm số cân quá lớn cũng sửa theo cách này, nên xem lại số trước khi bấm **Lưu cân**.
+- Mọi lần trả lại, cân lại nhẹ hơn có trong **Quản lý → Báo cáo → Hủy, giảm giá, hoàn tiền**, thẻ **Hủy món**.
 - Khi màn bếp mất Wi-Fi, màn hình báo "Mất kết nối máy chủ quán" và tự nối lại. Nếu đã bật in phiếu bếp, các máy in còn kết nối với máy chủ vẫn nhận phiếu.
 
 ## 12. Thông báo từ bếp trên thu ngân
@@ -313,7 +351,7 @@ Ba trang ở **Quản lý → Báo cáo**, cần quyền xem báo cáo cả quá
 - **Tỷ lệ theo nhân viên**: so một người với phần còn lại của quán. **Người thao tác** là người bấm hủy, bấm giảm giá; **Nhân viên phụ trách đơn** là người đứng tên đơn, dù ai bấm.
 - Danh sách quá dài hoặc quá ít thì đổi mức ở **Quản lý → Hệ thống → Cài đặt chung → Báo cáo**. Đổi xong, các kỳ cũ cũng tính lại.
 
-Mở két khi không thu tiền, ví dụ đổi tiền lẻ: trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.
+Mở két khi không thu tiền, ví dụ đổi tiền lẻ (chỉ có khi hóa đơn in ra máy in mạng, xem [mục 7](#7-máy-in); mở bằng chìa khóa thì phần mềm không ghi lại được): trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.
 
 ## 16. Khách hàng, ưu đãi và đặt bàn
 
@@ -420,7 +458,7 @@ Mỗi đơn một số liên tiếp theo ca, ví dụ **T-001**. Dùng cùng s�
 
 ### Đăng nhập và khóa màn hình
 
-Mở [Đăng nhập](/dang-nhap), nhập **tên đăng nhập** cùng **mật khẩu hoặc mã PIN**. Nếu có nhiều chi nhánh, chọn **Đăng nhập chi nhánh khác** để nhập mã chi nhánh. Quyền và màn hình làm việc phụ thuộc vai trò tại nơi đã chọn.
+Mở [Đăng nhập](/dang-nhap), nhập **tên đăng nhập** cùng **mật khẩu hoặc mã PIN**. Tài khoản thuộc chi nhánh nào thì vào chi nhánh đó, tên chi nhánh hiện ở thanh dưới của màn thu ngân và ở đầu màn bếp. Quyền và màn hình làm việc phụ thuộc vai trò tại nơi đã chọn.
 
 | Vai trò | Màn hình sau đăng nhập | Công việc |
 |---|---|---|
@@ -459,7 +497,7 @@ Chỉ Chủ quán được vào khu Quản lý. Quyền cũ trên dữ liệu c�
 
 Tài khoản có vai trò **Phục vụ** tại chi nhánh đang chọn chỉ đăng nhập qua ứng dụng Phục vụ trên điện thoại hoặc máy tính bảng. Màn khóa tại quầy ẩn tài khoản này. Nếu đã đăng nhập web trước đó, nhân viên phải đăng nhập lại trên app. Khi chuyển chi nhánh, nhân viên dùng quyền và màn hình đăng nhập của vai trò mới.
 
-Trên ứng dụng, mở **Máy chủ tại quán** để nhập địa chỉ mạng nội bộ và mã chi nhánh nếu cần. Xem [hướng dẫn Phục vụ](../apps/phuc-vu/README.md). Khi quán chưa triển khai ứng dụng, thu ngân dùng tài khoản của mình để nhận bàn và gọi món, sau đó chọn nhân viên phụ trách. Việc đổi kênh đăng nhập không tự bật chấm công QR.
+Ứng dụng chỉ hỏi tên đăng nhập và PIN. Tài khoản thuộc chi nhánh nào thì vào chi nhánh đó. Địa chỉ quán đã gắn sẵn trong bản cài. Chạy trên VPS thì điện thoại mới hiện mã 6 số và chờ quản lý [duyệt một lần](#213-duyệt-máy-mới). Xem [hướng dẫn Phục vụ](../apps/phuc-vu/README.md). Khi quán chưa triển khai ứng dụng, thu ngân dùng tài khoản của mình để nhận bàn và gọi món, sau đó chọn nhân viên phụ trách. Việc đổi kênh đăng nhập không tự bật chấm công QR.
 
 ### Xếp lịch, chấm công và xem lương
 
@@ -486,7 +524,7 @@ Trên ứng dụng, mở **Máy chủ tại quán** để nhập địa chỉ m�
 **Chuẩn bị trước khi dùng**
 
 - Sao lưu và kiểm tra bản sao, cập nhật bằng `pnpm db:deploy`, `pnpm db:generate`, `pnpm build` rồi khởi động lại ứng dụng. Migration `20261219100000_cham_cong_xac_thuc` thêm hai bảng thiết bị và ảnh đối chiếu, giữ nguyên công trước đây.
-- Dùng địa chỉ **HTTPS nội bộ** mà điện thoại truy cập được và tin cậy chứng chỉ. Mở quản lý qua địa chỉ đó hoặc đặt `POS_LAN_URL` theo địa chỉ gốc, kể cả cổng. Nếu dùng tên máy, thêm tên vào `POS_LAN_HOSTS` (bỏ giao thức và cổng). Giữ cùng địa chỉ mỗi lần quét. `localhost` trên điện thoại trỏ về chính điện thoại. HTTP qua IP mạng LAN không mở được camera và khóa thiết bị.
+- Chạy trên VPS thì dùng ngay tên miền của quán, bỏ qua hai gạch đầu dòng này. Máy chủ đặt tại quán thì dùng địa chỉ **HTTPS nội bộ** mà điện thoại truy cập được và tin cậy chứng chỉ. Mở quản lý qua địa chỉ đó hoặc đặt `POS_LAN_URL` theo địa chỉ gốc, kể cả cổng. Nếu dùng tên máy, thêm tên vào `POS_LAN_HOSTS` (bỏ giao thức và cổng). Giữ cùng địa chỉ mỗi lần quét. `localhost` trên điện thoại trỏ về chính điện thoại. HTTP qua IP mạng LAN không mở được camera và khóa thiết bị.
 - Tách mạng khách khỏi mạng nhân viên, giới hạn truy cập ở mạng quán và giữ đúng tên máy tại cổng HTTPS. POS kiểm tra địa chỉ máy chủ và dấu của cổng truy cập. POS không đọc tên Wi-Fi, không định vị và không nhận diện khuôn mặt.
 - Mỗi nhân viên cần hồ sơ đang làm việc gắn với **tài khoản PIN cá nhân** và đã được xếp ca. Dùng cùng trình duyệt thường trên điện thoại cá nhân. Người có toàn quyền quản lý hệ thống (mặc định là **Chủ quán**) phụ trách duyệt máy và đối chiếu ảnh tại quán.
 
@@ -505,13 +543,15 @@ Trên ứng dụng, mở **Máy chủ tại quán** để nhập địa chỉ m�
 
 ### Gọi món, đặt bàn và thông tin hóa đơn
 
-- Ở **Quản lý → Gọi món bằng QR**, chọn món cần ẩn và lưu trước khi in thử một mã bàn. Nếu dùng trong mạng quán, đặt `POS_LAN_URL` bằng địa chỉ gốc mà thiết bị truy cập được, gồm giao thức và cổng. Nếu dùng tên máy nội bộ, thêm tên vào `POS_LAN_HOSTS`, cách nhau bằng dấu phẩy, bỏ giao thức và cổng. Địa chỉ `localhost` trên điện thoại trỏ về chính điện thoại. Khi có `POS_GUEST_HOST`, mã ưu tiên tên miền HTTPS dành cho khách. Giới hạn khoảng cách cần HTTPS và sự cho phép định vị trên máy khách.
+- Ở **Quản lý → Gọi món bằng QR**, chọn món cần ẩn và lưu trước khi in thử một mã bàn. Chạy trên VPS thì mã tự dẫn tới tên miền của quán. Nếu dùng trong mạng quán, đặt `POS_LAN_URL` bằng địa chỉ gốc mà thiết bị truy cập được, gồm giao thức và cổng. Nếu dùng tên máy nội bộ, thêm tên vào `POS_LAN_HOSTS`, cách nhau bằng dấu phẩy, bỏ giao thức và cổng. Địa chỉ `localhost` trên điện thoại trỏ về chính điện thoại. Khi có `POS_GUEST_HOST`, mã ưu tiên tên miền HTTPS dành cho khách. Giới hạn khoảng cách cần HTTPS và sự cho phép định vị trên máy khách.
 - Mã từng bàn có chữ ký. Tắt gọi món hoặc đổi mã sẽ hết hạn lượt chờ. Sau khi đổi mã phải in lại. Giới hạn là 10 yêu cầu mỗi bàn trong một giờ, mỗi lượt chờ 15 phút. Khách có thể theo dõi lượt gọi trong 24 giờ. Trình duyệt giữ tối đa 10 lượt gần nhất trong phiên.
 - Tại thu ngân, mở yêu cầu QR, xác nhận tại bàn, giữ từng món hoặc ghi lý do bỏ để khách thấy. Trước khi duyệt, món nằm ở danh sách chờ, chưa cộng tiền và chưa gửi bếp. Yêu cầu cũ sẽ hết hiệu lực khi duyệt nếu bàn đã đổi lượt khách, kể cả khi khách gửi lúc bàn còn trống. Chế độ gửi thẳng cần bật riêng. Nếu có thay đổi giá, tồn kho hoặc bàn, kiểm tra lại lượt chờ tại quầy.
 - Khách có thể yêu cầu nhân viên, gọi thanh toán, hoặc chọn chuyển khoản cho **cả bàn** sau khi nhận món. Mã chuyển khoản trừ số đã thu và số cọc chưa dùng. Còn món nháp hoặc món chờ cân thì chờ nhân viên xử lý. Báo có được đối chiếu với số còn phải trả sau cọc.
 - Bật riêng chức năng nhập thông tin hóa đơn và đặt bàn. QR trên tạm tính cần địa chỉ quán đã cấu hình, dùng một lần trong 15 phút. In lại sẽ thay mã chưa dùng. Đối chiếu thông tin trước khi phát hành. Lượt đặt online chỉ vào lịch sau khi nhân viên chọn bàn và xác nhận.
 
 ### Báo cáo từ xa và cổng công khai
+
+**Quán chạy trên VPS không cần mục này**: chủ quán mở thẳng tên miền của quán ở bất cứ đâu. Phần dưới dành cho máy chủ đặt tại quán.
 
 Hiện chưa mở đường hầm ra Internet. Chỉ triển khai sau khi chốt dịch vụ và quyền truy cập ở C5.4. Các biến dưới đây đặt trên máy chủ. Không đưa giá trị bí mật vào mã nguồn, trình duyệt, URL hoặc nhật ký.
 
@@ -574,7 +614,7 @@ Chọn khổ tem theo milimét, lưu cấu hình trước khi in. Mở đơn r�
 
 ### 20.5 Nhận đơn trong mạng quán
 
-Trong **Đặt món nội bộ**, nhập giới thiệu, giờ bắt đầu và kết thúc, bật trang rồi bấm **Mở trang đặt món**. Dùng đường dẫn `/dat-mon?cn=MÃ_CHI_NHÁNH` trên máy chủ nội bộ. Hai mốc giờ giống nhau nghĩa là nhận cả ngày. **Tạm ngưng nhận đơn mới** khi bếp quá tải. Không mở cổng Internet.
+Trong **Đặt món online**, nhập giới thiệu, giờ bắt đầu và kết thúc, bật trang rồi bấm **Mở trang đặt món**. Dùng đường dẫn `/dat-mon?cn=MÃ_CHI_NHÁNH`. Chạy trên VPS thì khách mở được từ mọi nơi bằng tên miền của quán. Máy chủ đặt tại quán thì chỉ mở được trong mạng quán. Hai mốc giờ giống nhau nghĩa là nhận cả ngày. **Tạm ngưng nhận đơn mới** khi bếp quá tải.
 
 1. Khách đặt món, chọn cỡ, topping, giờ nhận và đến lấy hoặc giao hàng. Phí giao hàng do hai bên thỏa thuận riêng. Món chờ cân và các dịch vụ chỉ bán trực tiếp tại quầy.
 2. Thu ngân mở **Đơn online**, gọi số điện thoại trên yêu cầu và đọc mã sáu chữ số. Khách tự nhập trong 5 phút. Mã chỉ dùng một lần. Quán không tự động gửi SMS. Mỗi số điện thoại được tạo tối đa ba yêu cầu mỗi giờ.
@@ -599,6 +639,7 @@ Trợ lý tra cứu theo danh sách chỉ tiêu có sẵn. Nhật ký lưu loạ
 - Để chuyển người, vào chi nhánh nguồn, mở **Nhân viên** trong trang Chi nhánh, bấm **Chuyển**, chọn nơi nhận và vai trò nếu có tài khoản. Kết ca đang phụ trách, hoàn tất chấm công và đổi các lịch chưa làm trước. Phiên đăng nhập cũ bị thu hồi, lịch sử hóa đơn, công và lương vẫn ở cơ sở cũ. Kiểm tra mức lương, lịch làm và thiết bị chấm công tại nơi mới. Hồ sơ chưa có tài khoản cũng có thể chuyển.
 - Nếu có nhãn **Cần chọn một chi nhánh**, tài khoản cũ đang được phân công ở nhiều nơi. Tổng nhân sự chỉ tính người này một lần. Admin có quyền tại tất cả cơ sở liên quan chọn **Chuyển nhân viên** từ nơi cần bỏ sang nơi giữ lại. Sau khi mọi ca cũ đã được xử lý, hệ thống gỡ các phân công khác và nhân viên đăng nhập lại được.
 - Chỉ admin quản trị đủ các cơ sở của tài khoản dùng chung mới được sửa thông tin, đổi PIN, ngừng, kích hoạt hoặc mở khóa tài khoản đó.
+- Đổi PIN hoặc mật khẩu của ai thì mọi máy đang đăng nhập tài khoản đó phải đăng nhập lại. Nhân viên mất điện thoại chỉ cần đổi PIN. Chủ quán tự đổi mật khẩu của mình thì máy đang dùng vẫn giữ đăng nhập.
 - Nếu bật chấm công bằng QR, nhân viên quay về chi nhánh cũ phải đăng ký và được duyệt lại thiết bị. Thiết bị bị thu hồi thủ công vẫn bị chặn.
 - **Phân phối thực đơn** cập nhật bản sao tại nơi nhận. Gặp mã món địa phương trùng, hệ thống dừng để kiểm tra. Xem số quy tắc bị bỏ qua nếu khu, kênh, nhóm khách hoặc mã ưu đãi chưa tương thích. Gắn máy in cho khu bếp và kiểm tra giá trước khi bán.
 - **Liên kết khách** chỉ thực hiện sau khi xác minh đúng người. Tên và số điện thoại được cập nhật chung. Hai quầy cùng đổi điểm hoặc dùng thẻ thì hệ thống xử lý lần lượt trên ví chung. Số dư từng thẻ bao gồm các lần nạp và chi ở mọi nơi đã liên kết. Lịch sử giao dịch, công nợ và nhóm khách hiển thị riêng theo chi nhánh.
@@ -606,3 +647,114 @@ Trợ lý tra cứu theo danh sách chỉ tiêu có sẵn. Nhật ký lưu loạ
 - Bảng tổng hợp đọc trực tiếp cơ sở dữ liệu chung, kể cả khi tắt đồng bộ. Phần **Đồng bộ nội bộ** bên dưới dùng để kiểm tra các bản ghi đã nhận ở trung tâm cho ngày bắt đầu của khoảng đã chọn.
 - Nếu dùng bảng nhận riêng, bật **Đồng bộ nội bộ** ở từng chi nhánh. Chọn kỳ gửi bù tối đa 366 ngày. Sau đó máy chủ rà hai ngày bán gần nhất mỗi phút. Nếu tạm giữ gói, bỏ chọn khi muốn nhận tiếp. Mỗi lượt nhận xử lý tối đa 200 gói và bỏ trùng theo chi nhánh, loại dữ liệu và mã bản ghi. Xem số gói còn chờ trước khi đối chiếu doanh thu sau hoàn với tổng các quán.
 - Bản thử dùng một cơ sở dữ liệu chung và bảng nhận riêng. Chưa hỗ trợ hai máy chủ bán độc lập khi mất đường truyền giữa hai quán. Chưa kiểm tra triển khai qua Internet.
+
+## 21. Chạy trên VPS
+
+Mỗi quán một VPS và một tên miền, các chi nhánh dùng chung. Bộ cài này **chưa được chạy trên VPS thật**. Cài thử và chạy đủ một ngày bán (M8A.1) trước khi chuyển hẳn.
+
+### 21.1 Chuẩn bị
+
+- VPS riêng cho PosCRM, hệ điều hành **Ubuntu 26.04**, nên có 2 nhân và 4 GB RAM trở lên. Không cài chung với website khác.
+- Tên miền của quán, ví dụ `tenquan.vn`, có bản ghi **A** trỏ về địa chỉ VPS. Bật xác thực hai bước cho tài khoản mua VPS và tài khoản mua tên miền.
+- Nơi giữ bản sao lưu ngoài VPS, ví dụ Google Drive của quán. Không dùng cùng tài khoản với VPS.
+- Mạng 4G dự phòng ở từng chi nhánh. Mất internet là không gọi món và thu tiền trên phần mềm được, khi đó làm theo [mục 18](#18-dự-phòng-khi-gặp-sự-cố-trong-giờ-bán).
+
+### 21.2 Cài mới
+
+Chép mã nguồn lên VPS, vào thư mục đó rồi chạy, thay `tenquan.vn` bằng tên miền thật:
+
+```bash
+sudo bash scripts/vps/poscrm-vps.sh cai-dat tenquan.vn
+```
+
+Bộ cài lo MySQL, chứng chỉ HTTPS tự gia hạn, tường lửa (chỉ mở SSH, 80, 443), múi giờ và dịch vụ tự chạy. Trong lúc cài có hai việc phải làm:
+
+1. **Đặt mật khẩu chủ quán**, ít nhất 12 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt. Các tài khoản nhân viên mẫu bị tắt ngay lúc này.
+2. **Cất mã sao lưu và mã phần mềm** hiện ở cuối ra nơi khác VPS. Mất mã sao lưu là không ai mở được bản sao lưu ngoài.
+
+Đang cài mà đứt giữa chừng thì chạy lại đúng lệnh trên. Kiểm tra tình trạng bất cứ lúc nào:
+
+```bash
+sudo poscrm trang-thai
+```
+
+### 21.3 Duyệt máy mới
+
+Tên miền mở được từ mọi nơi, nên máy lạ biết PIN cũng không vào được khi chưa duyệt.
+
+1. Trên máy mới, nhập tên đăng nhập và PIN. Máy hiện **mã 6 số** và chờ.
+2. Quản lý chi nhánh mở **Điều hành ca → Duyệt máy** trên màn thu ngân, hoặc chủ quán mở **Hệ thống → Hàng đợi, sao lưu → Kết nối, thiết bị**.
+3. Đối chiếu mã với màn hình của người đang cầm máy. Trùng thì bấm **Duyệt**, không trùng thì bấm **Từ chối**.
+4. Máy mới tự báo đã duyệt, nhập lại PIN là vào. Từ lần sau không phải duyệt nữa, kể cả khi nhân viên khác dùng máy đó.
+
+Máy đầu tiên của quán do chủ quán đăng nhập bằng mật khẩu mạnh, không cần ai duyệt. Mất điện thoại hoặc nhân viên nghỉ việc thì bấm **Thu hồi**, máy đó bị đăng xuất ngay.
+
+### 21.4 Sao lưu ra ngoài VPS
+
+```bash
+sudo poscrm sao-luu-ngoai
+```
+
+Lệnh hỏi nơi giữ bản sao rồi gửi thử một bản. Sau đó mỗi lần sao lưu, phần mềm mã hóa bản sao ngay trên VPS rồi mới gửi đi. Đầu trang quản lý báo đỏ khi chưa khai báo nơi giữ hoặc gửi bị lỗi, báo vàng khi quá 30 giờ chưa có bản ngoài mới.
+
+Xem các bản đang giữ ở ngoài, chạy trong thư mục phần mềm:
+
+```bash
+pnpm restore -- --ngoai
+```
+
+### 21.5 Chuyển dữ liệu từ máy đang dùng
+
+Làm ngoài giờ bán, khi mọi ca đã kết.
+
+1. Trên máy cũ, dừng phần mềm, sao lưu rồi ghi lại **Mã đối chiếu**:
+
+```bash
+pnpm backup
+```
+
+```bash
+pnpm doi-chieu
+```
+
+2. Chép tệp `.sql.gz` vừa tạo lên VPS rồi nạp vào, thay `<tệp>` bằng đường dẫn thật:
+
+```bash
+sudo poscrm khoi-phuc <tệp>
+```
+
+3. So **Mã đối chiếu** hiện ra với máy cũ. Giống nhau là đủ số đơn, số tiền. Khác nhau thì dừng lại, máy cũ vẫn còn nguyên dữ liệu.
+4. Tài khoản đi theo dữ liệu cũ. Mật khẩu chủ quán ở máy cũ còn ngắn thì đặt lại:
+
+```bash
+sudo poscrm chu-quan
+```
+
+5. Tắt hẳn phần mềm ở máy cũ, tránh bán trên hai nơi.
+
+Mã QR dán bàn phải in lại vì địa chỉ đã đổi sang tên miền. Muốn xem tiếp ảnh chấm công cũ thì chép giá trị `APP_SECRET` trong `.env` của máy cũ sang `/opt/poscrm/.env` rồi chạy `sudo systemctl restart poscrm`.
+
+### 21.6 Lên bản mới, quay lại bản cũ
+
+Chép mã nguồn bản mới lên VPS vào một thư mục riêng, vào thư mục đó rồi chạy:
+
+```bash
+sudo bash scripts/vps/poscrm-vps.sh cap-nhat
+```
+
+Lệnh đóng gói xong bản mới rồi mới dừng bản đang chạy, và luôn sao lưu trước. Bản mới không chạy được thì tự quay về bản cũ. Dùng một lúc mới thấy lỗi thì quay lại bằng tay, dữ liệu bán hàng giữ nguyên:
+
+```bash
+sudo poscrm quay-lai
+```
+
+### 21.7 VPS hỏng
+
+1. Mua VPS mới, trỏ tên miền sang địa chỉ mới, cài như [mục 21.2](#212-cài-mới).
+2. Mở `/opt/poscrm/.env`, thay `BACKUP_KEY` và `APP_SECRET` bằng hai mã đã cất.
+3. Chạy `sudo poscrm sao-luu-ngoai` để nối lại nơi giữ bản sao. Lệnh liệt kê các bản đang có, nhấn **Enter** để dừng ở đó.
+4. Nạp bản mới nhất trước lúc hỏng:
+
+```bash
+sudo poscrm khoi-phuc ngoai:<tên bản>
+```

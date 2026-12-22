@@ -5,7 +5,8 @@ import { findSession, createSession, SESSION_COOKIE } from "@/modules/auth/sessi
 import { GET as loginList } from "@/app/api/auth/users/route";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
-import { ensureSeed, loginAs, request, noParams, resetUser, userId } from "./helpers";
+import { ensureSeed, loginAs, request, noParams, params, resetUser, userId } from "./helpers";
+import { PUT as updateUserApi } from "@/app/api/admin/users/[id]/route";
 import { GET as me } from "@/app/api/auth/me/route";
 import { authorize } from "@/server/auth";
 import { P } from "@/modules/auth/permissions";
@@ -43,6 +44,27 @@ describe("T0.4 đăng nhập bằng PIN", () => {
     const logs = await prisma.auditLog.findMany({ where: { entityId: id, action: "auth.locked" } });
     expect(logs.length).toBe(1);
     await resetUser("tuan");
+  });
+
+  it("gửi dồn 60 mã sai cùng lúc: chỉ 5 mã được kiểm tra rồi khóa, mã đúng nằm trong loạt cũng không vào được", async () => {
+    await resetUser("long");
+    const id = await userId("long");
+    const before = await prisma.auditLog.count({
+      where: { entityId: id, action: { in: ["auth.login_failed", "auth.locked"] } },
+    });
+    const pins = [...Array.from({ length: 60 }, (_, i) => String(9000 + i)), "4444"];
+    const tries = await Promise.allSettled(pins.map((secret) => login({ userId: id, secret })));
+    const codes = tries.map((t) => (t.status === "rejected" ? t.reason.code : "OK"));
+    expect(codes.filter((c) => c === "UNAUTHORIZED")).toHaveLength(4);
+    expect(codes.filter((c) => c === "LOCKED")).toHaveLength(57);
+    const u = await prisma.user.findUniqueOrThrow({ where: { id } });
+    expect(u.lockedUntil!.getTime()).toBeGreaterThan(Date.now());
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: id, action: { in: ["auth.login_failed", "auth.locked"] } },
+      }),
+    ).toBe(before + 5);
+    await resetUser("long");
   });
 
   it("Phục vụ đăng nhập trên app, không có phiên web và không dùng lại được cookie cũ", async () => {
@@ -169,5 +191,81 @@ describe("T0.6 duyệt bằng PIN quản lý", () => {
   it("người không có quyền thì bị chặn hẳn, không hỏi PIN", async () => {
     const kitchen = (await findSession(await loginAs("long", "4444")))!;
     await expect(authorize(kitchen, P.PAYMENT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("thời hạn phiên và đổi mã đăng nhập", () => {
+  const hour = 3600_000;
+  /** Giả lập phiên đăng nhập từ `createdAgo` trước, lần dùng gần nhất `seenAgo` trước. */
+  const age = (id: string, createdAgo: number, seenAgo: number, life: number) =>
+    prisma.session.update({
+      where: { id },
+      data: {
+        createdAt: new Date(Date.now() - createdAgo),
+        lastSeenAt: new Date(Date.now() - seenAgo),
+        expiresAt: new Date(Date.now() - seenAgo + life),
+      },
+    });
+  const left = async (id: string) =>
+    (await prisma.session.findUniqueOrThrow({ where: { id } })).expiresAt.getTime() - Date.now();
+
+  it("gia hạn nhiều lần không làm phiên dài thêm; phiên đã phình to thì về đúng cài đặt", async () => {
+    const { branch } = await ensureSeed();
+    const { token, session } = await createSession({
+      userId: await userId("mai"),
+      branchId: branch.id,
+      hours: 24,
+    });
+    for (let day = 1; day <= 3; day++) {
+      await age(session.id, day * 20 * hour, 20 * hour, 24 * hour);
+      expect(await findSession(token)).not.toBeNull();
+      expect(Math.abs((await left(session.id)) - 24 * hour)).toBeLessThan(60_000);
+    }
+    await age(session.id, 60 * 24 * hour, hour, 90 * 24 * hour);
+    expect(await findSession(token)).not.toBeNull();
+    expect(Math.abs((await left(session.id)) - 24 * hour)).toBeLessThan(60_000);
+    await age(session.id, 60 * 24 * hour, 25 * hour, 24 * hour);
+    expect(await findSession(token)).toBeNull();
+  });
+
+  it("chủ quán đổi PIN thì máy cũ của nhân viên bị đẩy ra; tự đổi mật khẩu thì giữ máy đang dùng", async () => {
+    await resetUser("mai");
+    const { branch } = await ensureSeed();
+    const save = async (username: string, token: string, secret?: string) => {
+      const u = await prisma.user.findUniqueOrThrow({
+        where: { username },
+        include: { branchRoles: { where: { branchId: branch.id } } },
+      });
+      const res = await updateUserApi(
+        request(`/api/admin/users/${u.id}`, {
+          token,
+          method: "PUT",
+          body: {
+            displayName: u.displayName,
+            username,
+            roleId: u.branchRoles[0].roleId,
+            loginMethod: u.loginMethod,
+            secret,
+          },
+        }),
+        params({ id: u.id }),
+      );
+      expect(res.status).toBe(200);
+    };
+    const owner = await loginAs("minh", "chuquan123");
+    const ownerElsewhere = await loginAs("minh", "chuquan123");
+    const phone = await loginAs("mai", "1111");
+    try {
+      await save("mai", owner); // chỉ sửa thông tin, không đổi mã
+      expect(await findSession(phone)).not.toBeNull();
+      await save("mai", owner, "7391");
+      expect(await findSession(phone)).toBeNull();
+      expect(await findSession(await loginAs("mai", "7391"))).not.toBeNull();
+      await save("minh", owner, "chuquan123");
+      expect(await findSession(owner)).not.toBeNull();
+      expect(await findSession(ownerElsewhere)).toBeNull();
+    } finally {
+      await save("mai", owner, "1111");
+    }
   });
 });

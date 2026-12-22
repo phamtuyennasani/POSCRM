@@ -40,6 +40,7 @@ Trước khi bắt đầu, Claude rà lại file này với API đã có ở GĐ
 
 - [ ] 7.1.1 Dựng dự án Flutter trong thư mục `apps/phuc-vu`; chạy được trên Android và iPhone
 - [x] 7.1.2 Nhập địa chỉ máy chủ tại quán lần đầu (hoặc quét mã QR trên trang Quản lý); kiểm tra kết nối
+  - Từ 22/12/2026 bỏ hẳn bước này: ứng dụng chỉ hỏi tên và PIN, địa chỉ quán gắn sẵn trong bản cài (KE-HOACH quyết định 117, đã làm ở [8D.1 đến 8D.4](GD8-vps-tram-in.md#8d-ứng-dụng-phục-vụ-khi-máy-chủ-ở-vps)).
 - [x] 7.1.3 Đăng nhập bằng tên và PIN; lưu mã phiên an toàn trên máy; đổi người dùng nhanh
 - [x] 7.1.4 Nhận sự kiện tức thời từ máy chủ (SSE), tự nối lại khi rớt mạng
 - [x] 7.1.5 Hai bố cục: một cột cho điện thoại, hai cột cho tablet (KE-HOACH quyết định 17)

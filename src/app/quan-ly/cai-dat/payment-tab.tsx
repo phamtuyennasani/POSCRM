@@ -181,8 +181,22 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
           <Switch
             checked={s["payment.openDrawerOnCash"]}
             onChange={(v) => set("payment.openDrawerOnCash", v)}
+            disabled={s["receipt.printVia"] === "browser"}
             text="Tự mở két khi thu tiền mặt"
           />
+          {s["receipt.printVia"] === "browser" ? (
+            <p className="text-xs text-subtle">
+              Hóa đơn đang in bằng hộp thoại của trình duyệt nên phần mềm không tự mở được két. Đổi
+              cách in ở{" "}
+              <Link
+                href="/quan-ly/khu-che-bien"
+                className="font-semibold text-brand-700 hover:underline"
+              >
+                Khu chế biến, máy in
+              </Link>
+              .
+            </p>
+          ) : null}
           <p className="text-xs text-subtle">
             Thu ngân vẫn bỏ chọn được từng lần trên màn thanh toán. Mã QR chuyển khoản trên tạm tính
             bật tắt ở{" "}

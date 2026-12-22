@@ -7,7 +7,7 @@ import { addDays } from "@/modules/reports/shared";
 import { checkCredentials } from "@/modules/auth/login";
 import { publicApi } from "@/server/api";
 import { metaFromRequest } from "@/server/auth";
-import { isLocal, limit } from "@/modules/access/zone";
+import { atShop, limit, limitKey } from "@/modules/access/zone";
 import { updateStaff } from "@/modules/staff/service";
 import { idempotencyKeyFrom } from "@/modules/system/idempotency";
 import { beginScan, checkScan } from "@/modules/staff/clock-token";
@@ -68,10 +68,11 @@ async function readClock(req: Request) {
 
 export const POST = publicApi(async ({ req }) => {
   requireQrAttendance();
-  if (!isLocal(req)) throw forbidden("Chỉ chấm công tại mạng nội bộ của quán");
+  // Có mặt tại quán được chứng minh bằng mã QR đổi mỗi 30 giây ở quầy, không dựa vào mạng của quán.
+  if (!atShop(req)) throw forbidden("Chỉ chấm công trên địa chỉ của quán");
   const { ip } = metaFromRequest(req);
   const key = idempotencyKeyFrom(req);
-  if (!key || !limit("clock:" + ip, 60)) throw badRequest("Vui lòng thử lại sau");
+  if (!key || !limit("clock:" + limitKey(ip), 60)) throw badRequest("Vui lòng thử lại sau");
   const d = await readClock(req);
   if (d.op === "scan") return beginScan(d.code, d.publicKey);
   const scan = checkScan(d);

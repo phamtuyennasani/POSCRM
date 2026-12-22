@@ -13,7 +13,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { printed } from "@/lib/client/print-slip";
 import { useApi } from "@/lib/client/use-api";
+import type { PrintOutcome } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
 import {
   formatDateTime,
@@ -47,7 +49,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
     if (approver) p.set("approver", approver);
     return p;
   }, [range, query, approver]);
-  const { data, error } = useApi<RefundList>(`/api/refunds?${params}`, [
+  const { data, error, setData } = useApi<RefundList>(`/api/refunds?${params}`, [
     "refund.changed",
     "einvoice.changed",
   ]);
@@ -58,6 +60,18 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
     const t = setTimeout(() => setQuery(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
+  async function loadMore() {
+    if (!data) return;
+    const p = new URLSearchParams(params);
+    p.set("offset", String(data.rows.length));
+    try {
+      const r = await apiFetch<RefundList>(`/api/refunds?${p}`);
+      // Vừa đổi bộ lọc hoặc danh sách vừa tải lại thì bỏ phần này
+      setData((d) => (d === data ? { ...d, rows: [...d.rows, ...r.rows] } : d));
+    } catch (e) {
+      toast.error("Không tải thêm được", errorMessage(e));
+    }
+  }
   // Chưa chọn kỳ thì máy chủ lấy tháng này; kỳ đang xem lấy theo kết quả trả về
   const shown = range ?? (data ? { from: data.from, to: data.to } : null);
 
@@ -278,6 +292,20 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                 </tr>
               ))}
             </Grid>
+            <div className="flex items-center justify-between border-t border-line-soft px-5 py-3 text-[13px] text-subtle">
+              <span>
+                Hiển thị {data.rows.length} / {data.stats.count}
+              </span>
+              {data.rows.length < data.stats.count ? (
+                <button
+                  type="button"
+                  onClick={() => void loadMore()}
+                  className="font-bold text-brand-700"
+                >
+                  Xem thêm
+                </button>
+              ) : null}
+            </div>
           </div>
         )}
       </Card>
@@ -308,10 +336,10 @@ function RefundDetail({
   async function reprint() {
     setBusy(true);
     try {
-      const res = await apiFetch<{ printer: string }>(`/api/refunds/${r.id}/print`, {
+      const res = await apiFetch<PrintOutcome>(`/api/refunds/${r.id}/print`, {
         method: "POST",
       });
-      toast.success(`Đã gửi lệnh in lại ${r.code}`, res.printer);
+      printed(res, `Đã gửi lệnh in lại ${r.code}`);
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     } finally {

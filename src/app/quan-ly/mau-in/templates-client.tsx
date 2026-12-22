@@ -11,6 +11,8 @@ import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
 import { Pills, Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { openSlip } from "@/lib/client/print-slip";
+import type { BrowserSlip } from "@/modules/printing/document";
 import {
   FONT_SCALE_LABELS,
   TEMPLATE_INFO,
@@ -29,6 +31,9 @@ interface PrinterRow {
   purposes: string[];
 }
 
+/** Lựa chọn "in bằng trình duyệt" trong ô chọn máy in thử. */
+const BROWSER = "browser";
+
 const KIND_PURPOSE: Record<TemplateKind, string> = {
   RECEIPT: "receipt",
   PROVISIONAL: "receipt",
@@ -40,11 +45,13 @@ const KIND_PURPOSE: Record<TemplateKind, string> = {
 export function TemplatesClient({
   templates,
   printers,
+  browserPrint,
   taxMethod,
   hasLogo,
 }: {
   templates: { kind: TemplateKind; options: Options; updatedAt: string | null }[];
   printers: PrinterRow[];
+  browserPrint: boolean;
   taxMethod: "DIRECT" | "DEDUCTION";
   hasLogo: boolean;
 }) {
@@ -82,7 +89,14 @@ export function TemplatesClient({
       (a, b) => Number(b.purposes.includes(purpose)) - Number(a.purposes.includes(purpose)),
     );
   }, [printers, kind]);
-  const chosenPrinter = printerChoices.find((p) => p.id === printerId) ?? printerChoices[0];
+  // Phiếu của quầy đang in từ trình duyệt thì in thử cũng bằng trình duyệt, trừ khi chọn máy khác
+  const viaBrowser =
+    printerId === BROWSER ||
+    !printerChoices.length ||
+    (!printerId && browserPrint && KIND_PURPOSE[kind] === "receipt");
+  const chosenPrinter = viaBrowser
+    ? null
+    : (printerChoices.find((p) => p.id === printerId) ?? printerChoices[0]);
 
   // Xem trước: dựng lại ảnh sau khi ngừng gõ 350ms
   useEffect(() => {
@@ -141,12 +155,15 @@ export function TemplatesClient({
   }
 
   async function testPrint() {
-    if (!chosenPrinter) return;
     try {
-      const r = await apiFetch<{ printer: string; file: boolean }>(
-        `/api/admin/print-templates/${kind}/test`,
-        { body: { printerId: chosenPrinter.id, options: draft } },
-      );
+      const r = await apiFetch<{
+        printer: string | null;
+        file: boolean;
+        slip: BrowserSlip | null;
+      }>(`/api/admin/print-templates/${kind}/test`, {
+        body: { printerId: chosenPrinter?.id ?? null, options: draft, paperWidth: Number(paper) },
+      });
+      if (openSlip(r)) return;
       toast.success(
         `Đã gửi lệnh in thử tới ${r.printer}`,
         r.file
@@ -301,11 +318,10 @@ export function TemplatesClient({
             <div className="mt-4 flex flex-wrap items-end gap-2 px-5">
               <Field label="In thử ra máy" className="min-w-[180px] flex-1">
                 <Select
-                  value={chosenPrinter?.id ?? ""}
+                  value={chosenPrinter?.id ?? BROWSER}
                   onChange={(e) => setPrinterId(e.target.value)}
-                  disabled={printerChoices.length === 0}
                 >
-                  {printerChoices.length === 0 ? <option value="">Chưa có máy in</option> : null}
+                  <option value={BROWSER}>Hộp thoại của trình duyệt · {paper}mm</option>
                   {printerChoices.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} · {p.paperWidth}mm
@@ -313,7 +329,7 @@ export function TemplatesClient({
                   ))}
                 </Select>
               </Field>
-              <Button onClick={testPrint} disabled={!chosenPrinter}>
+              <Button onClick={testPrint}>
                 <PrinterIcon size={16} /> In thử
               </Button>
             </div>

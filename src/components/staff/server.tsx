@@ -7,9 +7,11 @@ import { day } from "@/modules/staff/pay";
 import { roster } from "@/modules/staff/service";
 import type { Query } from "@/components/inventory/server";
 import { RosterView } from "./roster";
-import { zone } from "@/modules/access/zone";
+import { shopOrigin, zone } from "@/modules/access/zone";
 
 function clockOrigin() {
+  const domain = shopOrigin();
+  if (domain) return domain;
   const addr = process.env.POS_LAN_URL;
   if (!addr || !URL.canParse(addr)) return "";
   const url = new URL(addr);

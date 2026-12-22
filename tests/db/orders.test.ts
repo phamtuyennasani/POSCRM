@@ -14,6 +14,7 @@ import {
   paymentBlockers,
   removeDraftItem,
   returnItem,
+  serveItem,
   sendToKitchen,
   setWeight,
   updateItem,
@@ -21,7 +22,10 @@ import {
 import { getOrder, getFloor } from "@/modules/orders/queries";
 import { saveDefaultItems } from "@/modules/orders/config";
 import { updateSettings } from "@/modules/settings/settings";
-import { ensureSeed, loginAs } from "./helpers";
+import { lossReport } from "@/modules/reports/losses";
+import { POST as returnRoute } from "@/app/api/orders/[id]/items/[itemId]/return/route";
+import { POST as weightRoute } from "@/app/api/orders/[id]/items/[itemId]/weight/route";
+import { ensureSeed, loginAs, params, request, resetUser, userId } from "./helpers";
 
 let actor: ReturnType<typeof actorOf>;
 const ids: Record<string, string> = {};
@@ -132,7 +136,7 @@ beforeAll(async () => {
   });
   ids.comboGroup = full.comboGroups[0].id;
   const area = await saveArea(actor, null, { name: "ĐH khu thử", active: true });
-  await bulkCreateTables(actor, { areaId: area.id, prefix: "ĐH", start: 1, count: 13, seats: 4 });
+  await bulkCreateTables(actor, { areaId: area.id, prefix: "ĐH", start: 1, count: 14, seats: 4 });
   tables = (
     await prisma.diningTable.findMany({ where: { areaId: area.id }, orderBy: { sortOrder: "asc" } })
   ).map((t) => t.id);
@@ -339,7 +343,9 @@ describe("1A.4 lõi đơn hàng", () => {
 
   it("T1A.9 kiểm đồ: trả lại 2 trong 5 thì tiền tính trên 3, nhật ký ghi 2", async () => {
     const o = await newOrder(9);
+    await prisma.product.update({ where: { id: ids.beer }, data: { kitchenHidden: true } });
     const r = await addItems(actor, o.id, null, [{ productId: ids.beer, quantity: 5 }]);
+    await expect(returnItem(actor, o.id, null, r.itemIds[0], 1)).rejects.toThrow(/chưa gửi bếp/);
     await sendToKitchen(actor, o.id, null);
     await returnItem(actor, o.id, null, r.itemIds[0], 2, "Khách không mở");
     expect((await getOrder(actor.branchId, o.id)).totals.itemsTotal).toBe(75000);
@@ -350,6 +356,126 @@ describe("1A.4 lõi đơn hàng", () => {
     await expect(returnItem(actor, o.id, null, r.itemIds[0], 4)).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
+    await prisma.product.update({ where: { id: ids.beer }, data: { kitchenHidden: false } });
+  });
+
+  it("kiểm đồ món qua bếp: chưa mang ra thì phải hủy món, đã ra thì cần lý do và PIN quản lý", async () => {
+    for (const u of ["mai", "hoa", "tuan"]) await resetUser(u);
+    const o = await newOrder(13);
+    const { itemIds } = await addItems(actor, o.id, null, [{ productId: ids.beef, quantity: 2 }]);
+    await sendToKitchen(actor, o.id, null);
+    const cashier = await loginAs("mai", "1111");
+    const waiter = await loginAs("tuan", "3333", "app");
+    const back = async (token: string, reason: string | null, pin?: string) => {
+      const res = await returnRoute(
+        request(`/api/orders/${o.id}/items/${itemIds[0]}/return`, {
+          token,
+          body: { quantity: 1, reason, restock: false },
+          headers: pin
+            ? { "x-approval": JSON.stringify({ userId: await userId("hoa"), pin }) }
+            : undefined,
+        }),
+        params({ id: o.id, itemId: itemIds[0] }),
+      );
+      return { status: res.status, error: (await res.json()).error };
+    };
+    expect(await back(cashier, "Khách chê", "2222")).toMatchObject({
+      status: 422,
+      error: { message: expect.stringContaining("Hủy món") },
+    });
+    await serveItem(actor, o.id, null, itemIds[0], 1);
+    for (const token of [cashier, waiter])
+      expect(await back(token, "Khách chê")).toMatchObject({
+        status: 403,
+        error: { code: "APPROVAL_REQUIRED" },
+      });
+    expect((await back(cashier, "Khách chê", "9999")).status).toBe(401);
+    expect((await back(cashier, null, "2222")).status).toBe(400);
+    expect((await getOrder(actor.branchId, o.id)).totals.itemsTotal).toBe(330000);
+
+    expect((await back(cashier, "Khách chê", "2222")).status).toBe(200);
+    expect((await getOrder(actor.branchId, o.id)).totals.itemsTotal).toBe(165000);
+    const log = await prisma.auditLog.findFirstOrThrow({
+      where: { action: "order.item_return", entityId: o.id },
+    });
+    expect(log).toMatchObject({ reason: "Khách chê", approvedByName: "Hòa", sensitive: true });
+    expect(
+      (await lossReport(actor.branchId, {})).returns.lines.find((l) => l.orderId === o.id),
+    ).toMatchObject({
+      what: "1 ĐH bò lúc lắc · hao hụt",
+      amount: 165000,
+      by: "Mai",
+      approvedBy: "Hòa",
+    });
+    // Phần thứ hai chưa mang ra nên không trả lại được nữa
+    expect((await back(cashier, "Khách chê", "2222")).status).toBe(422);
+    await resetUser("hoa");
+  });
+
+  it("món đã gửi bếp, đã cân: cân lại nhẹ hơn cần lý do và PIN quản lý; nặng hơn hoặc còn nháp thì tự do", async () => {
+    for (const u of ["mai", "hoa", "long"]) await resetUser(u);
+    const o = await openOrder(actor, { type: "TAKEAWAY" });
+    const { itemIds } = await addItems(actor, o.id, null, [{ productId: ids.fish, quantity: 2 }]);
+    const cashier = await loginAs("mai", "1111");
+    const cook = await loginAs("long", "4444");
+    const weigh = async (token: string, weight: string, reason?: string, pin?: string) => {
+      const res = await weightRoute(
+        request(`/api/orders/${o.id}/items/${itemIds[0]}/weight`, {
+          token,
+          body: { weight, reason },
+          headers: pin
+            ? { "x-approval": JSON.stringify({ userId: await userId("hoa"), pin }) }
+            : undefined,
+        }),
+        params({ id: o.id, itemId: itemIds[0] }),
+      );
+      return { status: res.status, error: (await res.json()).error };
+    };
+    const line = async () => (await getOrder(actor.branchId, o.id)).items[0];
+    // Còn nháp: cân đi cân lại tự do
+    expect((await weigh(cashier, "1.6")).status).toBe(200);
+    expect((await weigh(cashier, "1.4")).status).toBe(200);
+    await sendToKitchen(actor, o.id, null);
+    expect((await weigh(cashier, "1.4")).status).toBe(200);
+    expect((await weigh(cook, "1.5")).status).toBe(200);
+    for (const token of [cashier, cook])
+      expect(await weigh(token, "1.2", "Cân nhầm")).toMatchObject({
+        status: 403,
+        error: { code: "APPROVAL_REQUIRED", message: expect.stringContaining("1,5 kg") },
+      });
+    expect((await weigh(cashier, "1.2", "Cân nhầm", "9999")).status).toBe(401);
+    expect((await weigh(cashier, "1.2", undefined, "2222")).status).toBe(400);
+    expect(await line()).toMatchObject({ quantity: 1.5, amount: 675000 });
+
+    await serveItem(actor, o.id, null, itemIds[0]);
+    expect((await weigh(cashier, "1.2", "Cân nhầm", "2222")).status).toBe(200);
+    expect(await line()).toMatchObject({ quantity: 1.2, amount: 540000, status: "SERVED" });
+    const log = await prisma.auditLog.findFirstOrThrow({
+      where: { action: "order.weigh", entityId: o.id, sensitive: true },
+    });
+    expect(log).toMatchObject({
+      reason: "Cân nhầm",
+      approvedByName: "Hòa",
+      before: { so_luong: 1.5 },
+      after: { so_luong: 1.2, tien_giam: 135000 },
+    });
+    expect(
+      (await lossReport(actor.branchId, {})).returns.lines.filter((l) => l.orderId === o.id),
+    ).toMatchObject([
+      {
+        what: "ĐH cá hấp · cân lại 1,5 → 1,2",
+        amount: 135000,
+        reason: "Cân nhầm",
+        by: "Mai",
+        approvedBy: "Hòa",
+      },
+    ]);
+    // Chủ quán có sẵn quyền thì không cần PIN nhưng vẫn phải ghi lý do
+    const owner = await loginAs("minh", "chuquan123");
+    expect((await weigh(owner, "1.1")).status).toBe(400);
+    expect((await weigh(owner, "1.1", "Bớt phần đầu")).status).toBe(200);
+    await cancelOrder(actor, o.id, null, "Thử cân", null);
+    await resetUser("hoa");
   });
 
   it("T1A.10 hai lệnh sửa cùng phiên bản thì lệnh sau bị từ chối", async () => {
@@ -361,6 +487,17 @@ describe("1A.4 lõi đơn hàng", () => {
       code: "VERSION_CONFLICT",
     });
     expect((await getOrder(actor.branchId, o.id)).items[0].quantity).toBe(2);
+  });
+
+  it("24 máy gọi món vào 24 đơn cùng một lúc thì đều được, máy chủ không đứng lại", async () => {
+    const opened = [];
+    for (let i = 0; i < 24; i++) opened.push(await openOrder(actor, { type: "TAKEAWAY" }));
+    const started = Date.now();
+    await Promise.all(
+      opened.map((o) => addItems(actor, o.id, null, [{ productId: ids.beef, quantity: 1 }])),
+    );
+    expect(Date.now() - started).toBeLessThan(8_000);
+    for (const o of opened) await cancelOrder(actor, o.id, null, "Thử tải", null);
   });
 
   it("T1A.11 gửi lại cùng lệnh thêm món (cùng mã chống trùng) không tạo dòng thứ hai", async () => {

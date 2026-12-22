@@ -20,5 +20,5 @@ export const POST = api({}, async ({ req, user, meta }) => {
     await readJson(req, schema),
     approvalFromHeaders(req),
   );
-  return setSessionCookie(NextResponse.json({ ok: true }), result);
+  return setSessionCookie(req, NextResponse.json({ ok: true }), result);
 });

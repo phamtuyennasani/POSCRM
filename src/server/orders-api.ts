@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppError, forbidden } from "@/lib/errors";
 import { P } from "@/modules/auth/permissions";
 import { discountNeedsApproval } from "@/modules/orders/discounts";
+import type { Approved } from "@/modules/orders/orders";
 import { getSettings } from "@/modules/settings/settings";
 import { approvalFromHeaders } from "./api";
 import type { SessionUser } from "@/modules/auth/session";
@@ -32,6 +33,22 @@ export async function authorizeDiscount(
   if (!discountNeedsApproval(kind, input, settings)) return null;
   const r = await authorize(args.user, P.VOID_DISCOUNT, approvalFromHeaders(args.req), args.meta);
   return r.approvedBy;
+}
+
+/**
+ * Việc có khi mới cần quyền hủy món (kiểm đồ món qua bếp, cân lại nhẹ hơn): xem người làm tự có quyền hoặc
+ * có gửi kèm PIN quản lý không. Có cần hay không thì lệnh nghiệp vụ quyết, sau khi đọc dòng món.
+ */
+export async function voidApproval(args: {
+  req: Request;
+  user: SessionUser;
+  meta: RequestMeta;
+}): Promise<Approved> {
+  if (args.user.grants[P.VOID_DISCOUNT] === "ALL") return { allowed: true, by: null };
+  const pin = approvalFromHeaders(args.req);
+  if (!pin) return { allowed: false, by: null };
+  const by = await verifyApprover(args.user.branchId, P.VOID_DISCOUNT, pin, args.meta);
+  return { allowed: true, by };
 }
 
 /**

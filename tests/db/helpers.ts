@@ -7,7 +7,17 @@ import { ensurePaymentMethods } from "@/modules/payments/methods";
 let seeded: Awaited<ReturnType<typeof seedBase>> | null = null;
 
 export async function ensureSeed() {
-  if (!seeded) seeded = await seedBase(prisma as never);
+  if (!seeded) {
+    seeded = await seedBase(prisma as never);
+    // Mặc định quán in hóa đơn bằng trình duyệt. Các bài soi lệnh gửi máy in thì cần in ra máy in mạng;
+    // bài in-trinh-duyet tự đổi lại.
+    const at = { branchId: seeded.branch.id, key: "receipt.printVia" };
+    await prisma.setting.upsert({
+      where: { branchId_key: at },
+      create: { ...at, value: "printer" },
+      update: { value: "printer" },
+    });
+  }
   return seeded;
 }
 

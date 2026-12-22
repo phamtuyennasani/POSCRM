@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Keyboard } from "lucide-react";
+import { Keyboard, Store } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled } from "@/components/auth/approval";
 import { lockScreen } from "@/components/auth/idle-lock";
@@ -29,14 +29,10 @@ import { newKey } from "@/lib/client/key";
 import { P } from "@/modules/auth/permissions";
 import { awayOrderName } from "@/modules/orders/label";
 import { useKitchenPrint, useKitchenScreen } from "@/components/kitchen/use-kitchen-screen";
+import { openSlip } from "@/lib/client/print-slip";
+import type { PrintOutcome } from "@/modules/printing/document";
 import { usePosPrefs, useRecentOrders } from "./prefs";
-import {
-  DEFAULT_SHORTCUTS,
-  actionFor,
-  shortcutFromEvent,
-  shortcutLabel,
-  type Shortcuts,
-} from "./shortcuts";
+import { DEFAULT_SHORTCUTS, actionFor, shortcutFromEvent, type Shortcuts } from "./shortcuts";
 import { PaymentCallBanner } from "./payment-requests";
 import { TopBar } from "./top-bar";
 import { FloorView } from "./floor-view";
@@ -79,6 +75,7 @@ interface PosCtx {
   shortcuts: Shortcuts;
   kitchenScreen: boolean;
   kitchenPrint: boolean;
+  browserPrint: boolean;
   canChangeCustomer: boolean;
   canPrint: boolean;
   me: Me;
@@ -170,7 +167,12 @@ export function PosApp(props: {
   const [setup] = useState(props.setup);
   const kitchenScreen = useKitchenScreen(setup.settings.kitchenScreenEnabled);
   const kitchenPrint = useKitchenPrint(setup.settings.kitchenPrintEnabled);
-  const [printers, setPrinters] = useState(props.setup.printers);
+  const [allPrinters, setPrinters] = useState(props.setup.printers);
+  const browserPrint = setup.payment.printVia === "browser";
+  // Chỉ báo lỗi máy in đang được dùng: tắt phiếu bếp hoặc in từ trình duyệt thì máy đó không liên quan.
+  const printers = allPrinters.filter(
+    (p) => (p.receipt && !browserPrint) || (p.kitchen && kitchenPrint),
+  );
   const [shift, setShift] = useState<ShiftState>(props.shift);
   const shiftRef = useRef(props.shift);
   const [order, setOrder] = useState<OrderView | null>(null);
@@ -184,7 +186,8 @@ export function PosApp(props: {
   const [prefs] = usePosPrefs();
   const orderRef = useRef<OrderView | null>(null);
   const blockersRef = useRef<string[]>([]);
-  const pendingId = useRef<string | null>(null); // đơn đang tải
+  // Đơn người dùng chọn sau cùng, kể cả khi chưa tải xong. Phản hồi của đơn khác về trễ thì bỏ.
+  const wantedId = useRef<string | null>(null);
   const inFlight = useRef(0); // số thao tác sửa đơn đang chạy trên máy này
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const menuSearchRef = useRef<HTMLInputElement | null>(null);
@@ -206,15 +209,15 @@ export function PosApp(props: {
 
   const loadOrder = useCallback(
     async (id: string, quiet = false) => {
-      pendingId.current = id;
       try {
         const r = await apiFetch<{
           order: OrderView;
           paymentBlockers: string[];
           priceInfo: OrderPriceInfo | null;
         }>(`/api/orders/${id}`);
-        if (orderRef.current && orderRef.current.id !== id) return; // đã chuyển sang đơn khác
+        if (wantedId.current !== id) return; // đã chuyển sang đơn khác
         if (r.order.status !== "OPEN") {
+          wantedId.current = null;
           applyOrder(null);
           if (!quiet) {
             toast.info(
@@ -229,10 +232,10 @@ export function PosApp(props: {
         }
         applyOrder(r.order, r.paymentBlockers, r.priceInfo);
       } catch (e) {
+        if (wantedId.current !== id) return;
         if (e instanceof ApiError && e.status === 404) applyOrder(null);
         else toast.error("Không tải được đơn", errorMessage(e));
-      } finally {
-        if (pendingId.current === id) pendingId.current = null;
+        if (!orderRef.current) wantedId.current = null;
       }
     },
     [applyOrder],
@@ -410,6 +413,7 @@ export function PosApp(props: {
     (id: string | null, toMenu?: boolean) => {
       setSelectedLineId(null);
       setConflict(null);
+      wantedId.current = id;
       if (!id) {
         applyOrder(null);
         setMode("floor");
@@ -561,7 +565,7 @@ export function PosApp(props: {
 
   const tapProduct = useCallback(
     (p: CatalogProduct) => {
-      if (!orderRef.current && pendingId.current) {
+      if (!orderRef.current && wantedId.current) {
         toast.info("Đang tải đơn", "Chờ một chút rồi chọn món lại.");
         return;
       }
@@ -693,12 +697,15 @@ export function PosApp(props: {
   /** In tạm tính (1B.3.2): tự gửi bếp món chưa gửi, bàn chuyển sang "đã in tạm tính". */
   const printProvisional = useCallback(async () => {
     const r = await mutate((cur) =>
-      apiFetch<{ count: number; printer: string }>(`/api/orders/${cur.id}/provisional`, {
+      apiFetch<{ count: number } & PrintOutcome>(`/api/orders/${cur.id}/provisional`, {
         body: { version: cur.version },
         idempotencyKey: newKey("prov"),
       }),
     );
-    if (r) toast.success(`Đã in tạm tính lần ${r.count}`, `Gửi tới ${r.printer}`);
+    if (r) {
+      if (openSlip(r)) toast.success(`Tạm tính lần ${r.count}`, "Bấm In trong hộp thoại vừa mở.");
+      else toast.success(`Đã in tạm tính lần ${r.count}`, `Gửi tới ${r.printer}`);
+    }
     return !!r;
   }, [mutate]);
 
@@ -833,6 +840,7 @@ export function PosApp(props: {
     shortcuts,
     kitchenScreen,
     kitchenPrint,
+    browserPrint,
     canChangeCustomer,
     canPrint,
     me: props.me,
@@ -895,32 +903,24 @@ export function PosApp(props: {
             >
               {mode === "floor" ? <FloorView /> : <MenuView />}
             </section>
-            <footer className="flex min-h-11 shrink-0 items-center gap-2 border-t border-line bg-white px-3 xl:px-5">
+            <footer className="group flex min-h-11 shrink-0 items-center gap-3 border-t border-line bg-white px-3 xl:px-5">
+              {/* Tên chi nhánh luôn hiện, chỉ thu hẹp lại khi có thông báo nằm cạnh */}
               <div
-                data-toast-slot=""
-                aria-live="polite"
-                className="peer min-w-0 flex-1 empty:hidden"
-              />
-              <div className="thin-scroll hidden min-w-0 flex-1 items-center gap-4 overflow-x-auto text-xs text-subtle peer-empty:flex xl:gap-6">
-                {(["menu", "tables", "kitchen", "payment"] as const).map(
-                  (action) =>
-                    shortcuts[action] && (
-                      <span className="inline-flex shrink-0 items-center gap-1.5" key={action}>
-                        <kbd className="num rounded border border-line bg-soft px-1.5 py-0.5 font-medium text-ink-2">
-                          {shortcuts[action]}
-                        </kbd>
-                        {shortcutLabel(action, kitchenScreen)}
-                      </span>
-                    ),
-                )}
+                data-testid="ten-chi-nhanh"
+                title={`Đang bán tại ${props.me.branchName}`}
+                className="flex min-w-0 items-center gap-2 text-sm font-semibold text-brand-800 group-has-[[data-toast-slot]:not(:empty)]:max-w-[35%]"
+              >
+                <Store size={17} aria-hidden className="shrink-0" />
+                <span className="truncate">{props.me.branchName}</span>
               </div>
+              <div data-toast-slot="" aria-live="polite" className="min-w-0 flex-1 empty:hidden" />
               <button
                 type="button"
                 onClick={() => setDialog({ kind: "help" })}
                 aria-label="Cấu hình phím tắt"
                 aria-keyshortcuts={shortcuts.help || "?"}
                 title="Xem và đổi phím tắt"
-                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-ctl px-2 text-[13px] font-semibold text-brand-700 hover:bg-brand-50"
+                className="ml-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-ctl px-2 text-[13px] font-semibold text-brand-700 hover:bg-brand-50"
               >
                 <Keyboard size={17} /> Phím tắt
                 {shortcuts.help && (

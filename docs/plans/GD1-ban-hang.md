@@ -230,7 +230,9 @@ Quy tắc viết thành hàm thuần trong `src/modules/orders`, kiểm thử kh
 - [x] 1B.7.1 Sao lưu tự động mỗi đêm và mỗi lần kết ca ra ổ cứng ngoài (lưu trên máy chủ trước, kiểm tra trọn vẹn rồi chép ra ổ ngoài); giữ nhiều bản; báo khi sao lưu lỗi (15/12/2026)
 - [x] 1B.7.2 Hướng dẫn khôi phục từng bước, trang in điền sẵn đường dẫn của quán; lệnh khôi phục tự kiểm tra file, tự sao lưu dữ liệu đang có (15/12/2026)
 - [x] 1B.7.3 Cài máy chủ tại quán: tự khởi động cùng máy, tự chạy lại khi lỗi (tập lệnh cho macOS, Windows, Linux), địa chỉ cố định (báo khi địa chỉ đổi) (15/12/2026)
+  - 22/12/2026: bỏ phần báo khi địa chỉ đổi (KE-HOACH quyết định 120).
 - [x] 1B.7.4 Cài biểu tượng mở nhanh trên các thiết bị của quán: tên, biểu tượng riêng; mã QR địa chỉ máy chủ và cách thêm biểu tượng (15/12/2026)
+  - 22/12/2026: bỏ mã QR và cách thêm biểu tượng trên trang quản lý, giữ tên và biểu tượng riêng (KE-HOACH quyết định 120).
 
 ## Kiểm thử chặng 1B
 

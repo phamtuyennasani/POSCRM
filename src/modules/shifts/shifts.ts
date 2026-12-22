@@ -11,16 +11,12 @@ import { Prisma } from "@/generated/prisma/client";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { getSettings } from "@/modules/settings/settings";
 import { publish } from "@/modules/realtime/bus";
-import { enqueue, kickWorker } from "@/modules/queue/queue";
+import { enqueue } from "@/modules/queue/queue";
 import { nextSequence, formatDocCode } from "@/modules/sequences/sequences";
-import { queuePrint } from "@/modules/printing/print-service";
+import type { BrowserSlip } from "@/modules/printing/document";
 import { cashVoucherDoc, shiftDoc, type ShiftData } from "@/modules/printing/docs";
 import { getTemplateOptions, storeInfo } from "@/modules/printing/template-service";
-import {
-  NO_RECEIPT_PRINTER,
-  openCashDrawer,
-  receiptPrinter,
-} from "@/modules/printing/receipt-printer";
+import { counterOutput, openCashDrawer, printAtCounter } from "@/modules/printing/receipt-printer";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { awayOrderName, ORDER_NAME_SELECT } from "@/modules/orders/label";
 import { lockOpenShift, requireShift } from "./lock";
@@ -513,20 +509,20 @@ export async function createCashTransaction(
   });
   // Lưu là in phiếu và mở két (tiền vào, ra két); lỗi máy in không làm mất phiếu
   let printError: string | null = null;
+  let slip: BrowserSlip | null = null;
   try {
     if (input.print ?? true)
-      await printVoucher(actor.branchId, result.id, `print:cash:${result.id}`);
+      slip = (await printVoucher(actor.branchId, result.id, `print:cash:${result.id}`)).slip;
     else await openCashDrawer(actor.branchId, `drawer:cash:${result.id}`);
   } catch (e) {
     printError = e instanceof Error ? e.message : String(e);
   }
   changed(actor.branchId, result.shiftId);
-  return { ...result, printError };
+  return { ...result, printError, slip };
 }
 
 async function printVoucher(branchId: string, id: string, dedupeKey: string, reprint = false) {
-  const printer = await receiptPrinter(branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const out = await counterOutput(branchId);
   const t = await prisma.cashTransaction.findUniqueOrThrow({ where: { id } });
   const shift = await prisma.shift.findUniqueOrThrow({ where: { id: t.shiftId } });
   const who = await names(prisma, [t.createdBy]);
@@ -545,16 +541,14 @@ async function printVoucher(branchId: string, id: string, dedupeKey: string, rep
     },
     await storeInfo(branchId),
   );
-  await queuePrint({ branchId, printerId: printer.id, doc, openDrawer: !reprint, dedupeKey });
-  kickWorker();
+  return printAtCounter(out, { branchId, doc, openDrawer: !reprint, dedupeKey });
 }
 
 /** In lại phiếu thu, phiếu chi (không mở két). */
 export async function reprintVoucher(actor: AuditActor, id: string) {
   const t = await prisma.cashTransaction.findFirst({ where: { id, branchId: actor.branchId } });
   if (!t) throw notFound("Không tìm thấy phiếu");
-  await printVoucher(actor.branchId, id, `print:cash:${id}:${newId()}`, true);
-  return { ok: true };
+  return printVoucher(actor.branchId, id, `print:cash:${id}:${newId()}`, true);
 }
 
 /** Hủy phiếu lập nhầm khi ca chưa kết: cần quyền hoàn tiền (thu ngân: PIN quản lý). */
@@ -712,9 +706,10 @@ export async function closeShift(
     return { id: row.id };
   });
   let printError: string | null = null;
+  let slip: BrowserSlip | null = null;
   if (input.print ?? true) {
     try {
-      await printShift(actor.branchId, result.id, false);
+      slip = (await printShift(actor.branchId, result.id, false)).slip;
     } catch (e) {
       printError = e instanceof Error ? e.message : String(e);
     }
@@ -724,7 +719,7 @@ export async function closeShift(
     prisma,
     await prisma.shift.findUniqueOrThrow({ where: { id: result.id } }),
   );
-  return { shift: view, printError };
+  return { shift: view, printError, slip };
 }
 
 /** Khoảng chờ từ lúc kết ca đến lúc sao lưu. */
@@ -737,7 +732,7 @@ export async function openDrawerManually(
   approvedBy: { id: string; name: string } | null,
 ) {
   const { reason } = drawerSchema.parse(raw);
-  await openCashDrawer(actor.branchId, `drawer:manual:${newId()}`);
+  await openCashDrawer(actor.branchId, `drawer:manual:${newId()}`, { manual: true });
   await writeAudit(prisma, actor, {
     action: "cash.drawer_open",
     entityType: "drawer",
@@ -752,7 +747,7 @@ export async function openDrawerManually(
 export async function openDrawerForCount(actor: AuditActor, shiftId: string) {
   const row = await prisma.shift.findFirst({ where: { id: shiftId, branchId: actor.branchId } });
   if (!row || row.status !== "OPEN") throw ruleViolation("Ca này đã kết");
-  await openCashDrawer(actor.branchId, `drawer:count:${shiftId}:${newId()}`);
+  await openCashDrawer(actor.branchId, `drawer:count:${shiftId}:${newId()}`, { manual: true });
   await writeAudit(prisma, actor, {
     action: "cash.drawer_open",
     entityType: "shift",
@@ -804,8 +799,7 @@ function shiftData(v: ShiftView, reprint: boolean): ShiftData {
 }
 
 async function printShift(branchId: string, shiftId: string, reprint: boolean) {
-  const printer = await receiptPrinter(branchId);
-  if (!printer) throw notFound(NO_RECEIPT_PRINTER);
+  const out = await counterOutput(branchId);
   const row = await prisma.shift.update({
     where: { id: shiftId },
     data: { printCount: { increment: 1 } },
@@ -816,14 +810,11 @@ async function printShift(branchId: string, shiftId: string, reprint: boolean) {
     await getTemplateOptions(branchId, "SHIFT"),
     await storeInfo(branchId),
   );
-  await queuePrint({
+  return printAtCounter(out, {
     branchId,
-    printerId: printer.id,
     doc,
     dedupeKey: `print:shift:${shiftId}:${row.printCount}`,
   });
-  kickWorker();
-  return { printer: printer.name };
 }
 
 /** In lại phiếu bàn giao ca (1B.4.5), ghi nhật ký. Ca đang mở thì in số liệu tới lúc này. */

@@ -115,6 +115,91 @@ export async function cancelledItems(branchId: string, start: Date, end: Date) {
   });
 }
 
+/** Món khách trả lại khi kiểm đồ. Người duyệt chỉ có trong nhật ký, ghi cùng giao dịch với lần trả. */
+async function returnedItems(branchId: string, start: Date, end: Date) {
+  const window = { gte: start, lt: end };
+  const rows = await prisma.itemReturn.findMany({
+    where: { createdAt: window, order: { branchId } },
+    select: {
+      itemId: true,
+      orderId: true,
+      quantity: true,
+      reason: true,
+      restock: true,
+      createdBy: true,
+      createdAt: true,
+      order: { select: { ...PLACE_SELECT, firstProvisionalAt: true } },
+    },
+  });
+  if (!rows.length) return [];
+  const [items, logs] = await Promise.all([
+    prisma.orderItem.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.itemId))] } },
+      select: { id: true, name: true, unitPrice: true, modifierTotal: true },
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        branchId,
+        action: "order.item_return",
+        approvedByName: { not: null },
+        createdAt: window,
+      },
+      select: { userId: true, entityLabel: true, approvedByName: true, createdAt: true },
+    }),
+  ]);
+  const itemOf = new Map(items.map((i) => [i.id, i]));
+  return rows.map((r) => {
+    const item = itemOf.get(r.itemId);
+    const log = logs.find(
+      (l) =>
+        l.userId === r.createdBy &&
+        l.entityLabel?.endsWith(` · ${item?.name}`) &&
+        Math.abs(l.createdAt.getTime() - r.createdAt.getTime()) < 2_000,
+    );
+    return {
+      ...r,
+      name: item?.name ?? "Món",
+      amount: item ? lineAmount(item.unitPrice + item.modifierTotal, toMilli(r.quantity)) : 0,
+      approvedBy: log?.approvedByName ?? null,
+      afterBill: !!r.order.firstProvisionalAt && r.order.firstProvisionalAt < r.createdAt,
+    };
+  });
+}
+
+/** Món đã gửi bếp được cân lại nhẹ hơn. Chỉ có trong nhật ký, số tiền giảm ghi sẵn lúc cân. */
+async function reweighedItems(branchId: string, start: Date, end: Date) {
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      branchId,
+      action: "order.weigh",
+      sensitive: true,
+      createdAt: { gte: start, lt: end },
+    },
+  });
+  if (!logs.length) return [];
+  const orders = await prisma.order.findMany({
+    where: { branchId, id: { in: [...new Set(logs.map((l) => l.entityId!))] } },
+    select: { ...PLACE_SELECT, id: true, firstProvisionalAt: true },
+  });
+  const orderOf = new Map(orders.map((o) => [o.id, o]));
+  return logs.flatMap((l) => {
+    const order = orderOf.get(l.entityId!);
+    if (!order) return [];
+    const before = l.before as { so_luong: number };
+    const after = l.after as { so_luong: number; tien_giam: number };
+    return [
+      {
+        ...l,
+        order,
+        name: l.entityLabel!.replace(`Đơn ${order.code} · `, ""),
+        from: toMilli(before.so_luong),
+        to: toMilli(after.so_luong),
+        amount: after.tien_giam,
+      },
+    ];
+  });
+}
+
 export async function lossReport(branchId: string, raw: unknown): Promise<LossReport> {
   const p = await resolvePeriod(branchId, raw);
   const window = { gte: p.start, lt: p.end };
@@ -124,72 +209,83 @@ export async function lossReport(branchId: string, raw: unknown): Promise<LossRe
     status: { notIn: ["CANCELLED" as const, "PENDING_CONFIRM" as const] },
     order: paid,
   };
-  const [cancelled, cancelledOrders, revenue, itemDiscounts, orderDiscounts, priced, refunds] =
-    await Promise.all([
-      cancelledItems(branchId, p.start, p.end),
-      prisma.order.findMany({
-        where: { branchId, status: "CANCELLED", cancelledAt: window },
-        select: { ...PLACE_SELECT, id: true, cancelReason: true, cancelledBy: true },
-        orderBy: { cancelledAt: "desc" },
-      }),
-      prisma.order.aggregate({ where: paid, _sum: { total: true } }),
-      prisma.orderItem.findMany({
-        where: { ...counted, discount: { gt: 0 } },
-        select: {
-          orderId: true,
-          name: true,
-          quantity: true,
-          returnedQty: true,
-          discount: true,
-          discountRate: true,
-          discountReason: true,
-          discountBy: true,
-          discountApprovedBy: true,
-          order: { select: PLACE_SELECT },
-        },
-      }),
-      prisma.orderDiscount.findMany({
-        where: { order: { ...paid, orderDiscount: { gt: 0 } } },
-        select: {
-          orderId: true,
-          type: true,
-          value: true,
-          reason: true,
-          createdBy: true,
-          approvedBy: true,
-          order: { select: { ...PLACE_SELECT, orderDiscount: true } },
-        },
-      }),
-      prisma.orderItem.findMany({
-        where: { ...counted, originalPrice: { not: null } },
-        select: {
-          orderId: true,
-          name: true,
-          quantity: true,
-          returnedQty: true,
-          unitPrice: true,
-          originalPrice: true,
-          priceReason: true,
-          order: { select: PLACE_SELECT },
-        },
-      }),
-      prisma.refund.findMany({
-        where: { branchId, businessDay: { gte: p.from, lte: p.to } },
-        select: {
-          orderId: true,
-          code: true,
-          kind: true,
-          methodName: true,
-          amount: true,
-          full: true,
-          reason: true,
-          createdBy: true,
-          approvedBy: true,
-          createdAt: true,
-          order: { select: PLACE_SELECT },
-        },
-      }),
-    ]);
+  const [
+    cancelled,
+    returned,
+    reweighed,
+    cancelledOrders,
+    revenue,
+    itemDiscounts,
+    orderDiscounts,
+    priced,
+    refunds,
+  ] = await Promise.all([
+    cancelledItems(branchId, p.start, p.end),
+    returnedItems(branchId, p.start, p.end),
+    reweighedItems(branchId, p.start, p.end),
+    prisma.order.findMany({
+      where: { branchId, status: "CANCELLED", cancelledAt: window },
+      select: { ...PLACE_SELECT, id: true, cancelReason: true, cancelledBy: true },
+      orderBy: { cancelledAt: "desc" },
+    }),
+    prisma.order.aggregate({ where: paid, _sum: { total: true } }),
+    prisma.orderItem.findMany({
+      where: { ...counted, discount: { gt: 0 } },
+      select: {
+        orderId: true,
+        name: true,
+        quantity: true,
+        returnedQty: true,
+        discount: true,
+        discountRate: true,
+        discountReason: true,
+        discountBy: true,
+        discountApprovedBy: true,
+        order: { select: PLACE_SELECT },
+      },
+    }),
+    prisma.orderDiscount.findMany({
+      where: { order: { ...paid, orderDiscount: { gt: 0 } } },
+      select: {
+        orderId: true,
+        type: true,
+        value: true,
+        reason: true,
+        createdBy: true,
+        approvedBy: true,
+        order: { select: { ...PLACE_SELECT, orderDiscount: true } },
+      },
+    }),
+    prisma.orderItem.findMany({
+      where: { ...counted, originalPrice: { not: null } },
+      select: {
+        orderId: true,
+        name: true,
+        quantity: true,
+        returnedQty: true,
+        unitPrice: true,
+        originalPrice: true,
+        priceReason: true,
+        order: { select: PLACE_SELECT },
+      },
+    }),
+    prisma.refund.findMany({
+      where: { branchId, businessDay: { gte: p.from, lte: p.to } },
+      select: {
+        orderId: true,
+        code: true,
+        kind: true,
+        methodName: true,
+        amount: true,
+        full: true,
+        reason: true,
+        createdBy: true,
+        approvedBy: true,
+        createdAt: true,
+        order: { select: PLACE_SELECT },
+      },
+    }),
+  ]);
 
   // Người sửa giá chỉ có trong nhật ký: lấy lần sửa gần nhất của món đó trong đơn
   const edits = priced.length
@@ -214,6 +310,7 @@ export async function lossReport(branchId: string, raw: unknown): Promise<LossRe
 
   const who = await userNames([
     ...cancelled.flatMap((c) => [c.cancelledBy, c.cancelApprovedBy]),
+    ...returned.map((r) => r.createdBy),
     ...cancelledOrders.map((o) => o.cancelledBy),
     ...itemDiscounts.flatMap((d) => [d.discountBy, d.discountApprovedBy]),
     ...orderDiscounts.flatMap((d) => [d.createdBy, d.approvedBy]),
@@ -236,6 +333,37 @@ export async function lossReport(branchId: string, raw: unknown): Promise<LossRe
     approvedBy: name(c.cancelApprovedBy),
     flag: c.afterBill ? "sau tạm tính" : c.wholeOrder ? "hủy cả đơn" : null,
     closed: c.order.status === "COMPLETED" || c.order.status === "CANCELLED",
+  }));
+  const returnLines: Entry[] = returned.map((r) => ({
+    at: r.createdAt.toISOString(),
+    orderId: r.orderId,
+    order: r.order.code,
+    label: placeLabel(r.order),
+    what: `${formatQty(toMilli(r.quantity))} ${r.name} · ${r.restock ? "nhập lại kho" : "hao hụt"}`,
+    amount: r.amount,
+    reason: reasonOf(r.reason),
+    by: name(r.createdBy),
+    userId: r.createdBy,
+    approvedBy: r.approvedBy,
+    flag: r.afterBill ? "sau tạm tính" : null,
+    closed: r.order.status === "COMPLETED" || r.order.status === "CANCELLED",
+  }));
+  const reweighLines: Entry[] = reweighed.map((r) => ({
+    at: r.createdAt.toISOString(),
+    orderId: r.order.id,
+    order: r.order.code,
+    label: placeLabel(r.order),
+    what: `${r.name} · cân lại ${formatQty(r.from)} → ${formatQty(r.to)}`,
+    amount: r.amount,
+    reason: reasonOf(r.reason),
+    by: r.userName,
+    userId: r.userId,
+    approvedBy: r.approvedByName,
+    flag:
+      r.order.firstProvisionalAt && r.order.firstProvisionalAt < r.createdAt
+        ? "sau tạm tính"
+        : null,
+    closed: r.order.status === "COMPLETED" || r.order.status === "CANCELLED",
   }));
   const discountLines: Entry[] = [
     ...itemDiscounts.map((d) => ({
@@ -330,6 +458,7 @@ export async function lossReport(branchId: string, raw: unknown): Promise<LossRe
       flag: null,
       closed: true,
     })),
+    returns: part([...returnLines, ...reweighLines]),
     discounts: {
       ...part(discountLines),
       items: total(itemDiscounts.map((d) => ({ amount: d.discount }))),

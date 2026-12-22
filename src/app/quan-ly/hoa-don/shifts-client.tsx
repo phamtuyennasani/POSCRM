@@ -12,6 +12,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
+import { printed } from "@/lib/client/print-slip";
+import type { PrintOutcome } from "@/modules/printing/document";
 import {
   formatDateTime,
   formatMoney,
@@ -232,8 +234,8 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
   async function reprint() {
     setBusy(true);
     try {
-      const r = await apiFetch<{ printer: string }>(`/api/shifts/${id}/print`, { method: "POST" });
-      toast.success("Đã gửi lệnh in lại phiếu bàn giao ca", r.printer);
+      const r = await apiFetch<PrintOutcome>(`/api/shifts/${id}/print`, { method: "POST" });
+      printed(r, "Đã gửi lệnh in lại phiếu bàn giao ca");
     } catch (e) {
       toast.error("Chưa in được", errorMessage(e));
     } finally {

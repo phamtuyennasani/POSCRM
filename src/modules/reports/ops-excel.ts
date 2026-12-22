@@ -201,6 +201,7 @@ export async function lossWorkbook(r: LossReport) {
   groupSheet(wb, "Tổng hủy món", r.cancels);
   lineSheet(wb, "Từng lần hủy món", r.cancels.lines, "Người hủy");
   lineSheet(wb, "Đơn hủy", r.cancelledOrders, "Người hủy");
+  lineSheet(wb, "Trả lại, cân lại", r.returns.lines, "Người ghi");
   groupSheet(wb, "Tổng giảm giá", r.discounts);
   lineSheet(wb, "Từng lần giảm giá", r.discounts.lines, "Người giảm");
   lineSheet(wb, "Sửa giá món", r.prices.lines, "Người sửa");

@@ -30,7 +30,8 @@ export async function ownShiftIds(branchId: string, userId: string) {
   return rows.map((r) => r.id);
 }
 
-const MAX_ROWS = 5000;
+/** Số đơn đọc chi tiết mỗi lượt khi xuất Excel, để một câu lệnh không quá dài. */
+const DETAIL_BATCH = 1000;
 
 export async function listInvoices(
   branchId: string,
@@ -83,8 +84,63 @@ export async function listInvoices(
   ).filter((w) => !f.status || w.status === f.status);
   const where: Prisma.OrderWhereInput = { branchId, OR: byStatus, AND: and };
 
-  const orders = await prisma.order.findMany({
-    where,
+  // Đếm, cộng tiền và xếp thứ tự trên mọi hóa đơn của kỳ; chi tiết chỉ đọc cho các dòng sẽ hiện.
+  const [all, einvoicePending] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      select: {
+        id: true,
+        status: true,
+        total: true,
+        completedAt: true,
+        cancelledAt: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.order.count({
+      where: { AND: [where, { status: "COMPLETED", einvoice: { status: "PENDING" } }] },
+    }),
+  ]);
+  const closed = all
+    .map((o) => ({
+      ...o,
+      at:
+        (o.status === "COMPLETED"
+          ? o.completedAt
+          : o.status === "CANCELLED"
+            ? o.cancelledAt
+            : null) ?? o.updatedAt,
+    }))
+    .sort((x, y) => y.at.getTime() - x.at.getTime() || y.id.localeCompare(x.id));
+  const shown = opts.all ? closed : closed.slice(f.offset, f.offset + f.limit);
+  const rows: InvoiceRow[] = [];
+  for (let i = 0; i < shown.length; i += DETAIL_BATCH)
+    rows.push(...(await invoiceRows(branchId, shown.slice(i, i + DETAIL_BATCH))));
+
+  const done = closed.filter((o) => o.status === "COMPLETED");
+  return {
+    from,
+    to,
+    today: day,
+    rows,
+    total: closed.length,
+    summary: {
+      receipts: done.length,
+      revenue: done.reduce((sum, o) => sum + o.total, 0),
+      cancelled: closed.filter((o) => o.status === "CANCELLED").length,
+      merged: closed.filter((o) => o.status === "MERGED").length,
+      einvoicePending,
+    },
+  };
+}
+
+/** Chi tiết từng dòng, giữ đúng thứ tự đưa vào. `at` là lúc đóng đơn. */
+async function invoiceRows(
+  branchId: string,
+  list: { id: string; at: Date }[],
+): Promise<InvoiceRow[]> {
+  const found = await prisma.order.findMany({
+    where: { branchId, id: { in: list.map((o) => o.id) } },
     select: {
       id: true,
       code: true,
@@ -106,9 +162,6 @@ export async function listInvoices(
       shiftId: true,
       mergedIntoId: true,
       cancelReason: true,
-      completedAt: true,
-      cancelledAt: true,
-      updatedAt: true,
       tables: { select: { releasedAt: true, table: { select: { name: true } } } },
       payments: {
         where: { voidedAt: null },
@@ -117,15 +170,12 @@ export async function listInvoices(
       },
       einvoice: { select: { status: true } },
     },
-    take: MAX_ROWS,
   });
-  const closedAt = (o: (typeof orders)[number]) =>
-    o.status === "COMPLETED"
-      ? o.completedAt!
-      : o.status === "CANCELLED"
-        ? o.cancelledAt!
-        : o.updatedAt;
-  orders.sort((a, b) => closedAt(b).getTime() - closedAt(a).getTime());
+  const byId = new Map(found.map((o) => [o.id, o]));
+  const orders = list.flatMap(({ id, at }) => {
+    const o = byId.get(id);
+    return o ? [{ ...o, at }] : [];
+  });
 
   const itemDiscounts = orders.length
     ? await prisma.orderItem.groupBy({
@@ -157,8 +207,8 @@ export async function listInvoices(
   );
   const s = await getSettings(branchId);
 
-  const rows: InvoiceRow[] = orders.map((o) => {
-    const at = closedAt(o);
+  return orders.map((o) => {
+    const { at } = o;
     const sh = shifts.find((x) => x.id === o.shiftId);
     const cashierId = o.payments.at(-1)?.createdBy;
     const staffId = o.staffId ?? o.createdBy;
@@ -198,24 +248,6 @@ export async function listInvoices(
             : null,
     };
   });
-
-  const done = rows.filter((r) => r.status === "COMPLETED");
-  return {
-    from,
-    to,
-    today: day,
-    rows: opts.all ? rows : rows.slice(f.offset, f.offset + f.limit),
-    total: rows.length,
-    summary: {
-      receipts: done.length,
-      revenue: done.reduce((a, r) => a + r.total, 0),
-      cancelled: rows.filter((r) => r.status === "CANCELLED").length,
-      merged: rows.filter((r) => r.status === "MERGED").length,
-      einvoicePending: orders.filter(
-        (o) => o.status === "COMPLETED" && o.einvoice?.status === "PENDING",
-      ).length,
-    },
-  };
 }
 
 /** Chi tiết một hóa đơn: món, các bước tính tiền, khoản thu, ca, người thu, lý do hủy. */

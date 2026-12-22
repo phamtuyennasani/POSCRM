@@ -94,11 +94,12 @@ export async function setOrderCustomer(
     const before = order.customerId
       ? await tx.customer.findUnique({ where: { id: order.customerId } })
       : null;
-    await tx.order.update({ where: { id: orderId }, data: { customerId: customer?.id ?? null } });
-    await recalcOrder(tx, orderId);
-    // Khách vừa gắn lên đầu danh sách tìm
+    // Khách vừa gắn lên đầu danh sách tìm. Phải ghi trước khi gắn vào đơn: gắn trước thì hai máy gắn cùng
+    // một khách đều giữ khóa đọc dòng khách rồi chờ nhau để ghi, MySQL hủy lệnh của một máy.
     if (customer)
       await tx.customer.update({ where: { id: customer.id }, data: { updatedAt: new Date() } });
+    await tx.order.update({ where: { id: orderId }, data: { customerId: customer?.id ?? null } });
+    await recalcOrder(tx, orderId);
     await writeAudit(tx, actor, {
       action: "order.customer",
       entityType: "order",
