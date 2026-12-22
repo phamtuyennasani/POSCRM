@@ -51,7 +51,7 @@ Trang của trạm ở `http://127.0.0.1:17600`.
 
 **Khóa.** Khóa của trạm mã hóa bằng DPAPI theo máy, chép thư mục sang máy khác không dùng được. Khóa ký bản cập nhật nằm ở `~/.poscrm/tram-in.khoa` trên máy đóng gói, không đưa vào mã nguồn; `khoa-cong-khai.txt` là nửa công khai.
 
-**In qua Windows.** In xong là Windows bỏ việc khỏi hàng ngay, dấu "đã in" chỉ hiện trong chớp mắt. Trạm nhờ Windows báo từng lần đổi trạng thái để không lỡ dấu này. Việc biến mất mà không có dấu là có người xóa tay trong hàng in, báo "không rõ". Việc kẹt quá lâu thì trạm xóa: chưa gửi byte nào tới máy in thì báo lỗi để in lại, gửi rồi thì cũng báo "không rõ".
+**In qua Windows.** In xong là Windows bỏ việc khỏi hàng ngay, dấu "đã in" chỉ hiện trong chớp mắt. Trạm nhờ Windows báo từng lần đổi trạng thái để không lỡ dấu này. Việc biến mất mà không có dấu là có người xóa tay trong hàng in, báo "không rõ". Việc kẹt quá lâu thì trạm xóa: Windows báo máy in lỗi hoặc chưa tới lượt in thì báo lỗi để in lại, đang gửi dở mà không báo lỗi thì cũng "không rõ".
 
 **Nhẹ máy.** Trạm mở suốt ngày trên máy thu ngân, nên lúc chờ phiếu phải gần như không tốn gì. Đo trên Windows 10: dịch vụ và biểu tượng khay mỗi bên dùng khoảng 1,5 MB bộ nhớ, 0 ms CPU trong gần hai phút. Muốn giữ được vậy thì:
 
