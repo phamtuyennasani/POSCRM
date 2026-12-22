@@ -29,10 +29,12 @@ export const GET = api({ permission: P.SYSTEM }, async ({ req, user }) => {
       take: 200,
     }),
     prisma.outboxJob.count({
-      where: { branchId: user.branchId, status: { in: ["PENDING", "RUNNING"] } },
+      where: { branchId: user.branchId, status: { in: ["PENDING", "RUNNING", "WAITING", "SENT"] } },
     }),
     prisma.outboxJob.count({ where: { branchId: user.branchId, status: "RETRYING" } }),
-    prisma.outboxJob.count({ where: { branchId: user.branchId, status: "FAILED" } }),
+    prisma.outboxJob.count({
+      where: { branchId: user.branchId, status: { in: ["FAILED", "HELD"] } },
+    }),
     prisma.outboxJob.count({
       where: {
         branchId: user.branchId,

@@ -20,7 +20,7 @@ interface Job {
   id: string;
   type: string;
   label: string | null;
-  status: "PENDING" | "RUNNING" | "RETRYING" | "DONE" | "FAILED";
+  status: "PENDING" | "RUNNING" | "RETRYING" | "DONE" | "FAILED" | "WAITING" | "SENT" | "HELD";
   attempts: number;
   maxAttempts: number;
   skipped: string | null;
@@ -45,6 +45,9 @@ const STATUS: Record<Job["status"], { label: string; tone: Tone }> = {
   RETRYING: { label: "Đang thử lại", tone: "amber" },
   DONE: { label: "Xong", tone: "green" },
   FAILED: { label: "Lỗi cần xử lý", tone: "red" },
+  WAITING: { label: "Chờ trạm in", tone: "gray" },
+  SENT: { label: "Trạm đang in", tone: "blue" },
+  HELD: { label: "Chờ thu ngân chọn", tone: "amber" },
 };
 
 type Tab = "queue" | "backup" | "live" | "export";
@@ -188,7 +191,7 @@ function QueueTab() {
                   {j.status === "DONE" ? j.skipped : (j.lastError ?? "")}
                 </td>
                 <td className="text-right">
-                  {j.status === "FAILED" || j.status === "RETRYING" ? (
+                  {["FAILED", "RETRYING", "HELD"].includes(j.status) ? (
                     <Button size="sm" onClick={() => retry(j.id)}>
                       Chạy lại
                     </Button>

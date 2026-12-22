@@ -97,12 +97,12 @@ export function PrintModeCard({
                 v !== printVia &&
                 void save(
                   { "receipt.printVia": v },
-                  v === "browser" ? "Hóa đơn in bằng trình duyệt" : "Hóa đơn in ra máy in mạng",
+                  v === "browser" ? "Hóa đơn in bằng trình duyệt" : "Hóa đơn in ra máy in của quán",
                 )
               }
               items={[
                 { value: "browser", label: "Hộp thoại của trình duyệt" },
-                { value: "printer", label: "Máy in mạng" },
+                { value: "printer", label: "Máy in của quán" },
               ]}
             />
           </fieldset>
@@ -110,7 +110,7 @@ export function PrintModeCard({
             {inBrowser
               ? "Máy thu ngân hiện hộp thoại in, chọn máy in đã cài trên máy đó. Không tự mở được két."
               : hasReceiptPrinter
-                ? "Máy chủ gửi thẳng tới máy in hóa đơn bên dưới và mở được két. Máy chủ phải cùng mạng với máy in."
+                ? "In ra máy in hóa đơn bên dưới, mở được két. Trạm in mất kết nối thì tự chuyển sang hộp thoại của trình duyệt."
                 : "Chưa có máy in nào chọn việc “Hóa đơn, tạm tính” ở danh sách bên dưới nên chưa in được."}
           </p>
           {inBrowser ? (

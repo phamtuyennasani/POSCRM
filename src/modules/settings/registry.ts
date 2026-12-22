@@ -180,6 +180,12 @@ export const SETTINGS = {
     default: "browser",
     label: "In hóa đơn, tạm tính bằng",
   },
+  // Phiếu chờ trạm in quá lâu thì dừng lại hỏi thu ngân (KE-HOACH quyết định 124)
+  "print.staleMinutes": {
+    schema: z.number().int().min(1).max(240),
+    default: 10,
+    label: "Phiếu chờ trạm in quá (phút) thì hỏi lại",
+  },
   "receipt.browserPaper": {
     schema: z.union([z.literal(80), z.literal(58)]),
     default: 80,

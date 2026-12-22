@@ -24,6 +24,15 @@ function isPermanent(e: unknown): boolean {
   );
 }
 
+/** Bộ xử lý trả về đối tượng này khi việc do nơi khác làm tiếp (phiếu in chờ trạm in lấy, 8B.3). */
+export class Handoff {
+  readonly handoff = true;
+  constructor(readonly data: Prisma.OutboxJobUpdateManyMutationInput) {}
+}
+function isHandoff(r: unknown): r is Handoff {
+  return typeof r === "object" && r !== null && (r as { handoff?: unknown }).handoff === true;
+}
+
 const g = globalThis as unknown as { __poscrmJobHandlers?: Map<string, JobHandler> };
 const handlers: Map<string, JobHandler> = g.__poscrmJobHandlers ?? new Map();
 g.__poscrmJobHandlers = handlers;
@@ -111,15 +120,17 @@ async function runJob(job: OutboxJob) {
   try {
     if (!handler) throw new PermanentJobError(`Chưa có bộ xử lý cho loại việc "${job.type}"`);
     const result = await handler(job);
-    outcome = {
-      status: "DONE",
-      attempts,
-      lastError: null,
-      finishedAt: new Date(),
-      lockedAt: null,
-      lockedBy: null,
-      result: (result ?? undefined) as never,
-    };
+    outcome = isHandoff(result)
+      ? { ...result.data, lockedAt: null, lockedBy: null }
+      : {
+          status: "DONE",
+          attempts,
+          lastError: null,
+          finishedAt: new Date(),
+          lockedAt: null,
+          lockedBy: null,
+          result: (result ?? undefined) as never,
+        };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const giveUp = isPermanent(e) || attempts >= job.maxAttempts;
@@ -179,6 +190,9 @@ export async function retryJob(id: string) {
       lockedAt: null,
       lockedBy: null,
       finishedAt: null,
+      // Trạm in nhớ phiếu đã in theo lượt; người bấm in lại thì là lượt mới (8B.4).
+      round: { increment: 1 },
+      releasedAt: new Date(),
     },
   });
   publish({ type: "queue.changed", branchId: job.branchId, data: { id } });

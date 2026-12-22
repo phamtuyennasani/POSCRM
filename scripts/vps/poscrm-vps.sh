@@ -225,6 +225,11 @@ build_release() {
     find . -mindepth 1 -maxdepth 1 ! -name node_modules ! -name '.next*' ! -name .git ! -name '.env*' \
       ! -name backups ! -name tmp ! -name logs ! -name apps ! -name output -print0 | tar --null -T - -cf -
   ) | tar -C "$NEW" -xf -
+  # Trong apps chỉ cần bộ cài Trạm in để các chi nhánh tải về
+  if [[ -d "$SOURCE/apps/tram-in/phat-hanh" ]]; then
+    install -d "$NEW/apps/tram-in"
+    cp -R "$SOURCE/apps/tram-in/phat-hanh" "$NEW/apps/tram-in/"
+  fi
   ln -s "$ENV_FILE" "$NEW/.env"
   chown -R -h "$RUN_USER:$RUN_USER" "$NEW"
   (cd "$NEW" && as_app pnpm install --frozen-lockfile && as_app pnpm build) || {

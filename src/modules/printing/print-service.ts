@@ -1,27 +1,17 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/db";
 import { env } from "@/lib/env";
-import { enqueue, registerJobHandler, PermanentJobError } from "@/modules/queue/queue";
+import { enqueue, Handoff, registerJobHandler } from "@/modules/queue/queue";
 import { publish } from "@/modules/realtime/bus";
-import type { PaperWidth, PrintDoc } from "./document";
+import { printCommands, type PrintPayload } from "./commands";
 import { kitchenPrintBlock } from "./kitchen-print";
-import { renderDoc } from "./render";
-import { concatBytes, feedAndCut, initPrinter, openDrawer, rasterImage } from "./escpos";
+import { pickPrinter } from "./reach";
 import { sendToNetworkPrinter, writeToFile } from "./transport";
 
 // In qua hàng đợi (0.9.4): bấm in trả lời ngay, việc in chạy nền, lỗi thì tự thử lại,
 // mã chống trùng để không in lặp.
 
-export interface PrintPayload {
-  printerId: string;
-  backupPrinterId?: string | null;
-  kitchenPrintVersion?: number;
-  doc: PrintDoc;
-  copies?: number;
-  openDrawer?: boolean;
-  cut?: boolean;
-  drawerOnly?: boolean; // chỉ mở két, không in (thu tiền mặt giữa chừng, 1B.3.13)
-}
+export type { PrintPayload } from "./commands";
 
 export async function queuePrint(
   input: PrintPayload & { branchId: string; dedupeKey?: string },
@@ -34,7 +24,7 @@ export async function queuePrint(
   );
 }
 
-async function markPrinter(id: string, ok: boolean, error?: string) {
+export async function markPrinter(id: string, ok: boolean, error?: string) {
   const p = await prisma.printer.update({
     where: { id },
     data: ok
@@ -44,69 +34,38 @@ async function markPrinter(id: string, ok: boolean, error?: string) {
   publish({ type: "printer.status", branchId: p.branchId, data: { id, ok, error } });
 }
 
-export async function printNow(payload: PrintPayload, attempt = 1) {
-  const primary = await prisma.printer.findUnique({ where: { id: payload.printerId } });
-  if (!primary || primary.deletedAt)
-    throw new PermanentJobError("Máy in đã bị xóa hoặc không tồn tại");
-  // Máy chính lỗi từ lần thử thứ hai: chuyển sang máy dự phòng nếu có (1A.6.4).
-  let printer = primary;
-  if (attempt >= 2 && payload.backupPrinterId) {
-    const backup = await prisma.printer.findUnique({ where: { id: payload.backupPrinterId } });
-    if (backup && backup.active && !backup.deletedAt) printer = backup;
-  }
-  if (!printer.active) throw new PermanentJobError(`Máy in ${printer.name} đang ngừng dùng`);
+registerJobHandler("print", async (job) => {
+  const skipped = await kitchenPrintBlock(job);
+  if (skipped) return { skipped };
+  const payload = job.payload as unknown as PrintPayload;
+  const { primary, printer } = await pickPrinter(payload, job.attempts + 1);
+  // Máy in nằm trong mạng của chi nhánh: để phiếu chờ trạm in tới lấy (8B.3).
+  if (printer.via === "agent") return new Handoff({ status: "WAITING", printerId: printer.id });
 
-  if (payload.drawerOnly) {
-    try {
-      if (printer.host !== "file")
-        await sendToNetworkPrinter(
-          printer.host,
-          printer.port,
-          concatBytes([initPrinter(), openDrawer()]),
-        );
-      await markPrinter(printer.id, true);
-      return { printer: printer.name, drawer: true, usedBackup: printer.id !== primary.id };
-    } catch (e) {
-      await markPrinter(printer.id, false, e instanceof Error ? e.message : String(e));
-      throw e;
-    }
-  }
-
-  const rendered = await renderDoc(
-    payload.doc,
-    (printer.paperWidth === 58 ? 58 : 80) as PaperWidth,
-  );
-  const copies = Math.max(1, Math.min(payload.copies ?? 1, 5));
+  const usedBackup = printer.id !== primary.id;
   try {
+    const out = await printCommands(payload, printer.paperWidth, {
+      maybePrinted: !!job.maybePrintedBy,
+    });
     if (printer.host === "file") {
-      const dir = env().PRINT_DRY_RUN_DIR ?? "./tmp/print";
       const files: string[] = [];
-      for (let i = 0; i < copies; i++)
-        files.push(await writeToFile(dir, payload.doc.title, rendered.png));
+      if (out.png)
+        for (let i = 0; i < out.copies; i++)
+          files.push(
+            await writeToFile(env().PRINT_DRY_RUN_DIR ?? "./tmp/print", payload.doc.title, out.png),
+          );
       await markPrinter(printer.id, true);
-      return { printer: printer.name, files, height: rendered.height };
+      return payload.drawerOnly
+        ? { printer: printer.name, drawer: true, usedBackup }
+        : { printer: printer.name, files, height: out.height };
     }
-    const chunks: Uint8Array[] = [initPrinter()];
-    if (payload.openDrawer) chunks.push(openDrawer());
-    for (let i = 0; i < copies; i++) {
-      chunks.push(rasterImage(rendered.bits, rendered.width, rendered.height));
-      if (payload.cut !== false) chunks.push(feedAndCut());
-    }
-    await sendToNetworkPrinter(printer.host, printer.port, concatBytes(chunks));
+    await sendToNetworkPrinter(printer.host, printer.port, out.bytes);
     await markPrinter(printer.id, true);
-    return {
-      printer: printer.name,
-      height: rendered.height,
-      usedBackup: printer.id !== primary.id,
-    };
+    return payload.drawerOnly
+      ? { printer: printer.name, drawer: true, usedBackup }
+      : { printer: printer.name, height: out.height, usedBackup };
   } catch (e) {
     await markPrinter(printer.id, false, e instanceof Error ? e.message : String(e));
     throw e;
   }
-}
-
-registerJobHandler("print", async (job) => {
-  const skipped = await kitchenPrintBlock(job);
-  if (skipped) return { skipped };
-  return printNow(job.payload as unknown as PrintPayload, job.attempts + 1);
 });

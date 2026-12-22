@@ -1,6 +1,6 @@
 # Kế hoạch xây dựng PosCRM cho nhà hàng
 
-Cập nhật: 22/12/2026 (lần 10: mỗi quán chạy trên một VPS riêng, thêm Giai đoạn 8 gồm Trạm in Windows và máy in nối thẳng internet, quyết định 113 đến 122; lần 9, 14/12/2026: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
+Cập nhật: 22/12/2026 (lần 10: mỗi quán chạy trên một VPS riêng, thêm Giai đoạn 8 gồm Trạm in Windows và máy in nối thẳng internet, quyết định 113 đến 126; lần 9, 14/12/2026: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
 
 Tài liệu đi kèm:
 
@@ -107,7 +107,7 @@ Luồng gọi món: ứng dụng phục vụ gửi đơn lên VPS → VPS ghi đ
 | Kiểm tra dữ liệu | Zod | Một định nghĩa dùng cho cả form và máy chủ |
 | Cập nhật tức thời | SSE (máy chủ đẩy sự kiện xuống trình duyệt) | Đủ cho một máy chủ, không cần thêm dịch vụ |
 | Đăng nhập | Tự làm: tên + mã PIN cho nhân viên, mật khẩu cho chủ quán, phiên lưu trong MySQL | Không phụ thuộc dịch vụ ngoài, chạy được khi mất internet |
-| In | Phiếu bếp: máy chủ gửi thẳng lệnh ESC/POS tới máy in qua mạng, bật tắt được. Hóa đơn, tạm tính: tạm thời dùng hộp thoại in của trình duyệt, hoặc chọn máy in mạng (quyết định 114) | Phiếu bếp tự in, không hiện hộp thoại. Hóa đơn in được cả khi máy chủ không thấy máy in. Lên VPS thì cả hai đi qua Trạm in (quyết định 115) |
+| In | Phiếu bếp: lệnh ESC/POS đi qua Trạm in, hoặc máy chủ gửi thẳng khi đặt tại quán; bật tắt được. Hóa đơn, tạm tính: tạm thời dùng hộp thoại in của trình duyệt, hoặc chọn máy in của quán (quyết định 114) | Phiếu bếp tự in, không hiện hộp thoại. Hóa đơn in được cả khi máy chủ không thấy máy in. Lên VPS thì cả hai đi qua Trạm in (quyết định 115) |
 | Kiểm thử | Vitest (công thức tính tiền, trạng thái đơn), Playwright (luồng bán hàng chính) | Phần tiền bạc phải có kiểm thử tự động |
 
 ### Hệ quả của việc đặt máy chủ tại quán
@@ -1188,6 +1188,10 @@ Ngày 22/12/2026 bạn quyết định mỗi quán mua một VPS để chạy ph
 | 120 | Bỏ khung "Địa chỉ máy chủ cho các thiết bị" (địa chỉ, mã QR, cách thêm biểu tượng) khỏi trang quản lý, kèm cảnh báo đổi địa chỉ máy chủ. Phục vụ dùng ứng dụng hết nên không cần. Thay quyết định 44 | GĐ8 · 8A.10 |
 | 121 | Mỗi chi nhánh dùng một vai trò Phục vụ, không chia theo tầng. Không cho sao chép vai trò Phục vụ, vì bản sao không vào được ứng dụng Phục vụ | GĐ6 · 6H.10 |
 | 122 | Tên chi nhánh luôn hiện ở thanh dưới của màn thu ngân, thay cho dòng nhắc phím F3, F4, F10, F9. Các phím vẫn dùng như cũ, xem ở **Phím tắt** | GĐ6 · 6H.11 |
+| 123 | Trạm in viết bằng Go, không dùng C# như đề xuất ban đầu và là phần thứ hai lệch quyết định 12. Lý do: ra một tệp chạy nhỏ, không cần cài thêm gì trên máy quán, đóng gói được ngay trên máy Mac đang làm phần mềm. Cần Windows 10 hoặc 11 bản 64-bit | GĐ8 · 8B |
+| 124 | Phiếu chờ trạm quá 10 phút (chỉnh được) thì dừng lại, hỏi thu ngân in hay bỏ. Lệnh mở két chờ quá 30 giây thì bỏ, không mở két bất ngờ khi trạm nối lại | GĐ8 · 8B.5 |
+| 125 | Trạm in hóa đơn mất kết nối thì phiếu ở quầy tự chuyển sang hộp thoại in của trình duyệt, không xếp hàng chờ | GĐ8 · 8B.11 |
+| 126 | Trạm đã nhận phiếu rồi mất liên lạc và phiếu phải sang máy dự phòng thì đầu phiếu ghi **CÓ THỂ ĐÃ IN**, để bếp đối chiếu trước khi làm | GĐ8 · 8B.6 |
 
 ## 11. Ngoài phạm vi
 

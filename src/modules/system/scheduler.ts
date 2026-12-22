@@ -7,12 +7,14 @@ import { prisma } from "@/lib/db";
 import { businessDay } from "@/lib/business-day";
 import { enqueue } from "@/modules/queue/queue";
 import { getSettings } from "@/modules/settings/settings";
+import { sweepDeliveries } from "@/modules/printing/delivery";
 
 // Lịch chạy đơn giản trong máy chủ: mỗi phút kiểm tra việc cần làm theo giờ.
 // Hiện có: sao lưu mỗi đêm sau giờ cắt ngày (1B.7.1); máy tắt qua đêm thì sao lưu ngay khi bật lại.
 // Sao lưu sau kết ca tạo ở closeShift.
 
 const g = globalThis as unknown as { __poscrmScheduler?: NodeJS.Timeout };
+let sweeping = false;
 
 async function everyMinute() {
   await purgeClockPhotos().catch(() => console.error("[chấm công] chưa dọn được ảnh hết hạn"));
@@ -53,5 +55,13 @@ export function startScheduler() {
   if (g.__poscrmScheduler) return;
   const run = () => everyMinute().catch((e) => console.error("[lịch chạy] lỗi", e));
   g.__poscrmScheduler = setInterval(run, 60_000);
+  // Trạm in (8B): lượt trước chưa xong thì bỏ lượt này.
+  setInterval(() => {
+    if (sweeping) return;
+    sweeping = true;
+    sweepDeliveries()
+      .catch((e) => console.error("[trạm in] lỗi khi dọn phiếu", e))
+      .finally(() => (sweeping = false));
+  }, 5_000);
   setTimeout(run, 10_000);
 }

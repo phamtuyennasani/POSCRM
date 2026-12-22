@@ -58,6 +58,7 @@ async function print(slip: BrowserSlip) {
  */
 export function openSlip(r: { slip?: BrowserSlip | null } | null) {
   if (!r?.slip) return false;
+  if (r.slip.note) toast.info(r.slip.note);
   print(r.slip).catch((e) => toast.error("Chưa mở được hộp thoại in", errorMessage(e)));
   return true;
 }

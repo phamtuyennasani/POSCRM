@@ -50,6 +50,8 @@ export interface BrowserSlip {
   paper: PaperWidth;
   copies: number;
   svg: string;
+  /** Lời báo kèm theo, ví dụ khi trạm in mất kết nối nên phải in bằng trình duyệt. */
+  note?: string;
 }
 
 /** Kết quả một lần in tại quầy: tên máy in mạng đã nhận lệnh, hoặc phiếu để trình duyệt in. */

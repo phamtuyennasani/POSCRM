@@ -12,21 +12,42 @@ export const PRINTER_PURPOSES = [
   { value: "label", label: "Tem dán ly" },
 ] as const;
 
-export const printerSchema = z.object({
-  name: z.string().trim().min(1, "Chưa nhập tên máy in").max(100),
-  host: z
-    .string()
-    .trim()
-    .min(1, "Chưa nhập địa chỉ")
-    .max(100)
-    .regex(/^(file|[a-zA-Z0-9.-]+)$/, "Địa chỉ IP dạng 192.168.1.50, hoặc ghi file để in ra ảnh"),
-  port: z.coerce.number().int().min(0).max(65535).default(9100),
-  paperWidth: z.union([z.literal(58), z.literal(80)]).default(80),
-  purposes: z.array(z.enum(["receipt", "kitchen", "label"])).default([]),
-  active: z.boolean().default(true),
-});
-
 const id = z.string().length(26);
+
+export const printerSchema = z
+  .object({
+    name: z.string().trim().min(1, "Chưa nhập tên máy in").max(100),
+    // Cách nối (8B.1): máy chủ gửi thẳng, hoặc qua trạm in của chi nhánh
+    via: z.enum(["server", "agent"]).default("server"),
+    agentId: id.nullable().default(null),
+    windowsName: z.string().trim().max(255).nullable().default(null),
+    host: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[a-zA-Z0-9.-]*$/, "Địa chỉ IP dạng 192.168.1.50, hoặc ghi file để in ra ảnh")
+      .default(""),
+    port: z.coerce.number().int().min(0).max(65535).default(9100),
+    paperWidth: z.union([z.literal(58), z.literal(80)]).default(80),
+    purposes: z.array(z.enum(["receipt", "kitchen", "label"])).default([]),
+    active: z.boolean().default(true),
+  })
+  .superRefine((p, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message });
+    if (p.via === "agent") {
+      if (!p.agentId) issue("agentId", "Chưa chọn trạm in");
+      if (!p.windowsName && (!p.host || p.host === "file"))
+        issue("host", "Chọn máy in trạm tìm thấy hoặc nhập địa chỉ IP");
+    } else if (!p.host) issue("host", "Chưa nhập địa chỉ");
+  })
+  .transform((p) =>
+    p.via === "agent"
+      ? p.windowsName
+        ? { ...p, host: "", port: 0 }
+        : p
+      : { ...p, agentId: null, windowsName: null, port: p.host === "file" ? 0 : p.port },
+  );
 
 export const stationSchema = z.object({
   name: z.string().trim().min(1, "Chưa nhập tên khu").max(100),
@@ -45,6 +66,7 @@ export async function listPrintersAndStations(branchId: string) {
   const [printers, stations] = await Promise.all([
     prisma.printer.findMany({
       where: { branchId, deletedAt: null },
+      include: { agent: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.station.findMany({
@@ -106,19 +128,44 @@ export async function stationsOverview(branchId: string) {
   };
 }
 
+/** Địa chỉ ghi trong nhật ký, ví dụ "192.168.1.50:9100" hoặc "Trạm quầy · XP-80C". */
+function address(p: {
+  host: string;
+  port: number;
+  windowsName: string | null;
+  agent?: { name: string } | null;
+}) {
+  const at = p.windowsName ?? `${p.host}:${p.port}`;
+  return p.agent ? `${p.agent.name} · ${at}` : at;
+}
+
 export async function savePrinter(
   actor: AuditActor,
   id: string | null,
-  input: z.infer<typeof printerSchema>,
+  raw: z.input<typeof printerSchema>,
 ) {
+  const input = printerSchema.parse(raw);
+  if (
+    input.agentId &&
+    !(await prisma.printAgent.findFirst({
+      where: { id: input.agentId, branchId: actor.branchId, deletedAt: null },
+    }))
+  )
+    throw notFound("Trạm in không tồn tại");
   if (id) {
     const before = await prisma.printer.findFirst({
       where: { id, branchId: actor.branchId, deletedAt: null },
+      include: { agent: true },
     });
     if (!before) throw notFound("Không tìm thấy máy in");
+    // Đổi cách nối thì lỗi cũ không còn nói lên điều gì.
+    const moved = (["via", "agentId", "windowsName", "host", "port"] as const).some(
+      (k) => before[k] !== input[k],
+    );
     const p = await prisma.printer.update({
       where: { id },
-      data: { ...input, port: input.host === "file" ? 0 : input.port },
+      data: { ...input, ...(moved ? { lastStatus: null, lastError: null } : {}) },
+      include: { agent: true },
     });
     await writeAudit(prisma, actor, {
       action: "printer.save",
@@ -126,23 +173,24 @@ export async function savePrinter(
       entityId: id,
       entityLabel: p.name,
       before: {
-        dia_chi: `${before.host}:${before.port}`,
+        dia_chi: address(before),
         kho: before.paperWidth,
         dang_dung: before.active,
       },
-      after: { dia_chi: `${p.host}:${p.port}`, kho: p.paperWidth, dang_dung: p.active },
+      after: { dia_chi: address(p), kho: p.paperWidth, dang_dung: p.active },
     });
     return p;
   }
   const p = await prisma.printer.create({
-    data: { ...input, port: input.host === "file" ? 0 : input.port, branchId: actor.branchId },
+    data: { ...input, branchId: actor.branchId },
+    include: { agent: true },
   });
   await writeAudit(prisma, actor, {
     action: "printer.save",
     entityType: "printer",
     entityId: p.id,
     entityLabel: p.name,
-    after: { dia_chi: `${p.host}:${p.port}`, kho: p.paperWidth },
+    after: { dia_chi: address(p), kho: p.paperWidth },
   });
   return p;
 }

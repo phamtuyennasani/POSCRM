@@ -81,6 +81,8 @@ Tài khoản mẫu (chỉ để thử trên máy lập trình) ghi ở đầu fi
 | `pnpm restore -- <file> --db <tên> --yes` | Khôi phục từ file sao lưu (ghi đè toàn bộ) |
 | `pnpm restore -- --ngoai` | Xem các bản sao lưu đang giữ ngoài VPS |
 | `pnpm doi-chieu` | In số đơn, số tiền và mã đối chiếu để so hai máy khi chuyển dữ liệu |
+| `pnpm tram-in:dong-goi` | Đóng gói và ký bộ cài [Trạm in Windows](apps/tram-in/README.md), cần Go 1.27 |
+| `pnpm tram-in:test` | Kiểm thử Trạm in |
 | `sudo bash scripts/vps/poscrm-vps.sh cai-dat <tên miền>` | Cài mới trên VPS Ubuntu 26.04 |
 | `bash scripts/tien-do.sh` | Đếm tiến độ từ các ô đánh dấu trong kế hoạch |
 

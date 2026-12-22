@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trạm in PosCRM</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: #15221f; background: #f3f6f5; padding: 28px 16px 48px }
+  main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px }
+  header { display: flex; align-items: baseline; gap: 10px }
+  h1 { font-size: 22px }
+  h2 { font-size: 16px; margin-bottom: 10px }
+  section { background: #fff; border: 1px solid #dee6e2; border-radius: 16px; padding: 20px }
+  .mo { color: #556861; font-size: 13px }
+  .trang-thai { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 600 }
+  .cham { width: 12px; height: 12px; border-radius: 50%; background: #9aa8a3; flex: none }
+  .tot .cham { background: #0b8a66 }
+  .loi .cham { background: #b42318 }
+  .loi { color: #b42318 }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin-top: 14px }
+  dt { color: #556861 }
+  dd { overflow-wrap: anywhere }
+  label { display: grid; gap: 6px; font-weight: 600; font-size: 14px }
+  input { font: inherit; font-size: 17px; padding: 10px 12px; border: 1px solid #c4d1cb; border-radius: 11px; width: 100% }
+  input:focus-visible, button:focus-visible { outline: 3px solid #a9dfcb; outline-offset: 1px }
+  #ma { text-transform: uppercase; letter-spacing: .12em }
+  form { display: grid; gap: 14px }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 11px; border: 1px solid #c4d1cb; background: #fff; cursor: pointer; justify-self: start }
+  button.chinh { background: #006b54; border-color: #006b54; color: #fff }
+  button:disabled { opacity: .6; cursor: default }
+  .bao { background: #fdecea; color: #b42318; border-radius: 11px; padding: 10px 14px }
+  ul { list-style: none; padding: 0 }
+  li { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid #eef2f0 }
+  li:first-child { border-top: 0 }
+  li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
+  pre { font: 12.5px/1.6 Consolas, ui-monospace, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto }
+  summary { cursor: pointer; font-weight: 600 }
+  [hidden] { display: none !important }
+</style>
+<main>
+  <header><h1>Trạm in PosCRM</h1><span class="mo" id="ban"></span></header>
+  <section>
+    <div class="trang-thai" id="tt" role="status"><span class="cham"></span><span id="tt-chu">Đang xem trạng thái…</span></div>
+    <p class="mo" id="tt-ly-do" style="margin-top:8px" hidden></p>
+    <dl id="noi" hidden>
+      <dt>Địa chỉ quán</dt><dd id="quan"></dd>
+      <dt>Chi nhánh</dt><dd id="cn"></dd>
+      <dt>Tên trạm</dt><dd id="tram"></dd>
+    </dl>
+  </section>
+  <section id="ghep" hidden>
+    <h2>Ghép với quán</h2>
+    <form id="f">
+      <p class="mo">Trên trang Quản lý, mở <b>Khu chế biến, máy in</b>, bấm <b>Thêm trạm in</b> để lấy mã. Mã dùng một lần, hết hạn sau 10 phút.</p>
+      <label>Địa chỉ của quán<input id="dc" autocomplete="off" spellcheck="false" placeholder="tenquan.vn" required /></label>
+      <label>Mã ghép<input id="ma" autocomplete="off" spellcheck="false" placeholder="K7PM-4QXT" maxlength="12" required /></label>
+      <p class="bao" id="loi" role="alert" hidden></p>
+      <button class="chinh" id="nut">Ghép trạm</button>
+    </form>
+  </section>
+  <section id="gan" hidden><h2>Phiếu gần đây</h2><ul id="phieu"></ul></section>
+  <section id="may" hidden><h2>Máy in tìm thấy</h2><ul id="ds"></ul></section>
+  <section>
+    <details><summary>Nhật ký</summary><pre id="nk" style="margin-top:12px"></pre></details>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const CHU = {
+    "chua-ghep": ["Chưa ghép với quán", ""],
+    "dang-noi": ["Đang nối với máy chủ…", ""],
+    "dang-noi-tot": ["Đang nối, sẵn sàng in", "tot"],
+    "mat-ket-noi": ["Mất kết nối với máy chủ, đang tự nối lại", "loi"],
+    "da-go": ["Trạm đã bị gỡ trên trang Quản lý. Lấy mã mới để ghép lại.", "loi"],
+  };
+  const PHIEU = { xong: "Đã in", loi: "Lỗi", "dang-in": "Đang in", "khong-ro": "Không rõ" };
+  const gio = (t) => new Date(t).toLocaleTimeString("vi-VN");
+  function dong(ul, items) {
+    ul.replaceChildren(...items.map((parts) => {
+      const li = document.createElement("li");
+      li.append(...parts.map((t, i) => {
+        const e = document.createElement(i ? "span" : "div");
+        if (i) e.className = "mo";
+        e.textContent = t;
+        return e;
+      }));
+      return li;
+    }));
+  }
+  async function xem() {
+    let s;
+    try {
+      s = await (await fetch("/api/trang-thai")).json();
+    } catch {
+      $("tt").className = "trang-thai loi";
+      $("tt-chu").textContent = "Trạm in đang không chạy trên máy này";
+      return;
+    }
+    const [chu, lop] = CHU[s.state] ?? [s.state, ""];
+    $("tt").className = "trang-thai " + lop;
+    $("tt-chu").textContent = chu;
+    $("tt-ly-do").hidden = !(s.problem && s.state === "mat-ket-noi");
+    $("tt-ly-do").textContent = s.problem;
+    $("ban").textContent = "Bản " + s.version;
+    const ghep = s.state !== "chua-ghep";
+    $("noi").hidden = !ghep;
+    $("quan").textContent = s.server; $("cn").textContent = s.branch; $("tram").textContent = s.agent;
+    $("ghep").hidden = ghep && s.state !== "da-go";
+    if (!$("dc").value && s.server) $("dc").value = s.server.replace(/^https:\/\//, "");
+    $("gan").hidden = !s.recent.length;
+    dong($("phieu"), s.recent.map((e) => [(e.n || "Phiếu") + (e.e ? " · " + e.e : ""), e.m || "", PHIEU[e.s] ?? e.s, gio(e.t)]));
+    $("may").hidden = !s.devices.length;
+    dong($("ds"), s.devices.map((d) => [d.name, d.detail]));
+    $("nk").textContent = s.log.slice().reverse().join("\n") || "Chưa có gì";
+  }
+  async function gui(url, body) {
+    const r = await fetch(url, { method: "POST", headers: { "X-Tram-In": "1", "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Không làm được, thử lại.");
+  }
+  $("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("nut").disabled = true; $("loi").hidden = true;
+    try {
+      await gui("/api/ghep", { server: $("dc").value, code: $("ma").value });
+      $("ma").value = "";
+    } catch (x) {
+      $("loi").textContent = x.message; $("loi").hidden = false;
+    }
+    $("nut").disabled = false;
+    xem();
+  });
+  xem();
+  setInterval(xem, 2000);
+</script>
+</html>

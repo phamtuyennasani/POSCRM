@@ -35,6 +35,9 @@ const PRINT: Record<string, { text: string; cls: string }> = {
   RUNNING: { text: "Đang in", cls: "text-subtle" },
   RETRYING: { text: "Máy in chưa phản hồi · đang thử lại", cls: "text-warn-900" },
   FAILED: { text: "In lỗi", cls: "text-danger-700" },
+  WAITING: { text: "Chờ trạm in", cls: "text-subtle" },
+  SENT: { text: "Trạm đang in", cls: "text-subtle" },
+  HELD: { text: "Đang giữ lại · chọn ở mục Máy in", cls: "text-warn-900" },
 };
 const KIND = {
   ORDER: "Gửi bếp",
@@ -49,7 +52,7 @@ function TicketRow({ ticket, reload }: { ticket: TicketView; reload: () => void 
   const { kitchenPrint } = usePos();
   const status = ticket.print?.status;
   const print = status ? (PRINT[status] ?? PRINT.PENDING) : null;
-  const failed = status === "FAILED" || status === "RETRYING";
+  const failed = status === "FAILED" || status === "RETRYING" || status === "HELD";
   async function reprint() {
     setBusy(true);
     try {

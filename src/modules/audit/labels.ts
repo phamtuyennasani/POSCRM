@@ -32,6 +32,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "printer.save": "Lưu máy in",
   "station.save": "Lưu khu chế biến",
   "print.test": "In thử",
+  "print.release": "Cho in phiếu bị giữ lại",
+  "print.skip": "Bỏ phiếu bị giữ lại",
+  "agent.create": "Thêm trạm in",
+  "agent.code": "Lấy mã ghép trạm in",
+  "agent.pair": "Ghép trạm in",
+  "agent.rename": "Đổi tên trạm in",
+  "agent.remove": "Gỡ trạm in",
   "queue.retry": "Chạy lại việc trong hàng đợi",
   "backup.run": "Sao lưu thủ công",
   "data.export": "Xuất dữ liệu",
@@ -114,7 +121,7 @@ export const ACTION_CATEGORIES: { value: string; label: string; prefixes: string
   {
     value: "settings",
     label: "Cài đặt",
-    prefixes: ["settings.", "printer.", "station.", "print_template.", "payment_method."],
+    prefixes: ["settings.", "printer.", "agent.", "station.", "print_template.", "payment_method."],
   },
   {
     value: "menu",

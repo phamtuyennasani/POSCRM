@@ -17,6 +17,7 @@ import { matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
 import { useOrderTitle, usePos } from "./pos-app";
+import { HeldTickets } from "./held-tickets";
 import { markNoticesSeen, usePosPrefs, type PosPrefs } from "./prefs";
 
 // Rời đơn còn món chưa gửi bếp (1A.5.13)
@@ -385,6 +386,7 @@ export function PrintersDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} size="md" title="Máy in">
       <div className="flex flex-col gap-2">
+        <HeldTickets />
         {printers.map((p) => (
           <div
             key={p.id}
@@ -398,7 +400,7 @@ export function PrintersDialog({ onClose }: { onClose: () => void }) {
               <span
                 className={cn("text-sm font-semibold", p.ok ? "text-brand-700" : "text-warn-900")}
               >
-                {p.ok ? "Đang chạy" : "Không phản hồi"}
+                {p.ok ? "Đang chạy" : p.viaAgent ? "Chưa in được" : "Không phản hồi"}
               </span>
             </div>
             {!p.ok && p.error ? <p className="mt-1 text-xs text-warn-900">{p.error}</p> : null}

@@ -1,7 +1,7 @@
 # Giai đoạn 8: Chạy trên VPS, Trạm in và máy in qua internet
 
-Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B, 8C và 8D.5 mới lập kế hoạch.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 120.
+Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong; phần máy chủ và màn hình đã kiểm thử, **chương trình Windows chưa chạy trên Windows thật** nên 8B.9, 8B.10 và M8B.1 đến M8B.3 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 126.
 
 ## Kết quả cần đạt
 
@@ -78,27 +78,27 @@ Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm tr�
 
 ### Công việc
 
-- [ ] 8B.1 Migration: bảng trạm in (chi nhánh, tên, khóa đã băm, phiên bản, lần liên lạc cuối); máy in có cách nối `máy chủ` / `trạm in` / `internet` và trạm phụ trách
-- [ ] 8B.2 Ghép trạm bằng mã một lần; khóa riêng từng trạm, chỉ nhận được phiếu của chi nhánh mình; thu hồi được
-- [ ] 8B.3 Giao phiếu: trạm nhận, giữ chỗ 60 giây, báo đã in hoặc lỗi; quá hạn thì giao lại
-- [ ] 8B.4 Chống in lặp khi rớt mạng: trạm nhớ mã phiếu đã in, nhận lại phiếu cũ thì chỉ báo lại kết quả
-- [ ] 8B.5 Phiếu chờ quá lâu (đề xuất 10 phút, chỉnh được) không tự in khi trạm bật lại, hỏi thu ngân trước; hóa đơn khách đã thu cũng hỏi
-- [ ] 8B.6 Máy in dự phòng dùng được cả khi nằm ở trạm khác; mở két qua máy in của trạm
-- [ ] 8B.7 Trang Quản lý: danh sách trạm theo chi nhánh, đang nối hay mất kết nối, máy in tìm thấy, in thử, đổi tên, thu hồi
-- [ ] 8B.8 Màn thu ngân báo khi trạm mất kết nối quá 30 giây hoặc phiếu bị kẹt
+- [x] 8B.1 Migration: bảng trạm in (chi nhánh, tên, khóa đã băm, phiên bản, lần liên lạc cuối); máy in có cách nối `máy chủ` hoặc `trạm in` và trạm phụ trách. Cách `internet` thêm cùng 8C
+- [x] 8B.2 Ghép trạm bằng mã một lần; khóa riêng từng trạm, chỉ nhận được phiếu của chi nhánh mình; thu hồi được
+- [x] 8B.3 Giao phiếu: trạm nhận, giữ chỗ 60 giây, báo đã in hoặc lỗi; quá hạn thì giao lại
+- [x] 8B.4 Chống in lặp khi rớt mạng: trạm nhớ mã phiếu đã in, nhận lại phiếu cũ thì chỉ báo lại kết quả
+- [x] 8B.5 Phiếu chờ quá lâu (10 phút, chỉnh được) không tự in khi trạm bật lại, hỏi thu ngân trước; hóa đơn khách đã thu cũng hỏi
+- [x] 8B.6 Máy in dự phòng dùng được cả khi nằm ở trạm khác; mở két qua máy in của trạm
+- [x] 8B.7 Trang Quản lý: danh sách trạm theo chi nhánh, đang nối hay mất kết nối, máy in tìm thấy, in thử, đổi tên, thu hồi
+- [x] 8B.8 Màn thu ngân báo khi trạm mất kết nối quá 30 giây hoặc phiếu bị kẹt
 - [ ] 8B.9 Chương trình Windows: chạy nền cùng máy (không cần đăng nhập), biểu tượng ở khay hệ thống, tìm máy in LAN và USB, khóa lưu mã hóa theo máy, nhật ký
 - [ ] 8B.10 Bộ cài một tệp, tự cập nhật có kiểm tra chữ ký, gỡ sạch
-- [ ] 8B.11 Khi trạm đã chạy, chuyển hóa đơn từ hộp thoại trình duyệt sang máy in của trạm bằng cùng cài đặt ở 8.0.1
-- [ ] T8B.1 Mã ghép dùng lần hai hoặc quá hạn bị từ chối; trạm chi nhánh A không lấy được phiếu chi nhánh B; trạm bị thu hồi thì ngừng nhận ngay
-- [ ] T8B.2 Rớt mạng đúng lúc vừa in xong: nối lại không in lần hai, trạng thái thành "đã in"
-- [ ] T8B.3 Trạm tắt 15 phút rồi bật: phiếu bếp cũ chờ xác nhận, phiếu mới in ngay
-- [ ] T8B.4 Hai trạm cùng chi nhánh: mỗi phiếu chỉ một trạm in
+- [x] 8B.11 Khi trạm đã chạy, chuyển hóa đơn từ hộp thoại trình duyệt sang máy in của trạm bằng cùng cài đặt ở 8.0.1
+- [x] T8B.1 Mã ghép dùng lần hai hoặc quá hạn bị từ chối; trạm chi nhánh A không lấy được phiếu chi nhánh B; trạm bị thu hồi thì ngừng nhận ngay
+- [x] T8B.2 Rớt mạng đúng lúc vừa in xong: nối lại không in lần hai, trạng thái thành "đã in"
+- [x] T8B.3 Trạm tắt 15 phút rồi bật: phiếu bếp cũ chờ xác nhận, phiếu mới in ngay
+- [x] T8B.4 Hai trạm cùng chi nhánh: mỗi phiếu chỉ một trạm in
 - [ ] M8B.1 Windows thật với một máy in LAN và một máy in USB: đúng dấu, đúng khổ, cắt giấy, mở két
 - [ ] M8B.2 Gửi bếp từ điện thoại qua 4G tới lúc giấy ra trong vòng 3 giây
 - [ ] M8B.3 Khởi động lại máy tính, không đăng nhập Windows: trạm tự nối lại
 - [ ] N8B.1 Bạn dùng Trạm in trọn một ca ở một chi nhánh
 
-**Công nghệ đề xuất**: C# trên .NET, đóng gói một tệp. Đây là chỗ lệch với quyết định 12 (một ngôn ngữ TypeScript) vì in máy USB qua Windows, chạy như dịch vụ và khay hệ thống là phần có sẵn của .NET, còn Node.js phải ghép thêm thư viện ngoài. Chốt khi bắt đầu 8B.
+**Công nghệ** (chốt 22/12/2026, quyết định 123): Go, đóng gói một tệp `TramIn.exe` cho Windows 10 và 11 bản 64-bit. In máy USB, chạy như dịch vụ và khay hệ thống gọi thẳng hàm có sẵn của Windows. Mã nguồn ở `apps/tram-in`.
 
 ## 8C. Máy in nối thẳng internet
 

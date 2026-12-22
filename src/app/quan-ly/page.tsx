@@ -34,7 +34,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/quan-l
     }),
     prisma.outboxJob.count({ where: { branchId: me.branchId, status: "FAILED" } }),
     prisma.outboxJob.count({
-      where: { branchId: me.branchId, status: { in: ["PENDING", "RETRYING", "RUNNING"] } },
+      where: {
+        branchId: me.branchId,
+        status: { in: ["PENDING", "RETRYING", "RUNNING", "WAITING", "SENT"] },
+      },
     }),
     backupStatus(me.branchId),
     prisma.auditLog.findMany({

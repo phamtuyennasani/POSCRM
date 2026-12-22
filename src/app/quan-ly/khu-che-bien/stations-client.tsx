@@ -14,19 +14,27 @@ import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { useKitchenPrint } from "@/components/kitchen/use-kitchen-screen";
 import { useServerEvents } from "@/lib/client/events";
+import { useApi } from "@/lib/client/use-api";
+import type { AgentList } from "@/modules/printing/agents";
+import { AgentsCard, type AgentDevice } from "./agents-card";
 import { PrintModeCard } from "./print-mode-card";
 
 interface PrinterRow {
   id: string;
   name: string;
+  via: "server" | "agent";
+  agentId: string | null;
+  windowsName: string | null;
   host: string;
   port: number;
   paperWidth: 58 | 80;
   purposes: string[];
   active: boolean;
-  lastStatus: string | null;
-  lastError: string | null;
+  ok: boolean;
+  error: string | null;
+  tested: boolean;
 }
+type PrinterDraft = Omit<PrinterRow, "id" | "ok" | "error" | "tested"> & { id: string | null };
 interface StationRow {
   id: string;
   name: string;
@@ -50,6 +58,26 @@ interface CategoryRow {
 type StationDraft = Omit<StationRow, "id" | "productCount" | "directProductCount"> & {
   id: string | null;
 };
+
+const NEW_PRINTER: PrinterDraft = {
+  id: null,
+  name: "",
+  via: "server",
+  agentId: null,
+  windowsName: null,
+  host: "",
+  port: 9100,
+  paperWidth: 80,
+  purposes: ["kitchen"],
+  active: true,
+};
+
+/** Máy in đã khai báo có phải máy trạm vừa tìm thấy không. */
+function sameDevice(p: Pick<PrinterRow, "windowsName" | "host" | "port">, d: AgentDevice): boolean {
+  return d.kind === "windows"
+    ? p.windowsName === d.name
+    : !p.windowsName && p.host === d.host && p.port === d.port;
+}
 
 const PURPOSES = [
   { value: "receipt", label: "Hóa đơn, tạm tính" },
@@ -91,12 +119,28 @@ export function StationsClient({
 }) {
   const kitchenPrint = useKitchenPrint(printEnabled);
   const router = useRouter();
-  const [printerDraft, setPrinterDraft] = useState<
-    (Omit<PrinterRow, "id" | "lastStatus" | "lastError"> & { id: string | null }) | null
-  >(null);
+  const [printerDraft, setPrinterDraft] = useState<PrinterDraft | null>(null);
+  const agents = useApi<AgentList>("/api/admin/print-agents", ["agent.changed", "printer.status"]);
+  const agentList = agents.data?.agents ?? [];
+  const draftAgent = agentList.find((a) => a.id === printerDraft?.agentId) ?? null;
+  const draftDevice = printerDraft && draftAgent?.devices.find((d) => sameDevice(printerDraft, d));
   const [stationDraft, setStationDraft] = useState<StationDraft | null>(null);
   const [busy, setBusy] = useState(false);
   useServerEvents(["printer.status"], () => router.refresh());
+
+  const agentNameOf = (id: string | null) => agentList.find((a) => a.id === id)?.name ?? "Trạm in";
+  const whereOf = (p: PrinterRow) => {
+    const at = p.windowsName ?? (p.host === "file" ? "In ra file ảnh" : `${p.host}:${p.port}`);
+    return p.via === "agent" ? `${agentNameOf(p.agentId)} · ${at}` : at;
+  };
+  const pickDevice = (d: AgentDevice, extra: Partial<PrinterDraft> = {}) =>
+    setPrinterDraft((cur) => ({
+      ...(cur ?? NEW_PRINTER),
+      ...extra,
+      ...(d.kind === "windows"
+        ? { windowsName: d.name, host: "", port: 0 }
+        : { windowsName: null, host: d.host, port: d.port }),
+    }));
 
   const printerName = (id: string | null) => printers.find((p) => p.id === id)?.name ?? "Chưa gán";
   const stationName = (id: string | null) => stations.find((s) => s.id === id)?.name ?? null;
@@ -107,7 +151,19 @@ export function StationsClient({
     if (!printerDraft) return;
     setBusy(true);
     try {
-      const { id, ...body } = printerDraft;
+      const { id, name, via, agentId, windowsName, host, port, paperWidth, purposes, active } =
+        printerDraft;
+      const body = {
+        name,
+        via,
+        agentId,
+        windowsName,
+        host,
+        port,
+        paperWidth,
+        purposes,
+        active,
+      };
       if (id) await apiFetch(`/api/admin/printers/${id}`, { method: "PUT", body });
       else await apiFetch("/api/admin/printers", { body });
       toast.success("Đã lưu máy in");
@@ -185,6 +241,16 @@ export function StationsClient({
         paper={browserPaper}
         canSettings={canSettings}
         hasReceiptPrinter={printers.some((p) => p.active && p.purposes.includes("receipt"))}
+      />
+      <AgentsCard
+        {...agents}
+        canSettings={canSettings}
+        declared={(agentId, d) =>
+          printers.some((p) => p.via === "agent" && p.agentId === agentId && sameDevice(p, d))
+        }
+        onAddPrinter={(a, d) =>
+          pickDevice(d, { via: "agent", agentId: a.id, name: d.kind === "windows" ? d.name : "" })
+        }
       />
       {kitchenPrint && unassignedCount > 0 ? (
         <Notice tone="gold">
@@ -267,21 +333,18 @@ export function StationsClient({
         <Card className="pb-5">
           <CardHeader
             title="Máy in"
-            description="Máy in nhiệt nối mạng (cổng 9100). Ghi địa chỉ là file để in ra ảnh khi chưa có máy in thật."
+            description="Máy in nhiệt khổ 80mm hoặc 58mm, nối qua trạm in hoặc máy chủ gửi thẳng trong mạng quán."
             actions={
               <Button
                 variant="primary"
-                onClick={() =>
+                onClick={() => {
+                  // Đã có trạm thì mặc định in qua trạm.
+                  const a = agentList.find((x) => x.paired);
                   setPrinterDraft({
-                    id: null,
-                    name: "",
-                    host: "",
-                    port: 9100,
-                    paperWidth: 80,
-                    purposes: ["kitchen"],
-                    active: true,
-                  })
-                }
+                    ...NEW_PRINTER,
+                    ...(a ? { via: "agent", agentId: a.id } : {}),
+                  });
+                }}
               >
                 + Thêm máy in
               </Button>
@@ -304,8 +367,7 @@ export function StationsClient({
                   >
                     <div className="font-semibold">{p.name}</div>
                     <div className="text-xs text-subtle">
-                      {p.host === "file" ? "In ra file ảnh" : `${p.host}:${p.port}`} · khổ{" "}
-                      {p.paperWidth}mm ·{" "}
+                      {whereOf(p)} · khổ {p.paperWidth}mm ·{" "}
                       {p.purposes
                         .map((x) => PURPOSES.find((pp) => pp.value === x)?.label)
                         .filter(Boolean)
@@ -314,16 +376,16 @@ export function StationsClient({
                     {used.length ? (
                       <div className="mt-0.5 text-xs text-subtle">Khu: {used.join(", ")}</div>
                     ) : null}
-                    {p.lastStatus === "error" && p.lastError ? (
-                      <div className="mt-1 text-xs text-danger-700">{p.lastError}</div>
+                    {!p.ok && p.error ? (
+                      <div className="mt-1 text-xs text-danger-700">{p.error}</div>
                     ) : null}
                   </button>
                   {!p.active ? (
                     <Badge>Ngừng dùng</Badge>
-                  ) : p.lastStatus === "ok" ? (
-                    <Badge tone="green">Hoạt động</Badge>
-                  ) : p.lastStatus === "error" ? (
+                  ) : !p.ok ? (
                     <Badge tone="red">Lỗi</Badge>
+                  ) : p.tested ? (
+                    <Badge tone="green">Hoạt động</Badge>
                   ) : (
                     <Badge>Chưa thử</Badge>
                   )}
@@ -367,20 +429,92 @@ export function StationsClient({
                 placeholder="Máy in bếp nóng"
               />
             </Field>
-            <Field label="Địa chỉ IP" hint="Ví dụ 192.168.1.50 (cố định trên bộ phát wifi)">
-              <Input
-                value={printerDraft.host}
-                onChange={(e) => setPrinterDraft({ ...printerDraft, host: e.target.value.trim() })}
-                placeholder="192.168.1.50"
-              />
+            <Field label="Nối qua" className="sm:col-span-2">
+              <Select
+                value={printerDraft.agentId ?? ""}
+                onChange={(e) =>
+                  setPrinterDraft({
+                    ...printerDraft,
+                    via: e.target.value ? "agent" : "server",
+                    agentId: e.target.value || null,
+                    windowsName: null,
+                    host: "",
+                    port: 9100,
+                  })
+                }
+              >
+                {agentList.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    Trạm in {a.name}
+                    {a.paired ? "" : " (chưa ghép)"}
+                  </option>
+                ))}
+                {printerDraft.agentId && !draftAgent ? (
+                  <option value={printerDraft.agentId}>Trạm in đã gỡ</option>
+                ) : null}
+                <option value="">Máy chủ gửi thẳng (máy chủ đặt tại quán)</option>
+              </Select>
             </Field>
-            <Field label="Cổng">
-              <Input
-                type="number"
-                value={printerDraft.port}
-                onChange={(e) => setPrinterDraft({ ...printerDraft, port: Number(e.target.value) })}
-              />
-            </Field>
+            {draftAgent ? (
+              <Field
+                label="Máy in trạm tìm thấy"
+                className="sm:col-span-2"
+                hint="Không thấy máy in thì bấm Tìm máy in ở thẻ Trạm in, hoặc nhập địa chỉ IP"
+              >
+                <Select
+                  value={
+                    printerDraft.windowsName
+                      ? `windows:${printerDraft.windowsName}`
+                      : draftDevice
+                        ? `lan:${draftDevice.name}`
+                        : ""
+                  }
+                  onChange={(e) => {
+                    const d = draftAgent.devices.find(
+                      (x) => `${x.kind}:${x.name}` === e.target.value,
+                    );
+                    if (d) pickDevice(d);
+                    else
+                      setPrinterDraft({ ...printerDraft, windowsName: null, host: "", port: 9100 });
+                  }}
+                >
+                  <option value="">Nhập địa chỉ IP</option>
+                  {draftAgent.devices.map((d) => (
+                    <option key={`${d.kind}:${d.name}`} value={`${d.kind}:${d.name}`}>
+                      {d.name}
+                      {d.detail ? ` · ${d.detail}` : ""}
+                    </option>
+                  ))}
+                  {printerDraft.windowsName && !draftDevice ? (
+                    <option value={`windows:${printerDraft.windowsName}`}>
+                      {printerDraft.windowsName} · hiện không thấy
+                    </option>
+                  ) : null}
+                </Select>
+              </Field>
+            ) : null}
+            {!printerDraft.windowsName ? (
+              <>
+                <Field label="Địa chỉ IP" hint="Ví dụ 192.168.1.50 (cố định trên bộ phát wifi)">
+                  <Input
+                    value={printerDraft.host}
+                    onChange={(e) =>
+                      setPrinterDraft({ ...printerDraft, host: e.target.value.trim() })
+                    }
+                    placeholder="192.168.1.50"
+                  />
+                </Field>
+                <Field label="Cổng">
+                  <Input
+                    type="number"
+                    value={printerDraft.port}
+                    onChange={(e) =>
+                      setPrinterDraft({ ...printerDraft, port: Number(e.target.value) })
+                    }
+                  />
+                </Field>
+              </>
+            ) : null}
             <Field label="Khổ giấy">
               <Select
                 value={printerDraft.paperWidth}

@@ -13,6 +13,8 @@ export const POST = api<{ id: string }>(
       where: { id: params.id, branchId: user.branchId },
     });
     if (!job) throw notFound("Không tìm thấy việc");
+    if (["RUNNING", "WAITING", "SENT"].includes(job.status))
+      throw ruleViolation("Việc này đang chạy, chờ xong rồi mới chạy lại được");
     const blocked = await kitchenPrintBlock(job);
     if (blocked) throw ruleViolation(blocked);
     await retryJob(job.id);

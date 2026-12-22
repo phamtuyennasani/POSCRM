@@ -3,6 +3,7 @@ import { pageUserWith } from "@/server/auth";
 import { P } from "@/modules/auth/permissions";
 import { getSettings } from "@/modules/settings/settings";
 import { stationsOverview } from "@/modules/system/printers";
+import { printerState } from "@/modules/printing/reach";
 import { StationsClient } from "./stations-client";
 
 export const metadata: Metadata = { title: "Khu chế biến, máy in" };
@@ -22,13 +23,16 @@ export default async function StationsPage() {
       printers={printers.map((p) => ({
         id: p.id,
         name: p.name,
+        via: p.via === "agent" ? "agent" : "server",
+        agentId: p.agentId,
+        windowsName: p.windowsName,
         host: p.host,
         port: p.port,
         paperWidth: p.paperWidth as 58 | 80,
         purposes: (p.purposes as string[]) ?? [],
         active: p.active,
-        lastStatus: p.lastStatus,
-        lastError: p.lastError,
+        ...printerState(p),
+        tested: p.lastStatus !== null,
       }))}
       stations={stations.map((s) => ({
         id: s.id,

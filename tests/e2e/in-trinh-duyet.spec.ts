@@ -46,7 +46,7 @@ test("chủ quán bật tắt phiếu bếp, chọn cách in hóa đơn và in t
   await loginWithPassword(page, SEED.owner.name, SEED.owner.password);
   await page.goto("/quan-ly/khu-che-bien");
   const kitchen = page.getByRole("switch", { name: "In phiếu bếp" });
-  const viaPrinter = page.getByRole("button", { name: "Máy in mạng", exact: true });
+  const viaPrinter = page.getByRole("button", { name: "Máy in của quán", exact: true });
   const viaBrowser = page.getByRole("button", { name: "Hộp thoại của trình duyệt" });
   const test = page.getByRole("button", { name: "In thử hóa đơn" });
   await expect(kitchen).toBeChecked();

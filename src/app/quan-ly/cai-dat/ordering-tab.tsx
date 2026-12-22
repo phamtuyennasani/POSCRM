@@ -120,6 +120,18 @@ export function OrderingTab({
                 onChange={(e) => set("menu.soldOutResetAt", e.target.value)}
               />
             </Field>
+            <Field
+              label="Phiếu chờ trạm in quá (phút)"
+              hint="Quá giờ này thì hỏi thu ngân, không tự in"
+            >
+              <Input
+                type="number"
+                min={1}
+                max={240}
+                value={s["print.staleMinutes"]}
+                onChange={(e) => set("print.staleMinutes", Number(e.target.value))}
+              />
+            </Field>
           </div>
         </div>
       </Card>

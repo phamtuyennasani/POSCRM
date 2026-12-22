@@ -1,0 +1,74 @@
+# Kiểm thử Trạm in trên Windows thật (GĐ8 · 8B): in qua bộ in của Windows, cài dịch vụ, tự bật lại, gỡ sạch.
+name: Trạm in Windows
+on:
+  push:
+    paths: ["apps/tram-in/**", ".github/workflows/tram-in.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/tram-in
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/tram-in/go.mod
+          cache-dependency-path: apps/tram-in/go.sum
+      - name: Tạo máy in thử, giấy là một tệp
+        run: |
+          Set-Service Spooler -StartupType Automatic
+          Start-Service Spooler
+          $giay = "$env:RUNNER_TEMP\giay.prn"
+          Add-PrinterDriver -Name "Generic / Text Only"
+          Add-PrinterPort -Name $giay
+          Add-Printer -Name "TramInThu" -DriverName "Generic / Text Only" -PortName $giay
+          "TRAM_IN_MAY_IN=TramInThu" >> $env:GITHUB_ENV
+          "TRAM_IN_GIAY=$giay" >> $env:GITHUB_ENV
+      - name: Kiểm thử
+        run: go test -v ./...
+      - name: Đóng gói bằng khóa thử
+        env:
+          TRAM_IN_KHOA: ${{ runner.temp }}\thu.khoa
+          TRAM_IN_DIR: ${{ runner.temp }}\phat-hanh
+        run: go run ./cmd/dong-goi
+      - name: Cài, tự bật lại, cài đè, gỡ
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "$env:RUNNER_TEMP\phat-hanh\TramIn.exe"
+          $daCai = "$env:ProgramFiles\PosCRM\TramIn\TramIn.exe"
+          $duLieu = "$env:ProgramFiles\PosCRM\TramIn\du-lieu"
+          function Chay($tep, $lenh) {
+            $p = Start-Process $tep -ArgumentList $lenh, "-im-lang" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "$lenh thoát với mã $($p.ExitCode)" }
+          }
+          function Cho($viec, $dieuKien) {
+            foreach ($i in 1..60) { try { if (& $dieuKien) { Write-Host "Đạt: $viec"; return } } catch {}; Start-Sleep -Milliseconds 500 }
+            throw "Không đạt: $viec"
+          }
+          function TrangThai { (Invoke-RestMethod "http://127.0.0.1:17600/api/trang-thai").state }
+          Chay $exe "cai"
+          Cho "dịch vụ chạy, chờ ghép" { (Get-Service PosCRMTramIn).Status -eq "Running" -and (TrangThai) -eq "chua-ghep" }
+          $quyen = (Get-Acl $duLieu).Access.IdentityReference.Value
+          Write-Host "Quyền thư mục dữ liệu: $quyen"
+          if ($quyen -match "Users|Everyone") { throw "Người dùng thường đọc được khóa của trạm" }
+          $cu = (Get-CimInstance Win32_Service -Filter "Name='PosCRMTramIn'").ProcessId
+          Stop-Process -Id $cu -Force
+          Cho "bị tắt ngang thì tự bật lại" {
+            $moi = (Get-CimInstance Win32_Service -Filter "Name='PosCRMTramIn'").ProcessId
+            $moi -ne 0 -and $moi -ne $cu -and (TrangThai) -eq "chua-ghep"
+          }
+          Restart-Service Spooler -Force
+          Start-Sleep 2
+          Cho "bộ in của Windows khởi động lại, trạm vẫn chạy" { (TrangThai) -eq "chua-ghep" }
+          Start-Process $daCai "khay"
+          Start-Sleep 2
+          Chay $exe "cai"
+          Cho "cài đè khi biểu tượng đang mở" { (TrangThai) -eq "chua-ghep" }
+          Chay $daCai "go"
+          Cho "gỡ sạch" { -not (Get-Service PosCRMTramIn -ErrorAction SilentlyContinue) -and -not (Test-Path $daCai) -and -not (Test-Path $duLieu) }

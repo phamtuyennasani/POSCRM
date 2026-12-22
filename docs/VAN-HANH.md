@@ -180,7 +180,7 @@ Vào **Quản lý → Quán → Khu chế biến, máy in**. Đầu trang có ha
 | Lựa chọn | Ý nghĩa |
 | --- | --- |
 | **In phiếu bếp** bật hoặc tắt | Bật thì phiếu tự ra máy in của từng khu. Tắt khi bếp chỉ dùng màn hình. |
-| **In hóa đơn, tạm tính** | **Hộp thoại của trình duyệt** (mặc định) hoặc **Máy in mạng**. Áp dụng cho cả phiếu thu chi, phiếu hoàn, phiếu bàn giao ca và báo cáo khổ cuộn. |
+| **In hóa đơn, tạm tính** | **Hộp thoại của trình duyệt** (mặc định) hoặc **Máy in của quán**. Áp dụng cho cả phiếu thu chi, phiếu hoàn, phiếu bàn giao ca và báo cáo khổ cuộn. |
 
 ### In hóa đơn bằng hộp thoại của trình duyệt
 
@@ -199,14 +199,59 @@ Khi bán hàng:
 - Đơn được thu tự động từ báo có không tự mở hộp thoại in. Mở **Hóa đơn và ca** để in lại.
 - Sau khi đổi cách in, tải lại trang trên các máy thu ngân đang mở để nút mở két ẩn hoặc hiện đúng.
 
-### Máy in mạng
+### Máy in của quán
 
-Máy chủ phải cùng mạng với máy in. Khi phần mềm chạy trên VPS thì chưa dùng được cách này cho tới khi có Trạm in ([Giai đoạn 8](plans/GD8-vps-tram-in.md)); trong lúc đó tắt **In phiếu bếp** và dùng màn hình bếp.
+Mỗi máy in khai báo ở thẻ **Máy in** chọn một trong hai cách nối:
+
+| Nối qua | Dùng khi nào |
+| --- | --- |
+| **Trạm in** | Phần mềm chạy trên VPS. Dùng được máy in LAN và máy in USB. Xem [Trạm in Windows](#trạm-in-windows). |
+| **Máy chủ gửi thẳng** | Máy chủ đặt tại quán, cùng mạng với máy in LAN. |
 
 - Máy in nhiệt nối mạng (cổng 9100) nên đặt địa chỉ cố định giống máy chủ (mục 2).
-- Khai báo máy in ở cùng trang, bấm **In thử** để kiểm tra dấu tiếng Việt và khổ giấy.
-- Máy in mất kết nối: phiếu nằm chờ trong hàng đợi và tự in lại khi máy in có mạng, không in trùng. Khu chế biến có máy in dự phòng thì từ lần thử thứ hai phiếu chuyển sang máy dự phòng.
+- Khai báo xong bấm **In thử** để kiểm tra dấu tiếng Việt và khổ giấy.
+- Máy in lỗi: phiếu nằm chờ rồi tự in lại khi máy in chạy lại. Khu chế biến có máy in dự phòng thì từ lần thử thứ hai phiếu chuyển sang máy dự phòng, kể cả khi máy đó ở trạm khác. Đầu phiếu có dòng **CÓ THỂ ĐÃ IN** thì đối chiếu với máy chính trước khi làm món.
 - Chưa có máy in thật: máy in có địa chỉ `file` sẽ in ra file ảnh trong thư mục `PRINT_DRY_RUN_DIR` để xem thử.
+
+### Trạm in Windows
+
+Trạm in là chương trình nhỏ chạy trên một máy tính Windows ở chi nhánh, thường là máy thu ngân. Trạm tự nối ra máy chủ qua internet để nhận phiếu nên bộ phát wifi không phải cài đặt gì. **Chưa chạy thử trên Windows và máy in thật**: cài thử ở một máy, in đủ một ca (M8B.1 đến M8B.3 trong [Giai đoạn 8](plans/GD8-vps-tram-in.md)) rồi mới dùng chính thức.
+
+Cần Windows 10 hoặc 11 bản 64-bit, bật suốt giờ bán, không để máy tự ngủ.
+
+**Đóng gói bộ cài** (một lần cho mỗi phiên bản, trên máy có mã nguồn và Go):
+
+```bash
+pnpm tram-in:dong-goi
+```
+
+Lần đầu lệnh tạo **khóa ký** ở `~/.poscrm/tram-in.khoa`. Cất thêm một bản ở nơi khác. Mất khóa này thì các trạm không tự cập nhật được nữa, phải cài lại từng máy. Đóng gói xong thì đưa bản mới lên VPS như [mục 21.6](#216-lên-bản-mới-quay-lại-bản-cũ).
+
+**Cài ở chi nhánh:**
+
+1. Trên trang **Khu chế biến, máy in** của đúng chi nhánh, bấm **Thêm trạm in**, đặt tên theo chỗ để máy tính rồi bấm **Lấy mã ghép**. Mã dùng một lần, hết hạn sau 10 phút.
+2. Trên máy tính ở quán, bấm **Tải bộ cài** rồi mở `TramIn.exe`. Windows báo chương trình lạ thì bấm **More info → Run anyway**, vì bộ cài chưa mua chứng thư của Microsoft. Bấm **Yes** khi Windows hỏi quyền.
+3. Trang của trạm tự mở. Nhập địa chỉ quán và mã ghép.
+4. Trang Quản lý hiện các máy in trạm tìm thấy. Bấm **Dùng máy này**, chọn khổ giấy và việc cần in, lưu rồi **In thử**.
+5. In thử đạt thì đổi **In hóa đơn, tạm tính** sang **Máy in của quán**. Từ đó phần mềm mở được két.
+
+Máy in USB phải cài driver trong Windows trước. Máy in mạng mà một người dùng tự thêm vào Windows thì trạm không thấy: nhập thẳng địa chỉ IP của máy in.
+
+**Dùng hằng ngày:**
+
+- Trạm chạy cùng Windows, không cần đăng nhập. Bấm biểu tượng ở góc phải thanh tác vụ để xem tình trạng, phiếu gần đây và nhật ký.
+- Trạm mất kết nối quá 30 giây thì màn thu ngân báo ở đầu trang. Hóa đơn, tạm tính tự chuyển sang hộp thoại của trình duyệt; phiếu bếp chờ trạm hoặc sang máy dự phòng.
+- Phiếu chờ quá 10 phút không tự in. Thu ngân bấm **phiếu chưa in** ở đầu màn hình rồi chọn **In** hoặc **Bỏ**. Đổi số phút ở **Cài đặt chung → Gọi món, bếp**. Phiếu không ai chọn thì tự bỏ sau 24 giờ.
+- Máy tính tắt giữa lúc in: phiếu đó cũng dừng lại để hỏi, vì có thể giấy đã ra.
+- Lệnh mở két chờ quá 30 giây thì bỏ, két không bật bất ngờ khi trạm nối lại.
+
+**Thay đổi:**
+
+- **Đổi máy tính**: bấm **Đổi máy tính** ở dòng của trạm, cài Trạm in trên máy mới bằng mã vừa hiện. Máy in đã khai báo giữ nguyên, máy cũ hết quyền ngay khi máy mới ghép xong.
+- **Máy tính bị mất hoặc bán**: bấm **Gỡ** ở dòng của trạm.
+- **Ghép máy này sang quán hoặc trạm khác**: bấm **Gỡ** trên trang Quản lý trước, trang của trạm mới hiện lại ô nhập mã. Không bỏ ghép ngay trên máy được, để người dùng chung máy không làm ngừng in.
+- **Cập nhật**: trạm tự lấy bản mới từ máy chủ khi rảnh, có kiểm tra chữ ký. Bản mới không chạy được thì tự quay về bản cũ.
+- **Gỡ khỏi máy**: Windows → Settings → Apps → **Trạm in PosCRM** → Uninstall.
 
 ## 8. Mất internet
 
@@ -351,7 +396,7 @@ Ba trang ở **Quản lý → Báo cáo**, cần quyền xem báo cáo cả quá
 - **Tỷ lệ theo nhân viên**: so một người với phần còn lại của quán. **Người thao tác** là người bấm hủy, bấm giảm giá; **Nhân viên phụ trách đơn** là người đứng tên đơn, dù ai bấm.
 - Danh sách quá dài hoặc quá ít thì đổi mức ở **Quản lý → Hệ thống → Cài đặt chung → Báo cáo**. Đổi xong, các kỳ cũ cũng tính lại.
 
-Mở két khi không thu tiền, ví dụ đổi tiền lẻ (chỉ có khi hóa đơn in ra máy in mạng, xem [mục 7](#7-máy-in); mở bằng chìa khóa thì phần mềm không ghi lại được): trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.
+Mở két khi không thu tiền, ví dụ đổi tiền lẻ (chỉ có khi hóa đơn in ra máy in của quán, xem [mục 7](#7-máy-in); mở bằng chìa khóa thì phần mềm không ghi lại được): trên màn thu ngân bấm tên ca → **Mở két**, chọn lý do, quản lý nhập PIN. Lấy tiền ra hoặc bỏ tiền vào thì lập **Phiếu thu, phiếu chi** để tiền mặt lý thuyết vẫn đúng.
 
 ## 16. Khách hàng, ưu đãi và đặt bàn
 

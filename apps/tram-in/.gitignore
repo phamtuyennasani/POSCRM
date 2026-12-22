@@ -1,0 +1,4 @@
+# Sinh ra lúc đóng gói hoặc chạy thử
+*.syso
+/tram-in-du-lieu
+/tramin

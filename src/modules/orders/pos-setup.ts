@@ -11,6 +11,7 @@ import { listSurcharges } from "./surcharges";
 import { resolveTaxRate } from "./pricing";
 import { businessDay } from "@/lib/business-day";
 import { listPaymentMethods } from "@/modules/payments/methods";
+import { printerState } from "@/modules/printing/reach";
 
 // Dữ liệu dựng màn thu ngân một lần (1A.5): nhân viên, món tự thêm, lý do hủy, giảm giá, thu khác, cài đặt, máy in.
 export async function getPosSetup(branchId: string) {
@@ -24,12 +25,8 @@ export async function getPosSetup(branchId: string) {
     getSettings(branchId),
     prisma.printer.findMany({
       where: { branchId, deletedAt: null, active: true },
-      select: {
-        id: true,
-        name: true,
-        lastStatus: true,
-        lastError: true,
-        purposes: true,
+      include: {
+        agent: true,
         _count: {
           select: {
             stations: { where: { active: true, deletedAt: null } },
@@ -109,8 +106,8 @@ export async function getPosSetup(branchId: string) {
     printers: printers.map((p) => ({
       id: p.id,
       name: p.name,
-      ok: p.lastStatus !== "error",
-      error: p.lastError,
+      ...printerState(p),
+      viaAgent: p.via === "agent",
       receipt: Array.isArray(p.purposes) && (p.purposes as string[]).includes("receipt"),
       kitchen: p._count.stations + p._count.backupStations > 0,
     })),

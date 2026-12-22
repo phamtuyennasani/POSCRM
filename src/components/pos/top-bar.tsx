@@ -35,6 +35,7 @@ import { initials, matchesSearch } from "@/lib/text";
 import { cn } from "@/lib/cn";
 import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
 import { canLeadShift, isAdmin, isPosOnly, P } from "@/modules/auth/permissions";
+import { usePrintQueue } from "./held-tickets";
 import { usePos } from "./pos-app";
 import { QuickProductSearch } from "./quick-product-search";
 import { ShiftChip } from "./shift-dialogs";
@@ -74,6 +75,7 @@ export function TopBar() {
     tabs.splice(slots - 1, 1, order.id);
   const rest = floor.orders.length - tabs.length;
   const broken = printers.filter((p) => !p.ok);
+  const held = usePrintQueue().data?.held.length ?? 0;
 
   return (
     <header className="pos-bar relative z-40 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-2 text-ink min-[1440px]:gap-4 min-[1440px]:px-6">
@@ -203,15 +205,23 @@ export function TopBar() {
           </>
         )}
         <ShiftChip />
-        {broken.length ? (
+        {broken.length || held ? (
           <button
             type="button"
             onClick={() => setDialog({ kind: "printers" })}
-            className="flex h-9 items-center gap-1.5 rounded-full bg-warn-100 px-3 text-[13px] font-semibold text-warn-900"
+            className="flex h-9 max-w-64 items-center gap-1.5 rounded-full bg-warn-100 px-3 text-[13px] font-semibold text-warn-900"
           >
-            <Printer size={15} />
-            <span className="hidden lg:inline">Máy in lỗi:</span>{" "}
-            {broken.map((p) => p.name).join(", ")}
+            <Printer size={15} className="shrink-0" />
+            <span className="truncate">
+              {held ? (
+                `${held} phiếu chưa in`
+              ) : (
+                <>
+                  <span className="hidden lg:inline">Máy in lỗi: </span>
+                  {broken.map((p) => p.name).join(", ")}
+                </>
+              )}
+            </span>
           </button>
         ) : null}
         <span

@@ -39,6 +39,7 @@ model Branch {
   outboxJobs   OutboxJob[]
   stations     Station[]
   printers     Printer[]
+  printAgents  PrintAgent[]
 
   categories       Category[]
   products         Product[]
@@ -267,6 +268,9 @@ enum JobStatus {
   RETRYING // lỗi tạm, chờ thử lại
   DONE // xong
   FAILED // lỗi, cần người xử lý
+  WAITING // phiếu in chờ trạm in lấy (8B)
+  SENT // trạm in đã nhận, đang in
+  HELD // chờ quá lâu hoặc không rõ đã in chưa, hỏi thu ngân
 }
 
 model OutboxJob {
@@ -288,10 +292,17 @@ model OutboxJob {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   finishedAt  DateTime? @map("finished_at")
 
+  // Giao phiếu cho trạm in (8B.3 đến 8B.6)
+  printerId      String?   @map("printer_id") @db.Char(26) // máy in đang chờ nhận phiếu
+  round          Int       @default(0) // tăng khi người dùng bấm in lại: trạm coi là phiếu mới
+  releasedAt     DateTime? @map("released_at") // lúc người dùng cho in tiếp, tính lại thời gian chờ
+  maybePrintedBy String?   @map("maybe_printed_by") @db.Char(26) // trạm đã nhận phiếu mà không báo lại
+
   branch Branch @relation(fields: [branchId], references: [id])
 
   @@index([status, runAt])
   @@index([branchId, type, createdAt])
+  @@index([printerId, status])
   @@map("outbox_jobs")
 }
 
@@ -319,10 +330,42 @@ model Station {
   @@map("stations")
 }
 
+/// Trạm in (8B): chương trình trên máy Windows ở chi nhánh, tự gọi ra máy chủ lấy phiếu rồi in.
+model PrintAgent {
+  id              String    @id @default(ulid()) @db.Char(26)
+  branchId        String    @map("branch_id") @db.Char(26)
+  name            String    @db.VarChar(100)
+  // Mã ghép dùng một lần và khóa của trạm chỉ lưu dạng băm
+  codeHash        String?   @unique @map("code_hash") @db.Char(64)
+  codeExpiresAt   DateTime? @map("code_expires_at")
+  keyHash         String?   @unique @map("key_hash") @db.Char(64)
+  computer        String?   @db.VarChar(100)
+  version         String?   @db.VarChar(40)
+  devices         Json? // máy in trạm tìm thấy
+  scanRequestedAt DateTime? @map("scan_requested_at")
+  scannedAt       DateTime? @map("scanned_at")
+  online          Boolean   @default(false)
+  pairedAt        DateTime? @map("paired_at")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  printers Printer[]
+
+  @@index([branchId])
+  @@map("print_agents")
+}
+
 model Printer {
   id         String    @id @default(ulid()) @db.Char(26)
   branchId   String    @map("branch_id") @db.Char(26)
   name       String    @db.VarChar(100)
+  // Cách nối (8B.1): "server" máy chủ gửi thẳng qua mạng, "agent" qua trạm in của chi nhánh
+  via         String   @default("server") @db.VarChar(10)
+  agentId     String?  @map("agent_id") @db.Char(26)
+  windowsName String?  @map("windows_name") @db.VarChar(255) // máy in đã cài trong Windows (USB)
   host       String    @db.VarChar(100) // địa chỉ IP trong mạng quán
   port       Int       @default(9100)
   paperWidth Int       @default(80) @map("paper_width") // 58 hoặc 80 (mm)
@@ -336,6 +379,7 @@ model Printer {
   deletedAt  DateTime? @map("deleted_at")
 
   branch         Branch    @relation(fields: [branchId], references: [id])
+  agent          PrintAgent? @relation(fields: [agentId], references: [id])
   stations       Station[] @relation("StationPrinter")
   backupStations Station[] @relation("StationBackupPrinter")
 
