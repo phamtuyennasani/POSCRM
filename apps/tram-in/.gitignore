@@ -1,4 +1,3 @@
-# Sinh ra lúc đóng gói hoặc chạy thử
-*.syso
+# Sinh ra lúc biên dịch hoặc chạy thử
+/target
 /tram-in-du-lieu
-/tramin

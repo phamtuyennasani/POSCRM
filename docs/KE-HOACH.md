@@ -1192,6 +1192,7 @@ Ngày 22/12/2026 bạn quyết định mỗi quán mua một VPS để chạy ph
 | 124 | Phiếu chờ trạm quá 10 phút (chỉnh được) thì dừng lại, hỏi thu ngân in hay bỏ. Lệnh mở két chờ quá 30 giây thì bỏ, không mở két bất ngờ khi trạm nối lại | GĐ8 · 8B.5 |
 | 125 | Trạm in hóa đơn mất kết nối thì phiếu ở quầy tự chuyển sang hộp thoại in của trình duyệt, không xếp hàng chờ | GĐ8 · 8B.11 |
 | 126 | Trạm đã nhận phiếu rồi mất liên lạc và phiếu phải sang máy dự phòng thì đầu phiếu ghi **CÓ THỂ ĐÃ IN**, để bếp đối chiếu trước khi làm | GĐ8 · 8B.6 |
+| 127 | Trạm in viết lại bằng Rust theo yêu cầu ngày 22/12/2026. Thay quyết định 123, các điểm khác của quyết định đó giữ nguyên: một tệp chạy, không cần cài thêm gì trên máy quán, Windows 10 hoặc 11 bản 64-bit. Cách nói chuyện với máy chủ, tệp dữ liệu trên máy và khóa ký không đổi. Đóng gói trên máy Mac phải cài thêm mingw-w64 | GĐ8 · 8B |
 
 ## 11. Ngoài phạm vi
 

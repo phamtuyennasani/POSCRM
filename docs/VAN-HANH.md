@@ -219,7 +219,7 @@ Trạm in là chương trình nhỏ chạy trên một máy tính Windows ở ch
 
 Cần Windows 10 hoặc 11 bản 64-bit, bật suốt giờ bán, không để máy tự ngủ.
 
-**Đóng gói bộ cài** (một lần cho mỗi phiên bản, trên máy có mã nguồn và Go):
+**Đóng gói bộ cài** (một lần cho mỗi phiên bản, trên máy có mã nguồn và [Rust](../apps/tram-in/README.md#cần-cài-trước)):
 
 ```bash
 pnpm tram-in:dong-goi

@@ -16,10 +16,14 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - name: Cài Rust
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v5
         with:
-          go-version-file: apps/tram-in/go.mod
-          cache-dependency-path: apps/tram-in/go.sum
+          path: |
+            ~/.cargo/registry
+            apps/tram-in/target
+          key: tram-in-${{ runner.os }}-${{ hashFiles('apps/tram-in/Cargo.lock') }}
       - name: Tạo máy in thử, giấy là một tệp
         run: |
           Set-Service Spooler -StartupType Automatic
@@ -31,12 +35,12 @@ jobs:
           "TRAM_IN_MAY_IN=TramInThu" >> $env:GITHUB_ENV
           "TRAM_IN_GIAY=$giay" >> $env:GITHUB_ENV
       - name: Kiểm thử
-        run: go test -v ./...
+        run: cargo test --locked --workspace -- --nocapture
       - name: Đóng gói bằng khóa thử
         env:
           TRAM_IN_KHOA: ${{ runner.temp }}\thu.khoa
           TRAM_IN_DIR: ${{ runner.temp }}\phat-hanh
-        run: go run ./cmd/dong-goi
+        run: cargo run --locked -p dong-goi
       - name: Cài, tự bật lại, cài đè, gỡ
         run: |
           $ErrorActionPreference = "Stop"
@@ -72,3 +76,25 @@ jobs:
           Cho "cài đè khi biểu tượng đang mở" { (TrangThai) -eq "chua-ghep" }
           Chay $daCai "go"
           Cho "gỡ sạch" { -not (Get-Service PosCRMTramIn -ErrorAction SilentlyContinue) -and -not (Test-Path $daCai) -and -not (Test-Path $duLieu) }
+
+  # Máy làm phần mềm có thể là Mac hoặc Linux: đóng gói từ đó cũng phải ra tệp chạy.
+  dong-goi-cheo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/tram-in
+    steps:
+      - uses: actions/checkout@v6
+      - name: Cài Rust và mingw-w64
+        run: |
+          sudo apt-get update && sudo apt-get install -y mingw-w64
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+      - name: Đóng gói bằng khóa thử
+        env:
+          TRAM_IN_KHOA: ${{ runner.temp }}/thu.khoa
+          TRAM_IN_DIR: ${{ runner.temp }}/phat-hanh
+        run: |
+          cargo run --locked -p dong-goi
+          x86_64-w64-mingw32-objdump -p "$TRAM_IN_DIR/TramIn.exe" | grep "DLL Name"

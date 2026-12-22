@@ -4,3 +4,4 @@ src/generated
 docs
 pnpm-lock.yaml
 prisma/migrations
+apps/tram-in/target

@@ -19,8 +19,8 @@
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
     "doi-chieu": "tsx scripts/doi-chieu.ts",
-    "tram-in:dong-goi": "go -C apps/tram-in run ./cmd/dong-goi",
-    "tram-in:test": "go -C apps/tram-in test ./...",
+    "tram-in:dong-goi": "cargo run --locked --manifest-path apps/tram-in/Cargo.toml -p dong-goi",
+    "tram-in:test": "cargo test --locked --manifest-path apps/tram-in/Cargo.toml --workspace",
     "postinstall": "prisma generate"
   },
   "dependencies": {

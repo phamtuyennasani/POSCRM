@@ -1,0 +1,128 @@
+//! Trạm in PosCRM: chương trình nhỏ trên máy Windows ở mỗi chi nhánh. Tự gọi ra máy chủ của quán qua HTTPS
+//! để lấy phiếu, gửi tới máy in LAN hoặc máy in đã cài trong Windows, rồi báo kết quả (docs/plans/GD8, 8B).
+//! Chương trình chỉ chuyển lệnh in: không có mẫu in hay quy tắc bán hàng ở đây.
+
+// Bản đóng gói không mở cửa sổ lệnh; bản biên dịch thử thì có, để xem được lỗi.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod agent;
+mod api;
+mod config;
+mod discover;
+mod journal;
+mod local_ui;
+mod log;
+#[cfg_attr(windows, path = "windows/mod.rs")]
+#[cfg_attr(not(windows), path = "other.rs")]
+mod platform;
+mod printer;
+#[cfg(test)]
+mod tests;
+mod update;
+
+use std::{error::Error, fs, path::Path, process::ExitCode, sync::Arc};
+
+use tokio_util::sync::CancellationToken;
+
+/// Hai giá trị do lệnh đóng gói điền vào (dong-goi).
+pub const VERSION: &str = match option_env!("TRAM_IN_BAN") {
+    Some(v) => v,
+    None => "0.0.0",
+};
+/// Khóa công khai ed25519 để kiểm tra bản cập nhật; trống thì không tự cập nhật.
+pub const PUBLIC_KEY: &str = match option_env!("TRAM_IN_KHOA_CONG_KHAI") {
+    Some(v) => v,
+    None => "",
+};
+
+pub const LOCAL_ADDR: &str = "127.0.0.1:17600";
+
+pub type Failure = Box<dyn Error + Send + Sync>;
+
+/// Ghép lỗi với các nguyên nhân bên trong, vì nhiều thư viện chỉ ghi lý do thật ở lớp trong cùng.
+pub fn describe(e: &(dyn Error + 'static)) -> String {
+    let mut text = e.to_string();
+    let mut next = e.source();
+    while let Some(e) = next {
+        let part = e.to_string();
+        if !text.contains(&part) {
+            text = format!("{text}: {part}");
+        }
+        next = e.source();
+    }
+    text
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if args.first().is_some_and(|a| a == "chay") {
+        return run_console(&args[1..]);
+    }
+    platform::run(&args)
+}
+
+/// Chạy ngay trong cửa sổ lệnh, dùng để thử trên máy lập trình:
+/// `chay [-du-lieu thư-mục] [-dia-chi 127.0.0.1:17600]`
+fn run_console(args: &[String]) -> ExitCode {
+    let (mut dir, mut addr) = ("tram-in-du-lieu", LOCAL_ADDR);
+    for pair in args.chunks(2) {
+        match pair {
+            [k, v] if k.trim_start_matches('-') == "du-lieu" => dir = v,
+            [k, v] if k.trim_start_matches('-') == "dia-chi" => addr = v,
+            _ => {
+                eprintln!("Cách dùng: chay [-du-lieu thư-mục] [-dia-chi {LOCAL_ADDR}]");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let result = runtime().and_then(|rt| {
+        rt.block_on(async {
+            let stop = CancellationToken::new();
+            let on_key = stop.clone();
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    on_key.cancel();
+                }
+            });
+            run_agent(stop, Path::new(dir), addr).await
+        })
+    });
+    if let Err(e) = result {
+        eprintln!("Trạm in dừng: {}", describe(&*e));
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+pub fn runtime() -> Result<tokio::runtime::Runtime, Failure> {
+    Ok(tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?)
+}
+
+/// Chạy trạm tới khi `stop` được bấm: phần lấy phiếu và trang trạng thái trên máy này.
+pub async fn run_agent(stop: CancellationToken, dir: &Path, addr: &str) -> Result<(), Failure> {
+    fs::create_dir_all(dir)?;
+    let log = log::Log::open(dir.join("nhat-ky.log"));
+    let store = config::Store::open(dir.join("cau-hinh.json"))?;
+    let journal = journal::Journal::open(dir.join("phieu-da-in.jsonl"))?;
+    log.line(format!("Trạm in {VERSION} bắt đầu"));
+    let agent = Arc::new(agent::Agent::new(
+        store,
+        journal,
+        log,
+        update::Updater::new(dir),
+    )?);
+    tokio::spawn(local_ui::serve(
+        stop.clone(),
+        addr.to_owned(),
+        agent.clone(),
+    ));
+    agent.run(&stop).await;
+    agent.log.line("Trạm in dừng");
+    Ok(())
+}

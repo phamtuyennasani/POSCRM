@@ -98,7 +98,7 @@ Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm tr�
 - [ ] M8B.3 Khởi động lại máy tính, không đăng nhập Windows: trạm tự nối lại
 - [ ] N8B.1 Bạn dùng Trạm in trọn một ca ở một chi nhánh
 
-**Công nghệ** (chốt 22/12/2026, quyết định 123): Go, đóng gói một tệp `TramIn.exe` cho Windows 10 và 11 bản 64-bit. In máy USB, chạy như dịch vụ và khay hệ thống gọi thẳng hàm có sẵn của Windows. Mã nguồn ở `apps/tram-in`.
+**Công nghệ** (chốt 22/12/2026, quyết định 127, thay Go ở quyết định 123): Rust, đóng gói một tệp `TramIn.exe` cho Windows 10 và 11 bản 64-bit. In máy USB, chạy như dịch vụ và khay hệ thống gọi thẳng hàm có sẵn của Windows. Mã nguồn ở `apps/tram-in`.
 
 ## 8C. Máy in nối thẳng internet
 
