@@ -8,8 +8,12 @@ use std::{
 };
 
 use windows_sys::Win32::{
-    Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_INVALID_PRINTER_NAME},
+    Foundation::{
+        ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, ERROR_INVALID_PRINTER_NAME, HANDLE,
+        INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+    },
     Graphics::Printing::*,
+    System::Threading::WaitForSingleObject,
 };
 
 use super::{check, wide, wide_string};
@@ -93,14 +97,6 @@ impl Drop for Spool<'_> {
         // SAFETY: `handle` do OpenPrinterW mở và chỉ đóng ở đây.
         unsafe { ClosePrinter(self.handle) };
     }
-}
-
-/// Việc in đã đưa vào hàng của Windows.
-struct Sent {
-    id: u32,
-    /// Windows giữ việc lại trong hàng sau khi in, tới khi trạm xem xong. Nếu không, in xong và bị xóa tay đều
-    /// chỉ thấy là biến mất, phiếu bị xóa sẽ báo nhầm là đã in.
-    kept: bool,
 }
 
 /// Trạng thái một việc in trong hàng của Windows.
@@ -198,7 +194,7 @@ impl<'a> Spool<'a> {
         }
     }
 
-    fn write(&self, data: &[u8]) -> Result<Sent, PrintError> {
+    fn write(&self, data: &[u8]) -> Result<u32, PrintError> {
         let (mut title, mut datatype) = (wide("PosCRM"), wide(self.datatype()));
         let doc = DOC_INFO_1W {
             pDocName: title.as_mut_ptr(),
@@ -214,21 +210,18 @@ impl<'a> Spool<'a> {
                 self.name
             )));
         }
-        let kept = self.control(id, JOB_CONTROL_RETAIN);
         self.write_page(data).map_err(|e| {
             // SAFETY: việc in đang mở trên `handle`.
             unsafe { EndDocPrinter(self.handle) };
             let why = format!("Gửi phiếu tới máy in {} bị lỗi: {e}", self.name);
             // Không xóa được khỏi hàng, ví dụ bộ in của Windows vừa tắt: phiếu có thể đã hoặc sẽ ra giấy.
-            let cancelled = self.cancel(id);
-            self.control(id, JOB_CONTROL_RELEASE);
-            if cancelled {
+            if self.cancel(id) {
                 PrintError::Failed(why)
             } else {
                 PrintError::Unsure(why)
             }
         })?;
-        Ok(Sent { id, kept })
+        Ok(id)
     }
 
     fn write_page(&self, mut data: &[u8]) -> io::Result<()> {
@@ -254,19 +247,39 @@ impl<'a> Spool<'a> {
         }
     }
 
-    fn control(&self, id: u32, command: u32) -> bool {
-        // SAFETY: chỉ truyền số.
-        unsafe { SetJobW(self.handle, id, 0, null(), command) != 0 }
-    }
-
-    /// Xóa việc khỏi hàng của Windows; `false` là không xóa được hoặc đã in mất rồi.
+    /// Xóa việc khỏi hàng của Windows; `false` là việc không còn ở đó để xóa.
     fn cancel(&self, id: u32) -> bool {
-        let deleted = self.control(id, JOB_CONTROL_DELETE);
-        // Việc đang được giữ lại thì in xong rồi vẫn "xóa" được.
-        deleted && !matches!(self.job(id), Ok(Job::Waiting(status)) if status & DONE != 0)
+        // SAFETY: chỉ truyền số.
+        unsafe { SetJobW(self.handle, id, 0, null(), JOB_CONTROL_DELETE) != 0 }
     }
 
-    fn follow(&self, sent: &Sent, deadline: Instant) -> Result<(), PrintError> {
+    /// Nhờ Windows ghi lại mọi trạng thái các việc in đi qua. Gọi trước khi gửi phiếu để không sót.
+    fn trail(&self) -> Trail {
+        let mut field = JOB_NOTIFY_FIELD_STATUS as u16;
+        let mut kind = PRINTER_NOTIFY_OPTIONS_TYPE {
+            Type: JOB_NOTIFY_TYPE as u16,
+            Count: 1,
+            pFields: &mut field,
+            ..Default::default()
+        };
+        let options = PRINTER_NOTIFY_OPTIONS {
+            Version: 2,
+            Flags: 0,
+            Count: 1,
+            pTypes: &mut kind,
+        };
+        // SAFETY: `options` và phần nó trỏ tới còn sống trong lúc gọi.
+        let events = unsafe {
+            FindFirstPrinterChangeNotification(self.handle, 0, 0, (&raw const options).cast())
+        };
+        Trail {
+            events: (events != INVALID_HANDLE_VALUE && !events.is_null()).then_some(events),
+            done: false,
+            removed: false,
+        }
+    }
+
+    fn follow(&self, id: u32, mut trail: Trail, deadline: Instant) -> Result<(), PrintError> {
         let name = self.name;
         let lost = || {
             PrintError::Unsure(format!(
@@ -274,25 +287,35 @@ impl<'a> Spool<'a> {
             ))
         };
         let mut bad_since: Option<Instant> = None;
-        let mut waited = false;
-        let mut step = Duration::from_millis(20);
         loop {
-            let status = match self.job(sent.id) {
+            let status = match self.job(id) {
                 Err(_) => return Err(lost()),
-                Ok(Job::Waiting(status)) => status,
-                // Đang báo lỗi rồi biến mất, hoặc nằm chờ trong hàng rồi biến mất dù đã xin giữ lại.
-                Ok(Job::Gone) if bad_since.is_some() || (sent.kept && waited) => return Err(lost()),
-                // Máy in đặt "in thẳng, không qua hàng chờ" thì gửi xong là Windows bỏ việc ngay.
-                Ok(Job::Gone) => return Ok(()),
+                Ok(Job::Waiting(status)) => Some(status),
+                Ok(Job::Gone) => None,
             };
-            if status & DONE != 0 {
-                return Ok(());
+            if let Some(status) = status {
+                trail.note(status);
+            } else {
+                // Việc biến mất rồi mà lời báo của Windows có thể tới sau một chút.
+                let until = Instant::now() + Duration::from_secs(2);
+                while trail.unclear() && trail.events.is_some() && Instant::now() < until {
+                    trail.wait(id, Duration::from_millis(100));
+                }
             }
-            // Bị xóa mà chưa có dấu đã in: có người xóa phiếu trong hàng in của Windows.
-            if status & REMOVED != 0 {
+            if trail.removed {
                 return Err(lost());
             }
-            waited = true;
+            if trail.done {
+                return Ok(());
+            }
+            let Some(status) = status else {
+                // Không thấy dấu đã in. Windows không ghi lại được thì đành coi việc biến mất êm là in xong.
+                return if trail.events.is_some() || bad_since.is_some() {
+                    Err(lost())
+                } else {
+                    Ok(())
+                };
+            };
             if status & BAD_JOB == 0 {
                 bad_since = None;
             } else {
@@ -303,14 +326,87 @@ impl<'a> Spool<'a> {
                 let why = self
                     .trouble()
                     .unwrap_or("không in được phiếu, kiểm tra giấy và dây cắm");
-                if !self.cancel(sent.id) {
+                if !self.cancel(id) {
                     return Err(lost()); // vừa in xong đúng lúc định xóa
                 }
                 return Err(PrintError::Failed(format!("Máy in {name} {why}")));
             }
-            sleep(step);
-            step = (step * 2).min(Duration::from_millis(200));
+            trail.wait(id, Duration::from_millis(200));
         }
+    }
+}
+
+/// Dấu vết của một việc in. Dấu "đã in" chỉ hiện trong chớp mắt trước khi Windows bỏ việc khỏi hàng, hỏi theo nhịp
+/// thì hay lỡ. Lỡ dấu này là không phân biệt được phiếu đã in với phiếu bị người ta xóa tay.
+struct Trail {
+    /// Không có: Windows không ghi lại được, ví dụ máy in chia sẻ từ máy khác.
+    events: Option<HANDLE>,
+    done: bool,
+    /// Bị xóa khi chưa in xong.
+    removed: bool,
+}
+
+impl Trail {
+    fn unclear(&self) -> bool {
+        !self.done && !self.removed
+    }
+
+    fn note(&mut self, status: u32) {
+        if status & DONE != 0 {
+            self.done = true;
+        } else if status & REMOVED != 0 {
+            self.removed = true;
+        }
+    }
+
+    /// Chờ tới khi việc in đổi trạng thái hoặc hết giờ, rồi ghi nhận các trạng thái nó vừa đi qua.
+    fn wait(&mut self, id: u32, time: Duration) {
+        let Some(events) = self.events else {
+            return sleep(time);
+        };
+        // SAFETY: `events` còn mở tới khi `self` bị bỏ.
+        if unsafe { WaitForSingleObject(events, time.as_millis() as u32) } != WAIT_OBJECT_0 {
+            return;
+        }
+        for (job, status) in read_events(events) {
+            if job == id {
+                self.note(status);
+            }
+        }
+    }
+}
+
+impl Drop for Trail {
+    fn drop(&mut self) {
+        if let Some(events) = self.events {
+            // SAFETY: do FindFirstPrinterChangeNotification mở và chỉ đóng ở đây.
+            unsafe { FindClosePrinterChangeNotification(events) };
+        }
+    }
+}
+
+/// Các lần đổi trạng thái chưa đọc: mã việc in và trạng thái mới.
+fn read_events(events: HANDLE) -> Vec<(u32, u32)> {
+    let (mut change, mut raw) = (0, null_mut());
+    // SAFETY: Windows cấp vùng nhớ cho `raw` kèm số phần tử của nó, đọc xong thì trả lại.
+    unsafe {
+        if FindNextPrinterChangeNotification(events, &mut change, null(), &mut raw) == 0
+            || raw.is_null()
+        {
+            return Vec::new();
+        }
+        let info: *const PRINTER_NOTIFY_INFO = raw.cast();
+        let first = (&raw const (*info).aData).cast::<PRINTER_NOTIFY_INFO_DATA>();
+        let list = std::slice::from_raw_parts(first, (*info).Count as usize)
+            .iter()
+            .filter(|d| {
+                u32::from(d.Type) == JOB_NOTIFY_TYPE
+                    && u32::from(d.Field) == JOB_NOTIFY_FIELD_STATUS
+            })
+            .map(|d| (d.Id, d.NotifyData.adwData[0]))
+            .collect();
+        FreePrinterNotifyInfo(info);
+        list
     }
 }
 
@@ -325,13 +421,13 @@ pub fn send_windows(name: &str, data: &[u8], deadline: Instant) -> Result<(), Pr
     if let Some(why) = s.trouble() {
         return Err(PrintError::Failed(format!("Máy in {name} {why}")));
     }
-    let sent = s.write(data)?;
-    let result = s.follow(
-        &sent,
+    let trail = s.trail();
+    let id = s.write(data)?;
+    s.follow(
+        id,
+        trail,
         deadline.min(Instant::now() + Duration::from_secs(30)),
-    );
-    s.control(sent.id, JOB_CONTROL_RELEASE);
-    result
+    )
 }
 
 #[cfg(test)]
@@ -403,8 +499,8 @@ mod tests {
         assert_eq!(sent.join().unwrap(), Ok(()));
         assert!(got == data, "lệnh in ra mạng bị đổi");
 
-        // Bị xóa hay biến mất mà chưa có dấu đã in thì `follow` coi là có người xóa tay. In bình thường mà cũng hiện
-        // như vậy thì phiếu nào cũng báo không rõ, nên xem thật kỹ các trạng thái Windows đi qua.
+        // Biến mất mà không thấy dấu đã in thì `follow` coi là có người xóa tay. In bình thường mà sót dấu này thì
+        // phiếu nào cũng báo không rõ, nên thử nhiều lần ở từng kiểu máy in.
         let enough = Arc::new(AtomicBool::new(false));
         let stop = enough.clone();
         let reader = thread::spawn(move || {
@@ -421,10 +517,12 @@ mod tests {
                 *ways.entry(statuses(name, &data)).or_insert(0) += 1;
             }
             println!("\n::notice title=Trạng thái khi in ở {name}::{ways:x?}");
-            for way in ways.keys() {
-                let removed = way.iter().any(|s| s & REMOVED != 0 && s & DONE == 0);
-                let done = way.last().is_none_or(|s| s & DONE != 0);
-                assert!(done && !removed, "{name}: {ways:x?}");
+            for _ in 0..TRIES {
+                assert_eq!(
+                    send_windows(name, &data, soon()),
+                    Ok(()),
+                    "{name}: {ways:x?}"
+                );
             }
         }
         enough.store(true, Ordering::Relaxed);
@@ -482,22 +580,26 @@ mod tests {
         receiver
     }
 
-    /// Các trạng thái Windows báo từ lúc nhận phiếu tới lúc in xong hoặc bỏ khỏi hàng.
+    /// Các trạng thái Windows báo từ lúc nhận phiếu tới lúc bỏ khỏi hàng.
     fn statuses(name: &str, data: &[u8]) -> Vec<u32> {
         let s = Spool::open(name).unwrap();
-        let id = s.write(data).unwrap().id;
+        let trail = s.trail();
+        let events = trail.events.expect("Windows không báo thay đổi");
+        let id = s.write(data).unwrap();
         let until = Instant::now() + Duration::from_secs(30);
         let mut seen = Vec::new();
-        while let Job::Waiting(status) = s.job(id).unwrap() {
-            if seen.last() != Some(&status) {
-                seen.push(status);
-            }
-            if status & DONE != 0 {
-                break;
+        loop {
+            let gone = matches!(s.job(id).unwrap(), Job::Gone);
+            // SAFETY: `events` còn mở tới khi `trail` bị bỏ.
+            let new = unsafe { WaitForSingleObject(events, 200) } == WAIT_OBJECT_0;
+            if new {
+                let of_job = read_events(events).into_iter().filter(|e| e.0 == id);
+                seen.extend(of_job.map(|e| e.1));
+            } else if gone {
+                seen.dedup();
+                return seen;
             }
             assert!(Instant::now() < until, "{name} không in xong: {seen:x?}");
         }
-        s.control(id, JOB_CONTROL_RELEASE);
-        seen
     }
 }
