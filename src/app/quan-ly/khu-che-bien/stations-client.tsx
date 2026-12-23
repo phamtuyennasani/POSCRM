@@ -120,7 +120,11 @@ export function StationsClient({
   const kitchenPrint = useKitchenPrint(printEnabled);
   const router = useRouter();
   const [printerDraft, setPrinterDraft] = useState<PrinterDraft | null>(null);
-  const agents = useApi<AgentList>("/api/admin/print-agents", ["agent.changed", "printer.status"]);
+  const agents = useApi<AgentList>("/api/admin/print-agents", [
+    "agent.changed",
+    "printer.status",
+    "branches.changed",
+  ]);
   const agentList = agents.data?.agents ?? [];
   const draftAgent = agentList.find((a) => a.id === printerDraft?.agentId) ?? null;
   const draftDevice = printerDraft && draftAgent?.devices.find((d) => sameDevice(printerDraft, d));

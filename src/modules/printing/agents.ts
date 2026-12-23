@@ -6,6 +6,7 @@ import { AppError, notFound, ruleViolation } from "@/lib/errors";
 import type { PrintAgent } from "@/generated/prisma/client";
 import { limit, limitKey } from "@/modules/access/zone";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
+import { requireBranchAdmin } from "@/modules/auth/branch-access";
 import { publish } from "@/modules/realtime/bus";
 import { currentRelease, newer, platformSchema, type AgentPlatform } from "./agent-release";
 import { agentAlive, printerState } from "./reach";
@@ -36,10 +37,17 @@ function changed(branchId: string, id: string) {
   publish({ type: "agent.changed", branchId, data: { id } });
 }
 
-async function own(branchId: string, id: string) {
-  const a = await prisma.printAgent.findFirst({ where: { id, branchId, deletedAt: null } });
+/** Làm việc với trạm của chi nhánh khác mà không phải đổi nơi làm việc: chỉ chủ quán của chi nhánh đó. */
+export async function actorAt(actor: AuditActor, branchId: string): Promise<AuditActor> {
+  if (branchId !== actor.branchId) await requireBranchAdmin(prisma, actor.userId, [branchId]);
+  return { ...actor, branchId };
+}
+
+/** Trạm, kèm người thao tác tính ở chi nhánh của trạm để nhật ký ghi đúng nơi. */
+async function own(actor: AuditActor, id: string) {
+  const a = await prisma.printAgent.findFirst({ where: { id, deletedAt: null } });
   if (!a) throw notFound("Không tìm thấy trạm in");
-  return a;
+  return { a, by: await actorAt(actor, a.branchId) };
 }
 
 export async function createAgent(actor: AuditActor, name: string) {
@@ -59,23 +67,23 @@ export async function createAgent(actor: AuditActor, name: string) {
 
 /** Mã mới cho trạm đã có: thay máy tính mà giữ nguyên các máy in đã khai báo. */
 export async function renewAgentCode(actor: AuditActor, id: string) {
-  const a = await own(actor.branchId, id);
+  const { a, by } = await own(actor, id);
   const { code, ...secret } = newCode();
   await prisma.printAgent.update({ where: { id }, data: secret });
-  await writeAudit(prisma, actor, {
+  await writeAudit(prisma, by, {
     action: "agent.code",
     entityType: "print_agent",
     entityId: id,
     entityLabel: a.name,
   });
-  changed(actor.branchId, id);
+  changed(a.branchId, id);
   return { id, code, expiresAt: secret.codeExpiresAt.toISOString() };
 }
 
 export async function renameAgent(actor: AuditActor, id: string, name: string) {
-  const a = await own(actor.branchId, id);
+  const { a, by } = await own(actor, id);
   await prisma.printAgent.update({ where: { id }, data: { name } });
-  await writeAudit(prisma, actor, {
+  await writeAudit(prisma, by, {
     action: "agent.rename",
     entityType: "print_agent",
     entityId: id,
@@ -83,12 +91,12 @@ export async function renameAgent(actor: AuditActor, id: string, name: string) {
     before: { ten: a.name },
     after: { ten: name },
   });
-  changed(actor.branchId, id);
+  changed(a.branchId, id);
 }
 
 /** Gỡ trạm: khóa mất hiệu lực ngay, phiếu trạm đang giữ quay lại hàng chờ. */
 export async function removeAgent(actor: AuditActor, id: string) {
-  const a = await own(actor.branchId, id);
+  const { a, by } = await own(actor, id);
   await prisma.printAgent.update({
     where: { id },
     data: { deletedAt: new Date(), keyHash: null, codeHash: null, online: false },
@@ -97,22 +105,22 @@ export async function removeAgent(actor: AuditActor, id: string) {
     where: { status: "SENT", lockedBy: `agent:${id}` },
     data: { status: "WAITING", lockedAt: null, lockedBy: null, maybePrintedBy: id },
   });
-  await writeAudit(prisma, actor, {
+  await writeAudit(prisma, by, {
     action: "agent.remove",
     entityType: "print_agent",
     entityId: id,
     entityLabel: a.name,
     sensitive: true,
   });
-  changed(actor.branchId, id);
+  changed(a.branchId, id);
   await publishPrinters(id);
 }
 
 export async function requestScan(actor: AuditActor, id: string) {
-  const a = await own(actor.branchId, id);
+  const { a } = await own(actor, id);
   if (!agentAlive(a)) throw ruleViolation("Trạm in đang mất kết nối nên chưa tìm được máy in");
   await prisma.printAgent.update({ where: { id }, data: { scanRequestedAt: new Date() } });
-  changed(actor.branchId, id);
+  changed(a.branchId, id);
 }
 
 /** Báo lại trạng thái mọi máy in của trạm cho các trang đang mở. */
@@ -257,11 +265,20 @@ export function wantsScan(a: Pick<PrintAgent, "scanRequestedAt" | "scannedAt">) 
 
 // ── Trang Quản lý ──
 
-export async function listAgents(branchId: string) {
+export interface AgentBranch {
+  id: string;
+  name: string;
+}
+
+/** `branches`: các chi nhánh người xem quản lý. Trạm của nơi khác để riêng vì máy in chỉ khai báo được tại chỗ. */
+export async function listAgents(branchId: string, branches: AgentBranch[]) {
   const [rows, windows, mac] = await Promise.all([
     prisma.printAgent.findMany({
-      where: { branchId, deletedAt: null },
-      include: { printers: { where: { deletedAt: null }, select: { id: true } } },
+      where: { branchId: { in: [branchId, ...branches.map((b) => b.id)] }, deletedAt: null },
+      include: {
+        printers: { where: { deletedAt: null }, select: { id: true } },
+        branch: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: "asc" },
     }),
     currentRelease("windows"),
@@ -273,27 +290,32 @@ export async function listAgents(branchId: string) {
     const release = releases[platformSchema.parse(a.platform)];
     return !!release && !!a.version && newer(release.version, a.version);
   };
+  const agents = rows.map((a) => ({
+    id: a.id,
+    name: a.name,
+    branch: a.branch,
+    paired: !!a.keyHash,
+    online: agentAlive(a, now),
+    codeExpiresAt:
+      a.codeHash && a.codeExpiresAt && a.codeExpiresAt.getTime() > now
+        ? a.codeExpiresAt.toISOString()
+        : null,
+    computer: a.computer,
+    version: a.version,
+    outdated: outdated(a),
+    lastSeenAt: a.lastSeenAt?.toISOString() ?? null,
+    scanning: agentAlive(a, now) && wantsScan(a),
+    scannedAt: a.scannedAt?.toISOString() ?? null,
+    devices: (a.devices as AgentPrinter[] | null) ?? [],
+    printerCount: a.printers.length,
+  }));
   return {
+    branchId,
+    branches,
     /** Dung lượng bộ cài đang có cho từng loại máy, null là chưa đóng gói. */
     installers: { windows: windows?.size ?? null, mac: mac?.size ?? null },
-    agents: rows.map((a) => ({
-      id: a.id,
-      name: a.name,
-      paired: !!a.keyHash,
-      online: agentAlive(a, now),
-      codeExpiresAt:
-        a.codeHash && a.codeExpiresAt && a.codeExpiresAt.getTime() > now
-          ? a.codeExpiresAt.toISOString()
-          : null,
-      computer: a.computer,
-      version: a.version,
-      outdated: outdated(a),
-      lastSeenAt: a.lastSeenAt?.toISOString() ?? null,
-      scanning: agentAlive(a, now) && wantsScan(a),
-      scannedAt: a.scannedAt?.toISOString() ?? null,
-      devices: (a.devices as AgentPrinter[] | null) ?? [],
-      printerCount: a.printers.length,
-    })),
+    agents: agents.filter((a) => a.branch.id === branchId),
+    others: agents.filter((a) => a.branch.id !== branchId),
   };
 }
 export type AgentList = Awaited<ReturnType<typeof listAgents>>;

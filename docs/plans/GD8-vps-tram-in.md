@@ -1,7 +1,7 @@
 # Giai đoạn 8: Chạy trên VPS, Trạm in và máy in qua internet
 
 Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong và chạy đủ trên máy Windows của GitHub: cài, tự cập nhật, in qua bộ in của Windows và máy in mạng, gỡ sạch. Bản cho Mac chip Apple viết xong ngày 23/12/2026, đã chạy trên một máy Mac với máy in giả. **Chưa thử với máy in thật** nên M8B.1 đến M8B.5 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 128.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 129.
 
 ## Kết quả cần đạt
 
@@ -90,12 +90,14 @@ Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm tr�
 - [x] 8B.10 Bộ cài một tệp, tự cập nhật có kiểm tra chữ ký, gỡ sạch
 - [x] 8B.11 Khi trạm đã chạy, chuyển hóa đơn từ hộp thoại trình duyệt sang máy in của trạm bằng cùng cài đặt ở 8.0.1
 - [x] 8B.12 Bản cho Mac chip Apple: chạy nền từ lúc bật máy, biểu tượng ở thanh menu, in máy LAN và máy USB qua bộ in của macOS, bộ cài riêng, tự cập nhật và gỡ sạch; trang Quản lý có nút tải cho từng loại máy (23/12/2026)
+- [x] 8B.13 Chọn chi nhánh khi thêm trạm; danh sách trạm gồm mọi chi nhánh chủ quán quản lý, ghi rõ trạm của nơi nào (23/12/2026)
 - [x] T8B.1 Mã ghép dùng lần hai hoặc quá hạn bị từ chối; trạm chi nhánh A không lấy được phiếu chi nhánh B; trạm bị thu hồi thì ngừng nhận ngay
 - [x] T8B.2 Rớt mạng đúng lúc vừa in xong: nối lại không in lần hai, trạng thái thành "đã in"
 - [x] T8B.3 Trạm tắt 15 phút rồi bật: phiếu bếp cũ chờ xác nhận, phiếu mới in ngay
 - [x] T8B.4 Hai trạm cùng chi nhánh: mỗi phiếu chỉ một trạm in
 - [x] T8B.5 Trên máy Mac: cài, bị tắt ngang thì tự bật lại, tự cập nhật, in qua mạng đúng từng byte, gỡ sạch; máy Mac và máy Windows không nhận nhầm bản cập nhật của nhau (23/12/2026)
   - Cài thử bằng quyền người dùng vào thư mục riêng, máy in là máy giả. Phần in qua bộ in của macOS thử với bộ in giả. Cài bằng mật khẩu và in qua bộ in thật nằm trong bài thử trên GitHub, chưa chạy.
+- [x] T8B.6 Chủ quán thêm và quản lý trạm của chi nhánh khác, mã ghép đưa trạm về đúng chi nhánh đã chọn, nhật ký ghi đúng nơi; người không phải chủ quán ở đó thì bị từ chối (23/12/2026)
 - [ ] M8B.1 Windows thật với một máy in LAN và một máy in USB: đúng dấu, đúng khổ, cắt giấy, mở két
 - [ ] M8B.2 Gửi bếp từ điện thoại qua 4G tới lúc giấy ra trong vòng 3 giây
 - [ ] M8B.3 Khởi động lại máy tính, không đăng nhập Windows: trạm tự nối lại

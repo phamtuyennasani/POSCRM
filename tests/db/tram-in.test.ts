@@ -9,6 +9,7 @@ import type { AuditActor } from "@/modules/audit/audit";
 import {
   createAgent,
   listAgents,
+  type AgentList,
   removeAgent,
   renewAgentCode,
   requestScan,
@@ -28,6 +29,7 @@ import * as resultRoute from "@/app/api/tram-in/ket-qua/route";
 import * as deviceRoute from "@/app/api/tram-in/may-in/route";
 import * as installerRoute from "@/app/api/tram-in/bo-cai/route";
 import * as agentsRoute from "@/app/api/admin/print-agents/route";
+import * as agentRoute from "@/app/api/admin/print-agents/[id]/route";
 import { ensureSeed, loginAs, noParams, request, resetUser } from "./helpers";
 
 // 8B Trạm in: ghép bằng mã, giao phiếu, chống in lặp, phiếu chờ lâu, máy dự phòng ở trạm khác.
@@ -38,6 +40,10 @@ let seq = 0;
 
 const minutes = (n: number) => new Date(Date.now() - n * 60_000);
 const job = (id: string) => prisma.outboxJob.findUniqueOrThrow({ where: { id } });
+
+const at = (id: string) => ({ params: Promise.resolve({ id }) });
+const agentRequest = (id: string, method: string, token: string, body?: object) =>
+  request(`/api/admin/print-agents/${id}`, { method, token, body });
 
 /** Trạm giả: gọi đúng các địa chỉ mà chương trình Windows gọi. */
 class Station {
@@ -213,6 +219,73 @@ describe("T8B.1 ghép trạm và phân quyền theo chi nhánh", () => {
     ).rejects.toMatchObject({
       status: 401,
     });
+  });
+});
+
+describe("8B.13 chọn chi nhánh khi thêm trạm", () => {
+  it("chủ quán thêm và quản lý được trạm của chi nhánh khác mà không đổi nơi làm việc", async () => {
+    const token = await loginAs("minh", "chuquan123");
+    const owner = await prisma.user.findUniqueOrThrow({ where: { username: "minh" } });
+    const add = (body: object) =>
+      agentsRoute.POST(request("/api/admin/print-agents", { token, body }), noParams);
+    const list = async () =>
+      (await (
+        await agentsRoute.GET(request("/api/admin/print-agents", { token }), noParams)
+      ).json()) as AgentList;
+
+    // Chưa phải chủ quán ở nơi đó: không thêm được, không thấy trạm của nơi đó
+    const foreign = await createAgent(other, "Của người khác");
+    expect((await add({ name: "Lén", branchId: other.branchId })).status).toBe(403);
+    expect((await add({ name: "Lén", branchId: newId() })).status).toBe(403);
+    expect(
+      (await agentRoute.DELETE(agentRequest(foreign.id, "DELETE", token), at(foreign.id))).status,
+    ).toBe(403);
+    expect(await list()).toMatchObject({ branchId: actor.branchId, others: [] });
+
+    const role = await prisma.role.create({
+      data: { branchId: other.branchId, code: "OWNER", name: "Chủ quán", isSystem: true },
+    });
+    const member = { branchId: other.branchId, userId: owner.id };
+    await prisma.userBranchRole.create({ data: { ...member, roleId: role.id } });
+    try {
+      const here = await (await add({ name: "Quầy" })).json();
+      const there = await (await add({ name: "Quầy 2", branchId: other.branchId })).json();
+      const seen = await list();
+      expect(seen.branches.map((b) => b.id).sort()).toEqual(
+        [actor.branchId, other.branchId].sort(),
+      );
+      expect(seen.agents.map((a) => a.id)).toEqual([here.id]);
+      expect(seen.others.map((a) => [a.id, a.branch.id])).toEqual([
+        [foreign.id, other.branchId],
+        [there.id, other.branchId],
+      ]);
+
+      // Ghép bằng mã đó thì trạm thuộc đúng chi nhánh đã chọn
+      const paired = await pairRoute.POST(
+        request("/api/tram-in/ghep", { body: { code: there.code } }),
+        noParams,
+      );
+      expect(await paired.json()).toMatchObject({ branch: "Trạm in chi nhánh 2" });
+
+      // Đổi tên, lấy mã mới, gỡ ngay tại đây; nhật ký nằm ở chi nhánh của trạm
+      const rename = agentRequest(there.id, "PUT", token, { name: "Quầy B" });
+      expect((await agentRoute.PUT(rename, at(there.id))).status).toBe(200);
+      const code = agentRequest(there.id, "POST", token, { action: "code" });
+      expect((await agentRoute.POST(code, at(there.id))).status).toBe(200);
+      const gone = agentRequest(there.id, "DELETE", token);
+      expect((await agentRoute.DELETE(gone, at(there.id))).status).toBe(200);
+      const logs = await prisma.auditLog.findMany({
+        where: { entityId: there.id, userId: owner.id },
+        orderBy: { createdAt: "asc" },
+      });
+      expect(logs.map((l) => l.action).sort()).toEqual(
+        ["agent.code", "agent.create", "agent.remove", "agent.rename"].sort(),
+      );
+      expect(new Set(logs.map((l) => l.branchId))).toEqual(new Set([other.branchId]));
+    } finally {
+      await prisma.userBranchRole.deleteMany({ where: member });
+      await prisma.role.delete({ where: { id: role.id } });
+    }
   });
 });
 
@@ -501,7 +574,7 @@ describe("8B.7 và 8B.10 máy in tìm thấy, bộ cài", () => {
       const mac = await Station.pair("Quầy Mac", actor, { platform: "mac" });
       const windows = await Station.pair("Quầy Windows");
       const listed = async (s: Station) => {
-        const { installers, agents } = await listAgents(actor.branchId);
+        const { installers, agents } = await listAgents(actor.branchId, []);
         return { installers, outdated: agents.find((a) => a.id === s.id)!.outdated };
       };
       put("TramIn.exe", "ban.json", "1.2.0");

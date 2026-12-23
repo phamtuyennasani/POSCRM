@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Download, MonitorCheck, MonitorOff, MonitorSmartphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { formatDateTime, formatTime } from "@/lib/format";
@@ -70,18 +70,32 @@ export function AgentsCard({
   declared: (agentId: string, d: AgentDevice) => boolean;
   onAddPrinter: (agent: Agent, d: AgentDevice) => void;
 }) {
-  const [naming, setNaming] = useState<{ id: string | null; name: string } | null>(null);
+  const [naming, setNaming] = useState<{
+    id: string | null;
+    name: string;
+    branchId?: string;
+  } | null>(null);
   const [pairing, setPairing] = useState<{ id: string; code: string; expiresAt: string } | null>(
     null,
   );
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [busy, setBusy] = useState(false);
   const address = useShopAddress();
-  const agents = data?.agents ?? [];
+  const agents = [...(data?.agents ?? []), ...(data?.others ?? [])];
+  const branches = data?.branches ?? [];
+  const isAway = (a: Agent) => a.branch.id !== data?.branchId;
   const hasInstaller = PLATFORMS.some((p) => data?.installers[p.id]);
   const target = pairing ? agents.find((a) => a.id === pairing.id) : null;
   // Mã đã được dùng: trạm vừa ghép xong.
   const done = !!target && target.paired && !target.codeExpiresAt;
+
+  // Trang chỉ nghe được tin của chi nhánh đang làm việc, trạm nơi khác thì phải hỏi lại.
+  const wait = !data?.others.length ? 0 : target && isAway(target) && !done ? 3_000 : 15_000;
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setInterval(reload, wait);
+    return () => clearInterval(timer);
+  }, [wait, reload]);
 
   async function run(work: () => Promise<void>, failed: string) {
     setBusy(true);
@@ -102,7 +116,12 @@ export function AgentsCard({
           method: "PUT",
           body: { name: naming.name },
         });
-      else setPairing(await apiFetch("/api/admin/print-agents", { body: { name: naming.name } }));
+      else
+        setPairing(
+          await apiFetch("/api/admin/print-agents", {
+            body: { name: naming.name, branchId: naming.branchId },
+          }),
+        );
       setNaming(null);
     }, "Chưa lưu được trạm in");
   const newCode = (a: Agent) =>
@@ -133,7 +152,10 @@ export function AgentsCard({
             canSettings ? (
               <div className="flex flex-wrap gap-2">
                 {data ? <Installers sizes={data.installers} /> : null}
-                <Button variant="primary" onClick={() => setNaming({ id: null, name: "" })}>
+                <Button
+                  variant="primary"
+                  onClick={() => setNaming({ id: null, name: "", branchId: data?.branchId })}
+                >
                   + Thêm trạm in
                 </Button>
               </div>
@@ -144,7 +166,15 @@ export function AgentsCard({
           <p role="alert" className="mt-3 px-5 text-sm text-danger-700">
             {error}
           </p>
-        ) : agents.length ? (
+        ) : null}
+        {data && !data.agents.length ? (
+          <Notice className="mx-5 mt-3">
+            {data.others.length ? "Chi nhánh đang làm việc chưa có trạm in." : "Chưa có trạm in."}{" "}
+            Khi phần mềm chạy trên internet, máy chủ không thấy được máy in trong quán, nên mỗi chi
+            nhánh cần một máy tính Windows hoặc Mac chạy Trạm in để in phiếu bếp và mở két.
+          </Notice>
+        ) : null}
+        {agents.length ? (
           <ul className="mt-3 flex flex-col gap-2.5 px-5">
             {agents.map((a) => {
               const fresh = a.devices.filter((d) => !declared(a.id, d));
@@ -165,6 +195,9 @@ export function AgentsCard({
                         </Badge>
                       </div>
                       <div className="mt-0.5 text-xs text-subtle">
+                        {branches.length > 1 ? (
+                          <b className="font-semibold text-ink-2">{a.branch.name} · </b>
+                        ) : null}
                         {a.paired
                           ? [
                               a.computer,
@@ -205,7 +238,16 @@ export function AgentsCard({
                       </div>
                     ) : null}
                   </div>
-                  {a.paired && fresh.length ? (
+                  {isAway(a) ? (
+                    a.paired && !a.printerCount ? (
+                      <p className="mt-2 text-xs text-subtle">
+                        {a.devices.length
+                          ? `Tìm thấy ${a.devices.length} máy in. `
+                          : "Chưa tìm thấy máy in nào. "}
+                        Bấm Đổi ở cuối menu bên trái, sang {a.branch.name} để khai báo máy in.
+                      </p>
+                    ) : null
+                  ) : a.paired && fresh.length ? (
                     <div className="mt-3 border-t border-line pt-3">
                       <div className="text-[13px] font-semibold text-ink-2">
                         Máy in tìm thấy, chưa khai báo
@@ -244,12 +286,6 @@ export function AgentsCard({
               );
             })}
           </ul>
-        ) : data ? (
-          <Notice className="mx-5 mt-3">
-            Chưa có trạm in. Khi phần mềm chạy trên internet, máy chủ không thấy được máy in trong
-            quán, nên mỗi chi nhánh cần một máy tính Windows hoặc Mac chạy Trạm in để in phiếu bếp
-            và mở két.
-          </Notice>
         ) : null}
 
         <Dialog
@@ -267,14 +303,30 @@ export function AgentsCard({
           }
         >
           {naming ? (
-            <Field label="Tên trạm" hint="Đặt theo chỗ để máy tính, ví dụ Quầy thu ngân">
-              <Input
-                autoFocus
-                value={naming.name}
-                placeholder="Quầy thu ngân"
-                onChange={(e) => setNaming({ ...naming, name: e.target.value })}
-              />
-            </Field>
+            <div className="flex flex-col gap-4">
+              {!naming.id && branches.length ? (
+                <Field label="Chi nhánh" hint="Trạm chỉ in phiếu của chi nhánh này">
+                  <Select
+                    value={naming.branchId ?? data?.branchId}
+                    onChange={(e) => setNaming({ ...naming, branchId: e.target.value })}
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              <Field label="Tên trạm" hint="Đặt theo chỗ để máy tính, ví dụ Quầy thu ngân">
+                <Input
+                  autoFocus
+                  value={naming.name}
+                  placeholder="Quầy thu ngân"
+                  onChange={(e) => setNaming({ ...naming, name: e.target.value })}
+                />
+              </Field>
+            </div>
           ) : null}
         </Dialog>
 
@@ -282,6 +334,7 @@ export function AgentsCard({
           open={!!pairing}
           onClose={() => setPairing(null)}
           title={done ? "Đã ghép xong" : "Ghép trạm in"}
+          description={target && !done ? `Trạm ${target.name} · ${target.branch.name}` : undefined}
           footer={
             <Button variant={done ? "primary" : "outline"} onClick={() => setPairing(null)}>
               {done ? "Xong" : "Đóng"}
@@ -290,8 +343,11 @@ export function AgentsCard({
         >
           {pairing && done ? (
             <p role="status">
-              Trạm <b>{target.name}</b> đã nối từ máy {target.computer ?? "tính ở quán"}. Bước tiếp
-              theo: chọn máy in trạm vừa tìm thấy.
+              Trạm <b>{target.name}</b> của <b>{target.branch.name}</b> đã nối từ máy{" "}
+              {target.computer ?? "tính ở quán"}. Bước tiếp theo:{" "}
+              {isAway(target)
+                ? `bấm Đổi ở cuối menu bên trái, sang ${target.branch.name} rồi chọn máy in trạm vừa tìm thấy.`
+                : "chọn máy in trạm vừa tìm thấy."}
             </p>
           ) : pairing ? (
             <ol className="flex list-decimal flex-col gap-4 pl-5 text-sm">

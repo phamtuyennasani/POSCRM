@@ -22,6 +22,11 @@ const data = path.join(programDir, "du-lieu");
 const service = real ? "system/vn.poscrm.tramin" : `gui/${user}/vn.poscrm.tramin`;
 const tray = `gui/${user}/vn.poscrm.tramin.khay`;
 const page = "http://127.0.0.1:17600";
+// Bài thử dùng chung tên và cổng với trạm thật: chạy chồng lên là tắt mất trạm đang in của máy.
+if (fs.existsSync("/Library/PosCRM/TramIn/TramIn")) {
+  console.error("Máy này đang cài Trạm in thật. Gỡ trước rồi mới chạy bài thử này.");
+  process.exit(1);
+}
 const release = JSON.parse(fs.readFileSync(path.join(newDir, "ban-mac.json"), "utf8"));
 
 const run = (file, ...args) => execFileSync(file, args, { encoding: "utf8" });

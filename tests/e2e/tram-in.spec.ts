@@ -35,6 +35,10 @@ test("ghép trạm, dùng máy in tìm thấy, in thử, rồi thu ngân cho in 
   const name = `Quầy ${Date.now() % 100000}`;
   const printer = `XP-80C ${name}`;
   await card.getByRole("button", { name: "+ Thêm trạm in" }).click();
+  // Hộp thoại luôn nói rõ trạm thuộc chi nhánh nào, chọn sẵn nơi đang làm việc
+  await expect(
+    page.getByRole("dialog", { name: "Thêm trạm in" }).getByLabel("Chi nhánh"),
+  ).toHaveValue(/^.{26}$/);
   await page.getByLabel("Tên trạm").fill(name);
   await page.getByRole("button", { name: "Lấy mã ghép" }).click();
   const code = (await page.getByTestId("ma-ghep").textContent())!.trim();

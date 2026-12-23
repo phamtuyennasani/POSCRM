@@ -229,10 +229,10 @@ Lần đầu lệnh tạo **khóa ký** ở `~/.poscrm/tram-in.khoa`. Cất thê
 
 **Cài ở chi nhánh:**
 
-1. Trên trang **Khu chế biến, máy in** của đúng chi nhánh, bấm **Thêm trạm in**, đặt tên theo chỗ để máy tính rồi bấm **Lấy mã ghép**. Mã dùng một lần, hết hạn sau 10 phút.
+1. Trên trang **Khu chế biến, máy in**, bấm **Thêm trạm in**, chọn **Chi nhánh** đặt máy tính, đặt tên theo chỗ để máy rồi bấm **Lấy mã ghép**. Mã dùng một lần, hết hạn sau 10 phút. Chủ quán làm được cho mọi chi nhánh từ một chỗ, đọc mã cho người đang ngồi ở máy tính bên kia.
 2. Trên máy tính ở quán, bấm **Tải bộ cài** rồi mở `TramIn.exe`. Windows báo chương trình lạ thì bấm **More info → Run anyway**, vì bộ cài chưa mua chứng thư của Microsoft. Bấm **Yes** khi Windows hỏi quyền.
 3. Trang của trạm tự mở. Nhập địa chỉ quán và mã ghép.
-4. Trang Quản lý hiện các máy in trạm tìm thấy. Bấm **Dùng máy này**, chọn khổ giấy và việc cần in, lưu rồi **In thử**.
+4. Trạm ở chi nhánh khác nơi đang làm việc thì bấm **Đổi** ở cuối menu trái để sang chi nhánh đó trước. Trang Quản lý hiện các máy in trạm tìm thấy. Bấm **Dùng máy này**, chọn khổ giấy và việc cần in, lưu rồi **In thử**.
 5. In thử đạt thì đổi **In hóa đơn, tạm tính** sang **Máy in của quán**. Từ đó phần mềm mở được két.
 
 Máy in USB phải cài driver trong Windows trước. Máy in mạng mà một người dùng tự thêm vào Windows thì trạm không thấy: nhập thẳng địa chỉ IP của máy in.
@@ -277,7 +277,7 @@ Máy in USB phải thêm vào máy Mac trước, ở **Cài đặt hệ thống 
 **Dùng hằng ngày:**
 
 - Trạm chạy từ lúc bật máy, không cần đăng nhập. Máy bật **FileVault** thì mỗi lần khởi động lại phải có người nhập mật khẩu một lần, trước đó trạm chưa chạy.
-- Bấm biểu tượng máy in ở thanh menu để xem tình trạng và mở trang của trạm. Biểu tượng mờ là chưa in được. Lỡ ẩn thì mở `TramIn` trong thư mục **Ứng dụng**.
+- Bấm biểu tượng máy in ở thanh menu để xem tình trạng và mở trang của trạm. Ô **xanh** là sẵn sàng in, ô **cam** kèm dấu **!** là chưa in được. Biểu tượng chỉ nằm ở thanh menu, góc trên bên phải màn hình, không có ở Dock. Lỡ ẩn thì mở `TramIn` trong thư mục **Ứng dụng**.
 - Không để máy tự ngủ trong giờ bán: **Cài đặt hệ thống → Năng lượng** (máy xách tay: **Pin → Tùy chọn**), bật mục ngăn máy tự ngủ khi màn hình tắt.
 - **Gỡ khỏi máy**: bấm biểu tượng → **Gỡ Trạm in khỏi máy này…**. Chỉ kéo `TramIn` vào Thùng rác thì trạm vẫn chạy.
 

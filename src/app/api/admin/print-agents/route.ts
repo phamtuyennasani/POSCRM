@@ -1,10 +1,22 @@
 import { z } from "zod";
 import { api, readJson } from "@/server/api";
-import { P } from "@/modules/auth/permissions";
-import { agentName, createAgent, listAgents } from "@/modules/printing/agents";
+import { isAdmin, P } from "@/modules/auth/permissions";
+import { memberships } from "@/modules/extensions/branches";
+import { actorAt, agentName, createAgent, listAgents } from "@/modules/printing/agents";
 
-export const GET = api({ permission: P.MENU }, async ({ user }) => listAgents(user.branchId));
+export const GET = api({ permission: P.MENU }, async ({ user }) => {
+  const owned = isAdmin(user.roleCode)
+    ? (await memberships(user.userId)).filter((b) => b.owner)
+    : [{ id: user.branchId, name: user.branchName }];
+  return listAgents(
+    user.branchId,
+    owned.map(({ id, name }) => ({ id, name })),
+  );
+});
 
-export const POST = api({ permission: P.SYSTEM }, async ({ req, actor }) =>
-  createAgent(actor, (await readJson(req, z.object({ name: agentName }))).name),
-);
+const newAgent = z.object({ name: agentName, branchId: z.string().length(26).optional() });
+
+export const POST = api({ permission: P.SYSTEM }, async ({ req, actor }) => {
+  const { name, branchId = actor.branchId } = await readJson(req, newAgent);
+  return createAgent(await actorAt(actor, branchId), name);
+});
