@@ -1,9 +1,13 @@
-import { pageUserWith } from "@/server/auth";
-import { P } from "@/modules/auth/permissions";
+import { oneBranch } from "@/server/branch-page";
+import { P, hasFull } from "@/modules/auth/permissions";
 import { serviceDesk } from "@/modules/extensions/service";
 import { ServiceDesk } from "@/components/extensions/service";
-import { hasFull } from "@/modules/auth/permissions";
-export default async function Page() {
-  const me = await pageUserWith(P.MENU);
-  return <ServiceDesk {...await serviceDesk(me.branchId, hasFull(me.grants, P.REPORT))} />;
+
+const intro = "Mỗi phiên giữ nguyên giá và giới hạn từ lúc bán.";
+
+// Dịch vụ tính giờ, vé buffet là món trong thực đơn của từng chi nhánh, mở ra là chi nhánh chính.
+export default function Page({ searchParams }: PageProps<"/quan-ly/dich-vu">) {
+  return oneBranch(searchParams, P.MENU, async (u) => (
+    <ServiceDesk intro={intro} {...await serviceDesk(u.branchId, hasFull(u.grants, P.REPORT))} />
+  ));
 }

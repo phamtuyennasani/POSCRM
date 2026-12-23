@@ -4,9 +4,13 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Stat } from "@/components/ui/card";
 import { Field, Input, Select, Textarea, Switch } from "@/components/ui/field";
+import { DateInput } from "@/components/admin/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 import { Dialog } from "@/components/ui/dialog";
 import { formatMoney as fmt, formatDayKey } from "@/lib/format";
 import { matchesSearch } from "@/lib/text";
+import { placeLabel, useBranchScope, useUnsaved } from "@/lib/client/branch-scope";
+import { BranchIn, BranchName, BranchPick } from "@/components/admin/branch-scope";
 import { forms, ruleSchema, type Rule } from "@/modules/crm/discounts";
 import {
   Grid,
@@ -17,6 +21,7 @@ import {
   Pick,
   ExcelImport,
   useSave,
+  useSaveAt,
   root,
   type Programs,
 } from "./common";
@@ -106,6 +111,8 @@ function Create({
   const r = form.rule,
     update = (change: Partial<Rule>) => set({ ...form, rule: { ...r, ...change } });
   const { busy, save } = useSave();
+  const { place } = useBranchScope();
+  useUnsaved(true);
   const submit = async () => {
     const rule = {
       ...r,
@@ -130,7 +137,9 @@ function Create({
       <PageHeader
         crumbs={["Khách hàng", "Khuyến mại", "Tạo mới"]}
         title="Tạo khuyến mại"
-        description="Ưu đãi được tính theo món trên đơn và lưu cùng hóa đơn."
+        description={
+          (place ? place + ". " : "") + "Ưu đãi được tính theo món trên đơn và lưu cùng hóa đơn."
+        }
         actions={
           <>
             <Button onClick={close}>Hủy</Button>
@@ -239,11 +248,11 @@ function Create({
             <div className="grid grid-cols-2 gap-3">
               {(["from", "to", "start", "end"] as const).map((k, i) => (
                 <Field key={k} label={["Hiệu lực từ", "Đến ngày", "Từ giờ", "Đến giờ"][i]}>
-                  <Input
-                    type={i < 2 ? "date" : "time"}
-                    value={r[k] ?? ""}
-                    onChange={(e) => update({ [k]: e.target.value || null })}
-                  />
+                  {i < 2 ? (
+                    <DateInput value={r[k] ?? ""} onChange={(v) => update({ [k]: v || null })} />
+                  ) : (
+                    <TimeInput value={r[k] ?? ""} onChange={(v) => update({ [k]: v || null })} />
+                  )}
                 </Field>
               ))}
               <Pick
@@ -360,16 +369,39 @@ export function Promotions({ data }: { data: Programs }) {
     [status, filter] = useState(""),
     [mode, set] = useState(""),
     [id, pick] = useState(""),
+    [target, setTarget] = useState(""),
     [codes, edit] = useState(fresh);
   const { programs, stats } = data;
-  const { busy, save } = useSave();
+  const { all, options, nameOf } = useBranchScope();
+  const wide = all && options.length > 1;
   const p = programs.find((x) => x.id === id),
     close = () => {
       set("");
       pick("");
       edit(fresh);
     };
-  if (mode === "create") return <Create data={data} original={p} close={close} />;
+  // Dừng, chạy lại, tạo và khóa mã đều gửi về chi nhánh của chương trình đang mở
+  const { busy, save } = useSaveAt(p?.branchId);
+  if (mode === "create") {
+    // Sao chép thì ở lại chi nhánh của bản gốc; tạo mới thì vào nơi đang lọc hoặc nơi vừa chọn
+    const branch = p?.branchId ?? target;
+    const mine = <T extends { branchId: string }>(rows: T[]) =>
+      rows.filter((x) => x.branchId === branch);
+    const form = (
+      <Create
+        data={{
+          ...data,
+          products: mine(data.products),
+          categories: mine(data.categories),
+          groups: mine(data.groups),
+          tiers: mine(data.tiers),
+        }}
+        original={p}
+        close={close}
+      />
+    );
+    return wide ? <BranchIn branch={branch}>{form}</BranchIn> : form;
+  }
   const rows = programs.filter((x) => matchesSearch(x.name, q) && (!status || x.status === status));
   return (
     <div className="grid min-w-0 gap-[18px]">
@@ -387,9 +419,16 @@ export function Promotions({ data }: { data: Programs }) {
             >
               Mã khuyến mại
             </Button>
-            <Button variant="primary" onClick={() => set("create")}>
+            <BranchPick
+              variant="primary"
+              ask="Tạo cho chi nhánh nào?"
+              onPick={(branch) => {
+                setTarget(branch);
+                set("create");
+              }}
+            >
               + Tạo khuyến mại
-            </Button>
+            </BranchPick>
           </>
         }
       />
@@ -413,9 +452,10 @@ export function Promotions({ data }: { data: Programs }) {
           ))}
         </div>
         <Grid
-          numeric={[4, 5, 6]}
+          numeric={[4, 5, 6].map((i) => i + Number(wide))}
           labels={[
             "Chương trình",
+            ...(wide ? ["Chi nhánh"] : []),
             "Hình thức",
             "Thời gian",
             "Điều kiện",
@@ -439,6 +479,11 @@ export function Promotions({ data }: { data: Programs }) {
                   {p.name}
                 </button>
               </td>
+              {wide && (
+                <td>
+                  <BranchName id={p.branchId} />
+                </td>
+              )}
               <td>{forms[p.rule.kind]}</td>
               <td>
                 {p.rule.from || p.rule.to
@@ -484,6 +529,7 @@ export function Promotions({ data }: { data: Programs }) {
         <Dialog
           open
           title={p.name}
+          description={wide ? placeLabel(nameOf(p.branchId)) : undefined}
           size="lg"
           onClose={close}
           footer={
@@ -513,13 +559,15 @@ export function Promotions({ data }: { data: Programs }) {
           <div className="grid gap-4">
             <Pick
               label="Chương trình dùng mã"
-              items={programs.filter((p) => p.coded)}
+              items={programs
+                .filter((p) => p.coded)
+                .map((p) => (wide ? { ...p, name: p.name + " · " + nameOf(p.branchId) } : p))}
               value={id}
               set={pick}
               empty="Chọn chương trình"
             />
             {p?.coded ? (
-              <>
+              <BranchIn branch={p.branchId}>
                 <Codes v={codes} set={edit} />
                 <div className="flex gap-3">
                   <Button
@@ -556,7 +604,7 @@ export function Promotions({ data }: { data: Programs }) {
                     </tr>
                   ))}
                 </Grid>
-              </>
+              </BranchIn>
             ) : (
               <Empty title="Chọn hoặc tạo chương trình có sử dụng mã" />
             )}

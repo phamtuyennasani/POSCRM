@@ -5,6 +5,7 @@ import { toMilli } from "@/lib/quantity";
 import { badRequest } from "@/lib/errors";
 import { dayRange } from "@/modules/reports/sales";
 import { addDays, ORDER_TYPE_LABEL } from "@/modules/reports/shared";
+import { sumBy } from "@/modules/reports/merge";
 import { currentDay, valuation } from "./ledger";
 import type { Access } from "./commands";
 import { z } from "zod";
@@ -327,6 +328,67 @@ export async function overview(branchId: string, access: Access, requested?: Ran
 }
 export type Dashboard = Awaited<ReturnType<typeof overview>>;
 
+type Part<T> = { branchId: string; data: T };
+const newest = (a: { id: string }, b: { id: string }) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "vi");
+
+/**
+ * Sổ kho, quỹ của nhiều chi nhánh ghép lại để xem tổng. Mỗi nơi vẫn tính bằng `overview` của riêng nơi đó: dòng
+ * nào cũng mang mã chi nhánh, tiền thì màn hình cộng được, còn tồn kho mỗi nơi một kho nên chỉ xếp cạnh nhau.
+ * Thứ không cộng được (ngày bán hàng, khóa sổ, cảnh báo tồn, quyền) giữ riêng từng nơi trong `places`.
+ */
+export function mergeOverviews(parts: Part<Dashboard>[]) {
+  const all = parts.map((p) => p.data);
+  // Một chi nhánh thì giữ nguyên thứ tự cơ sở dữ liệu trả về, nhiều nơi mới phải xếp lại
+  const rows = <T>(pick: (d: Dashboard) => T[], order?: (a: T, b: T) => number) => {
+    const list = parts.flatMap((p) =>
+      pick(p.data).map((row) => ({ ...row, branchId: p.branchId })),
+    );
+    return order && parts.length > 1 ? list.sort(order) : list;
+  };
+  // Nút chung của cả trang chỉ hiện khi nơi nào cũng được phép; quyền của từng nơi nằm trong `places`
+  const access: Access = {
+    admin: all.every((d) => d.access.admin),
+    finance: all.every((d) => d.access.finance),
+    export: all.every((d) => d.access.export),
+  };
+  return {
+    today: all
+      .map((d) => d.today)
+      .sort()
+      .at(-1)!,
+    from: all.map((d) => d.from).sort()[0],
+    to: all
+      .map((d) => d.to)
+      .sort()
+      .at(-1)!,
+    access,
+    pending: all.reduce((n, d) => n + d.pending, 0),
+    places: parts.map(({ branchId, data: d }) => ({
+      branchId,
+      today: d.today,
+      access: d.access,
+      enabled: d.enabled,
+      allowNegative: d.allowNegative,
+      locked: d.locked,
+      pending: d.pending,
+    })),
+    ingredients: rows((d) => d.ingredients, byName),
+    targets: rows((d) => d.targets),
+    vendors: rows((d) => d.vendors, byName),
+    funds: rows((d) => d.funds),
+    entries: rows((d) => d.entries, newest),
+    orders: rows((d) => d.orders, newest),
+    counts: rows((d) => d.counts, newest),
+    // Xếp theo ngày, trong một ngày giữ thứ tự ghi sổ của từng kho để số tồn lũy kế trên thẻ kho không lệch
+    moves: rows(
+      (d) => d.moves,
+      (a, b) => a.day.localeCompare(b.day),
+    ),
+  };
+}
+export type Combined = ReturnType<typeof mergeOverviews>;
+
 type Metric = { name: string; revenue: number; cogs: number; qty: number; fees: number };
 function group(
   map: Map<string, Metric>,
@@ -348,6 +410,19 @@ function list(map: Map<string, Metric>) {
   return Array.from(map.values(), (r) => ({ ...r, profit: r.revenue - r.cogs - r.fees })).sort(
     (a, b) => b.profit - a.profit,
   );
+}
+/** Xếp loại món so với mức bán trung bình và tỷ suất lãi gộp chung. */
+function rated<T extends Metric & { profit: number }>(items: T[], margin: number) {
+  const avg = items.reduce((s, i) => s + i.qty, 0) / (items.length || 1);
+  return items.map((i) => ({
+    ...i,
+    rating:
+      i.qty < avg
+        ? "Bán chậm"
+        : i.revenue > 0 && i.profit / i.revenue >= margin
+          ? "Bán chạy, lãi cao"
+          : "Bán chạy, lãi thấp",
+  }));
 }
 export async function financials(branchId: string, d: Dashboard) {
   const { from, to } = d;
@@ -461,8 +536,6 @@ export async function financials(branchId: string, d: Dashboard) {
     if (e.include) categoriesCost.set(e.category, (categoriesCost.get(e.category) ?? 0) + e.amount);
   const other = [...categoriesCost].map(([name, value]) => ({ name, value }));
   const expenses = app + waste - other.reduce((s, i) => s + i.value, 0);
-  const items = list(byItem);
-  const avg = items.reduce((s, i) => s + i.qty, 0) / (items.length || 1);
   const margin = revenue > 0 ? (revenue - cogs) / revenue : 0;
   return {
     revenue,
@@ -474,17 +547,41 @@ export async function financials(branchId: string, d: Dashboard) {
     waste,
     profit: revenue - cogs - expenses,
     missing,
-    items: items.map((i) => ({
-      ...i,
-      rating:
-        i.qty < avg
-          ? "Bán chậm"
-          : i.revenue > 0 && i.profit / i.revenue >= margin
-            ? "Bán chạy, lãi cao"
-            : "Bán chạy, lãi thấp",
-    })),
+    items: rated(list(byItem), margin),
     groups: list(byCategory),
     channels,
   };
 }
 export type Profit = Awaited<ReturnType<typeof financials>>;
+
+/**
+ * Lãi lỗ của nhiều chi nhánh cộng lại. Từng nơi tính bằng `financials` theo giờ cắt ngày của nơi đó rồi mới cộng,
+ * nên tổng luôn bằng tổng các nơi. Món, nhóm, kênh trùng tên thì gộp một dòng.
+ */
+export function mergeFinancials(parts: Part<Profit>[]): Profit {
+  const all = parts.map((p) => p.data);
+  if (all.length === 1) return all[0];
+  const sum = (pick: (p: Profit) => number) => all.reduce((s, p) => s + pick(p), 0);
+  const merged = <T extends { name: string; profit: number }>(rows: T[]) =>
+    sumBy(rows, (r) => r.name).sort((a, b) => b.profit - a.profit);
+  const revenue = sum((p) => p.revenue),
+    cogs = sum((p) => p.cogs);
+  return {
+    revenue,
+    keptDeposits: sum((p) => p.keptDeposits),
+    cogs,
+    expenses: sum((p) => p.expenses),
+    other: sumBy(
+      all.flatMap((p) => p.other),
+      (o) => o.name,
+    ),
+    app: sum((p) => p.app),
+    waste: sum((p) => p.waste),
+    profit: sum((p) => p.profit),
+    missing: sum((p) => p.missing),
+    // Xếp loại lại trên danh sách đã gộp: món bán chậm ở một nơi có thể vẫn bán chạy tính chung
+    items: rated(merged(all.flatMap((p) => p.items)), revenue > 0 ? (revenue - cogs) / revenue : 0),
+    groups: merged(all.flatMap((p) => p.groups)),
+    channels: merged(all.flatMap((p) => p.channels)),
+  };
+}

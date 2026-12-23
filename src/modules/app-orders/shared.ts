@@ -99,6 +99,8 @@ export interface ReconTotals extends ReceivableAmounts {
 
 export interface ReconChannel extends ReconTotals {
   channelId: string;
+  /** Chi nhánh có app này: mỗi chi nhánh khai app, chiết khấu và nhận tiền riêng */
+  branchId: string;
   name: string;
   deleted: boolean;
   /** Đơn tài xế trả hết tại quầy: không nằm trong số phải nhận, chỉ đếm cho biết */
@@ -109,6 +111,7 @@ export interface ReconChannel extends ReconTotals {
 
 export interface ReceiptView {
   id: string;
+  branchId: string;
   code: string;
   channelId: string;
   channel: string;
@@ -138,6 +141,7 @@ export interface ReconReport {
 
 export interface ReconLine extends ReceivableAmounts {
   id: string;
+  branchId: string;
   kind: "ORDER" | "REFUND";
   channel: string;
   orderId: string;

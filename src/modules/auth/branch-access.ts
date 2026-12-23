@@ -16,7 +16,12 @@ export function workplace(branchId: string) {
   } satisfies Prisma.UserBranchRoleWhereInput;
 }
 // Kiểm tra đồng thời quyền quản trị trên mọi cơ sở bị tác động bởi một thao tác.
-export async function requireBranchAdmin(tx: Tx, userId: string | null, branchIds: string[]) {
+export async function requireBranchAdmin(
+  tx: Tx,
+  userId: string | null,
+  branchIds: string[],
+  opts: { includeOff?: boolean } = {},
+) {
   const ids = [...new Set(branchIds)];
   if (!userId || !ids.length) throw forbidden();
   const rows = await tx.userBranchRole.findMany({
@@ -24,7 +29,7 @@ export async function requireBranchAdmin(tx: Tx, userId: string | null, branchId
       userId,
       branchId: { in: ids },
       user: { active: true, deletedAt: null },
-      branch: { active: true, deletedAt: null },
+      branch: { deletedAt: null, ...(opts.includeOff ? {} : { active: true }) },
       role: { deletedAt: null, code: { in: ADMIN_CODES } },
     },
     select: { branchId: true, role: { select: { branchId: true } } },

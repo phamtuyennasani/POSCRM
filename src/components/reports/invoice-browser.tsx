@@ -1,14 +1,18 @@
 "use client";
 
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
+import { ExportLink } from "@/components/admin/export-link";
+import { Chip, Find } from "@/components/crm/common";
 import { DateInput } from "@/components/admin/date-input";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Printer, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { Printer, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Notice } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { printed } from "@/lib/client/print-slip";
 import type { PrintOutcome } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
@@ -29,7 +33,8 @@ import { RefundDialog } from "@/components/refunds/refund-dialog";
 import { EINVOICE_STATE_TONE } from "@/modules/refunds/shared";
 import { appOrderName } from "@/modules/orders/label";
 
-// Danh sách hóa đơn (1B.5.1, KE-HOACH 5.8): lọc, xem chi tiết, in lại, xuất Excel; hoàn tiền (2.2).
+// Danh sách hóa đơn (1B.5.1, KE-HOACH 5.8): lọc, xem chi tiết, in lại, xuất Excel; hoàn tiền (2.2). Trang đang
+// xem tất cả chi nhánh thì danh sách gộp mọi nơi; mở, in lại, hoàn tiền một hóa đơn là làm ở chi nhánh của nó.
 
 type Preset = "today" | "yesterday" | "7d" | "custom";
 
@@ -41,22 +46,28 @@ const STATUS_TONE: Record<InvoiceStatus, Tone> = {
 
 export interface InvoiceBrowserProps {
   own: boolean;
-  canReprint: boolean;
-  canRefund: boolean;
-  staff: { id: string; name: string }[];
+  /** Các chi nhánh người xem được in lại hóa đơn, được hoàn tiền */
+  reprintAt: string[];
+  refundAt: string[];
+  staff: { id: string; name: string; branchIds: string[] }[];
   tables: { id: string; name: string }[];
-  /** Mở thẳng một hóa đơn (từ báo cáo): ngày bán hàng lúc đóng, mã, id */
-  initial?: { id: string; code: string; day: string } | null;
+  /** Mở thẳng một hóa đơn (từ báo cáo): ngày bán hàng lúc đóng, mã, id, chi nhánh của đơn */
+  initial?: { id: string; code: string; day: string; branchId: string } | null;
 }
+
+type ShiftOption = { id: string; name: string; openedBy: string };
 
 export function InvoiceBrowser({
   own,
-  canReprint,
-  canRefund,
+  reprintAt,
+  refundAt,
   staff,
   tables,
   initial,
 }: InvoiceBrowserProps) {
+  const apiFetch = useBranchApi();
+  const scope = useBranchScope();
+  const merged = scope.all && scope.options.length > 1;
   const [today, setToday] = useState<string | null>(null);
   const [preset, setPreset] = useState<Preset>(initial ? "custom" : "today");
   const [range, setRange] = useState<{ from: string; to: string } | null>(
@@ -73,8 +84,10 @@ export function InvoiceBrowser({
   const [data, setData] = useState<InvoiceList | null>(null);
   const [more, setMore] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<string | null>(initial?.id ?? null);
-  const [shifts, setShifts] = useState<{ id: string; name: string; openedBy: string }[]>([]);
+  const [selected, setSelected] = useState<{ id: string; branchId?: string } | null>(
+    initial ? { id: initial.id, branchId: initial.branchId } : null,
+  );
+  const [shifts, setShifts] = useState<ShiftOption[]>([]);
   const [tick, setTick] = useState(0);
 
   const params = useMemo(() => {
@@ -115,21 +128,19 @@ export function InvoiceBrowser({
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, tick]);
+  }, [params, tick, apiFetch]);
 
   // Ca trong khoảng ngày đang xem, để lọc theo ca
   useEffect(() => {
-    if (!range) return;
+    if (!range || merged) return;
     let alive = true;
-    apiFetch<{ shifts: { id: string; name: string; openedBy: string }[] }>(
-      `/api/shifts?from=${range.from}&to=${range.to}`,
-    )
+    apiFetch<{ shifts: ShiftOption[] }>(`/api/shifts?from=${range.from}&to=${range.to}`)
       .then((r) => alive && setShifts(r.shifts))
       .catch(() => alive && setShifts([]));
     return () => {
       alive = false;
     };
-  }, [range]);
+  }, [range, merged, apiFetch]);
 
   function pick(p: Preset) {
     setPreset(p);
@@ -155,30 +166,26 @@ export function InvoiceBrowser({
 
   const rows = [...(data?.rows ?? []), ...more];
   const multiDay = !!range && range.from !== range.to;
+  // Hóa đơn đang mở thuộc chi nhánh nào thì quyền in lại, hoàn tiền xét ở nơi đó
+  const at = selected?.branchId ?? scope.selected;
+  const panel = (
+    <InvoicePanel
+      id={selected?.id ?? null}
+      canReprint={!!at && reprintAt.includes(at)}
+      canRefund={!!at && refundAt.includes(at)}
+      onClose={() => setSelected(null)}
+      onChanged={() => setTick((t) => t + 1)}
+    />
+  );
   const exportHref = `/api/invoices?${new URLSearchParams([...params, ["export", "xlsx"]])}`;
-  const chip = (active: boolean) =>
-    cn(
-      "h-10 rounded-lg border px-2 text-xs font-medium whitespace-nowrap sm:px-3 sm:text-[13px]",
-      active ? "border-brand-700 bg-brand-700 text-white" : "border-line-2 bg-white hover:bg-sunk",
-    );
 
   return (
     <div className="flex flex-wrap items-start gap-4">
       <Card className="min-w-0 flex-[2_1_620px] overflow-hidden">
         <div className="flex flex-col gap-3 px-3 pt-4 sm:px-5 sm:pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-ctl border border-line-2 px-3 focus-within:border-brand-700 sm:min-w-[188px]">
-              <Search size={15} className="text-subtle" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Mã đơn, bàn, khách"
-                aria-label="Tìm hóa đơn"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-              />
-            </label>
-            <div className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto [&>button]:grow">
-              {" "}
+            <Find q={q} set={setQ} hint="Mã đơn, bàn, khách" label="Tìm hóa đơn" />
+            <div className="order-last flex w-full flex-wrap gap-2 sm:order-none sm:w-auto [&>button]:grow">
               {(
                 [
                   ["today", "Hôm nay"],
@@ -187,50 +194,40 @@ export function InvoiceBrowser({
                   ["custom", "Chọn ngày"],
                 ] as const
               ).map(([p, label]) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={preset === p}
-                  className={chip(preset === p)}
-                  onClick={() => pick(p)}
-                >
+                <Chip key={p} active={preset === p} onClick={() => pick(p)}>
                   {label}
-                </button>
+                </Chip>
               ))}
             </div>
-            <button
-              type="button"
-              className="flex h-10 items-center gap-1 rounded-ctl border border-line-2 px-3 text-[13px] font-medium sm:hidden"
+            <Button
+              className="sm:hidden"
               aria-expanded={showFilters}
               onClick={() => setShowFilters((v) => !v)}
             >
-              <SlidersHorizontal size={16} /> Lọc
+              <SlidersHorizontal size={16} aria-hidden /> Lọc
               {applied > 0 && <span className="num text-brand-700"> ({applied})</span>}
-            </button>
-            <a
-              aria-label="Xuất Excel"
-              title="Xuất Excel"
-              href={exportHref}
-              className="ml-auto inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-            >
-              <Download size={16} /> <span className="hidden sm:inline">Xuất Excel</span>
-            </a>
+            </Button>
+            <ExportLink href={exportHref} className="ml-auto">
+              <span className="hidden sm:inline">Xuất Excel</span>
+            </ExportLink>
           </div>
           {preset === "custom" && range ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-subtle">Ngày bán hàng từ</span>
               <DateInput
+                required
                 value={range.from}
                 max={today ?? undefined}
-                onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })}
+                onChange={(v) => v && setRange({ ...range, from: v })}
                 className="h-10 w-[160px]"
                 aria-label="Từ ngày"
               />
               <span className="text-subtle">đến</span>
               <DateInput
+                required
                 value={range.to}
                 max={today ?? undefined}
-                onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })}
+                onChange={(v) => v && setRange({ ...range, to: v })}
                 className="h-10 w-[160px]"
                 aria-label="Đến ngày"
               />
@@ -242,32 +239,37 @@ export function InvoiceBrowser({
               showFilters ? "flex" : "hidden",
             )}
           >
-            <Select
-              value={shiftId}
-              onChange={(e) => setShiftId(e.target.value)}
-              className="h-10 w-auto min-w-[150px]"
-              aria-label="Lọc theo ca"
-            >
-              <option value="">Mọi ca</option>
-              {shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {s.openedBy}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={tableId}
-              onChange={(e) => setTableId(e.target.value)}
-              className="h-10 w-auto min-w-[130px]"
-              aria-label="Lọc theo bàn"
-            >
-              <option value="">Mọi bàn</option>
-              {tables.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
+            {/* Bàn, ca nơi nào cũng trùng tên nhau nên chỉ lọc được khi đang xem một chi nhánh */}
+            {merged ? null : (
+              <>
+                <Select
+                  value={shiftId}
+                  onChange={(e) => setShiftId(e.target.value)}
+                  className="h-10 w-auto min-w-[150px]"
+                  aria-label="Lọc theo ca"
+                >
+                  <option value="">Mọi ca</option>
+                  {shifts.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.openedBy}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  value={tableId}
+                  onChange={(e) => setTableId(e.target.value)}
+                  className="h-10 w-auto min-w-[130px]"
+                  aria-label="Lọc theo bàn"
+                >
+                  <option value="">Mọi bàn</option>
+                  {tables.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
             {!own ? (
               <Select
                 value={staffId}
@@ -279,6 +281,13 @@ export function InvoiceBrowser({
                 {staff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
+                    {merged
+                      ? ` · ${
+                          s.branchIds.length === 1
+                            ? scope.nameOf(s.branchIds[0])
+                            : `${s.branchIds.length} chi nhánh`
+                        }`
+                      : ""}
                   </option>
                 ))}
               </Select>
@@ -360,7 +369,9 @@ export function InvoiceBrowser({
             <table className="invoice-list w-full text-sm sm:min-w-[660px]">
               <thead>
                 <tr className="border-y border-line-soft bg-soft text-left text-xs whitespace-nowrap text-subtle">
-                  <th className="px-5 py-2.5 font-semibold">Mã</th>
+                  {/* Chi nhánh nằm chung ô với mã: bảng đứng cạnh khung chi tiết nên không đủ chỗ cho một cột
+                      riêng, và thẻ hóa đơn trên điện thoại xếp theo đúng bảy ô này */}
+                  <th className="px-5 py-2.5 font-semibold">{merged ? "Mã · chi nhánh" : "Mã"}</th>
                   <th className="px-3 py-2.5 font-semibold">Giờ</th>
                   <th className="px-3 py-2.5 font-semibold">Bàn · loại</th>
                   <th className="px-3 py-2.5 font-semibold">Thu ngân</th>
@@ -375,11 +386,11 @@ export function InvoiceBrowser({
                   return (
                     <tr
                       key={r.id}
-                      onClick={() => setSelected(r.id)}
-                      aria-selected={selected === r.id}
+                      onClick={() => setSelected({ id: r.id, branchId: r.branchId })}
+                      aria-selected={selected?.id === r.id}
                       className={cn(
                         "cursor-pointer border-b border-line-soft last:border-0",
-                        selected === r.id ? "bg-brand-50" : "hover:bg-soft",
+                        selected?.id === r.id ? "bg-brand-50" : "hover:bg-soft",
                       )}
                     >
                       <td
@@ -393,11 +404,16 @@ export function InvoiceBrowser({
                           className="rounded text-brand-800 hover:underline"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelected(r.id);
+                            setSelected({ id: r.id, branchId: r.branchId });
                           }}
                         >
                           {r.code}
                         </button>
+                        {merged ? (
+                          <span className="mt-0.5 block text-xs font-normal text-subtle">
+                            <BranchName id={r.branchId ?? ""} />
+                          </span>
+                        ) : null}
                       </td>
                       <td className="num px-3 py-3 whitespace-nowrap">
                         {multiDay ? `${formatShortDate(r.closedAt)} ` : ""}
@@ -454,13 +470,7 @@ export function InvoiceBrowser({
           </div>
         )}
       </Card>
-      <InvoicePanel
-        id={selected}
-        canReprint={canReprint}
-        canRefund={canRefund}
-        onClose={() => setSelected(null)}
-        onChanged={() => setTick((t) => t + 1)}
-      />
+      {selected?.branchId ? <BranchIn branch={selected.branchId}>{panel}</BranchIn> : panel}
     </div>
   );
 }
@@ -488,6 +498,8 @@ function InvoicePanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const apiFetch = useBranchApi();
+  const { selected: branch, options, nameOf } = useBranchScope();
   const heading = useRef<HTMLHeadingElement>(null);
   const [d, setD] = useState<InvoiceDetail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -503,7 +515,7 @@ function InvoicePanel({
     return () => {
       alive = false;
     };
-  }, [id, version]);
+  }, [id, version, apiFetch]);
 
   useEffect(() => {
     if (id && d?.order.id === id && window.matchMedia("(max-width: 1279px)").matches) {
@@ -580,6 +592,7 @@ function InvoicePanel({
           </div>
           <p className="num mt-0.5 text-[13px] text-subtle">
             {[
+              branch && options.length > 1 ? nameOf(branch) : null,
               label,
               o.type === "DINE_IN" ? `${o.guestCount} khách` : null,
               `mở ${formatTime(o.openedAt)}`,
@@ -595,7 +608,7 @@ function InvoicePanel({
           type="button"
           aria-label="Đóng chi tiết"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-sunk text-muted hover:bg-sunk-2"
+          className="flex h-8 w-8 items-center justify-center rounded-ctl bg-sunk text-muted hover:bg-sunk-2"
         >
           <X size={15} />
         </button>
@@ -700,7 +713,7 @@ function InvoicePanel({
       </div>
 
       {d.refunds.length ? (
-        <div className="flex flex-col gap-2 rounded-[14px] bg-danger-50 px-4 py-3 text-sm">
+        <div className="flex flex-col gap-2 rounded-card bg-danger-50 px-4 py-3 text-sm">
           <div className="num flex justify-between font-semibold text-danger-700">
             <span>Đã hoàn {d.refunds.length} phiếu</span>
             <span>−{formatMoney(d.refunded)}đ</span>
@@ -757,12 +770,12 @@ function InvoicePanel({
       ) : null}
 
       {status === "COMPLETED" && canReprint ? (
-        <Button variant="primary" size="lg" loading={busy} onClick={() => void reprint()}>
+        <Button variant="primary" loading={busy} onClick={() => void reprint()}>
           <Printer size={16} /> In lại hóa đơn
         </Button>
       ) : null}
       {status === "COMPLETED" && canRefund && d.savedTotal - d.refunded > 0 ? (
-        <Button variant="danger" size="lg" onClick={() => setRefunding(true)}>
+        <Button variant="danger" onClick={() => setRefunding(true)}>
           <RotateCcw size={16} /> Hoàn tiền
         </Button>
       ) : null}

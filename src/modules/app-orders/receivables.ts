@@ -8,6 +8,8 @@ import { formatDayKey, formatMoney } from "@/lib/format";
 import { Prisma } from "@/generated/prisma/client";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { publish } from "@/modules/realtime/bus";
+import { mapLimit } from "@/lib/map-limit";
+import { sumBy } from "@/modules/reports/merge";
 import { getSettings } from "@/modules/settings/settings";
 import { formatDocCode, nextSequence } from "@/modules/sequences/sequences";
 import { runIdempotent } from "@/modules/system/idempotency";
@@ -170,7 +172,7 @@ export async function reconReport(
       },
       include: { channel: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
-      take: 200,
+      take: RECEIPT_LIMIT,
     }),
   ]);
   const who = await userNames(receipts.flatMap((r) => [r.createdBy, r.voidedBy]));
@@ -187,6 +189,7 @@ export async function reconReport(
     return [
       {
         channelId: c.id,
+        branchId,
         name: c.name,
         deleted: !!c.deletedAt,
         orders: o?._count._all ?? 0,
@@ -228,6 +231,72 @@ export async function reconReport(
   };
 }
 
+/** Số dòng "Các lần nhận tiền" nhiều nhất, một chi nhánh hay gộp nhiều nơi. */
+const RECEIPT_LIMIT = 200;
+
+/**
+ * Đối soát của nhiều chi nhánh (trang Quản lý xem gộp, quyết định 146): mỗi nơi tính bằng đúng reconReport trên
+ * cùng một kỳ rồi cộng số tổng. App vẫn mỗi chi nhánh một dòng, vì app, chiết khấu và tiền nhận là của từng nơi.
+ */
+export async function reconReportIn(
+  branchIds: string[],
+  raw: z.input<typeof reconFilterSchema>,
+): Promise<ReconReport> {
+  const f = reconFilterSchema.parse(raw);
+  // Chưa chọn kỳ thì từ đầu tháng tới ngày bán hàng mới nhất trong các chi nhánh đang xem
+  const today = (await mapLimit(branchIds, dayNow)).sort().at(-1)!;
+  const period = { from: f.from ?? f.to ?? `${today.slice(0, 8)}01`, to: f.to ?? today };
+  const parts = await mapLimit(branchIds, (id) => reconReport(id, period));
+  const [first] = parts;
+  if (parts.length === 1) return first;
+  const total = { ...ZERO };
+  for (const p of parts)
+    for (const k of Object.keys(ZERO) as (keyof ReconTotals)[]) total[k] += p.total[k];
+  const old = parts.flatMap((p) => (p.earlier ? [p.earlier] : []));
+  return {
+    from: first.from,
+    to: first.to,
+    today,
+    channels: parts.flatMap((p) => p.channels),
+    total,
+    earlier: old.length
+      ? {
+          net: old.reduce((s, x) => s + x.net, 0),
+          lines: old.reduce((s, x) => s + x.lines, 0),
+          from: old.map((x) => x.from).sort()[0],
+        }
+      : null,
+    receipts: parts
+      .flatMap((p) => p.receipts)
+      .sort((x, y) => y.at.localeCompare(x.at))
+      .slice(0, RECEIPT_LIMIT),
+    hasAppChannel: parts.some((p) => p.hasAppChannel),
+  };
+}
+
+/** Xem gộp trên màn hình: app trùng tên ở các chi nhánh là một dòng (quyết định 152). Tệp Excel vẫn đủ từng nơi. */
+export function sumApps(r: ReconReport): ReconReport {
+  const channels = sumBy(
+    r.channels.map((c) => ({ ...c, channelId: c.name, branchId: "" })),
+    (c) => c.name,
+  ).map((sum) => {
+    const same = r.channels.filter((c) => c.name === sum.name);
+    const old = same.flatMap((c) => (c.earlier ? [c.earlier] : []));
+    return {
+      ...sum,
+      deleted: same.every((c) => c.deleted),
+      earlier: old.length
+        ? {
+            net: old.reduce((s, x) => s + x.net, 0),
+            lines: old.reduce((s, x) => s + x.lines, 0),
+            from: old.map((x) => x.from).sort()[0],
+          }
+        : null,
+    };
+  });
+  return { ...r, channels };
+}
+
 /** Đơn app thu đủ mà không có phần nào qua app (tài xế trả tại quầy): chỉ đếm để chủ quán biết. */
 async function counterPaid(branchId: string, from: string, to: string) {
   const { start, end } = await dayRange(branchId, from, to);
@@ -252,6 +321,7 @@ type ReceiptRow = Prisma.AppReceiptGetPayload<{ include: { channel: { select: { 
 function receiptView(r: ReceiptRow, who: Map<string, string>): ReceiptView {
   return {
     id: r.id,
+    branchId: r.branchId,
     code: r.code,
     channelId: r.channelId,
     channel: r.channel.name,
@@ -307,6 +377,7 @@ export async function reconLines(
     to,
     lines: rows.map((r) => ({
       id: r.id,
+      branchId: r.branchId,
       kind: r.refundId ? "REFUND" : "ORDER",
       channel: r.channel.name,
       orderId: r.orderId,

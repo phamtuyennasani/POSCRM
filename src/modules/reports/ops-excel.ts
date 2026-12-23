@@ -1,7 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { formatDateTime, formatDayKey } from "@/lib/format";
-import { money, sheet } from "./excel";
+import { branchCell, branchColumns, money, sheet, type BranchLabel } from "./excel";
 import {
   ANOMALY_TITLE,
   hourText,
@@ -68,7 +68,7 @@ function timeSheet(
   });
 }
 
-export async function salesWorkbook(r: SalesAnalysis) {
+export async function salesWorkbook(r: SalesAnalysis, branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   timeSheet(wb, "Theo ngày", "Ngày bán hàng", r.byDay, (x) => formatDayKey(x.key), {
     refunds: true,
@@ -116,6 +116,7 @@ export async function salesWorkbook(r: SalesAnalysis) {
   });
 
   const tables = sheet(wb, "Phòng bàn", [
+    ...branchColumns(branchName),
     { header: "Khu vực", key: "area", width: 18 },
     { header: "Bàn", key: "table", width: 14 },
     { header: "Hóa đơn", key: "receipts", width: 10 },
@@ -126,6 +127,7 @@ export async function salesWorkbook(r: SalesAnalysis) {
   for (const x of r.tables)
     tables.addRow({
       ...x,
+      branch: branchCell(branchName, x),
       table: x.table ?? "",
       minutes: x.receipts ? Math.round(x.minutes / x.receipts) : 0,
     });
@@ -174,8 +176,15 @@ function groupSheet(wb: ExcelJS.Workbook, name: string, p: LossPart) {
   totalRow(ws, { by: "Tổng", count: p.count, amount: p.amount });
 }
 
-function lineSheet(wb: ExcelJS.Workbook, name: string, lines: LossLine[], byHeader: string) {
+function lineSheet(
+  wb: ExcelJS.Workbook,
+  name: string,
+  lines: LossLine[],
+  byHeader: string,
+  branchName?: BranchLabel,
+) {
   const ws = sheet(wb, name, [
+    ...branchColumns(branchName),
     { header: "Lúc", key: "at", width: 18 },
     { header: "Đơn", key: "order", width: 14 },
     { header: "Bàn", key: "label", width: 18 },
@@ -189,6 +198,7 @@ function lineSheet(wb: ExcelJS.Workbook, name: string, lines: LossLine[], byHead
   for (const l of lines)
     ws.addRow({
       ...l,
+      branch: branchCell(branchName, l),
       at: formatDateTime(l.at),
       by: l.by ?? "",
       approvedBy: l.approvedBy ?? "",
@@ -196,23 +206,24 @@ function lineSheet(wb: ExcelJS.Workbook, name: string, lines: LossLine[], byHead
     });
 }
 
-export async function lossWorkbook(r: LossReport) {
+export async function lossWorkbook(r: LossReport, branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   groupSheet(wb, "Tổng hủy món", r.cancels);
-  lineSheet(wb, "Từng lần hủy món", r.cancels.lines, "Người hủy");
-  lineSheet(wb, "Đơn hủy", r.cancelledOrders, "Người hủy");
-  lineSheet(wb, "Trả lại, cân lại", r.returns.lines, "Người ghi");
+  lineSheet(wb, "Từng lần hủy món", r.cancels.lines, "Người hủy", branchName);
+  lineSheet(wb, "Đơn hủy", r.cancelledOrders, "Người hủy", branchName);
+  lineSheet(wb, "Trả lại, cân lại", r.returns.lines, "Người ghi", branchName);
   groupSheet(wb, "Tổng giảm giá", r.discounts);
-  lineSheet(wb, "Từng lần giảm giá", r.discounts.lines, "Người giảm");
-  lineSheet(wb, "Sửa giá món", r.prices.lines, "Người sửa");
+  lineSheet(wb, "Từng lần giảm giá", r.discounts.lines, "Người giảm", branchName);
+  lineSheet(wb, "Sửa giá món", r.prices.lines, "Người sửa", branchName);
   groupSheet(wb, "Tổng hoàn tiền", r.refunds);
-  lineSheet(wb, "Phiếu hoàn tiền", r.refunds.lines, "Người lập");
+  lineSheet(wb, "Phiếu hoàn tiền", r.refunds.lines, "Người lập", branchName);
   return buffer(wb);
 }
 
-export async function anomalyWorkbook(r: AnomalyReport) {
+export async function anomalyWorkbook(r: AnomalyReport, branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   const ws = sheet(wb, "Sự việc", [
+    ...branchColumns(branchName),
     { header: "Lúc", key: "at", width: 18 },
     { header: "Loại", key: "kind", width: 28 },
     { header: "Nên xem ngay", key: "severe", width: 13 },
@@ -224,6 +235,7 @@ export async function anomalyWorkbook(r: AnomalyReport) {
   ]);
   for (const e of r.events)
     ws.addRow({
+      branch: branchCell(branchName, e),
       at: formatDateTime(e.at),
       kind: ANOMALY_TITLE[e.kind],
       severe: e.severe ? "Có" : "",
@@ -236,6 +248,7 @@ export async function anomalyWorkbook(r: AnomalyReport) {
   for (const basis of RATE_BASES) {
     const rates = sheet(wb, basis === "actor" ? "Tỷ lệ theo người làm" : "Tỷ lệ theo phụ trách", [
       { header: RATE_BASIS_LABEL[basis], key: "name", width: 26 },
+      ...branchColumns(branchName),
       money("Tiền hàng", "sold", 16),
       { header: "Lần hủy", key: "cancelCount", width: 9 },
       money("Tiền món hủy", "cancelAmount"),
@@ -248,6 +261,7 @@ export async function anomalyWorkbook(r: AnomalyReport) {
     for (const x of r.rates[basis])
       rates.addRow({
         ...x,
+        branch: branchCell(branchName, x),
         cancelRate: ratio(x.cancelAmount, x.entered),
         discountRate: ratio(x.discountAmount, x.sold),
         flag: [x.cancelHigh && "Hủy món cao", x.discountHigh && "Giảm giá cao"]

@@ -1,3 +1,4 @@
+import { mapLimit } from "@/lib/map-limit";
 import { api, readJson } from "@/server/api";
 import { P } from "@/modules/auth/permissions";
 import { badRequest, forbidden } from "@/lib/errors";
@@ -6,7 +7,13 @@ import { commandSchema } from "@/modules/inventory/schemas";
 import { execute } from "@/modules/inventory/commands";
 import { accessFor } from "@/modules/inventory/access";
 import { overview, financials, rangeSchema } from "@/modules/inventory/reports";
-import { sheetType, template, parseWorkbook, exportProfit } from "@/modules/inventory/excel";
+import {
+  sheetType,
+  template,
+  parseWorkbook,
+  exportProfit,
+  exportProfitTotal,
+} from "@/modules/inventory/excel";
 export const POST = api({ permission: P.INVENTORY }, async ({ actor, user, req }) => {
   const key = idempotencyKeyFrom(req);
   if (!key) throw badRequest("Thiếu mã giao dịch");
@@ -25,16 +32,36 @@ export const POST = api({ permission: P.INVENTORY }, async ({ actor, user, req }
   }
   return execute(actor, await readJson(req, commandSchema), key, accessFor(user.grants));
 });
-export const GET = api({ permission: P.INVENTORY }, async ({ actor, user, req }) => {
-  const q = new URL(req.url).searchParams,
-    access = accessFor(user.grants);
+export const GET = api({ permission: P.INVENTORY, total: true }, async ({ branches, req }) => {
+  const q = new URL(req.url).searchParams;
   const type = q.get("excel");
   let data;
   if (type === "profit") {
-    if (!access.finance || !access.export) throw forbidden();
-    const d = await overview(actor.branchId, access, rangeSchema.parse(Object.fromEntries(q)));
-    data = await exportProfit(d, await financials(actor.branchId, d));
-  } else data = await template(actor.branchId, sheetType.parse(type));
+    // Xuất theo đúng phạm vi đang xem: một chi nhánh, hoặc mọi chi nhánh người này được xem lãi lỗ và xuất tệp
+    const allowed = branches.filter((b) => {
+      const access = accessFor(b.grants);
+      return access.finance && access.export;
+    });
+    if (!allowed.length) throw forbidden();
+    const period = rangeSchema.parse(Object.fromEntries(q));
+    const parts = await mapLimit(allowed, async (b) => {
+      const d = await overview(b.branchId, accessFor(b.grants), period);
+      return {
+        branchId: b.branchId,
+        name: b.branchName,
+        data: d,
+        profit: await financials(b.branchId, d),
+      };
+    });
+    data =
+      parts.length === 1
+        ? await exportProfit(parts[0].data, parts[0].profit)
+        : await exportProfitTotal(parts);
+  } else {
+    // Tệp mẫu kèm danh mục nguyên liệu của một kho, nên phải biết là kho nào
+    if (branches.length !== 1) throw badRequest("Chọn chi nhánh trước đã.");
+    data = await template(branches[0].branchId, sheetType.parse(type));
+  }
   return new Response(data, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

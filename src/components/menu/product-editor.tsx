@@ -1,4 +1,5 @@
 "use client";
+import { useBranchApi, useBranchScope, useBranchUrl } from "@/lib/client/branch-scope";
 import { useConfirm } from "@/components/ui/confirm";
 
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { Chips, MultiChips } from "@/components/ui/chips";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
 import { shrinkImage } from "@/lib/client/image";
 import { TAX_RATE_CODES, TAX_RATE_LABELS, UNITS } from "@/modules/menu/labels";
 import {
@@ -22,7 +23,8 @@ import {
   type ProductRow,
 } from "./types";
 
-// Ô sửa món dùng chung cho trang Món và trang Combo (1A.1.3 đến 1A.1.9, 1A.1.15).
+// Ô sửa món dùng chung cho trang Món và trang Combo (1A.1.3 đến 1A.1.9, 1A.1.15). Món lưu vào chi nhánh của
+// khối đang chứa ô này; nhóm món, khu chế biến, topping truyền vào phải là của đúng chi nhánh đó.
 
 export function ProductEditor({
   productId,
@@ -48,6 +50,9 @@ export function ProductEditor({
   onClose: () => void;
 }) {
   const ask = useConfirm();
+  const apiFetch = useBranchApi();
+  const scoped = useBranchUrl();
+  const { place } = useBranchScope();
   const [draft, setDraft] = useState<ProductDetail | null>(
     productId ? null : emptyProduct(defaultCategoryId, kind),
   );
@@ -66,7 +71,7 @@ export function ProductEditor({
     return () => {
       alive = false;
     };
-  }, [productId]);
+  }, [apiFetch, productId]);
 
   if (!draft)
     return (
@@ -146,7 +151,7 @@ export function ProductEditor({
       open
       size="lg"
       title={draft.id ? (isCombo ? "Sửa combo" : "Sửa món") : isCombo ? "Thêm combo" : "Thêm món"}
-      description={draft.id ? draft.code : undefined}
+      description={[draft.id ? draft.code : null, place].filter(Boolean).join(" · ") || undefined}
       onClose={onClose}
       dismissable={!busy}
       footer={
@@ -333,7 +338,7 @@ export function ProductEditor({
                           draft.variants.filter((_, j) => j !== i),
                         )
                       }
-                      className="flex items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                      className="flex items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -341,7 +346,6 @@ export function ProductEditor({
                 ))}
                 <Button
                   variant="outline"
-                  size="sm"
                   className="self-start"
                   onClick={() =>
                     set("variants", [
@@ -395,7 +399,7 @@ export function ProductEditor({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-[12px] border border-dashed border-line-2 bg-soft text-subtle hover:bg-sunk"
+                className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line-2 bg-soft text-subtle hover:bg-sunk"
               >
                 {draft.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -403,7 +407,7 @@ export function ProductEditor({
                 ) : draft.id && draft.image === undefined ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={`/api/menu/products/${draft.id}/image`}
+                    src={scoped(`/api/menu/products/${draft.id}/image`)}
                     alt=""
                     className="h-full w-full object-cover"
                   />
@@ -519,7 +523,7 @@ function ComboSection({
                 type="button"
                 aria-label="Bỏ món"
                 onClick={() => setCombo({ ...combo, items: combo.items.filter((_, j) => j !== i) })}
-                className="flex items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                className="flex items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
               >
                 <Trash2 size={16} />
               </button>
@@ -527,7 +531,6 @@ function ComboSection({
           ))}
           <Button
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={!first}
             onClick={() =>
@@ -545,7 +548,7 @@ function ComboSection({
             const setGroup = (ng: typeof g) =>
               setCombo({ ...combo, groups: combo.groups.map((x, j) => (j === gi ? ng : x)) });
             return (
-              <div key={gi} className="rounded-[12px] border border-line p-3">
+              <div key={gi} className="rounded-xl border border-line p-3">
                 <div className="grid grid-cols-[1fr_1fr_40px] sm:grid-cols-[minmax(0,1fr)_104px_104px_40px] items-end gap-2">
                   <Field label="Tên nhóm" className="max-sm:col-span-full">
                     <Input
@@ -583,7 +586,7 @@ function ComboSection({
                     onClick={() =>
                       setCombo({ ...combo, groups: combo.groups.filter((_, j) => j !== gi) })
                     }
-                    className="flex h-[42px] items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                    className="flex h-[42px] items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
                   >
                     <Trash2 size={16} />
                   </button>
@@ -619,7 +622,7 @@ function ComboSection({
                         onClick={() =>
                           setGroup({ ...g, items: g.items.filter((_, j) => j !== ii) })
                         }
-                        className="flex items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                        className="flex items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
                       >
                         <Trash2 size={16} />
                       </button>
@@ -627,7 +630,6 @@ function ComboSection({
                   ))}
                   <Button
                     variant="ghost"
-                    size="sm"
                     className="self-start"
                     disabled={!first}
                     onClick={() =>
@@ -642,7 +644,6 @@ function ComboSection({
           })}
           <Button
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={!first}
             onClick={() =>

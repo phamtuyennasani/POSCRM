@@ -1,4 +1,5 @@
 "use client";
+import { chipClass } from "@/components/ui/tabs";
 import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
@@ -7,7 +8,8 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { vnd } from "@/components/inventory/common";
 import { useRouter } from "next/navigation";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { newKey } from "@/lib/client/key";
 import { toast } from "@/components/ui/toast";
 import type { assistantDesk, Snapshot } from "@/modules/extensions/assistant";
@@ -68,6 +70,7 @@ export function Assistant({
     [result, show] = useState<Snapshot>(),
     [busy, wait] = useState(false);
   const router = useRouter();
+  const apiFetch = useBranchApi();
   async function submit(data: FormData, settings = false) {
     wait(true);
     try {
@@ -90,6 +93,7 @@ export function Assistant({
   return (
     <div className="space-y-5">
       <PageHeader
+        crumbs={["Báo cáo", "Trợ lý số liệu"]}
         title="Trợ lý số liệu"
         description="Tra cứu tại máy theo từ khóa. Nếu câu hỏi có khoảng thời gian, hệ thống ưu tiên khoảng đó."
       />
@@ -132,7 +136,7 @@ export function Assistant({
                   <button
                     key={t}
                     type="button"
-                    className="rounded-full bg-brand-50 px-3 py-2 text-sm text-brand-800"
+                    className={chipClass(text === t)}
                     onClick={() => type(t)}
                   >
                     {t}

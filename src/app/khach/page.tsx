@@ -14,6 +14,7 @@ import { formatVnd as vnd } from "@/lib/format";
 import type { publicMenu } from "@/modules/guest/catalog";
 import type { requestStatus } from "@/modules/guest/requests";
 import { Input, Field, Select } from "@/components/ui/field";
+import { DatePicker } from "@/components/ui/date-picker";
 type Menu = Awaited<ReturnType<typeof publicMenu>>;
 type Dish = Menu["items"][number];
 type Status = Awaited<ReturnType<typeof requestStatus>>;
@@ -408,7 +409,7 @@ export default function Guest() {
                   <Input name="phone" type="tel" placeholder="09…" required />
                 </Field>
                 <Field label="Giờ đến (giờ Việt Nam)">
-                  <Input name="time" type="datetime-local" required />
+                  <DatePicker withTime name="time" required />
                 </Field>
                 <Field label="Số khách">
                   <Input name="guests" type="number" min={1} max={100} defaultValue={2} />

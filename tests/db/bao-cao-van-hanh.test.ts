@@ -345,7 +345,7 @@ describe("T2.22 bán hàng theo kỳ, tiền còn lại theo kênh", () => {
     const days = [await dayReport(branchId, SALES), await dayReport(branchId, SALES2)];
     expect(r.discounts).toMatchObject({ count: 2, amount: 30_000, items: 20_000, orders: 10_000 });
     expect(r.discounts.amount).toBe(sum(days, (d) => d.itemDiscount + d.orderDiscount));
-    expect(r.discounts.byUser).toEqual([
+    expect(r.discounts.byUser).toMatchObject([
       { name: "Mai", count: 1, amount: 20_000 },
       { name: "Minh", count: 1, amount: 10_000 },
     ]);

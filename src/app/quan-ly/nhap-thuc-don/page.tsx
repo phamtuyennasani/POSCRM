@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
-import { pageUserWith } from "@/server/auth";
+import { BranchScope } from "@/components/admin/branch-scope";
+import { branchPage } from "@/server/branch-page";
 import { P } from "@/modules/auth/permissions";
 import { ImportClient } from "./import-client";
 
 export const metadata: Metadata = { title: "Nhập thực đơn từ Excel" };
 
-export default async function ImportPage() {
-  await pageUserWith(P.MENU);
-  return <ImportClient />;
+// Mỗi lần nhập là nhập vào thực đơn của một chi nhánh: luôn chọn một chi nhánh.
+export default async function ImportPage({ searchParams }: PageProps<"/quan-ly/nhap-thuc-don">) {
+  const { view } = await branchPage(searchParams, "single", P.MENU);
+  return (
+    <BranchScope view={view}>
+      <ImportClient />
+    </BranchScope>
+  );
 }

@@ -1,25 +1,25 @@
 "use client";
 import { DateInput } from "@/components/admin/date-input";
 import { Grid } from "@/components/admin/data-table";
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import { BranchReport } from "./branch-report";
 import { formatDayKey } from "@/lib/format";
-import { BranchPicker } from "./switcher";
+import { BranchForm, BranchList, type BranchRow } from "./branch-list";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
+import { Tabs } from "@/components/ui/tabs";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal, vnd } from "@/components/inventory/common";
 import { useRouter } from "next/navigation";
 
 import { newKey } from "@/lib/client/key";
-import { apiFetch } from "@/lib/client/api";
+import { useBranchApi, useBranchLink } from "@/lib/client/branch-scope";
 import { toast } from "@/components/ui/toast";
 import type { branchDesk } from "@/modules/extensions/branches";
 type Data = Awaited<ReturnType<typeof branchDesk>>;
 const actions = {
-  create: "Tạo chi nhánh",
   assign: "Chuyển nhân viên",
   copy: "Phân phối thực đơn",
   share: "Liên kết khách",
@@ -28,7 +28,70 @@ const actions = {
   hub: "Đồng bộ nội bộ",
 };
 type Action = keyof typeof actions;
+export type BranchTab = "danh-sach" | "so-sanh" | "dieu-chuyen" | "dong-bo";
+const tabs: { value: BranchTab; label: string; href: string }[] = [
+  { value: "danh-sach", label: "Danh sách", href: "/quan-ly/chi-nhanh" },
+  { value: "so-sanh", label: "So sánh số liệu", href: "/quan-ly/chi-nhanh?muc=so-sanh" },
+  { value: "dieu-chuyen", label: "Điều chuyển", href: "/quan-ly/chi-nhanh?muc=dieu-chuyen" },
+  { value: "dong-bo", label: "Đồng bộ nội bộ", href: "/quan-ly/chi-nhanh?muc=dong-bo" },
+];
+
+/** Khung chung của các mục: tiêu đề, nút thêm chi nhánh và thanh chọn mục. */
+export function BranchPage({
+  tab,
+  rows,
+  adding = false,
+  children,
+}: {
+  tab: BranchTab;
+  rows: BranchRow[];
+  adding?: boolean;
+  children?: ReactNode;
+}) {
+  const router = useRouter();
+  const link = useBranchLink();
+  const [form, open] = useState<{ branch?: BranchRow } | null>(null);
+  const on = rows.filter((b) => b.active).length;
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Chi nhánh"
+        crumbs={["Quán", "Chi nhánh"]}
+        description={
+          on +
+          " chi nhánh đang hoạt động" +
+          (on < rows.length ? `, ${rows.length - on} đang tắt` : "")
+        }
+        actions={
+          <>
+            <Button variant="primary" onClick={() => open({})}>
+              <Plus size={17} />
+              Thêm chi nhánh
+            </Button>
+          </>
+        }
+      />
+      <Tabs value={tab} items={tabs.map((t) => ({ ...t, href: link(t.href) }))} />
+      {tab === "danh-sach" ? (
+        <BranchList rows={rows} edit={(branch) => open({ branch })} />
+      ) : (
+        children
+      )}
+      {form || adding ? (
+        <BranchForm
+          branch={form?.branch}
+          rows={rows}
+          close={() => {
+            open(null);
+            if (adding) router.replace("/quan-ly/chi-nhanh");
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
 export function Branches({
+  tab,
   branches,
   branchId,
   users,
@@ -42,7 +105,7 @@ export function Branches({
   totals,
   waiting,
   transfers,
-}: Data) {
+}: Data & { tab: Exclude<BranchTab, "danh-sach"> }) {
   const others = branches.filter((b) => b.id !== branchId);
   const [destination, set] = useState(""),
     [person, choose] = useState(""),
@@ -58,6 +121,7 @@ export function Branches({
   const name = (id: string) => branches.find((b) => b.id === id)?.name;
   const retry = useRef({ text: "", key: "" });
   const router = useRouter();
+  const apiFetch = useBranchApi();
   async function send(f: FormData) {
     const body = {
       ...(op === "assign" && employee
@@ -104,156 +168,141 @@ export function Branches({
     }
   }
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Chi nhánh"
-
-        crumbs={["Hệ thống"]}
-        description={
-          "Đang làm việc tại " + name(branchId) + ". Bộ lọc chỉ thay đổi số liệu đang xem."
-        }
-        actions={
-          <>
-            {others.length > 0 && <BranchPicker preferred={scope} />}
-            <Button variant="primary" onClick={() => pick("create")}>
-              <Plus size={17} />
-              Tạo chi nhánh
-            </Button>
-          </>
-        }
-      />
-      <BranchReport {...{ branches, scope, day, to, report, branchId }} onMove={changeStaff} />
-      <Card>
-        <CardHeader
-          title={"Điều chuyển từ " + name(branchId)}
-          description="Chọn chi nhánh nhận trước khi chuyển nhân viên, chuyển kho hoặc chia sẻ dữ liệu."
-        />
-        <div className="flex flex-wrap gap-2 p-5">
-          {others.length ? (
-            <>
-              <Select
-                className="max-w-xs"
-                aria-label="Chi nhánh nhận"
-                value={dest}
-                onChange={(e) => set(e.target.value)}
-              >
-                {others.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </Select>
-              {(["assign", "copy", "share", "send"] as const).map((k) => (
-                <Button
-                  key={k}
-                  disabled={k === "assign" && !users.length}
-                  onClick={() => (k === "assign" ? changeStaff("") : pick(k))}
-                >
-                  {actions[k]}
-                </Button>
-              ))}
-            </>
-          ) : (
-            "Tạo thêm chi nhánh để bắt đầu."
-          )}
-        </div>
-      </Card>
-      <Card>
-        <CardHeader title="Phiếu chuyển kho" />
-        <div className="divide-y divide-line p-5">
-          {!transfers.length && "Chưa có phiếu chuyển."}
-          {transfers.map((t) => (
-            <section className="py-3" key={t.id}>
-              <div className="flex flex-wrap justify-between gap-3">
-                <strong>
-                  {name(t.branchId)} → {name(t.destination)} · CK-{t.id.slice(-8)}
-                </strong>
-                {t.receivedAt ? (
-                  "Đã nhận"
-                ) : t.destination === branchId ? (
-                  <Button
-                    onClick={() => {
-                      receive(t);
-                      pick("receive");
-                    }}
+    <>
+      {tab === "so-sanh" ? (
+        <BranchReport {...{ branches, scope, day, to, report, branchId }} onMove={changeStaff} />
+      ) : null}
+      {tab === "dieu-chuyen" ? (
+        <>
+          <Card>
+            <CardHeader
+              title={"Điều chuyển từ " + name(branchId)}
+              description="Chọn chi nhánh nhận trước khi chuyển nhân viên, chuyển kho hoặc chia sẻ dữ liệu."
+            />
+            <div className="flex flex-wrap gap-2 p-5">
+              {others.length ? (
+                <>
+                  <Select
+                    className="w-72 max-sm:w-full"
+                    aria-label="Chi nhánh nhận"
+                    value={dest}
+                    onChange={(e) => set(e.target.value)}
                   >
-                    Nhận hàng
-                  </Button>
-                ) : (
-                  "Đang chuyển"
-                )}
-              </div>
-              {t.items.map((i) => (
-                <p key={i.id}>
-                  {i.code} · gửi {i.sent / 1000} {i.unit}
-                  {i.received != null &&
-                    " · nhận " + i.received / 1000 + " · lệch " + (i.received - i.sent) / 1000}
-                </p>
+                    {others.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                  {(["assign", "copy", "share", "send"] as const).map((k) => (
+                    <Button
+                      key={k}
+                      disabled={k === "assign" && !users.length}
+                      onClick={() => (k === "assign" ? changeStaff("") : pick(k))}
+                    >
+                      {actions[k]}
+                    </Button>
+                  ))}
+                </>
+              ) : (
+                <p className="text-sm text-subtle">Thêm chi nhánh thứ hai để điều chuyển.</p>
+              )}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader title="Phiếu chuyển kho" />
+            <div className="divide-y divide-line p-5 text-sm">
+              {!transfers.length && "Chưa có phiếu chuyển."}
+              {transfers.map((t) => (
+                <section className="py-3" key={t.id}>
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <strong>
+                      {name(t.branchId)} → {name(t.destination)} · CK-{t.id.slice(-8)}
+                    </strong>
+                    {t.receivedAt ? (
+                      "Đã nhận"
+                    ) : t.destination === branchId ? (
+                      <Button
+                        onClick={() => {
+                          receive(t);
+                          pick("receive");
+                        }}
+                      >
+                        Nhận hàng
+                      </Button>
+                    ) : (
+                      "Đang chuyển"
+                    )}
+                  </div>
+                  {t.items.map((i) => (
+                    <p key={i.id}>
+                      {i.code} · gửi {i.sent / 1000} {i.unit}
+                      {i.received != null &&
+                        " · nhận " + i.received / 1000 + " · lệch " + (i.received - i.sent) / 1000}
+                    </p>
+                  ))}
+                </section>
               ))}
-            </section>
-          ))}
-        </div>
-      </Card>
-
-      <details className="rounded-card border border-line bg-white">
-        <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">
-          Đồng bộ nội bộ · {name(branchId)} · {waiting} gói chờ
-        </summary>
-        <p className="px-5 text-sm text-subtle">
-          Dữ liệu trung tâm đã nhận cho ngày {formatDayKey(day)}. Báo cáo phía trên lấy trực tiếp từ
-          sổ tại quán.
-        </p>
-        <div className="overflow-x-auto p-5">
-          <Grid
-            labels={[
-              "Chi nhánh",
-              "Hóa đơn",
-              "Sau hoàn",
-              "Thu tiền",
-              "Biến động kho",
-              "Biến động quỹ",
-            ]}
-            numeric={[1, 2, 3, 4, 5]}
-          >
-            {[
-              ...totals,
-              {
-                branchId: "",
-                ...totals.reduce(
-                  (v, r) => ({
-                    orders: v.orders + r.orders,
-                    net: v.net + r.net,
-                    payments: v.payments + r.payments,
-                    cash: v.cash + r.cash,
-                    stock: v.stock + r.stock,
-                  }),
-                  { orders: 0, net: 0, payments: 0, cash: 0, stock: 0 },
-                ),
-              },
-            ].map((r) => (
-              <tr key={r.branchId} className="border-t border-line last:font-bold">
-                <td className="p-2 text-left">{name(r.branchId) ?? "Cộng"}</td>
-                <td>{r.orders}</td>
-                {[r.net, r.payments, r.stock, r.cash].map((n, i) => (
-                  <td key={i} className="p-2">
-                    {vnd(n)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </Grid>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 px-5 pb-5">
-          <Button onClick={() => pick("hub")}>Đồng bộ nội bộ</Button>
-          <span className="text-sm text-subtle">
+            </div>
+          </Card>
+        </>
+      ) : null}
+      {tab === "dong-bo" ? (
+        <Card>
+          <CardHeader
+            title={"Đồng bộ nội bộ của " + name(branchId)}
+            description={`Số liệu trung tâm đã nhận cho ngày ${formatDayKey(day)}, còn ${waiting} gói chờ gửi. Mục So sánh số liệu lấy trực tiếp từ sổ tại quán.`}
+            actions={<Button onClick={() => pick("hub")}>Cài đặt đồng bộ</Button>}
+          />
+          <div className="overflow-x-auto p-5">
+            <Grid
+              labels={[
+                "Chi nhánh",
+                "Hóa đơn",
+                "Sau hoàn",
+                "Thu tiền",
+                "Biến động kho",
+                "Biến động quỹ",
+              ]}
+              numeric={[1, 2, 3, 4, 5]}
+            >
+              {[
+                ...totals,
+                {
+                  branchId: "",
+                  ...totals.reduce(
+                    (v, r) => ({
+                      orders: v.orders + r.orders,
+                      net: v.net + r.net,
+                      payments: v.payments + r.payments,
+                      cash: v.cash + r.cash,
+                      stock: v.stock + r.stock,
+                    }),
+                    { orders: 0, net: 0, payments: 0, cash: 0, stock: 0 },
+                  ),
+                },
+              ].map((r) => (
+                <tr key={r.branchId} className="border-t border-line last:font-bold">
+                  <td className="p-2 text-left">{name(r.branchId) ?? "Cộng"}</td>
+                  <td>{r.orders}</td>
+                  {[r.net, r.payments, r.stock, r.cash].map((n, i) => (
+                    <td key={i} className="p-2">
+                      {vnd(n)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </Grid>
+          </div>
+          <p className="px-5 pb-5 text-sm text-subtle">
             {!local.enabled
-              ? "Chưa bật"
+              ? "Chưa bật đồng bộ"
               : local.hold
                 ? "Tạm ngưng nhận tại trung tâm"
                 : "Đang đồng bộ"}
-          </span>
-        </div>
-      </details>
+          </p>
+        </Card>
+      ) : null}
       {op && (
         <Modal
           title={actions[op]}
@@ -269,21 +318,6 @@ export function Branches({
           busy={busy}
           submit={send}
         >
-          {op === "create" && (
-            <>
-              {[
-                ["code", "Mã chi nhánh"],
-                ["name", "Tên địa điểm kinh doanh"],
-                ["address", "Địa chỉ xuất hóa đơn"],
-                ["phone", "Điện thoại"],
-                ["taxCode", "Mã số thuế"],
-              ].map(([k, l]) => (
-                <Field key={k} label={l}>
-                  <Input name={k} required={["code", "name", "address"].includes(k)} />
-                </Field>
-              ))}
-            </>
-          )}
           {op === "assign" && (
             <>
               <Field label="Nhân viên">
@@ -404,6 +438,6 @@ export function Branches({
           )}
         </Modal>
       )}
-    </div>
+    </>
   );
 }

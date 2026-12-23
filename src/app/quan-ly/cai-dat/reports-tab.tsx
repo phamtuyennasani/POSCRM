@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
+import { useBranchLink } from "@/lib/client/branch-scope";
 import type { SettingsMap } from "@/modules/settings/registry";
 import { RATE_MIN_COUNT } from "@/modules/reports/ops-shared";
 
@@ -14,6 +15,7 @@ export function ReportsTab({
   s: SettingsMap;
   set: <K extends keyof SettingsMap>(k: K, v: SettingsMap[K]) => void;
 }) {
+  const link = useBranchLink();
   return (
     <div className="grid gap-5 xl:grid-cols-2">
       <Card className="pb-5">
@@ -22,7 +24,10 @@ export function ReportsTab({
           description={
             <>
               Từ mức nào thì liệt kê ở trang{" "}
-              <Link href="/quan-ly/bao-cao/bat-thuong" className="font-semibold text-brand-700">
+              <Link
+                href={link("/quan-ly/bao-cao/bat-thuong")}
+                className="font-semibold text-brand-700"
+              >
                 Dấu hiệu bất thường
               </Link>
               . Đổi xong, các kỳ cũ cũng tính lại theo mức mới. Lưu bằng nút Lưu ở trên cùng.

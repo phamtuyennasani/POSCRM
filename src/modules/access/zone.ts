@@ -109,7 +109,8 @@ export function allowedPath(area: ReturnType<typeof zone>, path: string, method:
   if (area === "lan" || area === "staff") return true;
   if (path.startsWith("/_next/static/") || path === "/favicon.ico" || path === "/icon.svg")
     return true;
-  if (area === "guest") return ["/khach", "/api/guest", "/api/credit"].includes(path);
+  if (area === "guest")
+    return ["/khach", "/api/guest", "/api/credit", "/api/pay2s", "/api/sepay"].includes(path);
   if (path === "/tu-xa" || path === "/api/remote/login" || path === "/api/auth/logout") return true;
   return (
     method === "GET" &&

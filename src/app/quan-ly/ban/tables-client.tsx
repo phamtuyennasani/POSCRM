@@ -11,8 +11,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
-import { downloadFile } from "@/lib/client/image";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchDownload, useBranchScope } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 
 interface Area {
@@ -35,6 +35,9 @@ interface Table {
 // Khu vực và bàn (1A.2.2 đến 1A.2.4). Sơ đồ ở thu ngân là dạng lưới theo thứ tự ở đây.
 export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
   const ask = useConfirm();
+  const apiFetch = useBranchApi();
+  const downloadFile = useBranchDownload();
+  const { place } = useBranchScope();
   const [areas, setAreas] = useState(props.areas);
   const [tables, setTables] = useState(props.tables);
   const [areaId, setAreaId] = useState(props.areas[0]?.id ?? "");
@@ -176,7 +179,6 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
                 <>
                   <Button
                     variant="ghost"
-                    size="sm"
                     onClick={() =>
                       setArea({ id: current.id, name: current.name, active: current.active })
                     }
@@ -185,7 +187,6 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
                   </Button>
                   <Button
                     variant="outline"
-                    size="sm"
                     onClick={() =>
                       setBulk({ prefix: "Bàn ", start: tables.length + 1, count: 10, seats: 4 })
                     }
@@ -194,7 +195,6 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
                   </Button>
                   <Button
                     variant="primary"
-                    size="sm"
                     onClick={() => setTable({ name: "", areaId, seats: 4, active: true })}
                   >
                     + Thêm bàn
@@ -203,12 +203,12 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
               ) : null
             }
           />
-          <div className="mt-4 grid grid-cols-2 gap-3 px-5 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
+          <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 px-5">
             {list.map((t) => (
               <div
                 key={t.id}
                 className={cn(
-                  "group relative flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-[14px] border bg-white",
+                  "group relative flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-card border bg-white",
                   t.active ? "border-line" : "border-dashed border-line-2 opacity-60",
                 )}
               >
@@ -253,6 +253,7 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
         open={!!area}
         onClose={() => setArea(null)}
         title={area?.id ? "Sửa khu vực" : "Thêm khu vực"}
+        description={place}
         footer={
           <Button
             variant="primary"
@@ -300,6 +301,7 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
         open={!!table}
         onClose={() => setTable(null)}
         title={table?.id ? `Sửa ${table.name}` : "Thêm bàn"}
+        description={place}
         footer={
           <>
             {table?.id ? (
@@ -401,6 +403,7 @@ export function TablesClient(props: { areas: Area[]; tables: Table[] }) {
         open={!!bulk}
         onClose={() => setBulk(null)}
         title={`Thêm bàn hàng loạt vào ${current?.name ?? ""}`}
+        description={place}
         footer={
           <Button
             variant="primary"

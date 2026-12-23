@@ -1,15 +1,16 @@
 "use client";
 
+import { Find } from "@/components/crm/common";
 import { DateInput } from "@/components/admin/date-input";
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { toast } from "@/components/ui/toast";
-import { ApiError, apiFetch, errorMessage } from "@/lib/client/api";
+import { ApiError, errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { newKey } from "@/lib/client/key";
 import { useApi } from "@/lib/client/use-api";
 import { cn } from "@/lib/cn";
@@ -36,6 +37,8 @@ export function ReceiveDialog({
   today: string;
   onClose: () => void;
 }) {
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const { data, error, reload } = useApi<ReconLines>(
     `/api/app-orders/lines?${new URLSearchParams({ channelId: channel.channelId, from, to })}`,
   );
@@ -116,7 +119,7 @@ export function ReceiveDialog({
       onClose={onClose}
       size="lg"
       title={`Nhận tiền từ ${channel.name}`}
-      description={`Đơn chưa nhận, ngày bán hàng ${formatDayKey(from)} – ${formatDayKey(to)}. Bỏ chọn đơn app chưa trả.`}
+      description={`${place ? `${place}. ` : ""}Đơn chưa nhận, ngày bán hàng ${formatDayKey(from)} – ${formatDayKey(to)}. Bỏ chọn đơn app chưa trả.`}
       dismissable={!busy}
       footer={
         <>
@@ -128,11 +131,10 @@ export function ReceiveDialog({
               {formatMoney(expected)}đ
             </div>
           </div>
-          <Button size="lg" onClick={onClose} disabled={busy}>
+          <Button onClick={onClose} disabled={busy}>
             Thôi
           </Button>
           <Button
-            size="lg"
             variant="primary"
             loading={busy}
             disabled={!!blocked}
@@ -150,11 +152,7 @@ export function ReceiveDialog({
             <MoneyInput value={received} onChange={setTyped} data-testid="app-chuyen" />
           </Field>
           <Field label="Ngày nhận" required>
-            <DateInput
-              value={day}
-              max={today}
-              onChange={(e) => e.target.value && setDay(e.target.value)}
-            />
+            <DateInput required value={day} max={today} onChange={(v) => v && setDay(v)} />
           </Field>
         </div>
         {chosen.length && received !== null && difference ? (
@@ -194,7 +192,7 @@ export function ReceiveDialog({
           ) : null}
         </div>
 
-        <div className="rounded-[14px] border border-line-soft">
+        <div className="rounded-card border border-line-soft">
           <div className="flex flex-wrap items-center gap-3 border-b border-line-soft px-4 py-2.5">
             <Checkbox
               checked={lines.length > 0 && allOn}
@@ -207,16 +205,9 @@ export function ReceiveDialog({
                 </span>
               }
             />
-            <label className="ml-auto flex h-9 w-[200px] items-center gap-2 rounded-[10px] border border-line-2 px-3">
-              <Search size={14} className="text-subtle" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Tìm mã đơn app"
-                aria-label="Tìm mã đơn app"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-              />
-            </label>
+            <div className="ml-auto">
+              <Find q={q} set={setQ} hint="Tìm mã đơn app" />
+            </div>
           </div>
           <div className="thin-scroll max-h-[300px] overflow-y-auto">
             {error ? (
@@ -261,7 +252,7 @@ export function ReceiveDialog({
             ))}
             {visible.length > limit ? (
               <div className="px-4 py-2 text-center">
-                <Button size="sm" onClick={() => setLimit((n) => n + STEP)}>
+                <Button onClick={() => setLimit((n) => n + STEP)}>
                   Xem thêm ({visible.length - limit})
                 </Button>
               </div>

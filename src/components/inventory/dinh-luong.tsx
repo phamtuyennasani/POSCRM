@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
+import { useUnsaved } from "@/lib/client/branch-scope";
 import { matchesSearch } from "@/lib/text";
 import { mulRatio } from "@/lib/money";
 import { toMilli } from "@/lib/quantity";
@@ -11,10 +12,11 @@ import { Grid, Find, Import, useCommand, labels, money, qty, vnd, type Data } fr
 
 type Target = Data["targets"][number];
 function Editor({ d, t }: { d: Data; t: Target }) {
-  const [lines, set] = useState(
-    t.lines.map((l) => ({ id: l.ingredientId, value: String(l.qtyMilli / 1000) })),
-  );
+  const saved = t.lines.map((l) => ({ id: l.ingredientId, value: String(l.qtyMilli / 1000) }));
+  const [lines, set] = useState(saved);
   const { save, busy } = useCommand();
+  // Định lượng đang sửa dở: đổi chi nhánh thì hỏi lại, vì định lượng là của một chi nhánh
+  useUnsaved(JSON.stringify(lines) !== JSON.stringify(saved));
   const options = d.ingredients.filter((i) => t.target !== "SEMI" || i.kind === "RAW");
   const summary = lines.map((l) => {
     const i = options.find((i) => i.id === l.id);
@@ -170,39 +172,41 @@ export function Recipes({ d }: { d: Data }) {
           ) : (
             <Empty title="Chưa có món trong thực đơn" />
           )}
-          <div className="grid gap-4 xl:grid-cols-2">
-            {["SEMI", "MODIFIER"].map((kind) => (
-              <Card key={kind}>
-                <CardHeader title={kind === "SEMI" ? "Bán thành phẩm" : "Định lượng topping"} />
-                <div className="p-4">
-                  <Grid numeric={[2]} labels={["Tên", "Thành phần", "Giá vốn"]}>
-                    {d.targets
-                      .filter((t) => t.target === kind)
-                      .map((t) => (
-                        <tr key={t.id}>
-                          <td>
-                            <button
-                              className="text-left font-semibold text-brand-800"
-                              onClick={() => select(t.id)}
-                            >
-                              {t.name}
-                            </button>
-                          </td>
-                          <td>
-                            {t.lines
-                              .map((l) => {
-                                const i = d.ingredients.find((i) => i.id === l.ingredientId)!;
-                                return i.name + " " + qty(l.qtyMilli) + " " + i.unit;
-                              })
-                              .join(", ") || "Chưa có"}
-                          </td>
-                          <td>{money(t.cost)}</td>
-                        </tr>
-                      ))}
-                  </Grid>
-                </div>
-              </Card>
-            ))}
+          <div className="grid items-start gap-4 [&>*:only-child]:col-span-full xl:grid-cols-2">
+            {["SEMI", "MODIFIER"]
+              .filter((kind) => d.targets.some((t) => t.target === kind))
+              .map((kind) => (
+                <Card key={kind}>
+                  <CardHeader title={kind === "SEMI" ? "Bán thành phẩm" : "Định lượng topping"} />
+                  <div className="p-4">
+                    <Grid numeric={[2]} labels={["Tên", "Thành phần", "Giá vốn"]}>
+                      {d.targets
+                        .filter((t) => t.target === kind)
+                        .map((t) => (
+                          <tr key={t.id}>
+                            <td>
+                              <button
+                                className="text-left font-semibold text-brand-800"
+                                onClick={() => select(t.id)}
+                              >
+                                {t.name}
+                              </button>
+                            </td>
+                            <td>
+                              {t.lines
+                                .map((l) => {
+                                  const i = d.ingredients.find((i) => i.id === l.ingredientId)!;
+                                  return i.name + " " + qty(l.qtyMilli) + " " + i.unit;
+                                })
+                                .join(", ") || "Chưa có"}
+                            </td>
+                            <td>{money(t.cost)}</td>
+                          </tr>
+                        ))}
+                    </Grid>
+                  </div>
+                </Card>
+              ))}
           </div>
         </div>
       </div>

@@ -232,7 +232,7 @@ Lần đầu lệnh tạo **khóa ký** ở `~/.poscrm/tram-in.khoa`. Cất thê
 1. Trên trang **Khu chế biến, máy in**, bấm **Thêm trạm in**, chọn **Chi nhánh** đặt máy tính, đặt tên theo chỗ để máy rồi bấm **Lấy mã ghép**. Mã dùng một lần, hết hạn sau 10 phút. Chủ quán làm được cho mọi chi nhánh từ một chỗ, đọc mã cho người đang ngồi ở máy tính bên kia.
 2. Trên máy tính ở quán, bấm **Tải bộ cài** rồi mở `TramIn.exe`. Windows báo chương trình lạ thì bấm **More info → Run anyway**, vì bộ cài chưa mua chứng thư của Microsoft. Bấm **Yes** khi Windows hỏi quyền.
 3. Trang của trạm tự mở. Nhập địa chỉ quán và mã ghép.
-4. Trạm ở chi nhánh khác nơi đang làm việc thì bấm **Đổi** ở cuối menu trái để sang chi nhánh đó trước. Trang Quản lý hiện các máy in trạm tìm thấy. Bấm **Dùng máy này**, chọn khổ giấy và việc cần in, lưu rồi **In thử**.
+4. Trang **Khu chế biến, máy in** hiện các máy in trạm tìm thấy, mỗi trạm ghi rõ chi nhánh. Xem tất cả chi nhánh hay lọc riêng một nơi đều được. Bấm **Dùng máy này**, chọn khổ giấy và việc cần in, lưu rồi **In thử**.
 5. In thử đạt thì đổi **In hóa đơn, tạm tính** sang **Máy in của quán**. Từ đó phần mềm mở được két.
 
 Máy in USB phải cài driver trong Windows trước. Máy in mạng mà một người dùng tự thêm vào Windows thì trạm không thấy: nhập thẳng địa chỉ IP của máy in.
@@ -338,7 +338,7 @@ Có thể bật tắt nhanh ngay ở **Quán → Khu chế biến, máy in**, c�
 
 ### Dùng màn hình bếp
 
-Tablet ngang, tivi hoặc máy tính đặt ở bếp mở địa chỉ máy chủ, đăng nhập bằng người dùng vai trò **Bếp** (chủ quán mở từ nút **Mở màn bếp** ở trang Quản lý). Màn bếp không tự khóa.
+Tablet ngang, tivi hoặc máy tính đặt ở bếp mở địa chỉ máy chủ, đăng nhập bằng người dùng vai trò **Bếp** của chi nhánh đó. Màn bếp không tự khóa.
 
 - Lần đầu trên mỗi thiết bị: bấm biểu tượng bánh răng, đặt tên màn, chọn khu chế biến màn này hiện (ví dụ chỉ "Bếp nóng"), cỡ chữ, hai ngưỡng đồng hồ, kiểu chuông, rồi **Lưu cài đặt**. Cài đặt lưu trên chính thiết bị đó.
 - Mỗi lần mở màn bếp phải chạm vào màn một lần (hoặc bấm **Bật chuông**) thì chuông mới kêu: trình duyệt chặn âm thanh tự phát.
@@ -629,12 +629,88 @@ Tài khoản có vai trò **Phục vụ** tại chi nhánh đang chọn chỉ đ
 Hiện chưa mở đường hầm ra Internet. Chỉ triển khai sau khi chốt dịch vụ và quyền truy cập ở C5.4. Các biến dưới đây đặt trên máy chủ. Không đưa giá trị bí mật vào mã nguồn, trình duyệt, URL hoặc nhật ký.
 
 - Dùng hai tên miền riêng `POS_GUEST_HOST` và `POS_REPORT_HOST`. Chỉ nhập tên máy, không kèm giao thức, cổng hay đường dẫn. Chặn kết nối trực tiếp từ Internet tới cổng ứng dụng và cơ sở dữ liệu. Không chuyển tiếp miền lạ hoặc miền nội bộ. Giữ đúng `Host`, xóa tiêu đề nhận diện do máy khách tự gửi, đặt lại địa chỉ máy khách và ép HTTPS tại cổng tin cậy. Cổng này phải tự đặt `X-Forwarded-Proto: https` và `X-Pos-Edge` bằng `POS_EDGE_SECRET` ngẫu nhiên ít nhất 32 ký tự.
-- Chỉ công bố các đường dẫn được cho phép ở `src/modules/access/zone.ts`. Miền khách phục vụ `/khach`, `/api/guest` và điểm nhận báo có có chữ ký. Miền báo cáo dùng `/tu-xa`, cho xem tổng quan, báo cáo ngày, ca và theo kỳ. Tổng quan tự cập nhật mỗi phút. Từ xa có thể in A4 bằng trình duyệt hoặc xuất Excel. Chỉ tại quán mới gửi lệnh đến máy in cuộn. Kiểm tra miền khách không mở được nhân viên, thu ngân, quản lý hoặc chấm công. Kiểm tra miền báo cáo không mở được bảng lương, thu ngân hoặc thao tác ghi sổ.
+- Chỉ công bố các đường dẫn được cho phép ở `src/modules/access/zone.ts`. Miền khách phục vụ `/khach`, `/api/guest`, điểm nhận báo có có chữ ký và địa chỉ webhook của Pay2S, SePay. Miền báo cáo dùng `/tu-xa`, cho xem tổng quan, báo cáo ngày, ca và theo kỳ. Tổng quan tự cập nhật mỗi phút. Từ xa có thể in A4 bằng trình duyệt hoặc xuất Excel. Chỉ tại quán mới gửi lệnh đến máy in cuộn. Kiểm tra miền khách không mở được nhân viên, thu ngân, quản lý hoặc chấm công. Kiểm tra miền báo cáo không mở được bảng lương, thu ngân hoặc thao tác ghi sổ.
 - Đăng nhập từ xa cần tài khoản mật khẩu có quyền báo cáo toàn quán. Dùng ít nhất 12 ký tự có chữ hoa, chữ thường, số và ký tự đặc biệt. Phiên có hạn 2 giờ. Xem nhật ký đăng nhập, từ chối và lượt mở quản lý từ xa. Đăng xuất sau khi xem. Khi có sự cố, tắt tuyến ngoài ở cổng, thu hồi phiên và thay khóa nếu có khả năng lộ.
+
+### Tự báo tiền về qua Pay2S hoặc SePay
+
+Khách chuyển khoản xong thì màn thu ngân tự báo, đúng đơn và đủ tiền thì đơn tự hoàn tất. Pay2S và SePay là hai dịch vụ bên ngoài, theo dõi tài khoản ngân hàng của quán rồi báo sang phần mềm. Phần mềm gọi chung là **cổng báo tiền về**. Phần mềm không giữ mật khẩu ngân hàng và không chuyển tiền đi được. Tắt cả hai cổng thì thu ngân xem tiền về rồi bấm **Đã nhận tiền** như trước.
+
+**Chọn cổng nào.** Bật một cổng là đủ. Xem cổng nào nối được ngân hàng của quán và so phí trên trang của từng bên. Bật cả hai thì khi một cổng trục trặc vẫn còn cổng kia báo, nhưng quán trả phí cho cả hai.
+
+**Cần có trước**
+
+- Máy chủ có tên miền HTTPS ([chạy trên VPS](#21-chạy-trên-vps)). Máy chủ chỉ mở ở `localhost` hoặc mạng nội bộ của quán thì hai cổng không gọi tới được.
+- Tài khoản của quán trên cổng muốn dùng, đã nối tài khoản ngân hàng nhận tiền. Pay2S: **Ngân hàng → Thêm tài khoản** trên pay2s.vn. SePay: **Tài khoản ngân hàng → Thêm tài khoản** trên my.sepay.vn, trạng thái phải là **Hoạt động**.
+
+**Bật, tắt.** Trên PosCRM, chọn đúng chi nhánh, mở **Quản lý → Cài đặt chung → Thanh toán**, ô **Cổng báo tiền về**. Mỗi cổng có một nút gạt. Cổng chưa cài thì gạt nút là mở hộp cài đặt. Tắt một cổng không làm mất tài khoản và khóa đã lưu, gạt lại là chạy tiếp.
+
+**Cài Pay2S, làm riêng cho từng chi nhánh**
+
+1. Bấm **Cài Pay2S**, bấm **Chép** ở dòng **Địa chỉ webhook**. Địa chỉ có dạng `https://<tên miền của quán>/api/pay2s?cn=CN1`, trong đó `CN1` là mã chi nhánh.
+2. Trên Pay2S, vào **Webhooks → Thêm webhook**. Chọn tài khoản ngân hàng của quán, sự kiện **Nhận tiền**, dán địa chỉ vừa chép vào ô **Endpoint**. Không bật điều kiện lọc theo mã thanh toán, nếu bật thì khoản ghi sai nội dung sẽ không được báo về.
+3. Pay2S hiện **Token** một lần duy nhất. Dán vào ô **Mã bí mật của webhook** trên PosCRM.
+4. Chọn ngân hàng, nhập đúng số tài khoản đã liên kết trên Pay2S (nhận tiền qua tài khoản định danh thì nhập số tài khoản định danh), tên chủ tài khoản, rồi **Lưu và bật**.
+
+**Cài SePay, làm riêng cho từng chi nhánh**
+
+1. Bấm **Cài SePay**, bấm **Chép** ở dòng **Địa chỉ webhook**. Địa chỉ có dạng `https://<tên miền của quán>/api/sepay?cn=CN1`.
+2. Trên my.sepay.vn, vào **Tích hợp → Webhooks → Thêm webhook**, đi qua bốn bước:
+   - **Cơ bản**: dán địa chỉ vừa chép vào ô **URL**, loại sự kiện **Tiền vào**, để nguyên Content-Type `application/json`, bật **Tự động gửi lại khi server trả lỗi**.
+   - **Tài khoản**: chọn đúng tài khoản nhận tiền của quán. Không bật **Bỏ qua giao dịch không có mã**, không chọn tiền tố mã thanh toán.
+   - **Bảo mật**: chọn **HMAC-SHA256**. Trên PosCRM bấm **Tạo khóa**, bấm **Chép** rồi dán vào ô **Secret Key** của SePay. Để SePay tự tạo cũng được, khi đó chép khóa của SePay dán ngược về PosCRM. Hai bên phải cùng một khóa. Kiểu API Key, OAuth và không xác thực không dùng được với PosCRM.
+   - **Cảnh báo**: tùy quán, nên bật để biết khi webhook lỗi liên tục.
+3. Trên PosCRM, xem lại ô **Khóa ký webhook** đã có đúng khóa đó, chọn ngân hàng, nhập số tài khoản, tên chủ tài khoản, rồi **Lưu và bật**.
+4. Trên SePay, bấm **⋮ → Gửi thử** ở webhook vừa tạo. Ô cài đặt trên PosCRM phải hiện **Đã nhận tin gửi thử của SePay, kết nối tốt**.
+
+Hai trường hợp riêng của SePay:
+
+- **Ngân hàng chỉ báo qua tài khoản ảo**: BIDV cá nhân và hộ kinh doanh, MSB, OCB, KienlongBank, Vietcombank. Tạo một tài khoản ảo (VA) trên SePay rồi nhập **số tài khoản ảo** vào PosCRM, khách sẽ chuyển vào số đó.
+- **VietinBank**: SePay đòi nội dung chuyển khoản có chữ `SEVQR`, thiếu là không báo. Phần mềm tự thêm vào mã QR, ví dụ `SEVQR CN1DH000123`. Khách gõ tay phải ghi cả chữ này.
+
+**Sau khi cài cổng nào cũng làm một lượt thử**: mở một đơn nhỏ, chọn **Chuyển khoản**, quét mã và chuyển thật một khoản nhỏ. Màn thu ngân phải tự hiện **Đã thu đủ**. Nếu không, xem dòng **Tin gần nhất** của cổng đó ở ô cài đặt và lịch sử webhook trên trang của cổng. Trang của cổng báo lỗi 401 là sai khóa, sai mã chi nhánh hoặc cổng đang tắt trên PosCRM.
+
+PosCRM không hiện lại khóa. Mất khóa hoặc nghi bị lộ thì tạo khóa mới trên trang của cổng rồi dán vào PosCRM. Không gửi khóa qua tin nhắn, không chụp màn hình. Chuyển sang máy chủ có `APP_SECRET` khác thì phải dán lại khóa của SePay.
+
+**Khi bật cả hai cổng**
+
+- Hai cổng nối cùng một tài khoản: mỗi lần khách chuyển có hai tin báo, phần mềm chỉ ghi một khoản.
+- Hai cổng nối hai tài khoản khác nhau: chọn tài khoản hiện trên mã QR ở dòng **Mã QR dùng tài khoản**. Bật thêm cổng thứ hai không tự đổi tài khoản trên mã QR. Khoản khách chuyển vào tài khoản kia, ví dụ theo phiếu tạm tính in từ trước, vẫn được báo.
+- **Tự ghi thu và hoàn tất đơn khi tiền về khớp đủ** dùng chung cho cả hai cổng.
+
+Khi **Tự ghi thu** đang bật, chỉ người vừa có quyền cài đặt vừa có quyền thu tiền mới đổi được khóa, tài khoản hoặc bật cổng. Máy tự ghi thu nhờ quyền của người lưu cài đặt gần nhất. Người đó nghỉ việc hoặc mất quyền thu tiền thì tiền về lại chờ thu ngân bấm, cho tới khi người khác lưu lại cài đặt.
+
+**Khi bán hàng**
+
+- Mã QR trên màn thanh toán và phiếu tạm tính có đúng số còn phải thu, nội dung là mã chi nhánh liền mã đơn, ví dụ `CN1DH000123`. Khách gõ tay thì phải ghi đúng nội dung này.
+- **Đủ tiền**: đơn tự hoàn tất, màn đang mở hiện **Tiền chuyển khoản đã về, máy tự ghi thu**. In hóa đơn theo cài đặt **Tự in hóa đơn khi thu đủ tiền**. Quán in bằng hộp thoại của trình duyệt thì hóa đơn chỉ tự hiện khi màn thanh toán của đơn đó đang mở; không mở thì vào đơn đã thu và in lại.
+- **Chuyển thiếu**: màn thanh toán hiện số đã về. Bấm **Ghi thu**, rồi thu tiếp phần còn lại bằng cách nào cũng được.
+- **Chuyển thừa**: bấm **Ghi thu** để ghi đúng số phải thu. Phần thừa hiện trên danh sách, quán tự trả lại khách. Phần mềm không tự chuyển tiền trả lại.
+- **Sai nội dung, đơn đã thu hoặc đã hủy**: bấm biểu tượng mã QR ở thanh trên của màn thu ngân, mở **Yêu cầu QR và tiền về**. Chọn đơn rồi **Xác nhận thu**, hoặc bấm **Không thuộc đơn nào** và ghi lý do. Lý do được ghi vào nhật ký.
+- **Đã lỡ bấm "Đã nhận tiền" trước khi cổng báo**: bấm **Đúng khoản đã thu**. Phần mềm nối hai khoản lại, không thu thêm.
+- Tiền về nhưng còn món chưa gửi bếp, chưa mở ca hoặc đang nhập hóa đơn công ty thì phần mềm chờ thu ngân bấm **Ghi thu**.
+- Tiền về mãi chưa báo: xem app ngân hàng, thấy tiền thì bấm **Đã nhận tiền** như cũ. Khi cổng báo tới sau, dùng **Đúng khoản đã thu**.
+
+**Nhiều chi nhánh**
+
+- Mỗi chi nhánh có địa chỉ webhook và khóa riêng, chọn cổng riêng. Hai chi nhánh dùng chung một tài khoản ngân hàng thì tạo hai webhook. Mỗi giao dịch chỉ ghi một lần, vào chi nhánh có mã trong nội dung.
+- Khoản không có mã chi nhánh nằm ở danh sách chờ của một trong hai chi nhánh. Khi không tìm thấy khoản tiền, xem cả bên kia.
+
+**Thử không cần tiền thật.** Pay2S có tài khoản demo, SePay có **Test mode**. Giao dịch giả lập của hai bên gửi tới y như tiền thật, nên chỉ trỏ tới máy chủ **chạy dữ liệu thử**, không trỏ tới máy đang bán. Người làm phần mềm có thể gửi gói giả bằng lệnh dưới đây.
+
+```bash
+curl -X POST "http://localhost:3107/api/pay2s?cn=CN1" -H "Content-Type: application/json" -H "Authorization: Bearer MA_THU" -d '{"transactions":[{"id":900001,"gateway":"VCB","transactionDate":"2026-12-23 09:00:00","transactionNumber":"FT900001","accountNumber":"0071000123456","content":"CN1DH000123","transferType":"IN","transferAmount":165000,"checksum":"thu"}]}'
+```
+
+```bash
+K=KHOA_THU; T=$(date +%s); B='{"id":900002,"gateway":"Vietcombank","transactionDate":"2026-12-23 10:00:00","accountNumber":"0071000123456","subAccount":"","code":null,"content":"CN1DH000123","transferType":"in","description":"","transferAmount":165000,"accumulated":0,"referenceCode":"FT900002"}'; curl -X POST "http://localhost:3107/api/sepay?cn=CN1" -H "Content-Type: application/json" -H "X-SePay-Timestamp: $T" -H "X-SePay-Signature: sha256=$(printf '%s.%s' "$T" "$B" | openssl dgst -sha256 -hmac "$K" | sed 's/.*= *//')" -d "$B"
+```
+
+Máy chủ trả `{"success":true}` là đã nhận. Trả 401 là sai khóa, sai mã chi nhánh hoặc cổng đang tắt ở chi nhánh đó. Với SePay còn là đồng hồ máy chủ lệch quá 5 phút.
 
 ### Báo có và gửi tin
 
-**Báo có** hiện dùng bộ mô phỏng. Giữ xác nhận tay cho đến khi kiểm tra C5.5 và M5.5. Bộ chuyển tiếp của nhà cung cấp cần xác minh đúng tài khoản nhận, chỉ gửi khoản tiền vào có mã giao dịch duy nhất. Đặt `POS_CREDIT_SECRET` riêng, ngẫu nhiên ít nhất 32 ký tự. Gửi `POST /api/credit` với nội dung JSON như sau.
+**Báo có qua bộ chuyển tiếp riêng.** Quán dùng Pay2S hoặc SePay thì bỏ qua phần này. Phần này dành cho người lập trình nối một dịch vụ báo có khác, đến nay mới thử bằng bộ mô phỏng. Bộ chuyển tiếp của nhà cung cấp cần xác minh đúng tài khoản nhận, chỉ gửi khoản tiền vào có mã giao dịch duy nhất. Đặt `POS_CREDIT_SECRET` riêng, ngẫu nhiên ít nhất 32 ký tự. Gửi `POST /api/credit` với nội dung JSON như sau.
 
 ```json
 {"branchCode":"CN1","reference":"GD-001","direction":"IN","currency":"VND","memo":"DH000001","amount":150000}
@@ -703,13 +779,25 @@ Trợ lý tra cứu theo danh sách chỉ tiêu có sẵn. Nhật ký lưu loạ
 
 ### 20.7 Nhiều chi nhánh trên cùng máy chủ
 
-- Chủ quán vào **Hệ thống → Chi nhánh** để tạo địa điểm kèm địa chỉ, điện thoại và mã số thuế. Kiểm tra riêng thông tin bên bán và cấu hình hóa đơn điện tử của từng nơi. Trước khi phát hành thật, đối chiếu địa chỉ trên bản thử.
-- Mỗi nhân viên làm việc tại một chi nhánh. Tài khoản và hồ sơ mới thuộc nơi admin đang làm việc. Nhập tên đăng nhập và PIN hoặc mật khẩu để vào đúng nơi, kể cả trên app Phục vụ. Chỉ admin (Chủ quán) được đổi nơi làm việc.
-- Vào **Tổng quan → Tất cả chi nhánh** hoặc **Hệ thống → Chi nhánh**. Chọn tất cả hoặc một cơ sở được quản trị trong **Xem số liệu**. Đổi ngày rồi bấm **Xem**. Chọn tối đa 366 ngày. Bấm **Làm mới** để đọc lại số liệu.
+- Trang Quản lý chỉ để quản trị và xem báo cáo, mở trên máy tính. Thu ngân, app Phục vụ và màn bếp chạy riêng ở từng chi nhánh bằng tài khoản nhân viên của nơi đó.
+- **Chi nhánh chính**: vào **Quán → Chi nhánh → Danh sách**, tích ô **Chi nhánh chính** ở nơi muốn đặt. Lúc nào cũng có đúng một nơi được tích: tích nơi khác thì nơi cũ tự bỏ. Quán chỉ có một chi nhánh thì nơi đó là chính. Muốn tắt chi nhánh đang là chính thì tích nơi khác trước.
+- **Tổng quan, Báo cáo, Sổ quỹ, Lãi lỗ** mở ra là số của **tất cả chi nhánh cộng lại** thành một kết quả, không tách từng nơi. Món, nguyên liệu, nhà cung cấp, app cùng tên gộp thành một dòng.
+- **Các trang khác** mở ra là **chi nhánh chính**. Hóa đơn, hóa đơn điện tử, phiếu hoàn, đối soát app, món, khách hàng, khuyến mại, kho, người dùng, nhật ký, hàng đợi có thêm mục **Tất cả chi nhánh** để xem gộp; danh sách gộp có cột **Chi nhánh** và hiện dần, bấm **Xem thêm** để hiện tiếp. Quán chỉ có một chi nhánh thì không có gì khác trước.
+- Muốn xem hoặc làm việc với nơi khác, bấm tên chi nhánh ở hàng **Chi nhánh** ngay dưới tiêu đề trang. Có từ 7 chi nhánh trở lên thì hàng này là một ô chọn, gõ tên hoặc mã để tìm. Bộ lọc chỉ có tác dụng ở trang đang mở: sang trang khác từ menu bên trái thì trang đó lại mở theo mặc định.
+- Bàn, đặt bàn, khu chế biến và máy in, gọi món bằng QR, nhóm món, topping, combo, bảng giá, ngoại tệ, bản dịch, tính giờ và buffet, lịch làm việc, chấm công, bảng lương, cài đặt chung, mẫu in, vai trò, chính sách tích điểm, tin nhắn, đặt món online, tem cân, nhập thực đơn từ Excel, định lượng, phiếu kiểm kho, trợ lý số liệu là của riêng từng chi nhánh: mỗi lần làm với một nơi, không có mục xem tất cả. Xem tên đang được chọn ở hàng **Chi nhánh** trước khi lưu.
+- Đang xem tất cả mà bấm thêm mới (món, khách, người dùng, phiếu thu chi), phần mềm hỏi **Thêm vào chi nhánh nào?**. Sửa một dòng thì thay đổi lưu vào chi nhánh của dòng đó. Hộp thoại thêm, sửa có ghi **Chi nhánh: …** ở đầu.
+- **Hệ thống → Hàng đợi, sao lưu**: các chi nhánh chạy chung một máy chủ nên sao lưu là một; khi xem tất cả, ô nào sửa ở thẻ **Sao lưu** thì lưu cho mọi chi nhánh. Đang lọc một nơi thì chỉ lưu cho nơi đó. **Xuất dữ liệu** thì chọn một chi nhánh rồi tải file Excel của nơi đó. Cài đặt hóa đơn điện tử thì chọn chi nhánh ngay trong thẻ **Cài đặt**.
+- Lọc hay xem tất cả ở trang Quản lý không ảnh hưởng máy nào đang bán. Thu ngân, quản lý ca, phục vụ, bếp đăng nhập ở chi nhánh nào thì chỉ làm việc với dữ liệu chi nhánh đó.
+- **Quán → Chi nhánh → Danh sách** để thêm, sửa, bật, tắt chi nhánh. Mã chi nhánh đứng đầu số hóa đơn, tạo xong không đổi được. Chi nhánh mới chưa có thực đơn, bàn, máy in và nhân viên: lọc chi nhánh đó ở từng trang rồi khai báo, hoặc lấy thực đơn từ nơi khác bằng **Điều chuyển → Phân phối thực đơn**.
+- Tắt chi nhánh thì nhân viên nơi đó bị đăng xuất và không vào được, số liệu cũ vẫn giữ. Còn đơn đang mở, ca chưa kết, tiền về chưa xử lý, hàng chuyển chưa nhận hoặc lịch hẹn sắp tới thì phần mềm chưa cho tắt và ghi rõ việc còn dở.
+- **Khách hàng** có cột **Chi nhánh** khi xem tất cả, **Xuất Excel** cũng có cột này. Mở một khách của nơi nào thì trang chi tiết làm việc với đúng chi nhánh của khách đó.
+- Khi tạo địa điểm, điền địa chỉ, điện thoại và mã số thuế. Kiểm tra riêng thông tin bên bán và cấu hình hóa đơn điện tử của từng nơi. Trước khi phát hành thật, đối chiếu địa chỉ trên bản thử.
+- Mỗi nhân viên làm việc tại một chi nhánh. Tài khoản và hồ sơ mới thuộc chi nhánh đã chọn lúc thêm. Nhập tên đăng nhập và PIN hoặc mật khẩu để vào đúng nơi, kể cả trên app Phục vụ.
+- Muốn xem số của từng nơi cạnh nhau thì bấm **So sánh chi nhánh** ở trang **Tổng quan**, hoặc vào **Quán → Chi nhánh → So sánh số liệu**. Chọn tất cả hoặc một cơ sở được quản trị trong **Xem số liệu**. Đổi ngày rồi bấm **Xem**. Chọn tối đa 366 ngày. Bấm **Làm mới** để đọc lại số liệu.
 - **Doanh thu** cộng các hóa đơn hoàn tất theo giờ cắt ngày của từng cơ sở, trừ phiếu hoàn phát sinh trong kỳ. **Lịch hẹn** liệt kê khách chờ nhận bàn theo ngày khách đến, kể cả trước giờ cắt ngày. Tiền cọc hiển thị riêng với từng lịch.
 - **Tồn kho** và **Nhân viên** luôn hiển thị hiện trạng. Chọn **Cộng theo mã** để cộng số lượng nguyên liệu cùng mã, tên và đơn vị giữa các kho. Với đơn chờ ghi sổ, kiểm tra lại sau khi máy chủ đã xử lý xong.
-- Lọc số liệu giữ nguyên nơi làm việc. Để thao tác ở cơ sở khác, bấm **Đổi nơi làm việc**, chọn nơi đến và nhập lại PIN hoặc mật khẩu admin. Các thẻ trên cùng trình duyệt sẽ đổi theo.
-- Để chuyển người, vào chi nhánh nguồn, mở **Nhân viên** trong trang Chi nhánh, bấm **Chuyển**, chọn nơi nhận và vai trò nếu có tài khoản. Kết ca đang phụ trách, hoàn tất chấm công và đổi các lịch chưa làm trước. Phiên đăng nhập cũ bị thu hồi, lịch sử hóa đơn, công và lương vẫn ở cơ sở cũ. Kiểm tra mức lương, lịch làm và thiết bị chấm công tại nơi mới. Hồ sơ chưa có tài khoản cũng có thể chuyển.
+- Mỗi chi nhánh có thể đặt giờ cắt ngày riêng. Số của nhiều chi nhánh luôn tính riêng từng nơi theo giờ cắt ngày của nơi đó rồi mới cộng.
+- Để chuyển người, vào **Quán → Chi nhánh → So sánh số liệu**, chọn chi nhánh nguồn ở **Xem số liệu**, mở **Nhân viên**, bấm **Chuyển**, chọn nơi nhận và vai trò nếu có tài khoản. Kết ca đang phụ trách, hoàn tất chấm công và đổi các lịch chưa làm trước. Phiên đăng nhập cũ bị thu hồi, lịch sử hóa đơn, công và lương vẫn ở cơ sở cũ. Kiểm tra mức lương, lịch làm và thiết bị chấm công tại nơi mới. Hồ sơ chưa có tài khoản cũng có thể chuyển.
 - Nếu có nhãn **Cần chọn một chi nhánh**, tài khoản cũ đang được phân công ở nhiều nơi. Tổng nhân sự chỉ tính người này một lần. Admin có quyền tại tất cả cơ sở liên quan chọn **Chuyển nhân viên** từ nơi cần bỏ sang nơi giữ lại. Sau khi mọi ca cũ đã được xử lý, hệ thống gỡ các phân công khác và nhân viên đăng nhập lại được.
 - Chỉ admin quản trị đủ các cơ sở của tài khoản dùng chung mới được sửa thông tin, đổi PIN, ngừng, kích hoạt hoặc mở khóa tài khoản đó.
 - Đổi PIN hoặc mật khẩu của ai thì mọi máy đang đăng nhập tài khoản đó phải đăng nhập lại. Nhân viên mất điện thoại chỉ cần đổi PIN. Chủ quán tự đổi mật khẩu của mình thì máy đang dùng vẫn giữ đăng nhập.

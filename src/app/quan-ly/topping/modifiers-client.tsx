@@ -13,7 +13,8 @@ import { MultiChips } from "@/components/ui/chips";
 import { MoneyInput } from "@/components/ui/money-input";
 import { toast } from "@/components/ui/toast";
 import type { CategoryRow } from "@/components/menu/types";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { formatMoney } from "@/lib/format";
 
 interface GroupRow {
@@ -32,8 +33,14 @@ interface GroupRow {
 type Draft = Omit<GroupRow, "id" | "categoryNames" | "products"> & { id?: string };
 
 // Topping và nhóm lựa chọn (1A.1.6): có cộng tiền hoặc không, gắn vào món hoặc nhóm món.
-export function ModifiersClient(props: { groups: GroupRow[]; categories: CategoryRow[] }) {
+export function ModifiersClient(props: {
+  intro: string;
+  groups: GroupRow[];
+  categories: CategoryRow[];
+}) {
   const ask = useConfirm();
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [groups, setGroups] = useState(props.groups);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +101,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
       <PageHeader
         crumbs={["Thực đơn", "Topping, lựa chọn"]}
         title="Topping, lựa chọn"
-        description="Ví dụ: Thêm (trứng +5.000đ), Mức đá (ít đá, không đá), Cỡ nước lẩu. Gắn vào nhóm món ở đây hoặc vào từng món ở trang Món."
+        description={props.intro}
         actions={
           <Button
             variant="primary"
@@ -114,7 +121,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
           </Button>
         }
       />
-      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
         {groups.map((g) => (
           <Card key={g.id} className="flex flex-col gap-2 p-4">
             <div className="flex items-start justify-between gap-2">
@@ -158,6 +165,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
         onClose={() => setDraft(null)}
         size="lg"
         title={draft?.id ? `Sửa nhóm "${draft.name}"` : "Thêm nhóm topping, lựa chọn"}
+        description={place}
         footer={
           <>
             {draft?.id ? (
@@ -245,7 +253,7 @@ export function ModifiersClient(props: { groups: GroupRow[]; categories: Categor
                     <button
                       type="button"
                       aria-label="Bỏ lựa chọn"
-                      className="flex items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                      className="flex items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
                       onClick={() =>
                         setDraft({ ...draft, modifiers: draft.modifiers.filter((_, j) => j !== i) })
                       }

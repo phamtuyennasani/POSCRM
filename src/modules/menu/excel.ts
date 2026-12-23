@@ -29,6 +29,12 @@ export const MENU_COLUMNS = [
 
 type ColKey = (typeof MENU_COLUMNS)[number]["key"];
 
+/**
+ * Cột chỉ có trong file xuất gộp nhiều chi nhánh, đứng cuối để các cột nhập không đổi chỗ. Khi nhập, dòng ghi
+ * tên chi nhánh khác với nơi đang nhập thì bỏ qua: mã món của các chi nhánh trùng nhau, nhập lẫn là ghi đè.
+ */
+const BRANCH_COLUMN = { key: "branch", header: "Chi nhánh", width: 24 } as const;
+
 const yes = (v: string) => ["co", "x", "1", "true", "yes", "dung"].includes(searchKey(v));
 
 function taxFromText(v: string): TaxRateCodeValue | null {
@@ -98,11 +104,27 @@ export async function menuRows(branchId: string): Promise<Record<ColKey, string 
 }
 
 export async function exportMenu(branchId: string): Promise<Buffer> {
+  return menuWorkbook(await menuRows(branchId), false);
+}
+
+/** Xuất gộp thực đơn của nhiều chi nhánh (trang Món đang xem tất cả): mỗi dòng ghi thêm tên chi nhánh. */
+export async function exportMenus(branches: { id: string; name: string }[]): Promise<Buffer> {
+  const rows = await Promise.all(
+    branches.map(async (b) => (await menuRows(b.id)).map((r) => ({ ...r, branch: b.name }))),
+  );
+  return menuWorkbook(rows.flat(), true);
+}
+
+async function menuWorkbook(rows: Record<string, string | number>[], merged: boolean) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Thực đơn");
-  ws.columns = MENU_COLUMNS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+  ws.columns = [...MENU_COLUMNS, ...(merged ? [BRANCH_COLUMN] : [])].map((c) => ({
+    header: c.header,
+    key: c.key,
+    width: c.width,
+  }));
   ws.getRow(1).font = { bold: true };
-  for (const row of await menuRows(branchId)) ws.addRow(row);
+  for (const row of rows) ws.addRow(row);
   ws.getColumn("price").numFmt = "#,##0";
   const note = wb.addWorksheet("Hướng dẫn");
   note.columns = [{ width: 100 }];
@@ -115,6 +137,11 @@ export async function exportMenu(branchId: string): Promise<Buffer> {
     "Cỡ trùng tên với cỡ đang có thì chỉ đổi giá, giữ giá riêng trong bảng giá và định lượng kho. Muốn đổi tên cỡ thì sửa ở trang Món; đổi tên trong file là bỏ cỡ cũ, thêm cỡ mới.",
     "Có một dòng lỗi thì không dòng nào được nhập; sửa theo thông báo rồi nhập lại.",
     "Combo khai báo ở trang Combo, không nhập bằng file này.",
+    ...(merged
+      ? [
+          "File này gộp thực đơn của nhiều chi nhánh. Mỗi lần nhập là nhập vào một chi nhánh: chỉ các dòng ghi đúng tên chi nhánh đó ở cột Chi nhánh được nhập, dòng của chi nhánh khác được bỏ qua.",
+        ]
+      : []),
   ].forEach((t) => note.addRow([t]));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -141,7 +168,8 @@ interface ParsedRow {
   active: boolean;
 }
 
-const sizeName = (s: string) => s.normalize("NFC").trim().toLowerCase();
+/** So tên cỡ món, tên chi nhánh: không phân biệt hoa thường, vẫn phân biệt dấu. */
+const nameKey = (s: string) => s.normalize("NFC").trim().toLowerCase();
 
 /**
  * Cỡ trùng tên thì sửa tại chỗ: bảng giá, định lượng kho và combo trỏ theo mã cỡ nên phải giữ mã. Mã SKU và
@@ -153,7 +181,7 @@ async function saveVariants(tx: Tx, productId: string, sizes: ParsedRow["variant
     orderBy: { sortOrder: "asc" },
   });
   for (const [sortOrder, { name, price }] of sizes.entries()) {
-    const at = left.findIndex((v) => sizeName(v.name) === sizeName(name));
+    const at = left.findIndex((v) => nameKey(v.name) === nameKey(name));
     if (at < 0) await tx.productVariant.create({ data: { productId, name, price, sortOrder } });
     else {
       const [same] = left.splice(at, 1);
@@ -195,9 +223,18 @@ export async function importMenu(actor: AuditActor, file: ArrayBuffer, dryRun = 
     where: { branchId: actor.branchId, deletedAt: null },
   });
   const stationByName = new Map(stations.map((s) => [searchKey(s.name), s.id]));
+  const branchCol = header.indexOf(searchKey(BRANCH_COLUMN.header));
+  const branch =
+    branchCol > 0
+      ? await prisma.branch.findUniqueOrThrow({
+          where: { id: actor.branchId },
+          select: { name: true },
+        })
+      : null;
   const errors: ImportError[] = [];
   const rows: ParsedRow[] = [];
   const seenCodes = new Map<string, number>();
+  let skipped = 0;
 
   ws.eachRow((r, rowNumber) => {
     if (rowNumber === 1) return;
@@ -207,6 +244,11 @@ export async function importMenu(actor: AuditActor, file: ArrayBuffer, dryRun = 
     };
     const raw = MENU_COLUMNS.map((c) => get(c.key)).join("");
     if (!raw) return; // dòng trống
+    const place = branch ? cellText(r.getCell(branchCol).value) : "";
+    if (branch && place && nameKey(place) !== nameKey(branch.name)) {
+      skipped++;
+      return;
+    }
     const err = (message: string) => errors.push({ row: rowNumber, message });
     const name = get("name");
     const category = get("category");
@@ -260,9 +302,14 @@ export async function importMenu(actor: AuditActor, file: ArrayBuffer, dryRun = 
     });
   });
 
-  if (rows.length === 0 && errors.length === 0) throw badRequest("File không có dòng món nào");
+  if (rows.length === 0 && errors.length === 0)
+    throw badRequest(
+      skipped && branch
+        ? `File không có món nào của ${branch.name}: cả ${skipped} dòng đều ghi chi nhánh khác`
+        : "File không có dòng món nào",
+    );
   if (errors.length > 0 || dryRun)
-    return { imported: 0, created: 0, updated: 0, rows: rows.length, errors };
+    return { imported: 0, created: 0, updated: 0, rows: rows.length, skipped, errors };
 
   const result = await transaction(async (tx) => {
     let created = 0;
@@ -327,6 +374,7 @@ export async function importMenu(actor: AuditActor, file: ArrayBuffer, dryRun = 
     imported: result.created + result.updated,
     ...result,
     rows: rows.length,
+    skipped,
     errors: [] as ImportError[],
   };
 }

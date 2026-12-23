@@ -5,7 +5,8 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { Camera, Check, Expand, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchUrl } from "@/lib/client/branch-scope";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -19,6 +20,7 @@ function Board({ large = false, origin }: { large?: boolean; origin: string }) {
     [note, message] = useState(""),
     [warn, warning] = useState("");
   const [seconds, left] = useState(0);
+  const apiFetch = useBranchApi();
   useEffect(() => {
     let timer: number | undefined,
       stop = false,
@@ -70,7 +72,7 @@ function Board({ large = false, origin }: { large?: boolean; origin: string }) {
       window.clearInterval(ticker);
       window.clearTimeout(timer);
     };
-  }, [origin]);
+  }, [origin, apiFetch]);
   return (
     <div className="space-y-3 text-center">
       <div
@@ -122,7 +124,7 @@ export function ClockBoard({ origin }: { origin: string }) {
     <>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">QR chấm công</h2>
-        <Button size="sm" onClick={() => expand(true)}>
+        <Button onClick={() => expand(true)}>
           <Expand size={15} />
           Phóng to
         </Button>
@@ -154,6 +156,7 @@ export function DevicePanel() {
   const [confirm, ask] = useState<{ row: ClockDeviceRow; approve: boolean } | null>(null);
   const [busy, wait] = useState(false);
   const [refresh, reload] = useState(0);
+  const apiFetch = useBranchApi();
   useEffect(() => {
     let live = true;
     let timer: number;
@@ -174,7 +177,7 @@ export function DevicePanel() {
       live = false;
       clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [refresh, apiFetch]);
   const pending = devices.filter((d) => d.state === "PENDING");
   const sorted = [...pending, ...devices.filter((d) => d.state === "APPROVED")];
   async function decide() {
@@ -197,7 +200,6 @@ export function DevicePanel() {
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">Thiết bị cá nhân</h2>
         <Button
-          size="sm"
           aria-label="Làm mới thiết bị và bảng công"
           title="Làm mới"
           onClick={() => {
@@ -297,6 +299,7 @@ export function DevicePanel() {
 type Proof = Awaited<ReturnType<typeof roster>>["rows"][number]["proofs"][number];
 function ProofPicture({ proof }: { proof: Proof }) {
   const [failed, fail] = useState(false);
+  const scoped = useBranchUrl();
   return (
     <figure className="min-w-0 space-y-2">
       <figcaption className="font-semibold">
@@ -308,7 +311,7 @@ function ProofPicture({ proof }: { proof: Proof }) {
         </p>
       ) : (
         <Image
-          src={url + "/" + proof.id}
+          src={scoped(url + "/" + proof.id)}
           unoptimized
           width={480}
           height={480}

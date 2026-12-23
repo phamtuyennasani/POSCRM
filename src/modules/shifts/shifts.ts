@@ -876,6 +876,7 @@ export async function listShifts(
         : await computeSummary(prisma, branchId, r);
     out.push({
       id: r.id,
+      branchId: r.branchId,
       code: r.code,
       name: shiftName(r.dayIndex, r.businessDay),
       businessDay: r.businessDay,

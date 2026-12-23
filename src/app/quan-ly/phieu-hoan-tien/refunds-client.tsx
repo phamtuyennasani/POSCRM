@@ -1,10 +1,14 @@
 "use client";
 
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
+import { ExportLink } from "@/components/admin/export-link";
+import { Chip, Find } from "@/components/crm/common";
+import { buttonClass } from "@/components/ui/button";
 import { DateInput } from "@/components/admin/date-input";
 import { Grid } from "@/components/admin/data-table";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, Printer, Search } from "lucide-react";
+import { Printer } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,11 +16,11 @@ import { Card, Empty, Notice, Stat } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { printed } from "@/lib/client/print-slip";
 import { useApi } from "@/lib/client/use-api";
 import type { PrintOutcome } from "@/modules/printing/document";
-import { cn } from "@/lib/cn";
 import {
   formatDateTime,
   formatDayKey,
@@ -27,11 +31,23 @@ import {
 import { addDays } from "@/modules/reports/shared";
 import { EINVOICE_STATE_TONE, type RefundList, type RefundRow } from "@/modules/refunds/shared";
 
-// Danh sách phiếu hoàn tiền (2.2.5, KE-HOACH 5.4 "Quy tắc hoàn tiền").
+// Danh sách phiếu hoàn tiền (2.2.5, KE-HOACH 5.4 "Quy tắc hoàn tiền"). Đang xem tất cả chi nhánh thì phiếu của
+// mọi nơi nằm chung một bảng, số tổng là cộng các nơi; in lại một phiếu là in ở chi nhánh lập phiếu đó.
 
 type Preset = "month" | "today" | "7d" | "custom";
 
-export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: boolean }) {
+export function RefundsClient({
+  own,
+  reprintAt,
+}: {
+  own: boolean;
+  /** Các chi nhánh người xem được in lại phiếu hoàn */
+  reprintAt: string[];
+}) {
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
   const [preset, setPreset] = useState<Preset>("month");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [q, setQ] = useState("");
@@ -95,11 +111,6 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
   const stats = data?.stats;
   const multiDay = !!shown && shown.from !== shown.to;
   const exportHref = `/api/refunds?${new URLSearchParams([...params, ["export", "xlsx"]])}`;
-  const chip = (active: boolean) =>
-    cn(
-      "h-9 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active ? "border-brand-950 bg-brand-950 text-white" : "border-line-2 bg-white hover:bg-sunk",
-    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -112,10 +123,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
             : "Hoàn theo hóa đơn: toàn bộ hoặc một số món, kèm khoản thu khác. Cần quyền quản lý, bắt buộc lý do."
         }
         actions={
-          <Link
-            href="/quan-ly/hoa-don"
-            className="inline-flex h-10 items-center rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-          >
+          <Link href={link("/quan-ly/hoa-don")} className={buttonClass()}>
             Lập phiếu ở Hóa đơn và ca
           </Link>
         }
@@ -144,7 +152,10 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
           value={stats?.einvoicePending ?? "—"}
           hint={
             stats?.einvoicePending ? (
-              <Link href="/quan-ly/hoa-don-dien-tu" className="font-semibold text-brand-700">
+              <Link
+                href={link("/quan-ly/hoa-don-dien-tu")}
+                className="font-semibold text-brand-700"
+              >
                 Xem ở Hóa đơn điện tử
               </Link>
             ) : undefined
@@ -154,17 +165,8 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
 
       <Card className="min-w-0 overflow-hidden">
         <div className="flex flex-col gap-3 px-5 pt-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-[11px] border border-line-2 px-3 sm:max-w-[260px]">
-              <Search size={15} className="text-subtle" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Mã phiếu, hóa đơn"
-                aria-label="Tìm phiếu hoàn"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-              />
-            </label>
+          <div className="admin-filters">
+            <Find q={q} set={setQ} hint="Mã phiếu, hóa đơn" label="Tìm phiếu hoàn" />
             {(
               [
                 ["month", "Tháng này"],
@@ -173,9 +175,9 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                 ["custom", "Chọn ngày"],
               ] as const
             ).map(([p, text]) => (
-              <button key={p} type="button" className={chip(preset === p)} onClick={() => pick(p)}>
+              <Chip key={p} active={preset === p} onClick={() => pick(p)}>
                 {text}
-              </button>
+              </Chip>
             ))}
             {!own && data?.approvers.length ? (
               <Select
@@ -192,28 +194,25 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                 ))}
               </Select>
             ) : null}
-            <a
-              href={exportHref}
-              className="ml-auto inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-            >
-              <Download size={16} /> Xuất Excel
-            </a>
+            <ExportLink href={exportHref} className="ml-auto" />
           </div>
           {preset === "custom" && shown ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-subtle">Ngày bán hàng từ</span>
               <DateInput
+                required
                 value={shown.from}
                 max={data?.today}
-                onChange={(e) => e.target.value && setRange({ ...shown, from: e.target.value })}
+                onChange={(v) => v && setRange({ ...shown, from: v })}
                 className="h-10 w-[160px]"
                 aria-label="Từ ngày"
               />
               <span className="text-subtle">đến</span>
               <DateInput
+                required
                 value={shown.to}
                 max={data?.today}
-                onChange={(e) => e.target.value && setRange({ ...shown, to: e.target.value })}
+                onChange={(v) => v && setRange({ ...shown, to: v })}
                 className="h-10 w-[160px]"
                 aria-label="Đến ngày"
               />
@@ -238,6 +237,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
             <Grid
               labels={[
                 "Phiếu",
+                ...(merged ? ["Chi nhánh"] : []),
                 "Hóa đơn gốc",
                 "Thời gian",
                 "Món hoàn",
@@ -248,7 +248,7 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                 "Lý do",
                 "Hóa đơn điện tử",
               ]}
-              numeric={[4]}
+              numeric={[merged ? 5 : 4]}
             >
               {data.rows.map((r) => (
                 <tr
@@ -269,6 +269,11 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
                       {r.code}
                     </button>
                   </td>
+                  {merged ? (
+                    <td>
+                      <BranchName id={r.branchId} />
+                    </td>
+                  ) : null}
                   <td className="whitespace-nowrap">{r.orderCode}</td>
                   <td className="num whitespace-nowrap">
                     {multiDay ? `${formatShortDate(r.at)} ` : ""}
@@ -317,7 +322,13 @@ export function RefundsClient({ own, canReprint }: { own: boolean; canReprint: b
       </p>
 
       {selected ? (
-        <RefundDetail r={selected} canReprint={canReprint} onClose={() => setSelected(null)} />
+        <BranchIn branch={selected.branchId}>
+          <RefundDetail
+            r={selected}
+            canReprint={reprintAt.includes(selected.branchId)}
+            onClose={() => setSelected(null)}
+          />
+        </BranchIn>
       ) : null}
     </div>
   );
@@ -332,6 +343,9 @@ function RefundDetail({
   canReprint: boolean;
   onClose: () => void;
 }) {
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { place } = useBranchScope();
   const [busy, setBusy] = useState(false);
   async function reprint() {
     setBusy(true);
@@ -351,12 +365,10 @@ function RefundDetail({
       open
       onClose={onClose}
       title={`Phiếu hoàn ${r.code}`}
-      description={`Hóa đơn ${r.orderCode} · ${formatDateTime(r.at)} · ${r.shift}`}
+      description={`${place ? `${place} · ` : ""}Hóa đơn ${r.orderCode} · ${formatDateTime(r.at)} · ${r.shift}`}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Đóng
-          </Button>
+          <Button onClick={onClose}>Đóng</Button>
           {canReprint ? (
             <Button variant="primary" loading={busy} onClick={() => void reprint()}>
               <Printer size={16} /> In lại phiếu hoàn
@@ -366,7 +378,7 @@ function RefundDetail({
       }
     >
       <div className="flex flex-col gap-4 text-sm">
-        <div className="num flex flex-col rounded-[14px] border border-line-soft">
+        <div className="num flex flex-col rounded-card border border-line-soft">
           {r.items.map((i, k) => (
             <div
               key={k}
@@ -409,7 +421,7 @@ function RefundDetail({
             {r.einvoice.state === "waiting" ? ". Gửi khi hóa đơn gốc đã phát hành và có mạng." : ""}
             {r.einvoice.error ? <div className="mt-1 text-xs">{r.einvoice.error}</div> : null}
             <div className="mt-1">
-              <Link href="/quan-ly/hoa-don-dien-tu" className="font-semibold underline">
+              <Link href={link("/quan-ly/hoa-don-dien-tu")} className="font-semibold underline">
                 Mở trang Hóa đơn điện tử
               </Link>
             </div>

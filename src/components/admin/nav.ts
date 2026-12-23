@@ -123,6 +123,13 @@ export const ADMIN_NAV: NavGroup[] = [
     icon: "store",
     children: [
       {
+        label: "Chi nhánh",
+        href: "/quan-ly/chi-nhanh",
+        permission: P.SYSTEM,
+        owner: true,
+        ready: true,
+      },
+      {
         label: "Khu vực, bàn",
         href: "/quan-ly/ban",
         permission: P.MENU,
@@ -279,13 +286,6 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Hệ thống",
     icon: "gear",
     children: [
-      {
-        label: "Chi nhánh",
-        href: "/quan-ly/chi-nhanh",
-        permission: P.SYSTEM,
-        owner: true,
-        ready: true,
-      },
       { label: "Cài đặt chung", href: "/quan-ly/cai-dat", permission: P.SYSTEM, ready: true },
       { label: "Nhật ký thao tác", href: "/quan-ly/nhat-ky", permission: P.SYSTEM, ready: true },
       {

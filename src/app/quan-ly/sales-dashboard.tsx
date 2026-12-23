@@ -1,5 +1,8 @@
 "use client";
 
+import { PageHeader } from "@/components/admin/page-header";
+import { chipClass } from "@/components/ui/tabs";
+import { buttonClass } from "@/components/ui/button";
 import { useRemoteReport } from "@/components/reports/remote";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
@@ -7,16 +10,19 @@ import { useRouter } from "next/navigation";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Cancellations, ItemsTable, Kpi, Section } from "@/components/reports/report-view";
 import { RevenueBars } from "@/components/reports/revenue-bars";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { useServerEvents } from "@/lib/client/events";
-import { cn } from "@/lib/cn";
 import { formatDayKey, formatMoney, formatTime } from "@/lib/format";
 import { DASHBOARD_RANGES, DASHBOARD_RANGE_LABEL, type Dashboard } from "@/modules/reports/shared";
 
 // Trang Tổng quan (1B.5.4): số liệu bán hàng cho chủ quán, quản lý. Tự cập nhật khi có đơn
 // thu tiền, đổi bàn (tối đa 15 giây một lần) và mỗi phút.
 
-export function SalesDashboard({ d, branchName }: { d: Dashboard; branchName?: string }) {
+export function SalesDashboard({ d }: { d: Dashboard }) {
   const remote = useRemoteReport();
+  const link = useBranchLink();
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
   const router = useRouter();
   const last = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -55,55 +61,49 @@ export function SalesDashboard({ d, branchName }: { d: Dashboard; branchName?: s
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl leading-tight font-semibold sm:text-[28px]">Tổng quan</h1>
-          <p className="mt-1 text-sm text-subtle">
-            {branchName && <>{branchName} · </>}
-            {period} · cập nhật {formatTime(d.generatedAt)} · cắt ngày lúc {d.cutoff}
-          </p>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div
-            className="flex max-w-full overflow-x-auto rounded-xl bg-sunk-2 p-1"
-            role="tablist"
-            aria-label="Khoảng thời gian"
-          >
-            {DASHBOARD_RANGES.map((k) => (
-              <Link
-                key={k}
-                href={k === "today" ? "/quan-ly" : `/quan-ly?ky=${k}`}
-                role="tab"
-                aria-selected={d.range === k}
-                className={cn(
-                  "rounded-lg px-2 py-2 text-[13px] font-medium whitespace-nowrap sm:px-3",
-                  d.range === k ? "bg-white text-ink shadow-sm" : "text-ink-2 hover:text-ink",
-                )}
-              >
-                {DASHBOARD_RANGE_LABEL[k]}
-              </Link>
-            ))}
-          </div>
-          {branchName && (
-            <Link
-              href={"/quan-ly/chi-nhanh?day=" + d.days.from + "&to=" + d.days.to}
-              className="inline-flex h-10 items-center rounded-ctl bg-brand-50 px-3.5 text-sm font-semibold text-brand-800 hover:bg-brand-100"
+      <PageHeader
+        title="Tổng quan"
+        description={`${merged ? `${options.length} chi nhánh cộng lại · ` : ""}${period} · cập nhật ${formatTime(d.generatedAt)} · cắt ngày lúc ${d.cutoff}`}
+        actions={
+          <>
+            <div
+              className="ui-pills flex max-w-full flex-wrap gap-2"
+              role="tablist"
+              aria-label="Khoảng thời gian"
             >
-              Tất cả chi nhánh
+              {DASHBOARD_RANGES.map((k) => (
+                <Link
+                  key={k}
+                  href={link(k === "today" ? "/quan-ly" : `/quan-ly?ky=${k}`)}
+                  role="tab"
+                  aria-selected={d.range === k}
+                  className={chipClass(d.range === k)}
+                >
+                  {DASHBOARD_RANGE_LABEL[k]}
+                </Link>
+              ))}
+            </div>
+            {merged && !remote ? (
+              <Link
+                href={`/quan-ly/chi-nhanh?day=${d.days.from}&to=${d.days.to}`}
+                className={buttonClass()}
+              >
+                So sánh chi nhánh
+              </Link>
+            ) : null}
+            <Link
+              href={link(
+                d.days.from === d.days.to
+                  ? `/quan-ly/bao-cao?ngay=${d.days.from}`
+                  : "/quan-ly/bao-cao",
+              )}
+              className={buttonClass()}
+            >
+              Báo cáo chi tiết
             </Link>
-          )}
-          <Link
-            href={
-              d.days.from === d.days.to
-                ? `/quan-ly/bao-cao?ngay=${d.days.from}`
-                : "/quan-ly/bao-cao"
-            }
-            className="inline-flex h-10 items-center rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-          >
-            Báo cáo chi tiết
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1.15fr] xl:gap-4">
         <Kpi
@@ -149,7 +149,7 @@ export function SalesDashboard({ d, branchName }: { d: Dashboard; branchName?: s
           hint={
             r.cancels.afterProvisional ? (
               <Link
-                href={`/quan-ly/bao-cao/bat-thuong?tu=${d.days.from}&den=${d.days.to}`}
+                href={link(`/quan-ly/bao-cao/bat-thuong?tu=${d.days.from}&den=${d.days.to}`)}
                 className="font-bold text-danger-700 underline"
               >
                 {r.cancels.afterProvisional} lần hủy sau khi in tạm tính
@@ -240,7 +240,10 @@ export function SalesDashboard({ d, branchName }: { d: Dashboard; branchName?: s
           className="flex-[3_1_380px]"
           aside={
             !remote && (
-              <Link href="/quan-ly/mon" className="text-[13px] font-semibold text-brand-700">
+              <Link
+                href={link("/quan-ly/mon")}
+                className="text-[13px] font-semibold text-brand-700"
+              >
                 Xem thực đơn
               </Link>
             )

@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { z } from "zod";
 import { badRequest } from "@/lib/errors";
 import { toMilli } from "@/lib/quantity";
-import { catalog, type Dashboard, type Profit } from "./reports";
+import { catalog, mergeFinancials, type Dashboard, type Profit } from "./reports";
 import { commandSchema, type Op } from "./schemas";
 
 const columns = {
@@ -169,6 +169,76 @@ export async function exportProfit(d: Dashboard, p: Profit) {
       i.qty / 1000,
       i.value,
     ]),
+  );
+  return wb.xlsx.writeBuffer();
+}
+/** Lãi lỗ khi đang xem mọi chi nhánh: trang đầu có cột tổng và cột từng nơi, các trang sau ghi rõ dòng nào của chi nhánh nào. */
+export async function exportProfitTotal(
+  parts: { branchId: string; name: string; data: Dashboard; profit: Profit }[],
+) {
+  const wb = new ExcelJS.Workbook();
+  const total = mergeFinancials(parts.map((p) => ({ branchId: p.branchId, data: p.profit })));
+  const across = (pick: (p: Profit) => number) => [
+    pick(total),
+    ...parts.map((p) => pick(p.profit)),
+  ];
+  const from = parts.map((p) => p.data.from).sort()[0],
+    to = parts
+      .map((p) => p.data.to)
+      .sort()
+      .at(-1);
+  tab(
+    wb,
+    "Kết quả",
+    ["Khoản mục · " + from + " – " + to, "Tất cả chi nhánh", ...parts.map((p) => p.name)],
+    [
+      ["Doanh thu bán hàng sau hoàn", ...across((p) => p.revenue - p.keptDeposits)],
+      ["Cọc giữ lại khi hủy đặt bàn", ...across((p) => p.keptDeposits)],
+      ["Giá vốn", ...across((p) => -p.cogs)],
+      ["Phí app", ...across((p) => -p.app)],
+      ["Xuất hủy, nội bộ", ...across((p) => -p.waste)],
+      ...total.other.map((e) => [
+        e.name,
+        ...across((p) => p.other.find((o) => o.name === e.name)?.value ?? 0),
+      ]),
+      ["Lợi nhuận", ...across((p) => p.profit)],
+      ["Số dòng thiếu giá vốn", ...across((p) => p.missing)],
+      [
+        "Đơn chờ trừ kho",
+        parts.reduce((n, p) => n + p.data.pending, 0),
+        ...parts.map((p) => p.data.pending),
+      ],
+    ],
+  );
+  for (const [name, pick] of [
+    ["Món", (p: Profit) => p.items],
+    ["Nhóm", (p: Profit) => p.groups],
+    ["Kênh", (p: Profit) => p.channels],
+  ] as const)
+    tab(
+      wb,
+      name,
+      ["Chi nhánh", "Tên", "Doanh thu", "Giá vốn", "Phí app", "Lãi"],
+      parts.flatMap((p) =>
+        pick(p.profit).map((i) => [p.name, i.name, i.revenue, i.cogs, i.fees, i.profit]),
+      ),
+    );
+  tab(
+    wb,
+    "Xuất nhập tồn",
+    ["Chi nhánh", "Tên", "Đơn vị", "Đầu", "Nhập", "Xuất", "Cuối", "Giá trị"],
+    parts.flatMap((p) =>
+      p.data.ingredients.map((i) => [
+        p.name,
+        i.name,
+        i.unit,
+        i.openingQty / 1000,
+        i.incoming / 1000,
+        i.outgoing / 1000,
+        i.qty / 1000,
+        i.value,
+      ]),
+    ),
   );
   return wb.xlsx.writeBuffer();
 }

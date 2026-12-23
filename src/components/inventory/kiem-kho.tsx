@@ -6,6 +6,7 @@ import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { formatDayKey } from "@/lib/format";
+import { useUnsaved } from "@/lib/client/branch-scope";
 import { matchesSearch } from "@/lib/text";
 import { toMilli } from "@/lib/quantity";
 import { mulRatio } from "@/lib/money";
@@ -28,7 +29,10 @@ export function Counts({ d }: { d: Data }) {
     [id, select] = useState(""),
     [day, setDay] = useState(d.today);
   const [actual, set] = useState<Record<string, string>>({});
+  const [edited, setEdited] = useState(false);
   const { busy, save } = useCommand();
+  // Số đã đếm mà chưa lưu: đổi chi nhánh thì hỏi lại, vì phiếu kiểm là của một kho
+  useUnsaved(edited);
   const doc = d.counts.find((c) => c.id === id);
   const rows = d.ingredients.map((i) => {
     let n: number | null = null,
@@ -65,6 +69,7 @@ export function Counts({ d }: { d: Data }) {
     select(c?.id ?? "");
     setDay(c?.day ?? d.today);
     set(Object.fromEntries((c?.items ?? []).map((i) => [i.ingredientId, String(i.actual / 1000)])));
+    setEdited(false);
     setFilter(0);
     setQ("");
   }
@@ -91,9 +96,10 @@ export function Counts({ d }: { d: Data }) {
                     aria-label="Ngày kiểm kho"
 
                     className="w-[164px]"
+                    required
                     value={day}
                     max={d.today}
-                    onChange={(e) => setDay(e.target.value)}
+                    onChange={(v) => v && setDay(v)}
                   />
                 )}
                 <Button disabled={disabled} loading={busy} onClick={() => void send(true)}>
@@ -157,7 +163,10 @@ export function Counts({ d }: { d: Data }) {
                       step=".001"
                       min={0}
                       value={actual[i.id] ?? ""}
-                      onChange={(e) => set({ ...actual, [i.id]: e.target.value })}
+                      onChange={(e) => {
+                        set({ ...actual, [i.id]: e.target.value });
+                        setEdited(true);
+                      }}
                       placeholder="Chưa đếm"
                     />
                   </td>

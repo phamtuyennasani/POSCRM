@@ -36,8 +36,11 @@ import { getOrder } from "@/modules/orders/queries";
 import { billDataFromView } from "@/modules/orders/bill";
 import { runIdempotent } from "@/modules/system/idempotency";
 import { requireShift } from "@/modules/shifts/lock";
-import { bankConfigOf, methodUsable, terminalsOf } from "./methods";
+import { methodUsable, terminalsOf } from "./methods";
+import { transferTarget } from "./transfer";
+import { transferMemo } from "./memo";
 import { buildVietQr, transferContent } from "./vietqr";
+import { publish } from "@/modules/realtime/bus";
 import { CARD_TYPES, paymentLabel } from "./labels";
 import { buyerSchema, type Buyer } from "@/modules/einvoice/buyer";
 import { queueEInvoice } from "@/modules/einvoice/service";
@@ -83,6 +86,7 @@ export const collectSchema = z
       .refine((s) => s.index <= s.count, "Người trả vượt quá số người chia")
       .nullable()
       .optional(),
+    creditId: z.string().length(26).optional(), // khoản tiền đã về mà thu ngân đang ghi thu (5.6.8)
     ...finishFields,
   })
   .refine((v) => noCardNumber(v.reference) && noCardNumber(v.approvalCode), {
@@ -247,9 +251,10 @@ export async function collectPayment(
   version: number | null,
   raw: CollectInput,
   idempotencyKey?: string | null,
-  credit?: { id: string; automatic: boolean },
+  incoming?: { id: string; automatic: boolean },
 ) {
-  const input = collectSchema.parse(raw);
+  const { creditId, ...input } = collectSchema.parse(raw);
+  const credit = incoming ?? (creditId ? { id: creditId, automatic: false } : undefined);
   const settings = await getSettings(actor.branchId);
   const result = await runIdempotent<CollectResult>(
     idempotencyKey,
@@ -286,7 +291,18 @@ export async function collectPayment(
       );
       const remaining = order.total - order.paidTotal - deposit;
       if (credit) {
-        if (method.kind !== "BANK" || remaining !== input.amount || order.appOrderCode)
+        // Máy chỉ tự ghi khi khớp đủ. Thu ngân ghi được khoản thiếu, hoặc phần còn phải thu của khoản thừa.
+        const money = await tx.bankCredit.findFirst({
+          where: { branchId: actor.branchId, id: credit.id, paymentId: null },
+        });
+        if (!money) throw ruleViolation("Báo có đã xử lý hoặc không còn khớp");
+        const expected = credit.automatic ? remaining : Math.min(money.amount, remaining);
+        if (
+          method.kind !== "BANK" ||
+          order.appOrderCode ||
+          input.amount !== expected ||
+          (credit.automatic && money.amount !== remaining)
+        )
           throw ruleViolation("Báo có không khớp số tiền còn phải thu");
         if (
           credit.automatic &&
@@ -406,13 +422,20 @@ export async function collectPayment(
           where: {
             branchId: actor.branchId,
             id: credit.id,
-            amount: input.amount,
             paymentId: null,
             ...(credit.automatic
               ? { orderId, status: "MATCHED" }
               : { status: { in: ["MATCHED", "UNMATCHED"] } }),
           },
-          data: { paymentId: payment.id, status: "PAID", orderId },
+          data: {
+            paymentId: payment.id,
+            status: "PAID",
+            orderId,
+            applied: input.amount,
+            note: null,
+            handledBy: credit.automatic ? null : actor.userId,
+            handledAt: new Date(),
+          },
         });
         if (link.count !== 1) throw ruleViolation("Báo có đã xử lý hoặc không còn khớp");
       }
@@ -466,6 +489,13 @@ export async function collectPayment(
       };
     },
   );
+  // Báo trước khi in để màn thanh toán đang mở đơn này hiện ngay "đã nhận tiền"
+  if (credit)
+    publish({
+      type: "credit.changed",
+      branchId: actor.branchId,
+      data: { orderId, paid: true, completed: result.completed },
+    });
   await queueKitchenPrint(actor.branchId, result.ticketIds);
   const after = await afterPayment(actor, orderId, result, input, settings, result.hasCash);
   notify(actor.branchId, orderId, result.version, true);
@@ -617,6 +647,19 @@ export async function voidPayment(
         voidReason: reason,
       },
     });
+    // Khoản thu đi kèm một khoản tiền về: tiền vẫn ở tài khoản quán nên trả về danh sách chờ xử lý
+    const freed = await tx.bankCredit.updateMany({
+      where: { paymentId: { in: ids } },
+      data: {
+        paymentId: null,
+        status: "UNMATCHED",
+        reason: "VOIDED",
+        applied: null,
+        note: null,
+        handledBy: null,
+        handledAt: null,
+      },
+    });
     await tx.order.update({
       where: { id: orderId },
       data: { paidTotal, paymentStatus: paidTotal > 0 ? "PARTIAL" : "UNPAID" },
@@ -635,10 +678,12 @@ export async function voidPayment(
       approvedBy,
       sensitive: true,
     });
-    return { version: order.version, paidTotal };
+    return { version: order.version, paidTotal, freed: freed.count };
   });
   notify(actor.branchId, orderId, result.version, true);
-  return result;
+  if (result.freed)
+    publish({ type: "credit.changed", branchId: actor.branchId, data: { orderId } });
+  return { version: result.version, paidTotal: result.paidTotal };
 }
 
 // ───────────────────────────── In tạm tính, in hóa đơn ─────────────────────────────
@@ -649,20 +694,19 @@ async function billData(branchId: string, orderId: string, cashier: string | nul
   return { view, data };
 }
 
-/** Mã chuyển khoản của quán cho số tiền còn phải thu, nếu đã cài tài khoản nhận (1B.3.5). */
+/** Mã chuyển khoản của quán cho số tiền còn phải thu, nếu đã cài tài khoản nhận (1B.3.5, 5.6.6). */
 export async function transferQr(branchId: string, amount: number, orderCode: string) {
   if (amount <= 0) return null;
-  const method = await prisma.paymentMethod.findFirst({
-    where: { branchId, kind: "BANK", active: true },
-  });
-  const bank = method ? bankConfigOf(method.config) : null;
-  if (!bank) return null;
-  const content = transferContent(orderCode);
+  const target = await transferTarget(branchId);
+  if (!target) return null;
+  const { bank } = target;
+  const content = transferMemo(target.prefix, orderCode);
   return {
     data: buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content }),
     bank,
     content,
     amount,
+    watched: target.watched,
   };
 }
 
@@ -724,7 +768,15 @@ export async function printProvisional(
       paymentQr: qr
         ? {
             data: qr.data,
-            caption: `Quét mã để chuyển khoản ${formatMoney(due)}đ\n${qr.bank.bankName} ${qr.bank.accountNo}${qr.bank.accountName ? `\n${qr.bank.accountName}` : ""}`,
+            caption: [
+              `Quét mã để chuyển khoản ${formatMoney(due)}đ`,
+              `${qr.bank.bankName} ${qr.bank.accountNo}`,
+              qr.bank.accountName,
+              // Pay2S tìm đơn theo nội dung, nên khách gõ tay cũng cần thấy nội dung đúng
+              qr.watched && `Nội dung: ${qr.content}`,
+            ]
+              .filter(Boolean)
+              .join("\n"),
           }
         : null,
     },
@@ -831,20 +883,43 @@ export async function printReceipt(
   });
 }
 
-/** In lại hóa đơn đơn đã thu (1B.3.13): ghi chữ "IN LẠI", ghi nhật ký. */
-export async function reprintReceipt(actor: AuditActor, orderId: string) {
+/**
+ * In lại hóa đơn đơn đã thu (1B.3.13): ghi chữ "IN LẠI", ghi nhật ký. `first`: màn thanh toán xin bản in
+ * đầu tiên sau khi tiền về tự ghi thu (5.6.8). Quán in bằng hộp thoại của trình duyệt thì lúc tự ghi thu
+ * chưa có trang nào nhận phiếu, nên bản này không ghi "IN LẠI".
+ */
+export async function reprintReceipt(actor: AuditActor, orderId: string, first = false) {
   const order = await prisma.order.findFirst({ where: { id: orderId, branchId: actor.branchId } });
   if (!order) throw notFound("Không tìm thấy đơn");
   if (order.status !== "COMPLETED") throw ruleViolation("Đơn chưa thu đủ tiền, chưa có hóa đơn");
+  const fresh = first && (await neverPrinted(actor.branchId, orderId));
   const r = await printReceipt(actor.branchId, orderId, {
-    reprint: true,
+    reprint: !fresh,
     dedupeKey: `print:receipt:${orderId}:${newId()}`,
   });
   await writeAudit(prisma, actor, {
-    action: "order.reprint_receipt",
+    action: fresh ? "order.print_receipt" : "order.reprint_receipt",
     entityType: "order",
     entityId: orderId,
     entityLabel: `Đơn ${order.code}`,
   });
   return r;
+}
+
+/** Đơn do máy tự ghi thu khi tiền về, quán in bằng trình duyệt và chưa ai mở phiếu lần nào. */
+async function neverPrinted(branchId: string, orderId: string) {
+  const [out, auto, printed] = await Promise.all([
+    counterOutput(branchId),
+    prisma.bankCredit.count({
+      where: { branchId, orderId, status: "PAID", handledBy: null, handledAt: { not: null } },
+    }),
+    prisma.auditLog.count({
+      where: {
+        entityType: "order",
+        entityId: orderId,
+        action: { in: ["order.print_receipt", "order.reprint_receipt"] },
+      },
+    }),
+  ]);
+  return out.via === "browser" && auto > 0 && printed === 0;
 }

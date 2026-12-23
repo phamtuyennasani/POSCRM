@@ -8,6 +8,7 @@ import { PIN_LENGTH } from "@/modules/auth/pin";
 import { Input } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiError, type Approval } from "@/lib/client/api";
+import { useBranchValue } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { initials } from "@/lib/text";
 
@@ -32,7 +33,7 @@ interface Pending {
 }
 
 type Run = <T>(
-  opts: { permission: string; what: string; userName?: string },
+  opts: { permission: string; what: string; userName?: string; branch?: string },
   fn: (approval: Approval | null) => Promise<T>,
 ) => Promise<T>;
 
@@ -40,8 +41,17 @@ const Ctx = createContext<Run | null>(null);
 
 export function useApproval(): Run {
   const ctx = useContext(Ctx);
+  // Ở trang Quản lý, người duyệt phải là người của chi nhánh đang thao tác, không phải chi nhánh đăng nhập
+  const branch = useBranchValue();
+  const run: Run = useCallback(
+    (opts, fn) => {
+      if (!ctx) throw new Error("Thiếu ApprovalProvider");
+      return ctx({ branch, ...opts }, fn);
+    },
+    [ctx, branch],
+  );
   if (!ctx) throw new Error("Thiếu ApprovalProvider");
-  return ctx;
+  return run;
 }
 
 export class ApprovalCancelled extends Error {
@@ -67,6 +77,7 @@ export function ApprovalProvider({ children }: { children: ReactNode }) {
     }
     const list = await apiFetch<{ approvers: Approver[] }>(
       `/api/auth/approvers?permission=${encodeURIComponent(opts.permission)}`,
+      { branch: opts.branch },
     );
     setApprovers(list.approvers);
     // Ưu tiên người duyệt bằng PIN (quản lý đứng quầy), chủ quán dùng mật khẩu xếp sau

@@ -464,7 +464,9 @@ it("Báo có chuyển khoản chỉ khớp số còn lại sau cọc và tự tr
   );
 });
 it("Excel chặn nhập lại khách trùng số điện thoại", async () => {
-  await expect(importExcel(actor, await workbook(branchId))).rejects.toThrow(/đã có/);
+  await expect(
+    importExcel(actor, await workbook([{ id: branchId, name: "Quán" }])),
+  ).rejects.toThrow(/đã có/);
 });
 
 it("T3.12 nhận nhầm bàn rồi hủy đơn vẫn còn phiếu và tiền cọc", async () => {

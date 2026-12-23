@@ -21,10 +21,16 @@ function group<T extends { amount: number }>(
   lines: T[],
   key: (l: T) => string,
   name: (l: T) => string = key,
+  keepId = false,
 ): LossGroup[] {
   const rows = new Map<string, LossGroup>();
   for (const l of lines) {
-    const g = rows.get(key(l)) ?? { name: name(l), count: 0, amount: 0 };
+    const g = rows.get(key(l)) ?? {
+      ...(keepId && { id: key(l) }),
+      name: name(l),
+      count: 0,
+      amount: 0,
+    };
     g.count += 1;
     g.amount += l.amount;
     rows.set(key(l), g);
@@ -44,6 +50,7 @@ function part(lines: Entry[]): LossPart {
       lines,
       (l) => l.userId ?? "",
       (l) => l.by ?? NO_USER,
+      true,
     ),
     lines: lines
       .map((l): LossLine => ({

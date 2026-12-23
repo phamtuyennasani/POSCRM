@@ -22,6 +22,18 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 ## Tiến độ
 
+**23/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** thêm **chi nhánh chính** và đổi cách xem nhiều chi nhánh (6H.17, KE-HOACH quyết định 151, 152). Báo cáo, thống kê mở ra là một con số cộng mọi chi nhánh, không liệt kê từng nơi; các trang khác mở ra là chi nhánh chính. Đã thử với 100 chi nhánh trên dữ liệu thử, đạt 743/743 bài Vitest và 82 kịch bản Chrome (4 bài cần dữ liệu riêng được bỏ qua).
+
+**23/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** trang Quản lý chuyển sang **xem tất cả chi nhánh, lọc từng nơi** (6H.16, KE-HOACH quyết định 146 đến 150). Chủ quán, admin vào là thấy số của mọi chi nhánh; hàng lọc **Chi nhánh** dưới tiêu đề mỗi trang để xem và thao tác riêng một nơi. Bỏ ô **Đang quản lý** ở thanh trên cùng. Quản lý ca, thu ngân, phục vụ, bếp chỉ làm việc ở chi nhánh đăng nhập. Trang Quản lý chỉ dùng trên máy tính. Xem [hướng dẫn nhiều chi nhánh](../VAN-HANH.md#207-nhiều-chi-nhánh-trên-cùng-máy-chủ).
+
+- **Kiểm thử trên dữ liệu thử** đạt 736/736 bài Vitest (52 bài về xem tất cả và lọc chi nhánh) và 81 kịch bản Chrome (4 bài cần dữ liệu riêng được bỏ qua). TypeScript, ESLint và bản dựng đạt. Đã mở 47 trang Quản lý ở cả hai chế độ, trên màn 1.366, 1.440 và 1.920 px: không lỗi, không tràn ngang.
+- **Chưa thử** trên quán thật có nhiều chi nhánh, và chưa thử phần duyệt thiết bị qua tên miền khi đang xem tất cả chi nhánh.
+
+**23/12/2026 · [Giai đoạn 5](GD5-nhan-vien-ket-noi.md#56-tự-xác-nhận-tiền-về)** đã nối phần báo tiền về với Pay2S và SePay (5.6.6 đến 5.6.10, KE-HOACH quyết định 130 đến 138). Mã QR có mã chi nhánh và mã đơn, tiền về đủ thì đơn tự hoàn tất và màn thu ngân đang mở tự báo, thiếu, thừa hoặc sai nội dung thì chờ người xử lý. Chủ quán bật tắt từng cổng cho từng chi nhánh, bật cả hai thì mỗi lần khách chuyển vẫn chỉ ghi một khoản. Mặc định tắt cả hai. Xem [cách cài](../VAN-HANH.md#tự-báo-tiền-về-qua-pay2s-hoặc-sepay).
+
+- **Mới thử bằng gói tin giả** trên dữ liệu thử: đạt 668/668 bài Vitest (59 bài về hai cổng) và 77 kịch bản Chrome (8 kịch bản về hai cổng, 4 bài cần dữ liệu riêng được bỏ qua). Ba bài hỏng từ trước khi nối Pay2S đã sửa cùng ngày: chọn chi nhánh khi thêm trạm in, màn bếp ẩn nước, giao quầy trên hai tab.
+- **Chưa thử với Pay2S, SePay thật**, vì cần tài khoản của quán (C5.5) và máy chủ có tên miền HTTPS. Mục 5.6.1, M5.5 và N5.4 còn mở.
+
 **22/12/2026 · [Giai đoạn 8](GD8-vps-tram-in.md)** đã xong phần in tạm thời và viết đủ code để lên VPS (chặng 8A): vào bằng tên miền, duyệt máy mới, sao lưu mã hóa ra ngoài, bộ cài và chuyển dữ liệu. Ứng dụng phục vụ chỉ còn hỏi tên và PIN. Xem [hướng dẫn chạy trên VPS](../VAN-HANH.md#21-chạy-trên-vps) và [hướng dẫn in](../VAN-HANH.md#7-máy-in).
 
 - **Kiểm thử trên dữ liệu riêng** đạt 586/586 bài Vitest, 70 kịch bản Chrome (2 bài cần dữ liệu riêng được bỏ qua) và 46/46 bài Flutter. Bản phần mềm chép ra thư mục mới, cài và chạy giống cách của bộ cài cũng đạt.
@@ -31,10 +43,10 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 **19/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** đã triển khai 49/52 mục phần mềm và đạt 27/28 mục kiểm thử tự động. Tám nhóm đều có chức năng dùng trên máy quán. Còn dịch qua Internet, đọc cân trực tiếp, kết nối và thử hai máy chủ độc lập. Trang nhận đơn, lịch báo cáo và đồng bộ đều mặc định tắt. Xem [hướng dẫn vận hành](../VAN-HANH.md#20-dịch-vụ-mở-rộng-tại-quán).
 
-**19/12/2026 · [Giai đoạn 5](GD5-nhan-vien-ket-noi.md)** đã triển khai 36/38 mục phần mềm và đạt 14/14 mục kiểm thử tự động. Có lịch tuần, chấm công, bảng lương và phiếu cá nhân, gọi món QR, đặt bàn, nhập thông tin hóa đơn, xem báo cáo từ xa, đối chiếu tiền về và gửi tin qua cổng chuyển tiếp. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
+**19/12/2026 · [Giai đoạn 5](GD5-nhan-vien-ket-noi.md)** đã triển khai phần nhân viên và kết nối. Có lịch tuần, chấm công, bảng lương và phiếu cá nhân, gọi món QR, đặt bàn, nhập thông tin hóa đơn, xem báo cáo từ xa, đối chiếu tiền về và gửi tin qua cổng chuyển tiếp. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
 
 - **Kiểm thử trên dữ liệu riêng** đạt 436/436 bài Vitest và 24/24 kịch bản Chrome. TypeScript, ESLint và bản dựng đạt. Đã kiểm tra giao diện quản lý 1.440 px, báo cáo trên tablet 1.024 px qua HTTPS cục bộ, thực đơn và phiếu lương cá nhân 390 px.
-- **Đang chờ** 5.3.1 cần duyệt đường hầm HTTPS, 5.6.1 cần chọn và duyệt dịch vụ báo có. Chưa gửi tin ra ngoài. Chưa áp dụng mức lương thật. Các kết nối ngoài đã thử bằng mô phỏng nội bộ. Giữ nguyên các mục C5.1–C5.5, M5.1–M5.7 và N5.1–N5.5. Vẫn cần nghiệm thu GĐ2 trước khi đưa vào vận hành.
+- **Đang chờ** 5.3.1 cần duyệt đường hầm HTTPS, 5.6.1 cần tài khoản dịch vụ báo có. Chưa gửi tin ra ngoài. Chưa áp dụng mức lương thật. Các kết nối ngoài đã thử bằng mô phỏng nội bộ. Giữ nguyên các mục C5.1–C5.5, M5.1–M5.7 và N5.1–N5.5. Vẫn cần nghiệm thu GĐ2 trước khi đưa vào vận hành.
 
 **19/12/2026 · [Giai đoạn 4](GD4-kho-tai-chinh.md)** đã xong 37/37 mục lập trình và 15/15 mục kiểm thử tự động. Đã bổ sung tám màn hình quản lý nguyên liệu, định lượng, nhập hàng, nhà cung cấp, kiểm kho, thẻ kho, sổ quỹ và lãi lỗ. Xem [hướng dẫn thiết lập và ghi sổ](../VAN-HANH.md#17-kho-và-tài-chính).
 
@@ -63,11 +75,11 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 | 2. Hóa đơn điện tử, vận hành | 39/42 | 19/19 | 0/6 | 0/6 | 0/4 |
 | 3. Khách hàng | 37/37 | 13/13 | 0/4 | 0/4 | 0/5 |
 | 4. Kho, tài chính | 37/37 | 15/15 | 0/4 | 0/4 | 0/5 |
-| 5. Nhân viên, kết nối | 36/38 | 14/14 | 0/7 | 0/5 | 0/5 |
+| 5. Nhân viên, kết nối | 41/43 | 24/24 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 51/54 | 27/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 17/19 | 4/4 | 0/3 | 0/2 | 0/2 |
 | 8. VPS, Trạm in | 28/37 | 11/13 | 0/9 | 0/5 | 0/6 |
-| **Tổng** | **422/445** | **162/165** | **0/63** | **0/47** | **0/35** |
+| **Tổng** | **427/450** | **172/175** | **0/63** | **0/47** | **0/35** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 

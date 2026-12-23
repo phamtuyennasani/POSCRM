@@ -32,6 +32,7 @@ export function Labels({ formats, stock, paper, sample }: Data) {
   return (
     <div className="space-y-5">
       <PageHeader
+        crumbs={["Thực đơn", "Tem cân và đóng gói"]}
         title="Tem cân và đóng gói"
         description="Tem EAN-13 dùng khối lượng theo gam. Quét vào ô tìm kiếm món, nhấn Enter để thêm."
       />

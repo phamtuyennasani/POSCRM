@@ -12,6 +12,7 @@ import { BarChart } from "@/components/reports/bar-chart";
 import { ExportLink, PeriodBar, usePeriodReport } from "@/components/reports/period-bar";
 import { Kpi } from "@/components/reports/report-view";
 import { ReportTable, Share, type Column } from "@/components/reports/report-table";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { formatDayKey, formatDuration, formatMoney, formatQty } from "@/lib/format";
 import {
@@ -246,6 +247,7 @@ function trimHours(rows: TimeRow[]) {
 // ───────────────────────────── Nhân viên ─────────────────────────────
 
 function StaffTab({ r }: { r: SalesAnalysis }) {
+  const link = useBranchLink();
   const max = maxOf(r.staff, (x) => x.revenue);
   const columns: Column<StaffSalesRow>[] = [
     {
@@ -298,7 +300,7 @@ function StaffTab({ r }: { r: SalesAnalysis }) {
       <p className="border-t border-line-soft px-5 py-3 text-[13px] text-subtle">
         Hủy món, giảm giá theo từng người xem ở{" "}
         <Link
-          href={`/quan-ly/bao-cao/huy-giam-hoan?tu=${r.from}&den=${r.to}`}
+          href={link(`/quan-ly/bao-cao/huy-giam-hoan?tu=${r.from}&den=${r.to}`)}
           className="font-semibold text-brand-700"
         >
           Hủy món, giảm giá, hoàn tiền
@@ -421,7 +423,7 @@ function ItemsTab({ r }: { r: SalesAnalysis }) {
           <Select
             value={active}
             onChange={(e) => setGroup(e.target.value)}
-            className="h-9 w-auto min-w-[150px] text-[13px]"
+            className="w-auto min-w-[150px]"
             aria-label="Lọc theo nhóm món"
           >
             <option value="">Mọi nhóm</option>
@@ -468,7 +470,10 @@ function ItemsTab({ r }: { r: SalesAnalysis }) {
 type PlaceRow = TableSalesRow & { head: boolean };
 
 function TablesTab({ r }: { r: SalesAnalysis }) {
-  // Mỗi khu vực một dòng tổng, dưới là các bàn của khu; mang về, đơn app chỉ có dòng tổng
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
+  // Mỗi khu vực một dòng tổng, dưới là các bàn của khu; mang về, đơn app chỉ có dòng tổng.
+  // Xem gộp thì chỉ còn dòng khu vực, cộng các khu trùng tên của mọi chi nhánh.
   const rows = useMemo(() => {
     const areas = new Map<string, { head: PlaceRow; tables: PlaceRow[] }>();
     for (const t of r.tables) {
@@ -486,12 +491,12 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
       .flatMap((a) => [a.head, ...a.tables]);
   }, [r.tables]);
   const max = maxOf(
-    rows.filter((x) => !x.head),
+    rows.filter((x) => merged || !x.head),
     (x) => x.revenue,
   );
   const columns: Column<PlaceRow>[] = [
     {
-      header: "Khu vực, bàn",
+      header: merged ? "Khu vực" : "Khu vực, bàn",
       cell: (x) =>
         x.head ? <b>{x.area}</b> : <span className="pl-4 font-semibold">{x.table}</span>,
       total: "Tổng",
@@ -520,7 +525,7 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
     {
       header: "Tỷ trọng",
       cell: (x) =>
-        x.head ? (
+        x.head && !merged ? (
           <b>{percentText(x.revenue, r.total.revenue)}</b>
         ) : (
           <Share part={x.revenue} whole={r.total.revenue} max={max} />
@@ -532,8 +537,12 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
   return (
     <Card className="min-w-0 overflow-hidden">
       <CardHeader
-        title="Theo phòng bàn"
-        description="Đơn ngồi nhiều bàn tính cả cho bàn chính; đơn đã chuyển bàn tính cho bàn cuối. Thời gian là trung bình mỗi đơn."
+        title={merged ? "Theo khu vực" : "Theo phòng bàn"}
+        description={
+          merged
+            ? "Khu vực trùng tên ở các chi nhánh cộng chung một dòng. Muốn xem từng bàn thì lọc một chi nhánh."
+            : "Đơn ngồi nhiều bàn tính cả cho bàn chính; đơn đã chuyển bàn tính cho bàn cuối. Thời gian là trung bình mỗi đơn."
+        }
       />
       <div className="mt-3">
         <ReportTable
@@ -542,7 +551,7 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
           rowKey={(x, n) => `${n}-${x.area}-${x.table}`}
           columns={columns}
           minWidth={820}
-          rowClass={(x) => x.head && "bg-[#fbfaf7]"}
+          rowClass={(x) => x.head && !merged && "bg-[#fbfaf7]"}
         />
       </div>
     </Card>
@@ -554,6 +563,7 @@ function TablesTab({ r }: { r: SalesAnalysis }) {
 function ChannelsTab({ r }: { r: SalesAnalysis }) {
   const t = r.total;
   const remote = useRemoteReport();
+  const link = useBranchLink();
   const hasApp = r.channels.some((c) => c.app);
   const columns: Column<ChannelSalesRow>[] = [
     {
@@ -627,7 +637,7 @@ function ChannelsTab({ r }: { r: SalesAnalysis }) {
             <>
               {" "}
               Từng đơn app và tiền đã nhận xem ở{" "}
-              <Link href="/quan-ly/doi-soat-app" className="font-bold underline">
+              <Link href={link("/quan-ly/doi-soat-app")} className="font-bold underline">
                 Đối soát app
               </Link>
               .

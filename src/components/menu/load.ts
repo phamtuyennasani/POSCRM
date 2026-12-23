@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { mapLimit } from "@/lib/map-limit";
 import { listCategories } from "@/modules/menu/categories";
 import { listProducts } from "@/modules/menu/products";
 
@@ -25,4 +26,12 @@ export async function loadMenuAdmin(branchId: string) {
     }),
   ]);
   return { categories, products, stations, modifierGroups, noteGroups };
+}
+
+/** Thực đơn của từng chi nhánh đang xem, cho trang Món xem gộp. */
+export function loadMenus(branchIds: string[]) {
+  return mapLimit(branchIds, async (branchId) => ({
+    branchId,
+    ...(await loadMenuAdmin(branchId)),
+  }));
 }

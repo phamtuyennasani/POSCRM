@@ -69,6 +69,8 @@ test("Giao quầy trên hai tab, khóa, mở và trở lại điều hành bằn
   await expect(page.getByRole("button", { name: /Minh/ })).toHaveCount(0);
   for (const d of SEED.cashier.pin) await btn(page, d).click();
   await expect(bar(page)).toContainText("Đang trực quầy");
+  // Chữ trên thanh có sẵn từ máy chủ; chờ trang chạy xong phía trình duyệt rồi mới bấm
+  await page.locator("[data-ready='1']").waitFor();
   await duty(page).click();
   await btn(page, "Trở lại điều hành").click();
   await confirm(page, SEED.cashier.pin);

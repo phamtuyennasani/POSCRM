@@ -7,17 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { Modal, useCommand, vnd } from "@/components/inventory/common";
+import { useBranchScope } from "@/lib/client/branch-scope";
 import { foreignText } from "@/modules/extensions/currency";
 import type { exchangeDesk } from "@/modules/extensions/exchange";
 type Data = Awaited<ReturnType<typeof exchangeDesk>>;
-export function Exchange({ day, rates, payments }: Data) {
+export function Exchange({ day, rates, payments, intro }: Data & { intro: string }) {
   const [entry, edit] = useState<Partial<Data["rates"][number]>>();
   const { save, busy } = useCommand();
+  const { place } = useBranchScope();
   return (
     <div className="space-y-5">
       <PageHeader
+        crumbs={["Thực đơn", "Ngoại tệ"]}
         title="Ngoại tệ"
-        description="Khai báo giá trị 1 đơn vị ngoại tệ theo ngày kinh doanh. Tiền thừa trả bằng đồng Việt Nam."
+        description={intro}
         actions={
           <Button variant="primary" onClick={() => edit({})}>
             Thêm tỷ giá
@@ -74,6 +77,7 @@ export function Exchange({ day, rates, payments }: Data) {
       {entry && (
         <Modal
           title="Ghi tỷ giá"
+          hint={place}
           close={() => edit(undefined)}
           busy={busy}
           submit={async (f) =>

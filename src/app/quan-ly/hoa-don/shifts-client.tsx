@@ -1,5 +1,8 @@
 "use client";
 
+import { chipClass } from "@/components/ui/tabs";
+import { buttonClass } from "@/components/ui/button";
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
 import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState, type ReactNode } from "react";
 import { ShiftDepositDetails } from "@/components/pos/shift-deposits";
@@ -11,7 +14,8 @@ import { Card, Empty } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { printed } from "@/lib/client/print-slip";
 import type { PrintOutcome } from "@/modules/printing/document";
 import {
@@ -27,10 +31,11 @@ import { CASH_KIND_LABEL, type ShiftView } from "@/modules/shifts/shared";
 import { InvoiceBrowser, type InvoiceBrowserProps } from "@/components/reports/invoice-browser";
 
 // Hóa đơn và ca: danh sách hóa đơn (1B.5.1); danh sách ca, xem lại số liệu lúc kết ca,
-// in lại phiếu bàn giao (1B.4.5).
+// in lại phiếu bàn giao (1B.4.5). Đang xem tất cả chi nhánh thì ca của mọi nơi nằm chung một bảng.
 
 interface Row {
   id: string;
+  branchId: string;
   code: string;
   name: string;
   businessDay: string;
@@ -69,10 +74,13 @@ export function ShiftsClient({
   initialTab,
   ...browser
 }: InvoiceBrowserProps & { initialTab: "invoices" | "shifts" }) {
+  const apiFetch = useBranchApi();
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
   const [tab, setTab] = useState<"invoices" | "shifts">(initialTab);
   const [range, setRange] = useState<Range>("7d");
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState<Row | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -83,13 +91,7 @@ export function ShiftsClient({
     return () => {
       alive = false;
     };
-  }, [range]);
-
-  const chip = (active: boolean) =>
-    cn(
-      "h-9 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active ? "border-brand-950 bg-brand-950 text-white" : "border-line-2 bg-white hover:bg-sunk",
-    );
+  }, [range, apiFetch]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -119,7 +121,7 @@ export function ShiftsClient({
               <button
                 key={r}
                 type="button"
-                className={chip(range === r)}
+                className={chipClass(range === r)}
                 onClick={() => setRange(r)}
               >
                 {label}
@@ -137,6 +139,7 @@ export function ShiftsClient({
               <Grid
                 labels={[
                   "Ca",
+                  ...(merged ? ["Chi nhánh"] : []),
                   "Mở ca",
                   "Kết ca",
                   "Hóa đơn",
@@ -147,18 +150,23 @@ export function ShiftsClient({
                   "Chênh lệch",
                   "",
                 ]}
-                numeric={[3, 4, 5, 6, 7, 8]}
+                numeric={[3, 4, 5, 6, 7, 8].map((i) => (merged ? i + 1 : i))}
               >
                 {rows.map((r) => (
                   <tr
                     key={r.id}
                     className="cursor-pointer border-b border-line-soft last:border-0"
-                    onClick={() => setOpenId(r.id)}
+                    onClick={() => setOpen(r)}
                   >
                     <td>
                       <b>{r.name}</b>
                       <span className="block text-xs text-subtle">{r.code}</span>
                     </td>
+                    {merged ? (
+                      <td>
+                        <BranchName id={r.branchId} />
+                      </td>
+                    ) : null}
                     <td>
                       {r.openedBy}
                       <span className="block text-xs text-subtle">
@@ -199,7 +207,7 @@ export function ShiftsClient({
                         aria-label={"Xem ca " + r.code}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpenId(r.id);
+                          setOpen(r);
                         }}
                       >
                         Xem
@@ -212,12 +220,20 @@ export function ShiftsClient({
           )}
         </Card>
       )}
-      {openId ? <ShiftDetail id={openId} onClose={() => setOpenId(null)} /> : null}
+      {open ? (
+        <BranchIn branch={open.branchId}>
+          <ShiftDetail id={open.id} onClose={() => setOpen(null)} />
+        </BranchIn>
+      ) : null}
     </div>
   );
 }
 
+/** Mở trong khối chi nhánh của ca: xem, in lại, báo cáo ca đều theo nơi đó. */
 function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { place } = useBranchScope();
   const [v, setV] = useState<ShiftView | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -229,7 +245,7 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, apiFetch]);
 
   async function reprint() {
     setBusy(true);
@@ -253,20 +269,15 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
       title={v ? `${v.name} · ${v.code}` : "Ca làm việc"}
       description={
         v
-          ? `${v.openedBy} mở ${formatDateTime(v.openedAt)}${
+          ? `${place ? `${place} · ` : ""}${v.openedBy} mở ${formatDateTime(v.openedAt)}${
               v.closedAt ? ` · ${v.closedBy} kết ${formatDateTime(v.closedAt)}` : " · đang mở"
             }`
-          : undefined
+          : place
       }
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Đóng
-          </Button>
-          <Link
-            href={`/quan-ly/bao-cao?tab=ca&ca=${id}`}
-            className="inline-flex h-10 items-center rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-          >
+          <Button onClick={onClose}>Đóng</Button>
+          <Link href={link(`/quan-ly/bao-cao?tab=ca&ca=${id}`)} className={buttonClass()}>
             Báo cáo ca · hàng hóa
           </Link>
           <Button variant="primary" loading={busy} disabled={!v} onClick={() => void reprint()}>
@@ -282,7 +293,7 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="grid gap-5 md:grid-cols-2">
           <section className="flex flex-col gap-2">
             <h3 className="text-[15px] font-bold">Tiền mặt trong két</h3>
-            <div className="num flex flex-col gap-1.5 rounded-[14px] bg-sunk px-4 py-3 text-sm">
+            <div className="num flex flex-col gap-1.5 rounded-card bg-sunk px-4 py-3 text-sm">
               <Row label="Tiền đầu ca" value={formatMoney(s.openingCash)} />
               <Row label="+ Thu tiền mặt" value={formatMoney(s.cashSales)} />
               {s.cashVoids ? (
@@ -324,7 +335,7 @@ function ShiftDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <h3 className="text-[15px] font-bold">
               {s.receipts} hóa đơn · doanh thu {formatMoney(s.revenue)}đ
             </h3>
-            <div className="num flex flex-col gap-1.5 rounded-[14px] border border-line px-4 py-3 text-sm">
+            <div className="num flex flex-col gap-1.5 rounded-card border border-line px-4 py-3 text-sm">
               {methods.length ? (
                 methods.map((m) => (
                   <Row

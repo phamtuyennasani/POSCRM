@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { pageUserWith } from "@/server/auth";
+import { oneBranch } from "@/server/branch-page";
 import { P } from "@/modules/auth/permissions";
 import { listAreasAndTables } from "@/modules/tables/tables";
 import { TablesClient } from "./tables-client";
 
 export const metadata: Metadata = { title: "Khu vực, bàn" };
 
-export default async function TablesPage() {
-  const me = await pageUserWith(P.MENU);
-  return <TablesClient {...await listAreasAndTables(me.branchId)} />;
+// Mỗi chi nhánh có khu vực và số bàn riêng, mở ra là chi nhánh chính.
+export default function TablesPage({ searchParams }: PageProps<"/quan-ly/ban">) {
+  return oneBranch(searchParams, P.MENU, async (u) => (
+    <TablesClient {...await listAreasAndTables(u.branchId)} />
+  ));
 }

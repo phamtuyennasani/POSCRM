@@ -231,7 +231,7 @@
 }
 
 @layer components {
-  /* Giữ cách nhập bằng bàn phím, kiểm tra min/max và bộ chọn ngày của thiết bị. */
+  /* Giữ cách nhập bằng bàn phím và kiểm tra min/max của thiết bị. */
   input[type="number"] {
     appearance: textfield;
   }
@@ -240,30 +240,6 @@
   input[type="number"]::-webkit-outer-spin-button {
     appearance: none;
     margin: 0;
-  }
-
-  input:is(
-      [type="date"],
-      [type="datetime-local"],
-      [type="time"]
-    )::-webkit-calendar-picker-indicator {
-    width: 1.125rem;
-    height: 1.125rem;
-    margin: 0 0 0 0.25rem;
-    padding: 0;
-    cursor: pointer;
-    background: var(--color-brand-700);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M7 3v4m10-4v4M3 10h18M8 15h3'/%3E%3C/svg%3E")
-      center / contain no-repeat;
-  }
-
-  input[type="time"]::-webkit-calendar-picker-indicator {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
-  }
-
-  input:disabled::-webkit-calendar-picker-indicator {
-    cursor: not-allowed;
-    background: var(--color-faint);
   }
 
   input[type="file"]::file-selector-button {
@@ -299,7 +275,9 @@
     select:not([multiple], [size]) {
       align-items: center;
       white-space: nowrap;
-      overflow: hidden;
+      /* Cắt ở mép trong để tên dài không đè lên mũi tên; kiểu này không hiện được dấu ba chấm. */
+      overflow: clip;
+      overflow-clip-margin: content-box;
     }
 
     select::picker-icon {
@@ -341,6 +319,11 @@
       color: var(--color-brand-800);
       background: var(--color-brand-50);
       font-weight: 600;
+    }
+
+    /* Mục chưa chọn không chừa chỗ cho dấu chọn, nếu không chữ thụt vào so với mục đang chọn. */
+    select option:not(:checked)::checkmark {
+      display: none;
     }
 
     select option:checked::checkmark {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageUserWith } from "@/server/auth";
+import { oneBranch } from "@/server/branch-page";
 import { P } from "@/modules/auth/permissions";
 import { prisma } from "@/lib/db";
 import { listCategories } from "@/modules/menu/categories";
@@ -8,16 +8,27 @@ import { CategoriesClient } from "./categories-client";
 
 export const metadata: Metadata = { title: "Nhóm món, ghi chú mẫu" };
 
-export default async function CategoriesPage() {
-  const me = await pageUserWith(P.MENU);
-  const [categories, noteGroups, stations] = await Promise.all([
-    listCategories(me.branchId),
-    listNoteGroups(me.branchId),
-    prisma.station.findMany({
-      where: { branchId: me.branchId, deletedAt: null, active: true },
-      orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true },
-    }),
-  ]);
-  return <CategoriesClient categories={categories} noteGroups={noteGroups} stations={stations} />;
+const intro = "Nhóm nhiều cấp, thứ tự ở đây là thứ tự hiện ở thu ngân";
+
+// Mỗi chi nhánh có nhóm món và ghi chú mẫu riêng, mở ra là chi nhánh chính.
+export default function CategoriesPage({ searchParams }: PageProps<"/quan-ly/nhom-mon">) {
+  return oneBranch(searchParams, P.MENU, async (u) => {
+    const [categories, noteGroups, stations] = await Promise.all([
+      listCategories(u.branchId),
+      listNoteGroups(u.branchId),
+      prisma.station.findMany({
+        where: { branchId: u.branchId, deletedAt: null, active: true },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true, name: true },
+      }),
+    ]);
+    return (
+      <CategoriesClient
+        intro={intro}
+        categories={categories}
+        noteGroups={noteGroups}
+        stations={stations}
+      />
+    );
+  });
 }

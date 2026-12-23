@@ -1,6 +1,8 @@
 "use client";
 
+import { ALL_BRANCHES } from "@/lib/branch-scope";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import { BranchScopeContext } from "./branch-scope";
 
 export const ServerEventsEnabled = createContext(true);
 
@@ -9,6 +11,8 @@ export const ServerEventsEnabled = createContext(true);
 
 export interface ServerEvent {
   type: string;
+  /** Chi nhánh phát ra sự kiện; trang Quản lý nghe nhiều nơi nên cần biết của nơi nào */
+  branchId?: string;
   data?: unknown;
   at?: string;
 }
@@ -23,6 +27,20 @@ let status: Status = "connecting";
 let retry = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let refCount = 0;
+let everyBranch = false;
+
+/**
+ * Trang Quản lý nghe mọi chi nhánh của chủ quán; rời trang Quản lý (sang thu ngân, bếp) thì trở lại chỉ nghe chi
+ * nhánh đăng nhập. Kết nối đang mở theo kiểu cũ thì mở lại.
+ */
+export function listenEveryBranch(on: boolean) {
+  if (everyBranch === on) return;
+  everyBranch = on;
+  if (!source) return;
+  source.close();
+  source = null;
+  connect();
+}
 
 function setStatus(s: Status) {
   if (status === s) return;
@@ -33,7 +51,7 @@ function setStatus(s: Status) {
 function connect() {
   if (source || typeof window === "undefined") return;
   setStatus("connecting");
-  const es = new EventSource("/api/events");
+  const es = new EventSource("/api/events" + (everyBranch ? "?cn=" + ALL_BRANCHES : ""));
   source = es;
   es.addEventListener("session-revoked", () => {
     es.close();
@@ -78,6 +96,8 @@ function release() {
 /** Đăng ký nhận sự kiện. `types` rỗng là nhận mọi loại. */
 export function useServerEvents(types: string[], handler: (e: ServerEvent) => void) {
   const enabled = useContext(ServerEventsEnabled);
+  // Trong khối của một chi nhánh (hoặc trang đang lọc một nơi) chỉ nhận việc của nơi đó
+  const only = useContext(BranchScopeContext)?.selected ?? null;
   const ref = useRef(handler);
   useEffect(() => {
     ref.current = handler;
@@ -87,8 +107,12 @@ export function useServerEvents(types: string[], handler: (e: ServerEvent) => vo
     if (!enabled) return;
     const wanted = key ? key.split(",") : [];
     const l: Listener = (e) => {
-      if (wanted.length === 0 || wanted.includes(e.type) || e.type === "connection.restored")
-        ref.current(e);
+      if (only && e.branchId && e.branchId !== only) return;
+      if (e.type === "connection.restored") {
+        // Lời chào mang cấu hình của chi nhánh đăng nhập, không phải của nơi đang xem
+        const mine = !only || (e.data as { branchId?: string } | undefined)?.branchId === only;
+        ref.current(mine ? e : { type: e.type });
+      } else if (wanted.length === 0 || wanted.includes(e.type)) ref.current(e);
     };
     listeners.add(l);
     refCount += 1;
@@ -97,7 +121,7 @@ export function useServerEvents(types: string[], handler: (e: ServerEvent) => vo
       listeners.delete(l);
       release();
     };
-  }, [key, enabled]);
+  }, [key, enabled, only]);
 }
 
 export function useConnectionStatus(): Status {

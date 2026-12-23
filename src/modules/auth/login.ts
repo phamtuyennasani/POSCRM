@@ -1,4 +1,5 @@
 import "server-only";
+import { mainBranchId } from "@/modules/extensions/main-branch";
 import { prisma } from "@/lib/db";
 import { AppError, badRequest } from "@/lib/errors";
 import { createKeyedGate } from "@/lib/gate";
@@ -26,12 +27,10 @@ export interface LoginInput {
 
 export class LoginError extends AppError {}
 
-/** Thông tin của quán khi chưa biết tài khoản. */
+/** Thông tin của quán khi chưa biết tài khoản: lấy chi nhánh chính. */
 export async function defaultBranch() {
-  const b = await prisma.branch.findFirst({
-    where: { active: true, deletedAt: null },
-    orderBy: { createdAt: "asc" },
-  });
+  const main = await mainBranchId();
+  const b = main ? await prisma.branch.findUnique({ where: { id: main } }) : null;
   if (!b)
     throw new AppError(
       "INTERNAL",
@@ -194,14 +193,19 @@ export async function homeBranch(input: Pick<LoginInput, "userId" | "username">)
   const account = input.userId
     ? { userId: input.userId }
     : { user: { username: input.username?.trim().toLowerCase() ?? "" } };
-  const branch = await prisma.branch.findFirst({
-    where: {
-      active: true,
-      deletedAt: null,
-      userRoles: { some: { ...account, role: { deletedAt: null } } },
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+  const [places, main] = await Promise.all([
+    prisma.branch.findMany({
+      where: {
+        active: true,
+        deletedAt: null,
+        userRoles: { some: { ...account, role: { deletedAt: null } } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    mainBranchId(),
+  ]);
+  // Chủ quán có nhiều chi nhánh thì vào chi nhánh chính
+  const branch = places.find((b) => b.id === main) ?? places[0];
   if (!branch) throw new LoginError("UNAUTHORIZED", "Tên đăng nhập hoặc mã PIN không đúng");
   return branch;
 }

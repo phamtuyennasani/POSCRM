@@ -13,10 +13,12 @@ import type { BrowserSlip } from "@/modules/printing/document";
 import { toast } from "@/components/ui/toast";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/field";
 import { formatVnd } from "@/lib/format";
 import { usePos } from "./pos-app";
-import type { desk } from "@/modules/guest/desk";
+import type { Floor } from "./types";
+import { creditPlan } from "@/modules/payments/credit-labels";
+import type { CreditView, desk } from "@/modules/guest/desk";
 const url = "/api/guest-desk";
 export function GuestInbox() {
   const ask = useConfirm();
@@ -49,7 +51,9 @@ export function GuestInbox() {
           );
       for (const c of data.credits)
         if (!known.has(c.id)) {
-          toast.success("Đã nhận " + formatVnd(c.amount), c.memo);
+          if (c.status === "UNMATCHED")
+            toast.info("Tiền về cần xử lý: " + formatVnd(c.amount), c.why ?? c.memo);
+          else toast.success("Đã nhận " + formatVnd(c.amount), c.orderCode ?? c.memo);
           if (data.voice && "speechSynthesis" in window) {
             const text = new SpeechSynthesisUtterance("Đã nhận " + c.amount + " đồng");
             text.lang = "vi-VN";
@@ -61,7 +65,7 @@ export function GuestInbox() {
   }, [data]);
   const count =
     (data?.rows.length ?? 0) +
-    (data?.credits.filter((r) => r.status !== "PAID").length ?? 0) +
+    (data?.credits.filter((r) => r.waiting).length ?? 0) +
     (data?.bookings.length ?? 0);
   async function send(body: unknown) {
     if (busy) return;
@@ -82,7 +86,7 @@ export function GuestInbox() {
   }
   return (
     <>
-      {isAdmin(me.roleCode) && <BranchPicker compact />}
+      {isAdmin(me.roleCode) && <BranchPicker />}
       {can(P.ORDER) && <OnlineInbox />}
       <button
         type="button"
@@ -210,61 +214,147 @@ export function GuestInbox() {
                 </div>
               </form>
             ))}
-            {!!data?.credits.length && (
-              <h3 className="font-semibold">Tiền về và khoản chưa khớp</h3>
-            )}
+            {!!data?.credits.length && <h3 className="font-semibold">Tiền chuyển khoản đã về</h3>}
             {data?.credits.map((c) => (
-              <form
-                key={c.id}
-                className="space-y-2 rounded-xl border border-line p-4"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const orderId = new FormData(e.currentTarget).get("order");
-                  if (
-                    await ask({
-                      title: "Xác nhận ghi thu?",
-                      message: `Ghi thu ${formatVnd(c.amount)} và hoàn tất đơn ${floor.orders.find((o) => o.id === orderId)?.code ?? "đã chọn"}.`,
-                      action: "Xác nhận thu",
-                    })
-                  )
-                    void send({ op: "credit", id: c.id, orderId });
-                }}
-              >
-                <p>
-                  {formatVnd(c.amount)} · {c.memo} ·{" "}
-                  {c.status === "PAID"
-                    ? "Đã thu"
-                    : c.status === "MATCHED"
-                      ? "Đã khớp"
-                      : "Chưa khớp"}
-                </p>
-                {c.status !== "PAID" && (
-                  <div className="flex gap-2">
-                    <Select
-                      required
-                      aria-label="Đơn nhận tiền"
-                      name="order"
-                      defaultValue={c.orderId ?? ""}
-                    >
-                      <option value="">Chọn đơn đúng số tiền</option>
-                      {floor.orders
-                        .filter((o) => !o.appOrderCode && o.amountDue === c.amount)
-                        .map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.code} · {formatVnd(c.amount)}
-                          </option>
-                        ))}
-                    </Select>
-                    <Button variant="primary" disabled={busy} type="submit">
-                      Xác nhận thu
-                    </Button>
-                  </div>
-                )}
-              </form>
+              <CreditRow key={c.id} credit={c} orders={floor.orders} busy={busy} send={send} />
             ))}
           </div>
         </Dialog>
       )}
     </>
+  );
+}
+
+const CLOSE_REASONS = [
+  "Đã trả lại tiền cho khách",
+  "Khách chuyển nhầm, chờ trả lại",
+  "Không phải tiền bán hàng",
+];
+
+/** Một khoản tiền về: ghi vào đơn, đối chiếu với khoản đã thu tay, hoặc đóng lại kèm lý do. */
+function CreditRow({
+  credit: c,
+  orders,
+  busy,
+  send,
+}: {
+  credit: CreditView;
+  orders: Floor["orders"];
+  busy: boolean;
+  send: (body: unknown) => Promise<void>;
+}) {
+  const ask = useConfirm();
+  const open = orders
+    .filter((o) => !o.appOrderCode && o.amountDue > 0)
+    .sort((a, b) => Number(b.amountDue === c.amount) - Number(a.amountDue === c.amount));
+  const [picked, setPicked] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [reason, setReason] = useState("");
+  const orderId = picked ?? (open.some((o) => o.id === c.orderId) ? c.orderId! : "");
+  const order = open.find((o) => o.id === orderId);
+  const plan = order ? creditPlan(c.amount, order.amountDue) : null;
+  const extra = c.status === "PAID" && c.applied != null ? c.amount - c.applied : 0;
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-4" data-testid="khoan-tien-ve">
+      <div>
+        <p className="font-semibold">
+          {formatVnd(c.amount)} ·{" "}
+          {c.status === "PAID"
+            ? `Đã ghi thu${c.orderCode ? ` vào ${c.orderCode}` : ""}`
+            : c.status === "CLOSED"
+              ? "Đã đóng"
+              : c.status === "MATCHED"
+                ? `Đủ tiền ${c.orderCode ?? ""}, chờ ghi thu`
+                : "Chưa khớp"}
+        </p>
+        {c.why ? <p className="text-sm text-ink-2">{c.why}</p> : null}
+        {extra > 0 ? (
+          <p className="text-sm font-semibold text-gold-900">
+            Khách chuyển thừa {formatVnd(extra)}, quán trả lại khách
+          </p>
+        ) : null}
+        <p className="text-sm text-subtle wrap-anywhere">
+          {new Date(c.at).toLocaleTimeString("vi-VN")} · {c.memo || "Không có nội dung"}
+          {c.bankRef ? ` · mã giao dịch ${c.bankRef}` : ""}
+        </p>
+      </div>
+      {c.waiting && c.linkable ? (
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => void send({ op: "creditLink", id: c.id })}
+        >
+          Đúng khoản đã thu{c.orderCode ? ` của ${c.orderCode}` : ""}
+        </Button>
+      ) : null}
+      {c.waiting ? (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!order || !plan) return;
+            if (
+              await ask({
+                title: "Xác nhận ghi thu?",
+                message: `Ghi thu ${formatVnd(plan.collect)} vào đơn ${order.code}. ${plan.result}`,
+                action: "Xác nhận thu",
+              })
+            )
+              void send({ op: "credit", id: c.id, orderId, collect: plan.collect });
+          }}
+        >
+          <Select
+            required
+            aria-label="Đơn nhận tiền"
+            name="order"
+            className="min-w-48 flex-1"
+            value={orderId}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            <option value="">Chọn đơn nhận khoản này</option>
+            {open.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.code} · còn phải thu {formatVnd(o.amountDue)}
+              </option>
+            ))}
+          </Select>
+          <Button variant={c.linkable ? "soft" : "primary"} disabled={busy} type="submit">
+            Xác nhận thu
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={() => setClosing(!closing)}>
+            Không thuộc đơn nào
+          </Button>
+        </form>
+      ) : null}
+      {c.waiting && closing ? (
+        <form
+          className="flex flex-wrap gap-2 rounded-xl bg-soft p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send({ op: "creditClose", id: c.id, reason: reason.trim() });
+          }}
+        >
+          <Input
+            required
+            minLength={3}
+            maxLength={255}
+            list={"ly-do-" + c.id}
+            aria-label="Lý do đóng khoản này"
+            placeholder="Lý do, ví dụ đã trả lại tiền cho khách"
+            className="min-w-48 flex-1"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <datalist id={"ly-do-" + c.id}>
+            {CLOSE_REASONS.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+          <Button type="submit" variant="danger" disabled={busy || reason.trim().length < 3}>
+            Đóng khoản này
+          </Button>
+        </form>
+      ) : null}
+    </div>
   );
 }

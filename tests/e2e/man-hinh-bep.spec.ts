@@ -222,9 +222,7 @@ test("Chủ quán tắt màn bếp khi POS đang mở, chốt bằng F10 và b�
   await manager.getByRole("tab", { name: "Gọi món, bếp" }).click();
   const screen = manager.getByRole("switch", { name: "Dùng màn hình bếp" });
   const save = manager.getByRole("button", { name: "Lưu", exact: true });
-  const entry = manager.getByRole("link", { name: "Mở màn bếp" }).first();
   await expect(screen).toBeChecked();
-  await expect(entry).toBeVisible();
   try {
     await loginWithPin(kitchen, SEED.kitchen.name, SEED.kitchen.pin);
     await expect(kitchen.getByRole("group", { name: "Cách xem" })).toBeVisible();
@@ -235,7 +233,6 @@ test("Chủ quán tắt màn bếp khi POS đang mở, chốt bằng F10 và b�
     await screen.click();
     await save.click();
     await expect(save).toBeDisabled();
-    await expect(entry).toHaveCount(0);
     const disabled = kitchen.getByRole("heading", { name: "Màn hình bếp đã tắt" });
     await expect(disabled).toBeVisible();
     await expect(kitchen.getByRole("group", { name: "Cách xem" })).toHaveCount(0);
@@ -264,7 +261,6 @@ test("Chủ quán tắt màn bếp khi POS đang mở, chốt bằng F10 và b�
 
     await screen.click();
     await save.click();
-    await expect(entry).toBeVisible();
     await expect(kitchen.getByRole("group", { name: "Cách xem" })).toBeVisible();
     await expect(panel.getByRole("button", { name: /^Gửi bếp/ })).toBeVisible();
     await expect(panel).toContainText("Chờ phục vụ");

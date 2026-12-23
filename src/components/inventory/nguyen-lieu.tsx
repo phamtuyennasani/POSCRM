@@ -2,9 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
+import { BranchIn } from "@/components/admin/branch-scope";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Switch } from "@/components/ui/field";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { matchesSearch } from "@/lib/text";
 import {
   field,
@@ -16,8 +18,12 @@ import {
   Chip,
   Modal,
   Import,
+  PickPlace,
   Stats,
   Pending,
+  pooled,
+  sameMaterial,
+  useBranchColumn,
   useCommand,
   qty,
   money,
@@ -29,11 +35,13 @@ import {
 
 function Edit({ i, close }: { i?: Material; close: () => void }) {
   const { save, busy } = useCommand();
+  const { place } = useBranchScope();
   const [rows, setRows] = useState(i?.conversions.length ?? 0);
   return (
     <Modal
       size="lg"
       title={i ? "Sửa nguyên liệu" : "Thêm nguyên liệu"}
+      hint={place}
       close={close}
       busy={busy}
       submit={(f) =>
@@ -106,32 +114,107 @@ function Edit({ i, close }: { i?: Material; close: () => void }) {
     </Modal>
   );
 }
+/** Công tắc trừ kho và cảnh báo của một chi nhánh. */
+function Policy({ p }: { p: Data["places"][number] }) {
+  const { save, busy } = useCommand();
+  return (
+    <div className="space-y-4">
+      {[
+        ["Bật trừ kho và cảnh báo", p.enabled],
+        ["Cho bán khi hết tồn", p.allowNegative],
+      ].map(([label, val], k) => (
+        <div key={k} className="flex items-center justify-between gap-3 text-sm font-semibold">
+          {label}
+          <Switch
+            label={String(label)}
+            disabled={!p.access.admin || busy}
+            checked={!!val}
+            onChange={(v) =>
+              void save({
+                op: "policy",
+                enabled: k ? p.enabled : v,
+                allowNegative: k ? v : p.allowNegative,
+              })
+            }
+          />
+        </div>
+      ))}
+      {!p.enabled && (
+        <p className="text-xs text-muted">
+          Bật sau khi nhập tồn đầu kỳ và định lượng. Chỉ áp dụng cho các đơn thu đủ tiền từ lúc bật.
+        </p>
+      )}
+    </div>
+  );
+}
+const badge = (tone: "red" | "gold" | "green") =>
+  "rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap " +
+  {
+    red: "bg-danger-50 text-danger-700",
+    gold: "bg-gold-100 text-gold-900",
+    green: "bg-brand-100 text-brand-800",
+  }[tone];
+const low = (i: Material) => i.qty <= i.minMilli;
+/** Tồn kho cộng của mọi chi nhánh, mỗi nguyên liệu một dòng. Sửa, nhập hàng là việc của từng kho nên không có ở đây. */
+function Pool({ list }: { list: Material[] }) {
+  return (
+    <Grid
+      numeric={[3, 4, 5]}
+      labels={["Nguyên liệu", "Nhóm", "Đơn vị", "Số chi nhánh", "Tồn", "Giá trị tồn", "Tình trạng"]}
+    >
+      {pooled(list, sameMaterial).map((i) => {
+        const out = i.parts.filter((x) => x.qty <= 0).length,
+          short = i.parts.filter((x) => low(x) && x.qty > 0).length;
+        return (
+          <tr key={i.id}>
+            <td className="font-semibold">{i.name}</td>
+            <td>{i.groupName}</td>
+            <td>{i.unit}</td>
+            <td>{i.parts.length}</td>
+            <td>{qty(i.qty)}</td>
+            <td>{money(i.value)}</td>
+            <td>
+              <span className="flex flex-wrap gap-1.5">
+                {out > 0 && <span className={badge("red")}>Hết ở {out} nơi</span>}
+                {short > 0 && <span className={badge("gold")}>Sắp hết ở {short} nơi</span>}
+                {!out && !short && <span className={badge("green")}>Đủ</span>}
+              </span>
+            </td>
+          </tr>
+        );
+      })}
+    </Grid>
+  );
+}
 export function Materials({ d }: { d: Data }) {
   const [q, setQ] = useState(""),
     [filter, setFilter] = useState(0),
-    [edit, setEdit] = useState<Material | null | undefined>(undefined);
-  const { save, busy } = useCommand();
-  const low = (i: Material) => i.qty <= i.minMilli;
+    [edit, setEdit] = useState<{ branch: string; i?: Material } | null>(null);
+  const { wide } = useBranchColumn();
+  const link = useBranchLink();
   const list = d.ingredients.filter(
     (i) =>
       matchesSearch(i.name + " " + i.code + " " + i.groupName, q) &&
       [true, low(i), i.kind === "SEMI", i.kind === "TOOL"][filter],
   );
-  const suggestions = d.ingredients.filter((i) => i.suggestion > 0 && i.kind !== "SEMI");
+  const needed = d.ingredients.filter((i) => i.suggestion > 0 && i.kind !== "SEMI");
+  const suggestions = wide ? pooled(needed, sameMaterial) : needed;
   return (
     <div className="space-y-5">
       <PageHeader
         title="Nguyên liệu"
         crumbs={["Kho", "Nguyên liệu"]}
         description={
-          d.ingredients.length + " nguyên liệu và công cụ dụng cụ · Tồn kho được tính từ sổ kho"
+          wide
+            ? "Tồn kho của " + d.places.length + " chi nhánh cộng lại. Lọc một chi nhánh để sửa."
+            : d.ingredients.length + " nguyên liệu và công cụ dụng cụ · Tồn kho được tính từ sổ kho"
         }
         actions={
           <>
             <Import type="ingredient" d={d} />
-            <Button variant="primary" onClick={() => setEdit(null)}>
+            <PickPlace d={d} variant="primary" onPick={(branch) => setEdit({ branch })}>
               + Nguyên liệu
-            </Button>
+            </PickPlace>
           </>
         }
       />
@@ -158,7 +241,9 @@ export function Materials({ d }: { d: Data }) {
               </Chip>
             ))}
           </div>
-          {list.length ? (
+          {list.length && wide ? (
+            <Pool list={list} />
+          ) : list.length ? (
             <Grid
               numeric={[4, 5, 6]}
               labels={[
@@ -175,7 +260,7 @@ export function Materials({ d }: { d: Data }) {
               {list.map((i) => (
                 <tr key={i.id}>
                   <td>
-                    <button className="row-name" onClick={() => setEdit(i)}>
+                    <button className="row-name" onClick={() => setEdit({ branch: i.branchId, i })}>
                       {i.name}
                     </button>
                   </td>
@@ -192,16 +277,7 @@ export function Materials({ d }: { d: Data }) {
                   </td>
                   <td>{money(i.cost)}</td>
                   <td>
-                    <span
-                      className={
-                        "rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap " +
-                        (i.qty <= 0
-                          ? "bg-danger-50 text-danger-700"
-                          : low(i)
-                            ? "bg-gold-100 text-gold-900"
-                            : "bg-brand-100 text-brand-800")
-                      }
-                    >
+                    <span className={badge(i.qty <= 0 ? "red" : low(i) ? "gold" : "green")}>
                       {i.qty <= 0 ? "Hết" : low(i) ? "Sắp hết" : "Đủ"}
                     </span>
                   </td>
@@ -213,7 +289,7 @@ export function Materials({ d }: { d: Data }) {
               title={d.ingredients.length ? "Không có nguyên liệu phù hợp" : "Chưa có nguyên liệu"}
             >
               Thêm nguyên liệu rồi{" "}
-              <Link href="/quan-ly/kiem-kho" className="underline">
+              <Link href={link("/quan-ly/kiem-kho")} className="underline">
                 kiểm kho đầu kỳ
               </Link>
               .
@@ -244,12 +320,20 @@ export function Materials({ d }: { d: Data }) {
                       </tr>
                     ))}
                   </Grid>
-                  <Link
-                    className="mt-4 block rounded-xl bg-brand-700 px-3 py-3 text-center text-sm font-semibold text-white"
-                    href="/quan-ly/nhap-hang?suggest=1"
-                  >
-                    Tạo phiếu nhập từ gợi ý
-                  </Link>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {wide ? (
+                      <p className="text-sm text-subtle">
+                        Phiếu nhập là của từng kho: lọc một chi nhánh để tạo phiếu từ gợi ý.
+                      </p>
+                    ) : (
+                      <Link
+                        className={buttonClass({ variant: "primary" })}
+                        href={link("/quan-ly/nhap-hang?suggest=1")}
+                      >
+                        Tạo phiếu nhập từ gợi ý
+                      </Link>
+                    )}
+                  </div>
                 </>
               ) : (
                 <p className="text-sm text-subtle">Chưa có nguyên liệu cần nhập thêm.</p>
@@ -258,39 +342,24 @@ export function Materials({ d }: { d: Data }) {
           </Card>
           <Card className="space-y-4 p-5">
             <h2 className="font-bold">Cảnh báo khi gọi món</h2>
-            {[
-              ["Bật trừ kho và cảnh báo", d.enabled],
-              ["Cho bán khi hết tồn", d.allowNegative],
-            ].map(([label, val], k) => (
-              <div
-                key={k}
-                className="flex items-center justify-between gap-3 text-sm font-semibold"
-              >
-                {label}
-                <Switch
-                  label={String(label)}
-                  disabled={!d.access.admin || busy}
-                  checked={!!val}
-                  onChange={(v) =>
-                    void save({
-                      op: "policy",
-                      enabled: k ? d.enabled : v,
-                      allowNegative: k ? v : d.allowNegative,
-                    })
-                  }
-                />
-              </div>
-            ))}
-            {!d.enabled && (
-              <p className="text-xs text-muted">
-                Bật sau khi nhập tồn đầu kỳ và định lượng. Chỉ áp dụng cho các đơn thu đủ tiền từ
-                lúc bật.
+            {wide ? (
+              <p className="text-sm text-ink-2">
+                Trừ kho và cảnh báo đang bật ở {d.places.filter((p) => p.enabled).length}/
+                {d.places.length} chi nhánh, cho bán khi hết tồn ở{" "}
+                {d.places.filter((p) => p.allowNegative).length} chi nhánh. Lọc một chi nhánh để
+                đổi.
               </p>
+            ) : (
+              d.places.map((p) => <Policy key={p.branchId} p={p} />)
             )}
           </Card>
         </div>
       </div>
-      {edit !== undefined && <Edit i={edit ?? undefined} close={() => setEdit(undefined)} />}
+      {edit && (
+        <BranchIn branch={edit.branch}>
+          <Edit i={edit.i} close={() => setEdit(null)} />
+        </BranchIn>
+      )}
     </div>
   );
 }

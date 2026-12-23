@@ -314,7 +314,7 @@ test("Lịch hẹn chia đôi trên máy tính, màn hẹp quay về đúng dòn
   await panel.getByRole("button", { name: "Danh sách lịch hẹn" }).click();
   await expect(last).toBeFocused();
   expect(Math.abs((await last.boundingBox())!.y - y)).toBeLessThan(2);
-  await expect(date).toHaveValue(day);
+  await expect(date).toHaveValue("25/11/2031");
   await panel.getByRole("button", { name: "Ngày sau" }).click();
   await expect(panel).toContainText("Chưa có lịch hẹn");
   await expect(panel.getByRole("button", { name: /Tạo lịch hẹn/ })).toHaveCount(1);
@@ -368,7 +368,7 @@ test("Hồ sơ khách tự đổi từ hai cột sang một cột và không m�
   const birthday = dialog.getByLabel("Ngày sinh");
   await birthday.fill("1994-11-23");
   await birthday.blur();
-  await expect(dialog.getByText("23/11/1994", { exact: true })).toBeVisible();
+  await expect(birthday).toHaveValue("23/11/1994");
   // Hộp thoại đang trượt vào thì hai ô được đo ở hai thời điểm khác nhau
   await dialog.evaluate((el) =>
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
@@ -385,11 +385,48 @@ test("Hồ sơ khách tự đổi từ hai cột sang một cột và không m�
   await expect(dialog.getByRole("button", { name: "Lưu khách" })).toBeInViewport();
   await expect(name).toHaveValue("Khách thử giao diện");
   await expect(phone).toHaveValue("0901234567");
-  await expect(birthday).toHaveValue("1994-11-23");
+  await expect(birthday).toHaveValue("23/11/1994");
   expect(
     await dialog.locator(".dialog-body").evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
   await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Ô ngày trong hộp thoại: chọn bằng chuột và bàn phím, Esc chỉ đóng lịch", async ({ page }) => {
+  await loginWithPassword(page, SEED.owner.name, SEED.owner.password);
+  await page.goto("/quan-ly/khach-hang");
+  await page.getByRole("button", { name: "+ Thêm khách" }).click();
+  const dialog = page.getByRole("dialog", { name: "Thêm khách" });
+  const birthday = dialog.getByLabel("Ngày sinh");
+  const calendar = page.getByRole("dialog", { name: "Chọn ngày" });
+  await birthday.click();
+  await calendar.getByLabel("Chọn năm").selectOption("1950");
+  await calendar.getByLabel("Chọn tháng").selectOption({ label: "Tháng 2" });
+  await calendar.getByRole("button", { name: "Thứ Ba, ngày 28 tháng 02 năm 1950" }).click();
+  await expect(calendar).toBeHidden();
+  await expect(birthday).toBeFocused();
+  await expect(birthday).toHaveValue("28/02/1950");
+  await birthday.press("ArrowDown");
+  await expect(
+    calendar.getByRole("button", { name: /28 tháng 02 năm 1950, đã chọn/ }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(birthday).toHaveValue("01/03/1950");
+  await birthday.click();
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(calendar).toBeHidden();
+  await expect(dialog).toBeVisible();
+  // Gõ sai thì trở lại ngày đang có, không lưu nhầm sang ngày khác.
+  await birthday.fill("31/02/1950");
+  await birthday.blur();
+  await expect(birthday).toHaveValue("01/03/1950");
+  await birthday.click();
+  await calendar.getByRole("button", { name: "Xóa", exact: true }).click();
+  await expect(birthday).toHaveValue("");
+  await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
 

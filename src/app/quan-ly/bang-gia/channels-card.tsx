@@ -11,7 +11,8 @@ import { Field, Input, Switch } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PercentInput } from "@/components/ui/percent-input";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { formatMoney } from "@/lib/format";
 import type { ChannelView } from "@/modules/price-lists/shared";
 
@@ -28,6 +29,8 @@ export function ChannelsCard({
   onSaved: () => Promise<void>;
 }) {
   const ask = useConfirm();
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +71,6 @@ export function ChannelsCard({
         description="Chiết khấu và phí app thu trên mỗi đơn. Sửa thì chỉ áp dụng cho đơn nhập sau."
         actions={
           <Button
-            size="sm"
             onClick={() =>
               setDraft({ name: "", commissionBp: 0, feePerOrder: 0, active: true, system: false })
             }
@@ -105,9 +107,10 @@ export function ChannelsCard({
         size="md"
         title={draft?.id ? `Sửa kênh "${draft.name}"` : "Thêm kênh bán"}
         description={
-          draft?.system
+          (place ? place + ". " : "") +
+          (draft?.system
             ? "Kênh có sẵn, chỉ đổi được tên"
-            : "Ví dụ GrabFood, ShopeeFood. Lấy mức chiết khấu và phí trong hợp đồng với app."
+            : "Ví dụ GrabFood, ShopeeFood. Lấy mức chiết khấu và phí trong hợp đồng với app.")
         }
         footer={
           <>

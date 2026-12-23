@@ -6,9 +6,11 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useUnsaved } from "@/lib/client/branch-scope";
 import type { SettingsMap } from "@/modules/settings/registry";
 import { businessDay } from "@/lib/business-day";
 import { formatDayKey } from "@/lib/format";
@@ -18,24 +20,41 @@ import { TaxTab } from "./tax-tab";
 import { PaymentTab } from "./payment-tab";
 import { ReportsTab } from "./reports-tab";
 
-type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "reports" | "devices" | "remote";
+type Tab = "store" | "ordering" | "tax" | "payment" | "reasons" | "reports" | "devices";
 
-export function SettingsClient({
-  initial,
-  initialTab = "store",
-}: {
-  initial: SettingsMap;
-  initialTab?: Tab;
-}) {
+/** Tên thẻ trên địa chỉ trang (?tab=...). */
+const TAB_PARAM: Record<Tab, string> = {
+  store: "cua-hang",
+  ordering: "goi-mon",
+  tax: "thue",
+  payment: "thanh-toan",
+  reasons: "ly-do",
+  reports: "bao-cao",
+  devices: "thiet-bi",
+};
+
+export function SettingsClient({ initial, tab: opened }: { initial: SettingsMap; tab?: string }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const apiFetch = useBranchApi();
+  const [tab, setTab] = useState<Tab>(
+    () => (Object.keys(TAB_PARAM) as Tab[]).find((t) => TAB_PARAM[t] === opened) ?? "store",
+  );
   const [s, setS] = useState<SettingsMap>(initial);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const dirty = useMemo(() => JSON.stringify(s) !== JSON.stringify(initial), [s, initial]);
+  useUnsaved(dirty);
   const set = <K extends keyof SettingsMap>(k: K, v: SettingsMap[K]) =>
     setS((old) => ({ ...old, [k]: v }));
+
+  // Ghi thẻ đang mở vào địa chỉ để đổi chi nhánh xong vẫn ở đúng thẻ đó
+  function openTab(next: Tab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", TAB_PARAM[next]);
+    window.history.replaceState(null, "", url);
+  }
 
   async function save() {
     setBusy(true);
@@ -93,7 +112,7 @@ export function SettingsClient({
       />
       <Tabs<Tab>
         value={tab}
-        onChange={setTab}
+        onChange={openTab}
         items={[
           { value: "store", label: "Cửa hàng" },
           { value: "ordering", label: "Gọi món, bếp" },
@@ -153,7 +172,7 @@ export function SettingsClient({
                 <img
                   src={s["store.logo"]}
                   alt="Logo quán"
-                  className="h-12 w-12 rounded-[10px] border border-line object-contain"
+                  className="h-12 w-12 rounded-ctl border border-line object-contain"
                 />
               ) : null}
               {s["store.logo"] ? (
@@ -178,10 +197,10 @@ export function SettingsClient({
                 label="Giờ cắt ngày"
                 hint={`Đơn trước ${s["day.cutoff"]} tính vào ngày hôm trước`}
               >
-                <Input
-                  type="time"
+                <TimeInput
+                  required
                   value={s["day.cutoff"]}
-                  onChange={(e) => set("day.cutoff", e.target.value)}
+                  onChange={(v) => v && set("day.cutoff", v)}
                 />
               </Field>
               <Field label="Múi giờ">
@@ -203,7 +222,7 @@ export function SettingsClient({
           </Card>
         </div>
       ) : tab === "devices" ? (
-        <Card className="max-w-2xl pb-5">
+        <Card className="pb-5">
           <CardHeader
             title="Đăng nhập"
             description="Áp dụng cho mọi nhân viên đăng nhập bằng PIN."

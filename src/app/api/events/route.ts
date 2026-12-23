@@ -1,5 +1,8 @@
 import { metaFromRequest } from "@/server/auth";
 import { findSession } from "@/modules/auth/session";
+import { ALL_BRANCHES } from "@/lib/branch-scope";
+import { isAdmin } from "@/modules/auth/permissions";
+import { ownedBranches } from "@/modules/extensions/branches";
 import { subscribe, type ServerEvent } from "@/modules/realtime/bus";
 import { errorResponse } from "@/server/api";
 import { getSetting } from "@/modules/settings/settings";
@@ -11,6 +14,10 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const user = await findSession(metaFromRequest(req).token);
   if (!user) return errorResponse(unauthorized());
+  // Trang Quản lý xem mọi chi nhánh nên nghe mọi nơi chủ quán có quyền; màn bán hàng chỉ nghe nơi mình làm
+  const every = isAdmin(user.roleCode) && new URL(req.url).searchParams.get("cn") === ALL_BRANCHES;
+  const heard = new Set(every ? (await ownedBranches(user.userId)).map((b) => b.id) : []);
+  heard.add(user.branchId);
   const [kitchenScreenEnabled, kitchenPrintEnabled] = await Promise.all([
     getSetting(user.branchId, "kitchen.screenEnabled"),
     getSetting(user.branchId, "kitchen.printEnabled"),
@@ -27,10 +34,11 @@ export async function GET(req: Request) {
         }
       };
       send(
-        `retry: 2000\nevent: hello\ndata: ${JSON.stringify({ userId: user.userId, kitchenScreenEnabled, kitchenPrintEnabled, at: new Date().toISOString() })}\n\n`,
+        `retry: 2000\nevent: hello\ndata: ${JSON.stringify({ userId: user.userId, branchId: user.branchId, kitchenScreenEnabled, kitchenPrintEnabled, at: new Date().toISOString() })}\n\n`,
       );
       const unsubscribe = subscribe((e: ServerEvent) => {
-        if (e.branchId !== user.branchId) return;
+        const leaves = e.type === "staff.moved" || e.type === "session.revoked";
+        if (leaves ? e.branchId !== user.branchId : !heard.has(e.branchId)) return;
         if (e.type === "staff.moved") {
           if (e.data === user.userId || e.data === user.dutyManager?.id) {
             send("event: session-revoked\ndata: {}\n\n");

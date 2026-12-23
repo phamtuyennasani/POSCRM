@@ -1,12 +1,15 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatQty, formatSigned, formatTime } from "@/lib/format";
 import { CASH_KIND_LABEL } from "@/modules/shifts/shared";
-import type { ReportItem, SalesReport } from "@/modules/reports/shared";
+import type { ReportItem, SalesReport, SalesSums } from "@/modules/reports/shared";
 
-// Hiển thị báo cáo ngày, báo cáo ca (1B.5.2, 1B.5.3). Dùng cho màn hình và bản in A4.
+// Hiển thị báo cáo ngày, báo cáo ca (1B.5.2, 1B.5.3). Dùng cho màn hình và bản in A4. Báo cáo gộp nhiều chi
+// nhánh (có `sums`) thì ca, phiếu thu chi, đơn hủy hiện số cộng lại chứ không liệt kê từng dòng (quyết định 152).
 
 export function Section({
   title,
@@ -61,7 +64,7 @@ export function Kpi({
       <div className={cn("text-[13px]", dark ? "text-white/85" : "text-subtle")}>{label}</div>
       <div
         className={cn(
-          "num mt-2 text-[clamp(1.25rem,14cqw,1.875rem)] leading-tight font-semibold wrap-anywhere",
+          "num mt-2 text-[clamp(1.25rem,11.5cqw,1.875rem)] leading-tight font-semibold wrap-anywhere",
           tone === "danger" && "text-danger-700",
         )}
       >
@@ -157,7 +160,8 @@ export function ItemsTable({ items, limit }: { items: ReportItem[]; limit?: numb
 /** Hủy món theo lý do và từng lần hủy. */
 export function Cancellations({ r, detail = true }: { r: SalesReport; detail?: boolean }) {
   const c = r.cancels;
-  if (!c.count && !r.cancelledOrders.length)
+  const orders = r.sums?.cancelledOrders ?? r.cancelledOrders.length;
+  if (!c.count && !orders)
     return <p className="text-[13px] text-subtle">Không có món nào bị hủy sau khi gửi bếp.</p>;
   const max = Math.max(...c.byReason.map((x) => x.count), 1);
   return (
@@ -221,23 +225,66 @@ export function Cancellations({ r, detail = true }: { r: SalesReport; detail?: b
           </table>
         </div>
       ) : null}
-      {r.cancelledOrders.length ? (
+      {r.sums ? (
+        <p className="text-[13px] text-subtle">
+          {orders ? <b className="text-ink">{orders} đơn hủy cả đơn. </b> : null}
+          {detail ? "Từng lần hủy xem ở báo cáo Hủy món, giảm giá, hoàn tiền." : null}
+        </p>
+      ) : orders ? (
         <div className="text-[13px]">
-          <b>{r.cancelledOrders.length} đơn hủy:</b>{" "}
+          <b>{orders} đơn hủy:</b>{" "}
           {r.cancelledOrders
             .slice(0, detail ? undefined : 3)
             .map((o) => `${o.label} (${o.code}) · ${o.reason ?? "không ghi lý do"}`)
             .join("; ")}
-          {!detail && r.cancelledOrders.length > 3
-            ? ` và ${r.cancelledOrders.length - 3} đơn khác (xem ở Báo cáo)`
-            : ""}
+          {!detail && orders > 3 ? ` và ${orders - 3} đơn khác (xem ở Báo cáo)` : ""}
         </div>
       ) : null}
     </div>
   );
 }
 
+/** Ca của mọi chi nhánh cộng lại. */
+function ShiftSums({ s }: { s: SalesSums["shifts"] }) {
+  return (
+    <>
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
+        {(
+          [
+            ["Số ca", s.open ? `${s.count} · ${s.open} đang mở` : s.count],
+            ["Hóa đơn", s.receipts],
+            ["Doanh thu", formatMoney(s.revenue)],
+            ["Tiền mặt lý thuyết", formatMoney(s.expectedCash)],
+            ["Ca đếm tiền bị lệch", s.off],
+            ["Tổng chênh lệch", formatSigned(s.difference)],
+          ] as [string, ReactNode][]
+        ).map(([label, value], i) => (
+          <div key={label}>
+            <dt className="text-[13px] text-subtle">{label}</dt>
+            <dd
+              className={cn(
+                "num mt-0.5 text-lg font-semibold",
+                i > 3 && (s.off ? "text-danger-700" : "text-brand-700"),
+              )}
+            >
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] text-subtle print:hidden">
+        Từng ca xem ở mục Theo ca, chọn chi nhánh trước.
+      </p>
+    </>
+  );
+}
+
 export function ReportView({ r }: { r: SalesReport }) {
+  const { sums } = r;
+  const vouchers = (kind: "IN" | "OUT") =>
+    sums
+      ? sums.vouchers.reduce((n, v) => n + (v.kind === kind ? v.count : 0), 0)
+      : r.vouchers.list.filter((v) => v.kind === kind).length;
   const avg = r.receipts ? Math.round(r.revenue / r.receipts) : 0;
   const discount = r.itemDiscount + r.orderDiscount;
   return (
@@ -306,12 +353,12 @@ export function ReportView({ r }: { r: SalesReport }) {
           ) : null}
           <Line
             muted
-            label={`Phiếu thu · ${r.vouchers.list.filter((v) => v.kind === "IN").length} phiếu`}
+            label={`Phiếu thu · ${vouchers("IN")} phiếu`}
             value={r.vouchers.in ? `+${formatMoney(r.vouchers.in)}` : "0"}
           />
           <Line
             muted
-            label={`Phiếu chi · ${r.vouchers.list.filter((v) => v.kind === "OUT").length} phiếu`}
+            label={`Phiếu chi · ${vouchers("OUT")} phiếu`}
             value={minus(r.vouchers.out)}
             danger={r.vouchers.out > 0}
           />
@@ -399,8 +446,14 @@ export function ReportView({ r }: { r: SalesReport }) {
       </div>
 
       {r.kind === "day" ? (
-        <Section title="Theo ca">
-          {r.shifts.length ? (
+        <Section title={sums ? "Các ca trong ngày" : "Theo ca"}>
+          {sums ? (
+            sums.shifts.count ? (
+              <ShiftSums s={sums.shifts} />
+            ) : (
+              <p className="text-[13px] text-subtle">Ngày này chưa mở ca nào.</p>
+            )
+          ) : r.shifts.length ? (
             <div className="thin-scroll overflow-x-auto">
               <table className="num w-full min-w-[560px] text-sm">
                 <thead>
@@ -453,7 +506,30 @@ export function ReportView({ r }: { r: SalesReport }) {
           <Cancellations r={r} />
         </Section>
         <Section title="Phiếu thu, phiếu chi" className="flex-[2_1_300px]">
-          {r.vouchers.list.length ? (
+          {sums?.vouchers.length ? (
+            <div className="flex flex-col">
+              {sums.vouchers.map((v) => (
+                <div
+                  key={v.kind + v.category}
+                  className="flex items-baseline gap-2 border-b border-line-soft py-2 text-sm last:border-0"
+                >
+                  <Badge tone={v.kind === "OUT" ? "red" : "green"}>{CASH_KIND_LABEL[v.kind]}</Badge>
+                  <span className="min-w-0 flex-1">
+                    {v.category} <span className="text-subtle">· {v.count} phiếu</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "num font-semibold",
+                      v.kind === "OUT" ? "text-danger-700" : "text-brand-700",
+                    )}
+                  >
+                    {v.kind === "OUT" ? "−" : "+"}
+                    {formatMoney(v.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : r.vouchers.list.length ? (
             <div className="flex flex-col">
               {r.vouchers.list.map((v) => (
                 <div

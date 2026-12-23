@@ -1,7 +1,9 @@
 import "server-only";
 import { stat } from "node:fs/promises";
 import { prisma } from "@/lib/db";
+import { ALL_BRANCHES } from "@/lib/branch-scope";
 import { formatDateTime } from "@/lib/format";
+import { mapLimit } from "@/lib/map-limit";
 import { getSettings } from "@/modules/settings/settings";
 import { shopOrigin } from "@/modules/access/zone";
 import { einvoiceCounts } from "@/modules/einvoice/admin";
@@ -15,6 +17,8 @@ export interface SystemAlert {
   level: AlertLevel;
   text: string;
   href: string;
+  /** Số hóa đơn trong cảnh báo, để cộng khi nhiều chi nhánh cùng gặp. */
+  count?: number;
 }
 
 /** Quá số giờ này không có bản sao lưu mới thì báo (sao lưu đêm lỡ một lần vẫn còn trong hạn). */
@@ -167,6 +171,7 @@ export async function einvoiceAlerts(branchId: string, now = new Date()): Promis
       level: "error",
       text: `${c.failed} hóa đơn điện tử lỗi dữ liệu, cần sửa rồi phát hành lại.`,
       href,
+      count: c.failed,
     });
   if (c.overdue)
     out.push({
@@ -174,6 +179,7 @@ export async function einvoiceAlerts(branchId: string, now = new Date()): Promis
       level: "error",
       text: `${c.overdue} hóa đơn điện tử đã quá hạn gửi cơ quan thuế.`,
       href,
+      count: c.overdue,
     });
   if (c.soon)
     out.push({
@@ -181,6 +187,7 @@ export async function einvoiceAlerts(branchId: string, now = new Date()): Promis
       level: "warn",
       text: `${c.soon} hóa đơn điện tử sắp quá hạn gửi.`,
       href,
+      count: c.soon,
     });
   if (c.outageSince)
     out.push({
@@ -190,6 +197,57 @@ export async function einvoiceAlerts(branchId: string, now = new Date()): Promis
       href,
     });
   return out;
+}
+
+/** Câu gộp khi nhiều chi nhánh cùng gặp một việc. `at` là nơi gặp, `n` là tổng số hóa đơn. */
+const TOGETHER: Record<string, (at: string, n: number) => string> = {
+  "backup.failed": (at) => `Sao lưu bị lỗi ở ${at}.`,
+  "backup.copy": (at) => `Chưa chép được bản sao lưu ra ổ cứng ngoài ở ${at}.`,
+  "backup.external": (at) => `Không thấy ổ cứng ngoài đã khai báo ở ${at}.`,
+  "backup.retrying": (at) => `Sao lưu đang thử lại ở ${at}.`,
+  "backup.none": (at) => `Chưa có bản sao lưu nào ở ${at}.`,
+  "backup.stale": (at) => `Đã hơn ${BACKUP_STALE_HOURS} giờ chưa có bản sao lưu mới ở ${at}.`,
+  "einvoice.failed": (at, n) =>
+    `${n} hóa đơn điện tử lỗi dữ liệu ở ${at}, cần sửa rồi phát hành lại.`,
+  "einvoice.overdue": (at, n) => `${n} hóa đơn điện tử đã quá hạn gửi cơ quan thuế ở ${at}.`,
+  "einvoice.soon": (at, n) => `${n} hóa đơn điện tử sắp quá hạn gửi ở ${at}.`,
+  "einvoice.outage": (at) => `Mất kết nối nhà cung cấp hóa đơn điện tử ở ${at}.`,
+};
+
+/**
+ * Cảnh báo của mọi chi nhánh đang xem. Mỗi việc một dòng dù bao nhiêu nơi cùng gặp: một nơi thì ghi tên và chi tiết,
+ * vài nơi thì ghi tên, nhiều hơn thì chỉ đếm (quyết định 152).
+ */
+export async function alertsOf(branches: { branchId: string; branchName: string }[]) {
+  if (branches.length === 1) return systemAlerts(branches[0].branchId);
+  const found = (
+    await mapLimit(branches, async (b) =>
+      (await systemAlerts(b.branchId)).map((a) => ({ ...a, place: b.branchName })),
+    )
+  ).flat();
+  const groups = Map.groupBy(found, (a) => a.key);
+  return [...groups.values()]
+    .map(([first, ...rest]): SystemAlert => {
+      const { place, ...alert } = first;
+      const together = TOGETHER[alert.key];
+      const names = [place, ...rest.map((a) => a.place)];
+      return {
+        ...alert,
+        level: [first, ...rest].some((a) => a.level === "error") ? "error" : "warn",
+        // Việc của cả máy chủ (bản sao ngoài VPS) thì không thuộc riêng nơi nào
+        text: !together
+          ? alert.text
+          : rest.length
+            ? together(
+                names.length > 3 ? `${names.length} chi nhánh` : names.join(", "),
+                rest.reduce((n, a) => n + (a.count ?? 0), alert.count ?? 0),
+              )
+            : `${place}: ${alert.text}`,
+        // Trang kia mở ra là chi nhánh chính, cảnh báo thì có thể ở nơi khác
+        href: `${alert.href}${alert.href.includes("?") ? "&" : "?"}cn=${ALL_BRANCHES}`,
+      };
+    })
+    .sort((x, y) => (x.level === y.level ? 0 : x.level === "error" ? -1 : 1));
 }
 
 export async function systemAlerts(branchId: string): Promise<SystemAlert[]> {

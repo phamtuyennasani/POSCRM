@@ -1,5 +1,5 @@
 import type { schedule } from "@/modules/crm/reservations";
-type Data = Awaited<ReturnType<typeof schedule>>;
+export type Data = Awaited<ReturnType<typeof schedule>>;
 export type Booking = Data["bookings"][number];
 export const local = (s: string) => new Date(Date.parse(s) + 7 * 36e5).toISOString().slice(0, 16);
 export const date = (s: string) => local(s).slice(0, 10);

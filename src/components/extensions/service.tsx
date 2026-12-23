@@ -6,14 +6,17 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { Modal, useCommand, vnd } from "@/components/inventory/common";
+import { useBranchScope } from "@/lib/client/branch-scope";
 import type { serviceDesk } from "@/modules/extensions/service";
 import { serviceConfig } from "@/modules/extensions/time";
 type Desk = Awaited<ReturnType<typeof serviceDesk>>;
 type Product = Desk["products"][number];
 const time = (at: number) =>
   String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
-export function ServiceDesk({ groups, products, sales }: Desk) {
+export function ServiceDesk({ groups, products, sales, intro }: Desk & { intro: string }) {
+  const { place } = useBranchScope();
   const [selected, pick] = useState<Product | "TIMED" | "BUFFET_TICKET" | null>(null);
   const { save, busy } = useCommand();
   const item = typeof selected === "object" ? selected : null;
@@ -34,7 +37,7 @@ export function ServiceDesk({ groups, products, sales }: Desk) {
       <PageHeader
         title="Tính giờ và buffet"
         crumbs={["Thực đơn"]}
-        description="Mỗi phiên giữ nguyên giá và giới hạn từ lúc bán."
+        description={intro}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => open("BUFFET_TICKET")}>Tạo vé buffet</Button>
@@ -128,6 +131,7 @@ export function ServiceDesk({ groups, products, sales }: Desk) {
           busy={busy}
           close={() => pick(null)}
           title={buffet ? "Vé buffet" : combo ? "Cấu hình combo tính giờ" : "Dịch vụ tính giờ"}
+          hint={place}
           submit={async (f) =>
             save(
               {
@@ -245,13 +249,13 @@ export function ServiceDesk({ groups, products, sales }: Desk) {
               </div>
               {bands.map((b, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <Input
+                  <TimeInput
                     aria-label="Từ giờ"
-                    type="time"
                     required
                     value={time(b.at)}
-                    onChange={(e) => {
-                      const [h, m] = e.target.value.split(":").map(Number);
+                    onChange={(v) => {
+                      if (!v) return;
+                      const [h, m] = v.split(":").map(Number);
                       setBands(bands.map((x, j) => (j === i ? { ...x, at: h * 60 + m } : x)));
                     }}
                   />

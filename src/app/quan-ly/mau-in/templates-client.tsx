@@ -10,7 +10,8 @@ import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
 import { Pills, Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useUnsaved } from "@/lib/client/branch-scope";
 import { openSlip } from "@/lib/client/print-slip";
 import type { BrowserSlip } from "@/modules/printing/document";
 import {
@@ -56,6 +57,8 @@ export function TemplatesClient({
   hasLogo: boolean;
 }) {
   const router = useRouter();
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
   const [kind, setKind] = useState<TemplateKind>("RECEIPT");
   const saved = useMemo(
     () =>
@@ -79,6 +82,7 @@ export function TemplatesClient({
   const dirtyKinds = TEMPLATE_KINDS.filter(
     (k) => JSON.stringify(drafts[k]) !== JSON.stringify(saved[k]),
   );
+  useUnsaved(dirtyKinds.length > 0);
   const set = (key: string, value: unknown) =>
     setDrafts((d) => ({ ...d, [kind]: { ...d[kind], [key]: value } }));
 
@@ -119,7 +123,7 @@ export function TemplatesClient({
       }
     }, 350);
     return () => clearTimeout(t);
-  }, [kind, draft, paper]);
+  }, [apiFetch, kind, draft, paper]);
 
   async function save() {
     setBusy(true);
@@ -216,7 +220,7 @@ export function TemplatesClient({
           {isBill && !hasLogo && draft.showLogo ? (
             <Notice tone="gold">
               Chưa có ảnh logo. Thêm logo ở{" "}
-              <Link className="font-semibold underline" href="/quan-ly/cai-dat">
+              <Link className="font-semibold underline" href={link("/quan-ly/cai-dat")}>
                 Cài đặt chung
               </Link>{" "}
               (nên là ảnh đen trắng, rộng khoảng 300 điểm).
@@ -299,7 +303,7 @@ export function TemplatesClient({
                 />
               }
             />
-            <div className="mx-5 mt-4 flex max-h-[70vh] items-start justify-center overflow-y-auto rounded-[12px] border border-line bg-sunk p-4">
+            <div className="mx-5 mt-4 flex max-h-[70vh] items-start justify-center overflow-y-auto rounded-xl border border-line bg-sunk p-4">
               {previewError ? (
                 <span className="text-sm text-danger-700">{previewError}</span>
               ) : preview ? (

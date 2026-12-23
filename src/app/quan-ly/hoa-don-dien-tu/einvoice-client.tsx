@@ -1,24 +1,36 @@
 "use client";
 
+import { BranchIn, BranchName, BranchSelect } from "@/components/admin/branch-scope";
+import { Find } from "@/components/crm/common";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CloudOff, Search } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty, Notice, Stat } from "@/components/ui/card";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
+import { useConfirm } from "@/components/ui/confirm";
 import { Dialog } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import {
+  hasUnsaved,
+  useBranchApi,
+  useBranchLink,
+  useBranchScope,
+  useUnsaved,
+} from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { formatDateTime, formatMoney, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { P } from "@/modules/auth/permissions";
 
-// Hóa đơn điện tử (2.1.6, 2.1.7, 2.1.9, 2.1.10; KE-HOACH 5.5 "Quy tắc phát hành").
+// Hóa đơn điện tử (2.1.6, 2.1.7, 2.1.9, 2.1.10; KE-HOACH 5.5 "Quy tắc phát hành"). Đang xem tất cả chi nhánh thì
+// hóa đơn và số đếm gộp mọi nơi; phát hành lại, sửa, hủy một hóa đơn là làm ở chi nhánh của nó. Bật phát hành,
+// nhà cung cấp, hạn gửi là cài đặt của từng chi nhánh.
 
 type StatusFilter = "all" | "waiting" | "failed" | "issued" | "corrected";
 type Status = "PENDING" | "SENDING" | "ISSUED" | "FAILED" | "CANCELLED" | "REPLACED" | "ADJUSTED";
@@ -32,6 +44,7 @@ interface Deadline {
 
 interface Row {
   id: string;
+  branchId: string;
   orderCode: string;
   completedAt: string | null;
   buyer: string;
@@ -48,6 +61,7 @@ interface Row {
 
 interface Outage {
   id: string;
+  branchId: string;
   startedAt: string;
   endedAt: string | null;
   failures: number;
@@ -55,10 +69,14 @@ interface Outage {
 }
 
 interface ListData {
-  enabled: boolean;
-  providerName: string | null;
+  /** Mỗi chi nhánh đang xem: đã bật phát hành chưa, nhà cung cấp, lần mất kết nối đang diễn ra */
+  branches: {
+    branchId: string;
+    enabled: boolean;
+    providerName: string | null;
+    outage: Outage | null;
+  }[];
   stats: { issuedToday: number; waiting: number; failed: number; soon: number; overdue: number };
-  outage: Outage | null;
   outages: Outage[];
   rows: Row[];
 }
@@ -178,24 +196,35 @@ function DeadlineText({ d }: { d: Deadline | null }) {
   );
 }
 
+/** "Hồ Tây, Bờ Hồ"; nhiều hơn ba nơi thì chỉ đếm. */
+const placesText = (names: string[]) =>
+  names.length > 3 ? `${names.length} chi nhánh` : names.join(", ");
+
 export function EInvoiceClient({
-  canSystem,
-  canCorrect,
+  systemAt,
+  correctAt,
   initialStatus,
   initialView,
 }: {
-  canSystem: boolean;
-  canCorrect: boolean;
+  /** Các chi nhánh người xem được sửa cài đặt, được thay thế, điều chỉnh, hủy hóa đơn */
+  systemAt: string[];
+  correctAt: string[];
   initialStatus: StatusFilter;
   initialView: "list" | "settings";
 }) {
+  const apiFetch = useBranchApi();
+  const { all, options, nameOf } = useBranchScope();
+  const merged = all && options.length > 1;
+  const canSystem = systemAt.length > 0;
   const [view, setView] = useState(initialView);
+  // Cài đặt là của từng chi nhánh: xem gộp thì mở ở chi nhánh chính, đổi nơi khác bằng ô chọn
+  const [settingsAt, setSettingsAt] = useState(systemAt[0] ?? "");
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const url = `/api/einvoices?status=${status}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const { data, error, reload } = useApi<ListData>(url, ["einvoice.changed", "queue.changed"]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Row | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -208,33 +237,54 @@ export function EInvoiceClient({
 
   const openRows = useMemo(() => (data?.rows ?? []).filter((r) => OPEN.includes(r.status)), [data]);
   const picked = openRows.filter((r) => checked.has(r.id));
+  const places = data?.branches ?? [];
+  const enabledAt = new Set(places.filter((b) => b.enabled).map((b) => b.branchId));
 
-  async function reissueMany(ids: string[]) {
+  async function reissueMany(rows: Row[]) {
     setBusy(true);
+    let count = 0;
     try {
-      const r = await apiFetch<{ count: number }>("/api/einvoices/reissue", { body: { ids } });
-      toast.success(`Đã cho phát hành lại ${r.count} hóa đơn`, "Kết quả cập nhật sau vài giây.");
+      // Phát hành lại là lệnh của từng chi nhánh: hóa đơn đã chọn ở nhiều nơi thì gửi mỗi nơi một lệnh
+      for (const branch of new Set(rows.map((r) => r.branchId))) {
+        const ids = rows.filter((r) => r.branchId === branch).map((r) => r.id);
+        const r = await apiFetch<{ count: number }>("/api/einvoices/reissue", {
+          body: { ids },
+          branch,
+        });
+        count += r.count;
+      }
+      toast.success(`Đã cho phát hành lại ${count} hóa đơn`, "Kết quả cập nhật sau vài giây.");
       setChecked(new Set());
-      reload();
     } catch (e) {
-      toast.error("Chưa phát hành lại được", errorMessage(e));
+      toast.error(
+        "Chưa phát hành lại được",
+        (count ? `Đã cho phát hành lại ${count} hóa đơn, phần còn lại chưa được. ` : "") +
+          errorMessage(e),
+      );
     } finally {
       setBusy(false);
+      reload();
     }
   }
 
   const stats = data?.stats;
+  const on = places.filter((b) => b.enabled);
+  const off = places.filter((b) => !b.enabled);
+  const lost = places.filter((b) => b.outage);
+  const sending = "Hóa đơn tự gửi khi thu đủ tiền; mất mạng thì tự gửi lại.";
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         crumbs={["Bán hàng", "Hóa đơn điện tử"]}
         title="Hóa đơn điện tử"
         description={
-          data
-            ? data.enabled
-              ? `Nhà cung cấp: ${data.providerName}. Hóa đơn tự gửi khi thu đủ tiền; mất mạng thì tự gửi lại.`
-              : "Chưa bật phát hành: hóa đơn giữ ở trạng thái chờ gửi."
-            : undefined
+          !data
+            ? undefined
+            : !on.length
+              ? "Chưa bật phát hành: hóa đơn giữ ở trạng thái chờ gửi."
+              : places.length === 1
+                ? `Nhà cung cấp: ${on[0].providerName}. ${sending}`
+                : `${on.length}/${places.length} chi nhánh đã bật phát hành. ${sending}`
         }
       />
       {canSystem ? (
@@ -249,15 +299,27 @@ export function EInvoiceClient({
       ) : null}
 
       {view === "settings" && canSystem ? (
-        <SettingsCard onSaved={reload} />
+        <SettingsView
+          systemAt={systemAt}
+          branch={settingsAt}
+          onBranch={setSettingsAt}
+          onSaved={reload}
+        />
       ) : (
         <>
-          {data && !data.enabled ? (
+          {off.length ? (
             <Notice tone="gold">
-              Chưa bật phát hành hóa đơn điện tử. Hóa đơn của các đơn đã thu vẫn được lưu ở trạng
-              thái chờ gửi, không báo hạn gửi.{" "}
-              {canSystem ? (
-                <button className="font-semibold underline" onClick={() => setView("settings")}>
+              Chưa bật phát hành hóa đơn điện tử
+              {merged ? ` ở ${placesText(off.map((b) => nameOf(b.branchId)))}` : ""}. Hóa đơn của
+              các đơn đã thu vẫn được lưu ở trạng thái chờ gửi, không báo hạn gửi.{" "}
+              {off.some((b) => systemAt.includes(b.branchId)) ? (
+                <button
+                  className="font-semibold underline"
+                  onClick={() => {
+                    setSettingsAt(off.find((b) => systemAt.includes(b.branchId))!.branchId);
+                    setView("settings");
+                  }}
+                >
                   Bật trong tab Cài đặt
                 </button>
               ) : (
@@ -265,23 +327,35 @@ export function EInvoiceClient({
               )}
             </Notice>
           ) : null}
-          {data?.outage ? (
+          {merged && lost.length ? (
             <Notice tone="gold">
-              <div className="flex items-start gap-3">
-                <CloudOff size={18} className="mt-0.5 shrink-0" />
-                <div>
-                  <b>Mất kết nối nhà cung cấp hóa đơn từ {formatDateTime(data.outage.startedAt)}</b>{" "}
-                  ({data.outage.failures} lần gửi lỗi). Bán hàng, in hóa đơn vẫn bình thường; hóa
-                  đơn tự gửi lại khi có mạng, thử lại trong 7 ngày.
-                  {data.outage.lastError ? (
-                    <div className="mt-1 text-xs opacity-80">
-                      Lỗi gần nhất: {data.outage.lastError}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+              <b>
+                Mất kết nối nhà cung cấp hóa đơn ở {placesText(lost.map((b) => nameOf(b.branchId)))}
+                .
+              </b>{" "}
+              Bán hàng, in hóa đơn vẫn bình thường; hóa đơn tự gửi lại khi có mạng, thử lại trong 7
+              ngày.
             </Notice>
           ) : null}
+          {(merged ? [] : lost).map(({ branchId, outage }) =>
+            outage ? (
+              <Notice key={branchId} tone="gold">
+                <div className="flex items-start gap-3">
+                  <CloudOff size={18} className="mt-0.5 shrink-0" />
+                  <div>
+                    <b>Mất kết nối nhà cung cấp hóa đơn từ {formatDateTime(outage.startedAt)}</b> (
+                    {outage.failures} lần gửi lỗi). Bán hàng, in hóa đơn vẫn bình thường; hóa đơn tự
+                    gửi lại khi có mạng, thử lại trong 7 ngày.
+                    {outage.lastError ? (
+                      <div className="mt-1 text-xs opacity-80">
+                        Lỗi gần nhất: {outage.lastError}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </Notice>
+            ) : null,
+          )}
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Đã phát hành hôm nay" value={stats?.issuedToday ?? "—"} tone="brand" />
@@ -316,36 +390,27 @@ export function EInvoiceClient({
                   { value: "corrected", label: "Đã thay thế, điều chỉnh, hủy" },
                 ]}
               />
-              <div className="relative w-full sm:w-64">
-                <Search
-                  size={16}
-                  className="absolute top-1/2 left-3 -translate-y-1/2 text-subtle"
-                />
-                <Input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Mã đơn, tên đơn vị, MST, số HĐ"
-                  className="pl-9"
-                />
-              </div>
+              <Find q={q} set={setQ} hint="Mã đơn, tên đơn vị, MST, số HĐ" />
             </div>
             {picked.length ? (
-              <div className="mx-5 mt-3 flex items-center gap-3 rounded-[12px] bg-sunk px-4 py-2 text-sm">
+              <div className="mx-5 mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-sunk px-4 py-2 text-sm">
                 <span>
                   Đã chọn <b>{picked.length}</b> hóa đơn
                 </span>
                 <Button
-                  size="sm"
                   variant="primary"
                   loading={busy}
-                  disabled={!data?.enabled}
-                  onClick={() => void reissueMany(picked.map((r) => r.id))}
+                  disabled={picked.some((r) => !enabledAt.has(r.branchId))}
+                  onClick={() => void reissueMany(picked)}
                 >
                   Phát hành lại
                 </Button>
-                <Button size="sm" onClick={() => setChecked(new Set())}>
-                  Bỏ chọn
-                </Button>
+                <Button onClick={() => setChecked(new Set())}>Bỏ chọn</Button>
+                {merged && picked.some((r) => !enabledAt.has(r.branchId)) ? (
+                  <span className="text-subtle">
+                    Bỏ chọn hóa đơn của chi nhánh chưa bật phát hành.
+                  </span>
+                ) : null}
               </div>
             ) : null}
             <div className="admin-table-wrap thin-scroll mt-3 overflow-x-auto">
@@ -362,6 +427,7 @@ export function EInvoiceClient({
                       />
                     </th>
                     <th className="font-semibold">Hóa đơn</th>
+                    {merged ? <th className="font-semibold">Chi nhánh</th> : null}
                     <th className="font-semibold">Giờ bán</th>
                     <th className="font-semibold">Người mua</th>
                     <th data-number>Tổng tiền</th>
@@ -375,10 +441,10 @@ export function EInvoiceClient({
                     <tr
                       key={r.id}
                       aria-selected={checked.has(r.id)}
-                      onClick={() => setSelected(r.id)}
+                      onClick={() => setSelected(r)}
                       className={cn(
                         "cursor-pointer border-b border-line-soft align-top last:border-0 hover:bg-sunk",
-                        selected === r.id && "bg-brand-50 hover:bg-brand-50",
+                        selected?.id === r.id && "bg-brand-50 hover:bg-brand-50",
                       )}
                     >
                       <td className="py-3" onClick={(e) => e.stopPropagation()}>
@@ -402,12 +468,17 @@ export function EInvoiceClient({
                           aria-label={"Xem hóa đơn " + r.orderCode}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelected(r.id);
+                            setSelected(r);
                           }}
                         >
                           {r.orderCode}
                         </button>
                       </td>
+                      {merged ? (
+                        <td data-label="Chi nhánh">
+                          <BranchName id={r.branchId} />
+                        </td>
+                      ) : null}
                       <td data-label="Giờ bán" className="num">
                         {r.completedAt ? formatDateTime(r.completedAt) : "—"}
                       </td>
@@ -459,14 +530,16 @@ export function EInvoiceClient({
 
           <OutageLog outages={data?.outages ?? []} />
           {selected ? (
-            <DetailPanel
-              key={selected}
-              id={selected}
-              enabled={!!data?.enabled}
-              canCorrect={canCorrect}
-              onClose={() => setSelected(null)}
-              onChanged={reload}
-            />
+            <BranchIn branch={selected.branchId}>
+              <DetailPanel
+                key={selected.id}
+                id={selected.id}
+                enabled={enabledAt.has(selected.branchId)}
+                canCorrect={correctAt.includes(selected.branchId)}
+                onClose={() => setSelected(null)}
+                onChanged={reload}
+              />
+            </BranchIn>
           ) : null}
         </>
       )}
@@ -475,6 +548,7 @@ export function EInvoiceClient({
 }
 
 function BuyerFields({ value, onChange }: { value: BuyerForm; onChange: (v: BuyerForm) => void }) {
+  const apiFetch = useBranchApi();
   const [looking, setLooking] = useState(false);
   const set = (patch: Partial<BuyerForm>) => onChange({ ...value, ...patch });
   async function lookup() {
@@ -558,6 +632,8 @@ function DetailPanel({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const apiFetch = useBranchApi();
+  const { options, selected: branch, nameOf } = useBranchScope();
   const { data, reload } = useApi<Detail>(`/api/einvoices/${id}`, ["einvoice.changed"]);
   const [buyer, setBuyer] = useState<BuyerForm | null>(null);
   const [busy, setBusy] = useState(false);
@@ -603,6 +679,7 @@ function DetailPanel({
   }
 
   const info: [string, React.ReactNode][] = [
+    ...(branch && options.length > 1 ? [["Chi nhánh", nameOf(branch)] as [string, string]] : []),
     ["Giờ bán", data.order.completedAt ? formatDateTime(data.order.completedAt) : "—"],
     [
       "Tổng tiền",
@@ -727,7 +804,7 @@ function DetailPanel({
             <div className="font-semibold">Lịch sử sửa hóa đơn</div>
             <ul className="mt-2 flex flex-col gap-2">
               {data.corrections.map((c) => (
-                <li key={c.id} className="rounded-[10px] bg-sunk px-3 py-2">
+                <li key={c.id} className="rounded-ctl bg-sunk px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <b>{c.kindLabel}</b>
                     <Badge
@@ -875,6 +952,7 @@ function CorrectionDialog({
   onDone: () => void;
 }) {
   const withApproval = useApproval();
+  const apiFetch = useBranchApi();
   const [reason, setReason] = useState("");
   const [buyer, setBuyer] = useState<BuyerForm>(detail.buyer.company ? detail.buyer : EMPTY_BUYER);
   const [busy, setBusy] = useState(false);
@@ -939,6 +1017,8 @@ function CorrectionDialog({
 }
 
 function OutageLog({ outages }: { outages: Outage[] }) {
+  const { all, options, nameOf } = useBranchScope();
+  const merged = all && options.length > 1;
   return (
     <Card className="pb-4">
       <CardHeader
@@ -951,6 +1031,7 @@ function OutageLog({ outages }: { outages: Outage[] }) {
             <li key={o.id} className="border-b border-line-soft py-2 last:border-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="num">
+                  {merged ? `${nameOf(o.branchId)} · ` : ""}
                   {formatDateTime(o.startedAt)} →{" "}
                   {o.endedAt ? formatDateTime(o.endedAt) : "đang mất"}
                 </span>
@@ -967,12 +1048,63 @@ function OutageLog({ outages }: { outages: Outage[] }) {
   );
 }
 
+/** Cài đặt là của từng chi nhánh. Đang xem tất cả thì có ô chọn chi nhánh, xem và lưu đúng nơi đã chọn. */
+function SettingsView({
+  systemAt,
+  branch,
+  onBranch,
+  onSaved,
+}: {
+  systemAt: string[];
+  branch: string;
+  onBranch: (id: string) => void;
+  onSaved: () => void;
+}) {
+  const ask = useConfirm();
+  const { all, options } = useBranchScope();
+  if (!all) return <SettingsCard onSaved={onSaved} />;
+  const choices = options.filter((b) => systemAt.includes(b.id));
+
+  async function choose(id: string) {
+    if (
+      hasUnsaved() &&
+      !(await ask({
+        title: "Bỏ thay đổi chưa lưu?",
+        message: "Cài đặt còn thay đổi chưa lưu. Đổi chi nhánh thì các thay đổi đó sẽ mất.",
+        action: "Đổi chi nhánh",
+        danger: true,
+      }))
+    )
+      return;
+    onBranch(id);
+  }
+
+  return (
+    <>
+      <Card className="flex flex-wrap items-center gap-3 p-5">
+        <span className="text-sm font-semibold">Cài đặt của</span>
+        <BranchSelect items={choices} value={branch} onPick={(id) => void choose(id)} />
+        <span className="text-[13px] text-subtle">
+          Bật phát hành, nhà cung cấp và hạn gửi là cài đặt của từng chi nhánh.
+        </span>
+      </Card>
+      <BranchIn key={branch} branch={branch}>
+        <SettingsCard onSaved={onSaved} />
+      </BranchIn>
+    </>
+  );
+}
+
 function SettingsCard({ onSaved }: { onSaved: () => void }) {
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { place } = useBranchScope();
   const { data, setData } = useApi<Settings>("/api/einvoices/settings", []);
   const [draft, setDraft] = useState<Settings | null>(null);
   const [saving, setSaving] = useState(false);
   const form = draft ?? data;
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(data);
+  useUnsaved(dirty);
   if (!form) return <Card className="h-40">{null}</Card>;
   const set = (patch: Partial<Settings>) => setDraft({ ...form, ...patch });
 
@@ -1006,13 +1138,13 @@ function SettingsCard({ onSaved }: { onSaved: () => void }) {
   }
 
   return (
-    <Card className="max-w-2xl pb-5">
-      <CardHeader title="Cài đặt hóa đơn điện tử" />
-      <div className="flex flex-col gap-4 px-5 pt-3 text-sm">
+    <Card className="pb-5">
+      <CardHeader title="Cài đặt hóa đơn điện tử" description={place} />
+      <div className="mt-4 grid gap-x-5 gap-y-4 px-5 lg:grid-cols-2">
         {!form.sellerReady ? (
-          <Notice tone="red">
+          <Notice tone="red" className="col-span-full">
             Chưa đủ tên, địa chỉ, mã số thuế của quán nên hóa đơn sẽ bị lỗi dữ liệu.{" "}
-            <Link href="/quan-ly/cai-dat" className="font-semibold underline">
+            <Link href={link("/quan-ly/cai-dat")} className="font-semibold underline">
               Khai báo ở Cài đặt chung
             </Link>
           </Notice>
@@ -1076,7 +1208,7 @@ function SettingsCard({ onSaved }: { onSaved: () => void }) {
             spellCheck={false}
           />
         </Field>
-        <div className="flex gap-2">
+        <div className="col-span-full flex gap-2">
           <Button variant="primary" loading={saving} disabled={!dirty} onClick={() => void save()}>
             Lưu cài đặt
           </Button>

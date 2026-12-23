@@ -3,6 +3,22 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 
+/** Dáng của một tab gạch chân; dùng cả ở nơi tab là nút thường để mọi trang cao bằng nhau. */
+export const tabClass = (active: boolean) =>
+  cn(
+    "-mb-px flex h-12 items-center gap-2 border-b-2 px-3 text-[15px] font-semibold whitespace-nowrap",
+    active ? "border-brand-700 text-brand-700" : "border-transparent text-subtle hover:text-ink",
+  );
+
+/** Dáng của một nút lọc đang chọn hoặc chưa chọn. */
+export const chipClass = (active: boolean) =>
+  cn(
+    "ui-chip inline-flex min-h-10 items-center justify-center gap-2 rounded-ctl border px-3 text-sm font-medium whitespace-nowrap",
+    active
+      ? "border-brand-600 bg-brand-50 text-brand-800"
+      : "border-line-2 bg-white text-ink hover:bg-sunk",
+  );
+
 export function Tabs<T extends string>({
   value,
   onChange,
@@ -19,18 +35,13 @@ export function Tabs<T extends string>({
       role="tablist"
       className={cn(
         // Ẩn thanh cuộn: gạch chân của tab đè lên viền 1px làm trình duyệt hiện thanh cuộn dọc thừa
-        "flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]",
+        "flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none]!",
         className,
       )}
     >
       {items.map((it) => {
         const active = it.value === value;
-        const cls = cn(
-          "-mb-px flex items-center gap-2 border-b-2 px-3 py-3 text-[15px] font-semibold whitespace-nowrap",
-          active
-            ? "border-brand-700 text-brand-700"
-            : "border-transparent text-subtle hover:text-ink",
-        );
+        const cls = tabClass(active);
         const inner = (
           <>
             {it.label}
@@ -84,7 +95,7 @@ export function Pills<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(it.value)}
             className={cn(
-              "inline-flex items-center gap-2 rounded-ctl border font-medium whitespace-nowrap transition-colors",
+              "ui-chip inline-flex items-center justify-center gap-2 rounded-ctl border font-medium whitespace-nowrap transition-colors",
               size === "lg" ? "h-11 px-4 text-[15px]" : "h-9 px-3 text-[13px]",
               active
                 ? "border-brand-700 bg-brand-700 text-white"

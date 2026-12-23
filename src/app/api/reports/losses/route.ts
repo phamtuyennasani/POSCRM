@@ -1,5 +1,6 @@
 import { reportApi } from "@/server/reports-api";
 import { lossReport } from "@/modules/reports/losses";
+import { mergeLosses } from "@/modules/reports/merge";
 import { lossWorkbook } from "@/modules/reports/ops-excel";
 import { LINE_LIMIT, type LossPart } from "@/modules/reports/ops-shared";
 
@@ -10,6 +11,7 @@ export const GET = reportApi({
   name: "Hủy món, giảm giá, hoàn tiền",
   file: "huy-giam-hoan",
   load: lossReport,
+  merge: mergeLosses,
   workbook: lossWorkbook,
   trim: (r) => ({
     ...r,

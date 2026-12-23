@@ -26,6 +26,9 @@ export function LockScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const now = useNow();
+  // Chưa có giờ tức là trang chưa chạy xong phía trình duyệt: số PIN hay tên bấm lúc này sẽ bị mất,
+  // nên tắt nút tới khi bấm được.
+  const waiting = busy || !now;
   const user = data.users.find((u) => u.id === selected);
   const isPassword = user?.loginMethod === "PASSWORD";
   async function submit(value = secret) {
@@ -113,7 +116,7 @@ export function LockScreen({
           </h1>
           <button
             type="button"
-            disabled={busy}
+            disabled={waiting}
             className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-700"
             onClick={signOut}
           >
@@ -129,7 +132,7 @@ export function LockScreen({
           {(data?.users ?? []).map((u) => (
             <button
               key={u.id}
-              disabled={busy}
+              disabled={waiting}
               aria-pressed={u.id === selected}
               onClick={() => {
                 setSelected(u.id);
@@ -205,7 +208,7 @@ export function LockScreen({
                   <PinPad
                     size="lg"
                     value={secret}
-                    disabled={busy}
+                    disabled={waiting}
                     onChange={(v) => {
                       setSecret(v);
                       setError(null);

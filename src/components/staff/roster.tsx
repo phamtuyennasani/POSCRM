@@ -1,10 +1,15 @@
 "use client";
+import { buttonClass } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import {
   Grid,
   Stats,
@@ -37,6 +42,27 @@ const status: Record<string, string> = {
 };
 const fmt = (d: string) => d.split("-").reverse().join("/");
 const week = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+/** Lùi, tới theo tuần (lịch làm việc) hoặc theo ngày (chấm công), giữ chi nhánh đang lọc. */
+export function RosterNav({ start, time }: { start: string; time: boolean }) {
+  const path = usePathname(),
+    link = useBranchLink();
+  const to = (n: number) => link(path + "?day=" + addDays(start, n * (time ? 1 : 7)));
+  return (
+    <>
+      <a href={to(-1)} className={buttonClass()}>
+        <ChevronLeft size={16} aria-hidden />
+        {time ? "Ngày" : "Tuần"} trước
+      </a>
+      <a className={buttonClass()} href={link(path)}>
+        Hôm nay
+      </a>
+      <a href={to(1)} className={buttonClass()}>
+        {time ? "Ngày" : "Tuần"} sau
+        <ChevronRight size={16} aria-hidden />
+      </a>
+    </>
+  );
+}
 export function RosterView({
   d,
   time,
@@ -55,12 +81,13 @@ export function RosterView({
     [id, pick] = useState(""),
     [selected, select] = useState<string[]>([]);
   const { save, busy } = useCommand();
+  const { place } = useBranchScope(),
+    link = useBranchLink();
   const run = (o: unknown) => save(o, "/api/admin/staff");
   const name = (id: string) => staff.find((s) => s.id === id)?.name;
   const active = staff.filter((e) => !e.leftOn);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const current = rows.find((r) => r.id === id);
-  const nav = (n: number) => "?day=" + addDays(start, n * (time ? 1 : 7));
   function open(m: string, e = "", day = start, s = "") {
     choose(e);
     onDate(day);
@@ -78,15 +105,7 @@ export function RosterView({
         description={time ? fmt(start) : "Tuần " + fmt(start) + " – " + fmt(end)}
         actions={
           <>
-            <a href={nav(-1)} className="p-2 text-sm text-brand-700">
-              ← {time ? "Ngày" : "Tuần"} trước
-            </a>
-            <a className="rounded-lg border border-line bg-white px-3 py-2 text-sm" href="?">
-              Hôm nay
-            </a>
-            <a href={nav(1)} className="p-2 text-sm text-brand-700">
-              {time ? "Ngày" : "Tuần"} sau →
-            </a>
+            <RosterNav start={start} time={time} />
             {time ? (
               <Button variant="primary" disabled={!visible.length} onClick={() => open("mark")}>
                 Chấm công hàng loạt
@@ -288,7 +307,7 @@ export function RosterView({
               </Grid>
               {!visible.length && (
                 <Empty title="Chưa có ca trong ngày">
-                  <a className="text-brand-700" href={"/quan-ly/lich-lam-viec?day=" + start}>
+                  <a className="text-brand-700" href={link("/quan-ly/lich-lam-viec?day=" + start)}>
                     Xếp lịch làm việc
                   </a>
                 </Empty>
@@ -323,6 +342,7 @@ export function RosterView({
       {modal && (
         <Modal
           title={actions[modal]}
+          hint={place}
           busy={busy}
           close={() => set("")}
           submit={async (f) => {
@@ -399,8 +419,7 @@ export function RosterView({
               <div className="grid grid-cols-2 gap-3">
                 {["arrived", "departed"].map((k, i) => (
                   <Field key={k} label={i ? "Giờ ra" : "Giờ vào"}>
-                    <Input
-                      type="time"
+                    <TimeInput
                       name={k}
                       defaultValue={hhmm(
                         i ? current?.sheet?.departed : current?.sheet?.arrived,

@@ -24,6 +24,7 @@ import { getPosSetup } from "@/modules/orders/pos-setup";
 import { processOnce } from "@/modules/queue/queue";
 import { updateSettings } from "@/modules/settings/settings";
 import { savePrinter } from "@/modules/system/printers";
+import { createUser } from "@/modules/users/users";
 import * as pairRoute from "@/app/api/tram-in/ghep/route";
 import * as resultRoute from "@/app/api/tram-in/ket-qua/route";
 import * as deviceRoute from "@/app/api/tram-in/may-in/route";
@@ -224,8 +225,20 @@ describe("T8B.1 ghép trạm và phân quyền theo chi nhánh", () => {
 
 describe("8B.13 chọn chi nhánh khi thêm trạm", () => {
   it("chủ quán thêm và quản lý được trạm của chi nhánh khác mà không đổi nơi làm việc", async () => {
-    const token = await loginAs("minh", "chuquan123");
-    const owner = await prisma.user.findUniqueOrThrow({ where: { username: "minh" } });
+    // Chủ quán riêng của bài này: các tệp chạy trước còn để lại chi nhánh cho tài khoản minh,
+    // dùng chung thì danh sách chi nhánh thay đổi theo thứ tự chạy.
+    const account = { username: "tramin.chuquan", secret: "chuquan123" };
+    const ownerRole = await prisma.role.findFirstOrThrow({
+      where: { branchId: actor.branchId, code: "OWNER" },
+    });
+    const owner = await createUser(actor, {
+      ...account,
+      displayName: "Chủ quán thử trạm in",
+      loginMethod: "PASSWORD",
+      roleId: ownerRole.id,
+      ownDataOnly: false,
+    });
+    const token = await loginAs(account.username, account.secret);
     const add = (body: object) =>
       agentsRoute.POST(request("/api/admin/print-agents", { token, body }), noParams);
     const list = async () =>
@@ -283,7 +296,8 @@ describe("8B.13 chọn chi nhánh khi thêm trạm", () => {
       );
       expect(new Set(logs.map((l) => l.branchId))).toEqual(new Set([other.branchId]));
     } finally {
-      await prisma.userBranchRole.deleteMany({ where: member });
+      await prisma.userBranchRole.deleteMany({ where: { userId: owner.id } });
+      await prisma.user.update({ where: { id: owner.id }, data: { active: false } });
       await prisma.role.delete({ where: { id: role.id } });
     }
   });

@@ -6,6 +6,7 @@ import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Field, Input, Switch } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { formatMoney as fmt, formatDayKey } from "@/lib/format";
+import { useBranchScope, useUnsaved } from "@/lib/client/branch-scope";
 import { Grid, Num, Tag, useSave, type Dashboard } from "./common";
 
 type Tier = Pick<Dashboard["tiers"][number], "name" | "threshold" | "discountBp" | "benefit"> & {
@@ -15,6 +16,9 @@ export function Loyalty({ data }: { data: Dashboard }) {
   const [rules, set] = useState(data.rules),
     [tier, edit] = useState<Tier | null>(null);
   const { busy, save } = useSave();
+  const { place } = useBranchScope();
+  // Đổi chi nhánh khi quy tắc còn sửa dở thì hỏi trước
+  useUnsaved(JSON.stringify(rules) !== JSON.stringify(data.rules));
   return (
     <div className="grid gap-[18px]">
       <PageHeader
@@ -99,7 +103,6 @@ export function Loyalty({ data }: { data: Dashboard }) {
               title="Hạng thành viên"
               actions={
                 <Button
-                  size="sm"
                   onClick={() => edit({ name: "", threshold: 0, discountBp: 0, benefit: "" })}
                 >
                   + Hạng
@@ -159,6 +162,7 @@ export function Loyalty({ data }: { data: Dashboard }) {
         <Dialog
           open
           title={tier.id ? "Sửa hạng" : "Thêm hạng"}
+          description={place}
           onClose={() => edit(null)}
           footer={
             <Button

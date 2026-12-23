@@ -1,16 +1,22 @@
 import { api, readJson } from "@/server/api";
 import { P } from "@/modules/auth/permissions";
 import {
-  listProducts,
+  listProductsOf,
   productFilterSchema,
   productInputSchema,
   saveProduct,
 } from "@/modules/menu/products";
 import { publish } from "@/modules/realtime/bus";
 
-export const GET = api({ permission: P.MENU }, async ({ req, user }) => {
+// Trang Món xem gộp thì trả món của mọi chi nhánh đang xem, mỗi dòng ghi rõ chi nhánh
+export const GET = api({ permission: P.MENU, total: true }, async ({ req, branches }) => {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
-  return { products: await listProducts(user.branchId, productFilterSchema.parse(sp)) };
+  return {
+    products: await listProductsOf(
+      branches.map((b) => b.branchId),
+      productFilterSchema.parse(sp),
+    ),
+  };
 });
 
 export const POST = api({ permission: P.MENU }, async ({ req, actor }) => {

@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { openSlip } from "@/lib/client/print-slip";
 import type { BrowserSlip } from "@/modules/printing/document";
 import type { SettingsMap } from "@/modules/settings/registry";
@@ -30,6 +31,7 @@ export function PrintModeCard({
   hasReceiptPrinter: boolean;
 }) {
   const router = useRouter();
+  const apiFetch = useBranchApi();
   const [busy, setBusy] = useState(false);
   const inBrowser = printVia === "browser";
 
@@ -135,7 +137,7 @@ export function PrintModeCard({
                   ]}
                 />
               </fieldset>
-              <Button size="sm" onClick={() => void testPrint()} disabled={busy}>
+              <Button onClick={() => void testPrint()} disabled={busy}>
                 In thử hóa đơn
               </Button>
             </div>

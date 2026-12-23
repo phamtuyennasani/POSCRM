@@ -1,5 +1,6 @@
 "use client";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { Choice, Text, field } from "@/components/inventory/common";
 
 const fmt = (d: string) => d.split("-").reverse().join("/");
@@ -42,10 +43,10 @@ export function ScheduleFields({
           <Text label="Tên ca" name="name" />
           <div className="grid grid-cols-2 gap-3">
             <Field label="Giờ bắt đầu">
-              <Input type="time" name="start" defaultValue="08:00" required />
+              <TimeInput name="start" defaultValue="08:00" required />
             </Field>
             <Field label="Giờ kết thúc">
-              <Input type="time" name="end" defaultValue="17:00" required />
+              <TimeInput name="end" defaultValue="17:00" required />
             </Field>
           </div>
           <Text name="breakMin" label="Nghỉ giữa ca (phút)" numeric="money" value={60} />

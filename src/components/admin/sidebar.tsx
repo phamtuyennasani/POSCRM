@@ -1,6 +1,4 @@
 "use client";
-import { useKitchenScreen } from "@/components/kitchen/use-kitchen-screen";
-import { BranchPicker } from "@/components/extensions/switcher";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -15,21 +13,15 @@ import {
   Wallet,
   UserRound,
   BarChart3,
-  ChefHat,
-  Monitor,
   Settings,
   ChevronRight,
-  LogOut,
-  Lock,
-  Menu,
   X,
 } from "lucide-react";
 import { ADMIN_NAV, type NavGroup } from "./nav";
 import { LogoMark } from "@/components/ui/logo";
 import { cn } from "@/lib/cn";
-import { initials } from "@/lib/text";
+import { ALL_BRANCHES } from "@/lib/branch-scope";
 import { apiFetch } from "@/lib/client/api";
-import { lockScreen, signOut } from "@/components/auth/idle-lock";
 import { isAdmin, P } from "@/modules/auth/permissions";
 
 const ICONS: Record<NavGroup["icon"], typeof LayoutGrid> = {
@@ -46,19 +38,17 @@ const ICONS: Record<NavGroup["icon"], typeof LayoutGrid> = {
 };
 
 export function AdminSidebar({
-  user,
+  roleCode,
   grants,
-  canPos,
-  kitchenScreenEnabled,
+  mobileOpen,
+  close,
 }: {
-  user: { name: string; roleName: string; roleCode?: string | null };
+  roleCode?: string | null;
   grants: Record<string, string>;
-  canPos: boolean;
-  kitchenScreenEnabled: boolean;
+  mobileOpen: boolean;
+  close: () => void;
 }) {
-  const screenEnabled = useKitchenScreen(kitchenScreenEnabled);
   const path = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
   // Mục khớp dài nhất: /quan-ly/bao-cao/ban-hang chỉ sáng "Bán hàng theo kỳ", không sáng mục cha
   const activeHref = ADMIN_NAV.flatMap((g) => g.children ?? [])
     .map((c) => c.href)
@@ -68,10 +58,6 @@ export function AdminSidebar({
   const [open, setOpen] = useState<Record<string, boolean>>(
     activeGroup ? { [activeGroup]: true } : {},
   );
-
-  async function logout() {
-    await signOut(); // tải lại hẳn trang để xóa dữ liệu của người trước
-  }
 
   const nav = (
     <nav
@@ -109,7 +95,7 @@ export function AdminSidebar({
               key={g.key}
               href={g.href!}
               aria-current={active ? "page" : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={close}
               className={cn(
                 "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium",
                 active ? "bg-brand-100 font-semibold text-brand-800" : "text-ink-2 hover:bg-sunk",
@@ -145,7 +131,7 @@ export function AdminSidebar({
                 {g.children.map((c) => {
                   const allowed =
                     c.ready &&
-                    (!c.owner || isAdmin(user.roleCode ?? null)) &&
+                    (!c.owner || isAdmin(roleCode ?? null)) &&
                     (!c.finance || grants[P.REPORT] === "ALL") &&
                     (!c.full || grants[c.permission] === "ALL") &&
                     (!!grants[c.permission] || !!c.alsoFor?.some((x) => grants[x]));
@@ -155,7 +141,7 @@ export function AdminSidebar({
                       key={c.href}
                       href={c.href}
                       aria-current={active ? "page" : undefined}
-                      onClick={() => setMobileOpen(false)}
+                      onClick={close}
                       className={cn(
                         "flex min-h-9 items-center gap-2 rounded-lg px-3 py-1 text-sm leading-tight",
                         active
@@ -185,50 +171,6 @@ export function AdminSidebar({
           </div>
         );
       })}
-      <div className="mt-auto flex flex-col gap-2 pt-6">
-        {isAdmin(user.roleCode ?? null) && <BranchPicker />}
-        {canPos ? (
-          <Link
-            href="/thu-ngan"
-            className="flex h-11 items-center justify-center gap-2 rounded-ctl border border-brand-700 bg-brand-700 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            <Monitor size={16} /> Mở màn thu ngân
-          </Link>
-        ) : null}
-        {grants[P.KITCHEN] && screenEnabled ? (
-          <Link
-            href="/bep"
-            className="flex h-11 items-center justify-center gap-2 rounded-ctl border border-line-2 bg-white text-sm font-bold text-ink hover:bg-sunk"
-          >
-            <ChefHat size={16} /> Mở màn bếp
-          </Link>
-        ) : null}
-        <div className="flex items-center gap-2 mt-2 border-t border-line px-1 pt-4">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sunk-2 text-sm font-semibold text-ink-2">
-            {initials(user.name, 1)}
-          </span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-sm font-semibold">{user.name}</div>
-            <div className="truncate text-xs text-subtle">{user.roleName}</div>
-          </div>
-          <button
-            onClick={lockScreen}
-            aria-label="Khóa màn hình"
-            title="Khóa màn hình"
-            className="flex h-9 w-9 items-center justify-center rounded-[9px] text-subtle hover:bg-sunk hover:text-ink"
-          >
-            <Lock size={17} />
-          </button>
-          <button
-            onClick={logout}
-            aria-label="Đăng xuất"
-            title="Đăng xuất"
-            className="flex h-9 w-9 items-center justify-center rounded-[9px] text-subtle hover:bg-sunk hover:text-ink"
-          >
-            <LogOut size={17} />
-          </button>
-        </div>
-      </div>
     </nav>
   );
 
@@ -237,30 +179,16 @@ export function AdminSidebar({
       <aside className="sticky top-0 hidden h-dvh w-[240px] xl:w-[252px] shrink-0 border-r border-line bg-white lg:block print:hidden">
         {nav}
       </aside>
-      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-2 lg:hidden print:hidden">
-        <button
-          aria-label="Mở menu"
-          onClick={() => setMobileOpen(true)}
-          className="flex h-10 w-10 items-center justify-center rounded-[10px] hover:bg-sunk"
-        >
-          <Menu size={20} />
-        </button>
-        <LogoMark dark size={30} />
-        <span className="font-bold">PosCRM</span>
-      </div>
       {mobileOpen ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/30 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        >
+        <div className="fixed inset-0 z-50 bg-black/30 lg:hidden" onClick={close}>
           <div
             className="animate-fade h-full w-[280px] bg-white"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               aria-label="Đóng menu"
-              onClick={() => setMobileOpen(false)}
-              className="absolute top-3 left-[236px] flex h-9 w-9 items-center justify-center rounded-[9px] bg-sunk"
+              onClick={close}
+              className="absolute top-3 left-[236px] flex h-9 w-9 items-center justify-center rounded-ctl bg-sunk"
             >
               <X size={16} />
             </button>
@@ -277,7 +205,7 @@ function NavBadge({ url, path }: { url: string; path: string }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let alive = true;
-    apiFetch<{ count: number }>(url)
+    apiFetch<{ count: number }>(url, { branch: ALL_BRANCHES })
       .then((r) => alive && setCount(r.count))
       .catch(() => {});
     return () => {

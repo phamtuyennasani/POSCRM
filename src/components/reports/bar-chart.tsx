@@ -24,6 +24,8 @@ function niceStep(max: number) {
 }
 
 function short(v: number) {
+  if (v >= 1_000_000_000)
+    return `${(v / 1_000_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
   if (v >= 1_000_000)
     return `${(v / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}tr`;
   if (v >= 1000) return `${Math.round(v / 1000)}k`;
@@ -52,7 +54,7 @@ export function BarChart({ data }: { data: Bar[] }) {
             className="absolute inset-x-0 flex items-center gap-2"
             style={{ top: PLOT - (t / top) * PLOT }}
           >
-            <span className="num w-11 -translate-y-1/2 text-right text-xs text-subtle">
+            <span className="num w-11 -translate-y-1/2 text-right text-xs whitespace-nowrap text-subtle">
               {short(t)}
             </span>
             <span
@@ -82,7 +84,7 @@ export function BarChart({ data }: { data: Bar[] }) {
                   <div
                     role="tooltip"
                     className={cn(
-                      "absolute z-10 rounded-[8px] bg-ink px-2.5 py-1.5 text-xs leading-snug whitespace-nowrap text-white",
+                      "absolute z-10 rounded-ctl bg-ink px-2.5 py-1.5 text-xs leading-snug whitespace-nowrap text-white",
                       // Cột sát mép: neo khung chú thích vào mép để không tràn ra ngoài
                       i < 3
                         ? "left-0"

@@ -39,6 +39,8 @@ export interface SessionUser {
   branchId: string;
   branchCode: string;
   branchName: string;
+  /** Chi nhánh của phiên đăng nhập; khác `branchId` khi trang Quản lý đang xem chi nhánh khác. */
+  sessionBranchId?: string;
   roleId: string;
   roleName: string;
   roleCode: string | null;
@@ -188,6 +190,7 @@ async function resolveSession(
     branchId: s.branchId,
     branchCode: s.branch.code,
     branchName: s.branch.name,
+    sessionBranchId: s.branchId,
     roleId: ubr.roleId,
     roleName: ubr.role.name,
     roleCode: ubr.role.code,

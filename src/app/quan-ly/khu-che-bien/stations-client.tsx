@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/button";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,8 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox, Field, Input, Select, Switch } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
-import { useKitchenPrint } from "@/components/kitchen/use-kitchen-screen";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { useServerEvents } from "@/lib/client/events";
 import { useApi } from "@/lib/client/use-api";
 import type { AgentList } from "@/modules/printing/agents";
@@ -72,6 +73,8 @@ const NEW_PRINTER: PrinterDraft = {
   active: true,
 };
 
+const AGENT_EVENTS = ["agent.changed", "printer.status", "branches.changed"];
+
 /** Máy in đã khai báo có phải máy trạm vừa tìm thấy không. */
 function sameDevice(p: Pick<PrinterRow, "windowsName" | "host" | "port">, d: AgentDevice): boolean {
   return d.kind === "windows"
@@ -98,6 +101,19 @@ function categoryTree(categories: CategoryRow[]) {
   return out;
 }
 
+interface StationsProps {
+  printEnabled: boolean;
+  printVia: "browser" | "printer";
+  browserPaper: 58 | 80;
+  canSettings: boolean;
+  printers: PrinterRow[];
+  stations: StationRow[];
+  categories: CategoryRow[];
+  unassignedCount: number;
+}
+const declaredBy = (printers: PrinterRow[], agentId: string, d: AgentDevice) =>
+  printers.some((p) => p.via === "agent" && p.agentId === agentId && sameDevice(p, d));
+
 export function StationsClient({
   printEnabled,
   printVia,
@@ -107,30 +123,24 @@ export function StationsClient({
   stations,
   categories,
   unassignedCount,
-}: {
-  printEnabled: boolean;
-  printVia: "browser" | "printer";
-  browserPaper: 58 | 80;
-  canSettings: boolean;
-  printers: PrinterRow[];
-  stations: StationRow[];
-  categories: CategoryRow[];
-  unassignedCount: number;
-}) {
-  const kitchenPrint = useKitchenPrint(printEnabled);
+}: StationsProps) {
   const router = useRouter();
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { selected: branchId, place } = useBranchScope();
   const [printerDraft, setPrinterDraft] = useState<PrinterDraft | null>(null);
-  const agents = useApi<AgentList>("/api/admin/print-agents", [
-    "agent.changed",
-    "printer.status",
-    "branches.changed",
-  ]);
+  const agents = useApi<AgentList>("/api/admin/print-agents", AGENT_EVENTS);
   const agentList = agents.data?.agents ?? [];
   const draftAgent = agentList.find((a) => a.id === printerDraft?.agentId) ?? null;
   const draftDevice = printerDraft && draftAgent?.devices.find((d) => sameDevice(printerDraft, d));
   const [stationDraft, setStationDraft] = useState<StationDraft | null>(null);
   const [busy, setBusy] = useState(false);
-  useServerEvents(["printer.status"], () => router.refresh());
+  // Trang Quản lý nghe tin của mọi chi nhánh nên không giữ trạng thái in bếp theo tin báo (useKitchenPrint chỉ
+  // đúng với chi nhánh đăng nhập): tin của chi nhánh này tới thì tải lại số liệu của nó.
+  useServerEvents(["printer.status", "kitchen.print"], (e) => {
+    const from = (e as { branchId?: string }).branchId;
+    if (!from || from === branchId) router.refresh();
+  });
 
   const agentNameOf = (id: string | null) => agentList.find((a) => a.id === id)?.name ?? "Trạm in";
   const whereOf = (p: PrinterRow) => {
@@ -229,10 +239,7 @@ export function StationsClient({
         description="Chọn máy in chính và máy dự phòng cho từng khu chế biến."
         actions={
           canSettings && (
-            <Link
-              href="/quan-ly/cai-dat?tab=goi-mon"
-              className="inline-flex h-10 items-center gap-2 rounded-ctl border border-line-2 bg-white px-4 text-sm font-semibold hover:bg-sunk"
-            >
+            <Link href={link("/quan-ly/cai-dat?tab=goi-mon")} className={buttonClass()}>
               <Settings2 size={16} aria-hidden />
               Cài đặt in phiếu bếp
             </Link>
@@ -240,7 +247,7 @@ export function StationsClient({
         }
       />
       <PrintModeCard
-        kitchenPrint={kitchenPrint}
+        kitchenPrint={printEnabled}
         printVia={printVia}
         paper={browserPaper}
         canSettings={canSettings}
@@ -249,19 +256,21 @@ export function StationsClient({
       <AgentsCard
         {...agents}
         canSettings={canSettings}
-        declared={(agentId, d) =>
-          printers.some((p) => p.via === "agent" && p.agentId === agentId && sameDevice(p, d))
-        }
-        onAddPrinter={(a, d) =>
-          pickDevice(d, { via: "agent", agentId: a.id, name: d.kind === "windows" ? d.name : "" })
+        declared={(agentId, d) => declaredBy(printers, agentId, d)}
+        onAddPrinter={(agent, device) =>
+          pickDevice(device, {
+            via: "agent",
+            agentId: agent.id,
+            name: device.kind === "windows" ? device.name : "",
+          })
         }
       />
-      {kitchenPrint && unassignedCount > 0 ? (
+      {printEnabled && unassignedCount > 0 ? (
         <Notice tone="gold">
           Có {unassignedCount} món đang bán chưa về khu chế biến nào nên sẽ không ra phiếu bếp (đúng
           với nước đóng chai, khăn lạnh…). Gán nhóm món cho khu ở dưới, hoặc đổi khu cho từng món ở
           trang{" "}
-          <Link className="font-semibold underline" href="/quan-ly/mon">
+          <Link className="font-semibold underline" href={link("/quan-ly/mon")}>
             Món
           </Link>
           .
@@ -310,7 +319,7 @@ export function StationsClient({
                     categoryIds: s.categoryIds,
                   })
                 }
-                className="flex items-center gap-3 rounded-[12px] border border-line px-4 py-3 text-left hover:bg-soft"
+                className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left hover:bg-soft"
               >
                 <ChefHat size={20} className="shrink-0 text-brand-700" />
                 <div className="min-w-0 flex-1">
@@ -362,7 +371,7 @@ export function StationsClient({
               return (
                 <div
                   key={p.id}
-                  className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line px-4 py-3"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3"
                 >
                   <PrinterIcon size={20} className="text-brand-700" />
                   <button
@@ -403,7 +412,7 @@ export function StationsClient({
           <Notice tone="gold" className="mx-5 mt-4">
             Nút <strong>In thử</strong> vẫn hoạt động khi quán tắt in phiếu bếp. Dùng để kiểm tra
             dấu tiếng Việt và khổ giấy. Chỉnh nội dung phiếu ở trang{" "}
-            <Link className="font-semibold underline" href="/quan-ly/mau-in">
+            <Link className="font-semibold underline" href={link("/quan-ly/mau-in")}>
               Mẫu in
             </Link>
             .
@@ -415,6 +424,7 @@ export function StationsClient({
         open={!!printerDraft}
         onClose={() => setPrinterDraft(null)}
         title={printerDraft?.id ? "Sửa máy in" : "Thêm máy in"}
+        description={place}
         footer={
           <>
             <Button onClick={() => setPrinterDraft(null)}>Hủy</Button>
@@ -569,6 +579,7 @@ export function StationsClient({
         open={!!stationDraft}
         onClose={() => setStationDraft(null)}
         title={stationDraft?.id ? "Sửa khu chế biến" : "Thêm khu chế biến"}
+        description={place}
         footer={
           <>
             <Button onClick={() => setStationDraft(null)}>Hủy</Button>
@@ -653,7 +664,7 @@ export function StationsClient({
                 Nhóm con theo khu của nhóm cha nếu không gán riêng. Món gán khu riêng ở trang Món
                 vẫn giữ khu của món.
               </span>
-              <div className="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto rounded-[12px] border border-line p-3">
+              <div className="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto rounded-xl border border-line p-3">
                 {tree.length === 0 ? (
                   <span className="text-sm text-subtle">Chưa có nhóm món</span>
                 ) : (

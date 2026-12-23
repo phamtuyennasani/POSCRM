@@ -1,15 +1,27 @@
 "use client";
 import { useState } from "react";
+import { ExportLink } from "@/components/admin/export-link";
+import { chipClass } from "@/components/ui/tabs";
 import Link from "next/link";
 import { formatDayKey } from "@/lib/format";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Notice, Empty } from "@/components/ui/card";
-import { Grid, Stats, Period, Pending, Tabs, qty, money, vnd, url, type Data } from "./common";
+import { useBranchLink } from "@/lib/client/branch-scope";
+import { Grid, Stats, Period, Pending, Tabs, qty, money, vnd, url, type Money } from "./common";
 import type { Profit } from "@/modules/inventory/reports";
 const rate = (v: number, s: number) =>
   s > 0 ? ((v * 100) / s).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—";
-export function Income({ d, p, period }: { d: Data; p: Profit; period: number }) {
+export function Income({
+  d,
+  p,
+  period,
+}: {
+  d: Omit<Money, "funds" | "entries" | "places">;
+  p: Profit;
+  period: number;
+}) {
   const [tab, set] = useState(0);
+  const link = useBranchLink();
   const month = Number(d.today.slice(5, 7));
   const metrics = tab === 1 ? p.items : tab === 2 ? p.groups : p.channels;
   const rows: [string, number, boolean?][] = [
@@ -30,20 +42,18 @@ export function Income({ d, p, period }: { d: Data; p: Profit; period: number })
         description={formatDayKey(d.from) + " – " + formatDayKey(d.to)}
         actions={
           <>
-            <div className="flex gap-1 rounded-xl bg-sunk p-1">
+            <div className="ui-pills flex gap-2">
               {["Tháng", "Quý", "Năm"].map((s, k) => {
                 const m = [month, Math.floor((month - 1) / 3) * 3 + 1, 1][k];
                 const from = d.today.slice(0, 5) + String(m).padStart(2, "0") + "-01";
                 return (
                   <Link
                     key={s}
-                    className={
-                      "rounded-lg px-3 py-2 text-sm font-semibold " +
-                      (k === period && from === d.from && d.to === d.today
-                        ? "bg-white"
-                        : "text-muted")
+                    aria-current={
+                      k === period && from === d.from && d.to === d.today ? "page" : undefined
                     }
-                    href={"?from=" + from + "&to=" + d.today + "&period=" + k}
+                    className={chipClass(k === period && from === d.from && d.to === d.today)}
+                    href={link("?from=" + from + "&to=" + d.today + "&period=" + k)}
                   >
                     {s}
                   </Link>
@@ -51,12 +61,7 @@ export function Income({ d, p, period }: { d: Data; p: Profit; period: number })
               })}
             </div>
             {d.access.export && (
-              <a
-                className="rounded-xl border border-line-2 bg-white px-4 py-2 text-sm font-semibold"
-                href={url + "?excel=profit&from=" + d.from + "&to=" + d.to}
-              >
-                Xuất Excel
-              </a>
+              <ExportLink href={url + "?excel=profit&from=" + d.from + "&to=" + d.to} />
             )}
           </>
         }

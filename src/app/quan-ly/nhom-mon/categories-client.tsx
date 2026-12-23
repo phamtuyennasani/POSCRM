@@ -11,7 +11,8 @@ import { Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
 import { Chips, MultiChips } from "@/components/ui/chips";
 import { toast } from "@/components/ui/toast";
 import { categoryOptions, type CategoryRow, type Option } from "@/components/menu/types";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 
 interface NoteGroupRow {
@@ -27,10 +28,13 @@ interface NoteGroupRow {
 
 // Nhóm món nhiều cấp (1A.1.2) và ghi chú mẫu (1A.1.7).
 export function CategoriesClient(props: {
+  intro: string;
   categories: CategoryRow[];
   noteGroups: NoteGroupRow[];
   stations: Option[];
 }) {
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [categories, setCategories] = useState(props.categories);
   const [noteGroups, setNoteGroups] = useState(props.noteGroups);
   const [cat, setCat] = useState<(Partial<CategoryRow> & { name: string }) | null>(null);
@@ -129,7 +133,7 @@ export function CategoriesClient(props: {
       <PageHeader
         crumbs={["Thực đơn", "Nhóm món"]}
         title="Nhóm món, ghi chú mẫu"
-        description="Nhóm nhiều cấp, thứ tự ở đây là thứ tự hiện ở thu ngân"
+        description={props.intro}
         actions={
           <Button variant="primary" onClick={() => setCat({ name: "", active: true })}>
             + Thêm nhóm
@@ -151,20 +155,20 @@ export function CategoriesClient(props: {
                   className="flex items-center gap-2 border-b border-line-soft py-2.5 last:border-0"
                   style={{ paddingLeft: t.depth * 24 }}
                 >
-                  <div className="flex flex-col">
+                  <div className="flex">
                     <button
                       aria-label="Lên"
-                      className="text-subtle hover:text-ink"
+                      className="grid size-8 place-items-center rounded-ctl text-subtle hover:bg-sunk hover:text-ink"
                       onClick={() => void move(c, -1)}
                     >
-                      <ArrowUp size={14} />
+                      <ArrowUp size={16} />
                     </button>
                     <button
                       aria-label="Xuống"
-                      className="text-subtle hover:text-ink"
+                      className="grid size-8 place-items-center rounded-ctl text-subtle hover:bg-sunk hover:text-ink"
                       onClick={() => void move(c, 1)}
                     >
-                      <ArrowDown size={14} />
+                      <ArrowDown size={16} />
                     </button>
                   </div>
                   <div className="min-w-0 flex-1">
@@ -193,7 +197,6 @@ export function CategoriesClient(props: {
             actions={
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() =>
                   setNote({ name: "", notesText: "", allProducts: false, categoryIds: [] })
                 }
@@ -204,7 +207,7 @@ export function CategoriesClient(props: {
           />
           <div className="mt-3 flex flex-col gap-3 px-5">
             {noteGroups.map((g) => (
-              <div key={g.id} className="rounded-[12px] border border-line p-3.5">
+              <div key={g.id} className="rounded-xl border border-line p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold">{g.name}</div>
@@ -244,6 +247,7 @@ export function CategoriesClient(props: {
         open={!!cat}
         onClose={() => setCat(null)}
         title={cat?.id ? `Sửa nhóm "${cat.name}"` : "Thêm nhóm món"}
+        description={place}
         footer={
           <Button variant="primary" loading={busy} onClick={() => void saveCategory()}>
             Lưu
@@ -301,6 +305,7 @@ export function CategoriesClient(props: {
         open={!!note}
         onClose={() => setNote(null)}
         title={note?.id ? `Sửa ghi chú "${note.name}"` : "Thêm nhóm ghi chú"}
+        description={place}
         footer={
           <Button variant="primary" loading={busy} onClick={() => void saveNote()}>
             Lưu

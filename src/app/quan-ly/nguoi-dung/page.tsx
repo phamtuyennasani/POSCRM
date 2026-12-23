@@ -1,25 +1,34 @@
 import type { Metadata } from "next";
-import { pageUserWith } from "@/server/auth";
+import { BranchScope } from "@/components/admin/branch-scope";
+import { mapLimit } from "@/lib/map-limit";
+import { branchPage } from "@/server/branch-page";
 import { P } from "@/modules/auth/permissions";
-import { listUsers } from "@/modules/users/users";
+import { listUsersOf } from "@/modules/users/users";
 import { listRoles } from "@/modules/users/roles";
 import { UsersClient } from "./users-client";
 
 export const metadata: Metadata = { title: "Người dùng" };
 
-export default async function UsersPage() {
-  const me = await pageUserWith(P.SYSTEM);
-  const [users, roles] = await Promise.all([listUsers(me.branchId), listRoles(me.branchId)]);
+// Mở ra là người dùng của chi nhánh chính, xem chung mọi chi nhánh được; vai trò thì mỗi nơi một bộ riêng.
+export default async function UsersPage({ searchParams }: PageProps<"/quan-ly/nguoi-dung">) {
+  const { branches, view, session } = await branchPage(searchParams, "list", P.SYSTEM);
+  const [users, roles] = await Promise.all([
+    listUsersOf(branches.map((b) => b.branchId)),
+    mapLimit(branches, async ({ branchId }) =>
+      (await listRoles(branchId)).map((r) => ({ id: r.id, name: r.name, code: r.code, branchId })),
+    ),
+  ]);
   return (
-    <UsersClient
-      meId={me.userId}
-      branchName={me.branchName}
-      users={users.map((u) => ({
-        ...u,
-        lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
-        lockedUntil: u.lockedUntil?.toISOString() ?? null,
-      }))}
-      roles={roles.map((r) => ({ id: r.id, name: r.name, code: r.code }))}
-    />
+    <BranchScope view={view}>
+      <UsersClient
+        meId={session.userId}
+        users={users.map((u) => ({
+          ...u,
+          lastLoginAt: u.lastLoginAt?.toISOString() ?? null,
+          lockedUntil: u.lockedUntil?.toISOString() ?? null,
+        }))}
+        roles={roles.flat()}
+      />
+    </BranchScope>
   );
 }

@@ -31,6 +31,8 @@ export const KIND_LABEL: Record<string, string> = {
 
 const WAITING = ["PENDING", "SENDING"] as const;
 const CORRECTED = ["REPLACED", "ADJUSTED", "CANCELLED"] as const;
+/** Số dòng nhiều nhất của danh sách, một chi nhánh hay gộp nhiều nơi. */
+const LIST_LIMIT = 300;
 
 export const listSchema = z.object({
   status: z.enum(["all", "waiting", "failed", "issued", "corrected"]).default("all"),
@@ -101,7 +103,7 @@ export async function listEInvoices(branchId: string, raw: unknown, now = new Da
       corrections: { orderBy: { createdAt: "desc" }, take: 1 },
     },
     orderBy: [{ order: { completedAt: "desc" } }, { id: "desc" }],
-    take: 300,
+    take: LIST_LIMIT,
   });
   const dl = await deadlineOf(branchId);
   const counts = await einvoiceCounts(branchId, now);
@@ -162,6 +164,46 @@ export async function listEInvoices(branchId: string, raw: unknown, now = new Da
           : null,
       };
     }),
+  };
+}
+
+/**
+ * Danh sách của một hoặc nhiều chi nhánh (trang Quản lý xem gộp, quyết định 146). Mỗi nơi đọc bằng đúng hàm của
+ * một chi nhánh (hạn gửi, nhà cung cấp, mất kết nối đều là của riêng nơi đó) rồi cộng số đếm và gộp dòng;
+ * mỗi dòng ghi chi nhánh của nó.
+ */
+export async function listEInvoicesIn(branchIds: string[], raw: unknown, now = new Date()) {
+  const parts = await Promise.all(
+    branchIds.map(async (branchId) => ({ branchId, ...(await listEInvoices(branchId, raw, now)) })),
+  );
+  const sum = (pick: (s: (typeof parts)[number]["stats"]) => number) =>
+    parts.reduce((total, p) => total + pick(p.stats), 0);
+  return {
+    // Bật phát hành, nhà cung cấp và lần mất kết nối đang diễn ra là của từng chi nhánh
+    branches: parts.map(({ branchId, enabled, providerName, outage }) => ({
+      branchId,
+      enabled,
+      providerName,
+      outage,
+    })),
+    stats: {
+      issuedToday: sum((s) => s.issuedToday),
+      waiting: sum((s) => s.waiting),
+      failed: sum((s) => s.failed),
+      soon: sum((s) => s.soon),
+      overdue: sum((s) => s.overdue),
+    },
+    outages: parts
+      .flatMap((p) => p.outages)
+      .sort((x, y) => y.startedAt.getTime() - x.startedAt.getTime())
+      .slice(0, 20),
+    rows: parts
+      .flatMap((p) => p.rows.map((row) => ({ ...row, branchId: p.branchId })))
+      .sort(
+        (x, y) =>
+          (y.completedAt ?? "").localeCompare(x.completedAt ?? "") || y.id.localeCompare(x.id),
+      )
+      .slice(0, LIST_LIMIT),
   };
 }
 

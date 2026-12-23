@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Field } from "@/components/ui/field";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { toast } from "@/components/ui/toast";
 export type Hit = { id: string; name: string; phone: string };
 export function Lookup({
@@ -18,6 +19,7 @@ export function Lookup({
     [name, rename] = useState(""),
     [rows, update] = useState<Hit[]>([]),
     [busy, wait] = useState(false);
+  const apiFetch = useBranchApi();
   useEffect(() => {
     if (value || q.trim().length < 2) return;
     const controller = new AbortController();
@@ -36,7 +38,7 @@ export function Lookup({
       clearTimeout(t);
       controller.abort();
     };
-  }, [q, value]);
+  }, [q, value, apiFetch]);
   async function add() {
     wait(true);
     try {

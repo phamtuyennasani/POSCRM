@@ -8,13 +8,8 @@ import { apiFetch } from "@/lib/client/api";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal } from "@/components/inventory/common";
 import type { memberships } from "@/modules/extensions/branches";
-export function BranchPicker({
-  compact = false,
-  preferred,
-}: {
-  compact?: boolean;
-  preferred?: string;
-}) {
+/** Chủ quán đăng nhập ở màn thu ngân đổi sang chi nhánh khác; cả máy chuyển theo nên phải nhập lại PIN. */
+export function BranchPicker() {
   const { data } = useApi<{
     active: string;
     userId: string;
@@ -34,23 +29,11 @@ export function BranchPicker({
       <button
         type="button"
         title={current + " · Đổi chi nhánh"}
-        aria-label={preferred ? "Đổi nơi làm việc" : "Đổi chi nhánh"}
+        aria-label="Đổi chi nhánh"
         className="flex min-w-0 items-center gap-2 rounded-ctl border border-line bg-white p-2 text-sm font-semibold text-brand-800 hover:bg-brand-50"
         onClick={() => set(true)}
       >
         <Store className="shrink-0" size={18} />
-        {!compact && (
-          <>
-            {preferred ? (
-              "Đổi nơi làm việc"
-            ) : (
-              <>
-                <span className="truncate">{current}</span>
-                <span className="ml-auto text-xs">Đổi</span>
-              </>
-            )}
-          </>
-        )}
       </button>
       {open && (
         <Modal
@@ -73,15 +56,7 @@ export function BranchPicker({
           }}
         >
           <Field label="Nơi làm việc">
-            <Select
-              key={preferred}
-              name="dest"
-              defaultValue={
-                preferred !== data.active && data.branches.some((b) => b.id === preferred)
-                  ? preferred
-                  : undefined
-              }
-            >
+            <Select name="dest">
               {data.branches
                 .filter((b) => b.id !== data.active)
                 .map((b) => (

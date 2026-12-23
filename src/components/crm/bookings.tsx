@@ -1,4 +1,5 @@
 "use client";
+import { Pills } from "@/components/ui/tabs";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
@@ -7,7 +8,8 @@ import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { newKey } from "@/lib/client/key";
 import { toast } from "@/components/ui/toast";
 import { formatDayKey, formatVnd as vnd } from "@/lib/format";
@@ -15,9 +17,7 @@ import { useNow } from "@/lib/client/clock";
 import { cn } from "@/lib/cn";
 import { Lookup, type Hit } from "./find-customer";
 import { Grid, Num, Pick } from "./common";
-import type { schedule } from "@/modules/crm/reservations";
-type Data = Awaited<ReturnType<typeof schedule>>;
-import { date, hour, local, plus, type Booking } from "./booking-time";
+import { date, hour, local, plus, type Booking, type Data } from "./booking-time";
 import { BookingDate } from "./booking-date";
 import { BookingAgenda, BookingDetail } from "./booking-agenda";
 const when = (s: string) => new Date(s + ":00+07:00").toISOString();
@@ -56,6 +56,7 @@ function Editor({
     [note, comment] = useState(""),
     [start, time] = useState(old ? local(old.startAt) : day + "T" + pad(at) + ":00"),
     [items, add] = useState<{ productId: string; quantity: number }[]>([]);
+  const { place } = useBranchScope();
   const title =
     mode === "book"
       ? atCounter
@@ -87,7 +88,7 @@ function Editor({
       description={
         old
           ? label(old) + " · " + hour(old.startAt) + " ngày " + formatDayKey(date(old.startAt))
-          : undefined
+          : place
       }
       onClose={close}
       footer={
@@ -244,6 +245,7 @@ export function Bookings({
     [busy, setBusy] = useState(false);
   const router = useRouter(),
     now = useNow();
+  const apiFetch = useBranchApi();
   const days = Array.from({ length: tab === 1 ? 7 : 1 }, (_, i) => plus(day, i));
   const rows = data.bookings.filter((b) => days.includes(date(b.startAt)));
   const queue = rows.filter((b) => !b.tableId);
@@ -270,7 +272,6 @@ export function Bookings({
       });
       pos?.onSaved(r.orderId);
       if (r.orderId) {
-        if (!pos) router.push("/thu-ngan?don=" + r.orderId);
         return true;
       }
       if (typeof body.startAt === "string") {
@@ -335,6 +336,7 @@ export function Bookings({
       booking={b}
       canPay={canPay}
       canOrder={canOrder}
+      atCounter={!!pos}
       busy={busy}
       retry={retry === b.id}
       edit={show}
@@ -377,18 +379,14 @@ export function Bookings({
             }
             actions={
               <>
-                <div className="flex rounded-xl bg-sunk-2 p-1">
-                  {["Ngày", "Tuần", "Danh sách"].map((t, i) => (
-                    <Button
-                      size="sm"
-                      key={i}
-                      variant={tab === i ? "outline" : "ghost"}
-                      onClick={() => switchTab(i)}
-                    >
-                      {t}
-                    </Button>
-                  ))}
-                </div>
+                <Pills
+                  value={String(tab)}
+                  onChange={(v) => switchTab(+v)}
+                  items={["Ngày", "Tuần", "Danh sách"].map((label, i) => ({
+                    value: String(i),
+                    label,
+                  }))}
+                />
                 <Button variant="primary" onClick={() => show("book")}>
                   + Phiếu đặt
                 </Button>

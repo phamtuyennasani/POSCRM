@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { formatDateTime } from "@/lib/format";
 import type { DeviceList } from "@/modules/auth/devices";
@@ -17,6 +18,8 @@ type Device = DeviceList["devices"][number];
 
 // Duyệt máy (8A.3): dùng ở trang Quản lý và trong Điều hành ca của màn thu ngân.
 export function DeviceApprovals() {
+  // Ở trang Quản lý lệnh duyệt phải ghi rõ chi nhánh; ở màn thu ngân thì vẫn theo chi nhánh đăng nhập
+  const apiFetch = useBranchApi();
   const { data, error, reload } = useApi<DeviceList>("/api/devices", DEVICE_EVENTS);
   const [busy, setBusy] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Device | null>(null);

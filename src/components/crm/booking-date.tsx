@@ -1,8 +1,6 @@
-import { CalendarDays } from "lucide-react";
-import { cn } from "@/lib/cn";
-import { formatDayKey } from "@/lib/format";
+import { DatePicker } from "@/components/ui/date-picker";
 
-/** Dùng định dạng của quán khi xem, giữ bộ chọn và cách nhập bàn phím của thiết bị. */
+/** Ngày, hoặc ngày giờ, của lịch hẹn. `compact` là ô không viền nằm giữa hai nút lùi và tới. */
 export function BookingDate({
   value,
   onChange,
@@ -16,40 +14,20 @@ export function BookingDate({
   withTime?: boolean;
   compact?: boolean;
 }) {
-  const [day, time] = value.split("T");
   return (
-    <span
-      className={cn(
-        "relative flex min-w-0 items-center rounded-ctl text-sm has-focus-visible:ring-2 has-focus-visible:ring-brand-100",
+    <DatePicker
+      aria-label={label}
+      withTime={withTime}
+      value={value}
+      onChange={onChange}
+      required
+      className={compact ? "h-full flex-1" : undefined}
+      inputClassName={
         compact
-          ? "h-full flex-1 justify-center hover:bg-soft"
-          : "h-10 w-full justify-between border border-line-2 bg-white px-3 has-focus-visible:border-brand-700",
-      )}
-    >
-      <input
-        aria-label={label}
-        type={withTime ? "datetime-local" : "date"}
-        value={value}
-        lang="vi"
-        onChange={(e) => onChange(e.currentTarget.value)}
-        onClick={(e) => {
-          if (e.isTrusted && navigator.userActivation?.isActive) e.currentTarget.showPicker?.();
-        }}
-        className="peer absolute inset-0 h-full w-full cursor-pointer rounded-[inherit] bg-white px-2 opacity-0 outline-none focus-visible:opacity-100"
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "num pointer-events-none flex items-center gap-2 peer-focus-visible:invisible",
-          compact ? "font-semibold" : "w-full flex-row-reverse justify-between",
-        )}
-      >
-        <CalendarDays
-          size={17}
-          className={compact ? "hidden text-subtle min-[380px]:block" : "text-brand-700"}
-        />
-        {day ? formatDayKey(day) + (time ? " · " + time.slice(0, 5) : "") : "Chọn ngày giờ"}
-      </span>
-    </span>
+          ? "border-0 bg-transparent px-1 text-center font-semibold hover:bg-soft min-[380px]:px-7"
+          : undefined
+      }
+      iconClassName={compact ? "right-2 hidden text-subtle min-[380px]:block" : undefined}
+    />
   );
 }

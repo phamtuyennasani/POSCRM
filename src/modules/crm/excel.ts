@@ -20,31 +20,35 @@ const cols = [
   "Công nợ",
   "Lần cuối",
   "Điểm chờ thu hồi",
+  // Đứng cuối để các cột nhập ở trên không đổi chỗ
+  "Chi nhánh",
 ];
-export async function workbook(branchId: string) {
+export async function workbook(branches: { id: string; name: string }[]) {
   const wb = new ExcelJS.Workbook(),
     sheet = wb.addWorksheet("Khách hàng", { views: [{ state: "frozen", ySplit: 1 }] });
   sheet.columns = cols.map((header) => ({ header, width: 25 }));
   sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF08513B" } };
   sheet.getColumn(2).numFmt = "@";
-  for (const c of await profiles(prisma, branchId))
-    sheet.addRow([
-      c.name,
-      c.phone,
-      c.birthday,
-      c.gender,
-      c.email,
-      c.address,
-      c.note,
-      c.company,
-      c.taxCode,
-      c.spend,
-      c.points,
-      c.debt,
-      c.last,
-      c.pointsToRecover,
-    ]);
+  for (const branch of branches)
+    for (const c of await profiles(prisma, branch.id))
+      sheet.addRow([
+        c.name,
+        c.phone,
+        c.birthday,
+        c.gender,
+        c.email,
+        c.address,
+        c.note,
+        c.company,
+        c.taxCode,
+        c.spend,
+        c.points,
+        c.debt,
+        c.last,
+        c.pointsToRecover,
+        branch.name,
+      ]);
   return wb.xlsx.writeBuffer();
 }
 export async function importExcel(actor: AuditActor, file: ArrayBuffer, promotionId?: string) {

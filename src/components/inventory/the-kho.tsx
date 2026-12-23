@@ -2,9 +2,11 @@
 import { formatDayKey } from "@/lib/format";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
+import { toast } from "@/components/ui/toast";
+import { useBranchScope } from "@/lib/client/branch-scope";
 import {
   Grid,
   Tabs,
@@ -14,6 +16,7 @@ import {
   Choice,
   Text,
   Modal,
+  PickPlace,
   dateField,
   field,
   milli,
@@ -21,22 +24,81 @@ import {
   money,
   qty,
   signed,
+  only,
+  pooled,
+  sameMaterial,
+  useBranchColumn,
   useCommand,
+  lockNote,
   type Data,
+  type Material,
 } from "./common";
+
+/** Sản xuất chỉ làm ra bán thành phẩm, còn xuất kho thì nguyên liệu nào cũng được. */
+const usable = (list: Material[], production: boolean) =>
+  production ? list.filter((i) => i.kind === "SEMI") : list;
+
+/** Phiếu xuất hủy, dùng nội bộ hoặc phiếu sản xuất của một kho; `d` là phần của chi nhánh đó. */
+function Voucher({ d, production, close }: { d: Data; production: boolean; close: () => void }) {
+  const { save, busy } = useCommand();
+  const { place } = useBranchScope();
+  const materials = usable(d.ingredients, production);
+  return (
+    <Modal
+      title={production ? "Sản xuất bán thành phẩm" : "Xuất kho"}
+      hint={place}
+      close={close}
+      busy={busy}
+      label="Ghi sổ"
+      submit={(f) =>
+        save({
+          op: production ? "produce" : "issue",
+          ingredientId: field(f, "ingredient"),
+          qtyMilli: milli(f, "qty"),
+          day: field(f, "day") || undefined,
+          kind: field(f, "kind"),
+          reason: field(f, "reason"),
+        })
+      }
+    >
+      <Choice
+        name="ingredient"
+        label={production ? "Bán thành phẩm" : "Nguyên liệu"}
+        items={materials.map((i) => ({ id: i.id, name: i.name + " (" + i.unit + ")" }))}
+      />
+      <Text label="Số lượng theo đơn vị cơ sở" numeric="qty" name="qty" />
+      {!production && (
+        <>
+          <Choice
+            name="kind"
+            label="Loại xuất"
+            items={["WASTE", "INTERNAL"].map((id) => ({ id, name: labels[id] }))}
+          />
+          <Text label="Lý do hoặc mục đích" name="reason" />
+          {dateField(d)}
+        </>
+      )}
+    </Modal>
+  );
+}
 export function StockCard({ d }: { d: Data }) {
   const [id, select] = useState(""),
     [tab, set] = useState(0),
-    [open, toggle] = useState(false);
-  const { save, busy } = useCommand();
-  const i = d.ingredients.find((r) => r.id === id) ?? d.ingredients[0];
+    [open, toggle] = useState<string | null>(null);
+  const { wide, cols } = useBranchColumn();
+  const locked = lockNote(d, "Đã khóa sổ");
+  // Xem gộp thì nguyên liệu trùng tên ở các kho là một dòng, tồn và phát sinh cộng lại
+  const stock = pooled(d.ingredients, wide ? sameMaterial : (r) => r.id);
+  const i = stock.find((r) => r.id === id) ?? stock[0];
+  const same = new Set(i?.parts.map((r) => r.id));
   const production = tab === 2;
-  const materials = production ? d.ingredients.filter((i) => i.kind === "SEMI") : d.ingredients;
+  const materials = usable(d.ingredients, production);
+  const byId = new Map(d.ingredients.map((r) => [r.id, r]));
   const lines = d.moves
     .filter(
       (m) =>
         [
-          m.ingredientId === i?.id,
+          same.has(m.ingredientId),
           ["INTERNAL", "WASTE", "CHECK", "CANCEL"].includes(m.kind),
           ["CONSUME", "PRODUCE"].includes(m.kind),
         ][tab],
@@ -47,7 +109,7 @@ export function StockCard({ d }: { d: Data }) {
     }>(
       (acc, m) => {
         const remaining = acc.remaining + m.qty;
-        acc.rows.push({ ...m, remaining, i: d.ingredients.find((i) => i.id === m.ingredientId)! });
+        acc.rows.push({ ...m, remaining, i: byId.get(m.ingredientId)! });
         return { remaining, rows: acc.rows };
       },
       { remaining: i?.openingQty ?? 0, rows: [] },
@@ -58,9 +120,7 @@ export function StockCard({ d }: { d: Data }) {
       <PageHeader
         title="Thẻ kho, chứng từ"
         crumbs={["Kho", "Thẻ kho, chứng từ"]}
-        description={
-          d.locked ? "Đã khóa sổ đến hết " + d.locked : "Mỗi biến động đều gắn với chứng từ gốc"
-        }
+        description={locked ?? "Mỗi biến động đều gắn với chứng từ gốc"}
         actions={<Lock d={d} />}
       />
       <Pending d={d} />
@@ -89,16 +149,30 @@ export function StockCard({ d }: { d: Data }) {
                 onChange={(e) => select(e.target.value)}
               >
                 {!i && <option value="">Chưa có nguyên liệu</option>}
-                {d.ingredients.map((r) => (
+                {stock.map((r) => (
                   <option value={r.id} key={r.id}>
                     {r.name}
                   </option>
                 ))}
               </Select>
             ) : tab < 3 ? (
-              <Button variant="primary" disabled={!materials.length} onClick={() => toggle(true)}>
+              <PickPlace
+                d={d}
+                variant="primary"
+                ask="Lập phiếu cho chi nhánh nào?"
+                disabled={!materials.length}
+                onPick={(branch) =>
+                  materials.some((i) => !branch || i.branchId === branch)
+                    ? toggle(branch)
+                    : toast.error(
+                        "Chưa lập được phiếu",
+                        "Chi nhánh này chưa có " +
+                          (production ? "bán thành phẩm." : "nguyên liệu."),
+                      )
+                }
+              >
                 {production ? "+ Phiếu sản xuất" : "+ Phiếu xuất"}
-              </Button>
+              </PickPlace>
             ) : null
           }
         />
@@ -118,7 +192,7 @@ export function StockCard({ d }: { d: Data }) {
                 "Giá trị cuối",
               ]}
             >
-              {d.ingredients.map((r) => (
+              {stock.map((r) => (
                 <tr key={r.id}>
                   <td>
                     <button
@@ -145,27 +219,35 @@ export function StockCard({ d }: { d: Data }) {
             <>
               {tab === 0 && i && (
                 <p className="text-sm text-muted">
+                  {wide && i.parts.length + " chi nhánh cộng lại · "}
                   Đầu kỳ {qty(i.openingQty)} {i.unit} · Cuối kỳ {qty(i.qty)} {i.unit}
                 </p>
               )}
               {lines.length ? (
                 <Grid
-                  numeric={tab === 0 ? [4, 5, 6, 7] : [4, 5, 6]}
-                  labels={[
-                    "Ngày",
-                    "Chứng từ",
-                    "Loại",
-                    "Nguyên liệu",
-                    "Nhập",
-                    "Xuất",
-                    ...(tab === 0 ? ["Tồn"] : []),
-                    "Giá trị",
-                    "Ghi chú",
-                  ]}
+                  {...cols(
+                    [
+                      "Ngày",
+                      "Chứng từ",
+                      "Loại",
+                      "Nguyên liệu",
+                      "Nhập",
+                      "Xuất",
+                      ...(tab === 0 ? ["Tồn"] : []),
+                      "Giá trị",
+                      "Ghi chú",
+                    ],
+                    tab === 0 ? [4, 5, 6, 7] : [4, 5, 6],
+                  )}
                 >
                   {lines.map((l) => (
                     <tr key={l.id}>
                       <td>{formatDayKey(l.day)}</td>
+                      {wide && (
+                        <td>
+                          <BranchName id={l.branchId} />
+                        </td>
+                      )}
                       <td className="font-semibold" title={l.sourceId}>
                         {l.code}
                       </td>
@@ -194,41 +276,10 @@ export function StockCard({ d }: { d: Data }) {
           )}
         </div>
       </Card>
-      {open && (
-        <Modal
-          title={production ? "Sản xuất bán thành phẩm" : "Xuất kho"}
-          close={() => toggle(false)}
-          busy={busy}
-          label="Ghi sổ"
-          submit={(f) =>
-            save({
-              op: production ? "produce" : "issue",
-              ingredientId: field(f, "ingredient"),
-              qtyMilli: milli(f, "qty"),
-              day: field(f, "day") || undefined,
-              kind: field(f, "kind"),
-              reason: field(f, "reason"),
-            })
-          }
-        >
-          <Choice
-            name="ingredient"
-            label={production ? "Bán thành phẩm" : "Nguyên liệu"}
-            items={materials.map((i) => ({ id: i.id, name: i.name + " (" + i.unit + ")" }))}
-          />
-          <Text label="Số lượng theo đơn vị cơ sở" numeric="qty" name="qty" />
-          {!production && (
-            <>
-              <Choice
-                name="kind"
-                label="Loại xuất"
-                items={["WASTE", "INTERNAL"].map((id) => ({ id, name: labels[id] }))}
-              />
-              <Text label="Lý do hoặc mục đích" name="reason" />
-              {dateField(d)}
-            </>
-          )}
-        </Modal>
+      {open !== null && (
+        <BranchIn branch={open}>
+          <Voucher d={only(d, open)} production={production} close={() => toggle(null)} />
+        </BranchIn>
       )}
     </div>
   );

@@ -9,7 +9,8 @@ import { Checkbox, Field, Input } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { ApprovalCancelled, useApproval } from "@/components/auth/approval";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { openSlip } from "@/lib/client/print-slip";
 import type { BrowserSlip } from "@/modules/printing/document";
 import { cn } from "@/lib/cn";
@@ -36,6 +37,9 @@ export function RefundDialog({
   onDone: () => void;
 }) {
   const withApproval = useApproval();
+  // Ở trang Quản lý, phiếu hoàn lập tại chi nhánh của hóa đơn; ở thu ngân thì theo phiên đăng nhập
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [basis, setBasis] = useState<RefundBasisView | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [surcharges, setSurcharges] = useState<Set<string>>(new Set());
@@ -144,7 +148,7 @@ export function RefundDialog({
       onClose={onClose}
       size="lg"
       title={basis ? `Hoàn tiền hóa đơn ${basis.orderCode}` : "Hoàn tiền"}
-      description="Chọn món hoặc khoản thu khác khách trả lại. Số tiền do phần mềm tính theo tiền khách thực trả."
+      description={`${place ? `${place}. ` : ""}Chọn món hoặc khoản thu khác khách trả lại. Số tiền do phần mềm tính theo tiền khách thực trả.`}
       dismissable={!busy}
       footer={
         <>
@@ -154,12 +158,11 @@ export function RefundDialog({
               {formatMoney(calc.ok?.amount ?? 0)}đ
             </div>
           </div>
-          <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Thôi
           </Button>
           <Button
             variant="danger-solid"
-            size="lg"
             loading={busy}
             disabled={!ready}
             onClick={() => void submit()}
@@ -203,7 +206,7 @@ export function RefundDialog({
           ) : null}
           {basis.remaining <= 0 ? <Notice tone="gold">Hóa đơn này đã hoàn hết.</Notice> : null}
 
-          <div className="flex flex-col rounded-[14px] border border-line-soft">
+          <div className="flex flex-col rounded-card border border-line-soft">
             {basis.lines.map((l) => {
               const left = l.soldQty - l.refundedQty;
               const q = qty[l.id] ?? 0;
@@ -254,7 +257,7 @@ export function RefundDialog({
                         aria-label={`Bớt ${l.name}`}
                         disabled={q <= 0}
                         onClick={() => set(q - 1000)}
-                        className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-line-2 bg-white disabled:opacity-40"
+                        className="flex h-10 w-10 items-center justify-center rounded-ctl border border-line-2 bg-white disabled:opacity-40"
                       >
                         <Minus size={16} />
                       </button>
@@ -266,7 +269,7 @@ export function RefundDialog({
                         aria-label={`Thêm ${l.name}`}
                         disabled={q >= left}
                         onClick={() => set(q + 1000)}
-                        className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-line-2 bg-white disabled:opacity-40"
+                        className="flex h-10 w-10 items-center justify-center rounded-ctl border border-line-2 bg-white disabled:opacity-40"
                       >
                         <Plus size={16} />
                       </button>

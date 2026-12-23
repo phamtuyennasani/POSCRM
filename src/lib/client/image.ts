@@ -1,3 +1,5 @@
+import { BRANCH_HEADER } from "@/lib/branch-scope";
+
 // Thu nhỏ ảnh ở trình duyệt trước khi gửi lên máy chủ (ảnh món, logo): cạnh dài tối đa `max` điểm.
 export async function shrinkImage(file: File, max = 640, quality = 0.82): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -20,8 +22,11 @@ export async function shrinkImage(file: File, max = 640, quality = 0.82): Promis
 }
 
 /** Tải file trả về từ API (xuất Excel) mà vẫn giữ phiên đăng nhập bằng cookie. */
-export async function downloadFile(url: string, filename: string) {
-  const res = await fetch(url, { credentials: "same-origin" });
+export async function downloadFile(url: string, filename: string, branch?: string) {
+  const res = await fetch(url, {
+    credentials: "same-origin",
+    headers: branch ? { [BRANCH_HEADER]: branch } : undefined,
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.error?.message ?? `Máy chủ trả lỗi ${res.status}`);

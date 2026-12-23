@@ -201,12 +201,15 @@ export function BookingDetail({
   booking: b,
   canOrder,
   canPay,
+  atCounter,
   busy,
   retry,
   arrive,
   edit,
 }: {
   booking: Booking;
+  /** Nhận bàn là mở đơn ở quầy, nên trang Quản lý chỉ xếp lịch chứ không nhận khách. */
+  atCounter: boolean;
   canOrder: boolean;
   canPay: boolean;
   busy: boolean;
@@ -317,7 +320,15 @@ export function BookingDetail({
             )}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2 border-t border-line pt-4 [&_button]:h-auto [&_button]:min-h-11 [&_button]:gap-1.5 [&_button]:px-2 [&_button]:py-2 [&_button]:whitespace-normal max-[380px]:[&_button]:text-[13px] max-[380px]:[&_svg]:hidden">
+        <div
+          className={cn(
+            "grid grid-cols-2 gap-2 border-t border-line pt-4 [&_button]:h-auto [&_button]:gap-1.5 [&_button]:px-2 [&_button]:whitespace-normal max-[380px]:[&_button]:text-[13px] max-[380px]:[&_svg]:hidden",
+            // Quầy bấm bằng tay nên nút cao hơn; trang Quản lý dùng chuột, cao bằng mọi nút khác
+            atCounter
+              ? "[&_button]:min-h-11 [&_button]:py-2"
+              : "[&_button]:min-h-10 [&_button]:py-1.5",
+          )}
+        >
           <Button onClick={() => window.print()}>
             <Printer aria-hidden size={16} />
             In phiếu đặt
@@ -338,7 +349,12 @@ export function BookingDetail({
               </Button>
             </>
           )}
-          {canOrder && (
+          {!atCounter && (
+            <p className="col-span-full text-[13px] text-subtle">
+              Khách tới thì thu ngân mở Lịch hẹn ở màn thu ngân rồi bấm Nhận bàn.
+            </p>
+          )}
+          {atCounter && canOrder && (
             <>
               {chooseAgain && (
                 <Button

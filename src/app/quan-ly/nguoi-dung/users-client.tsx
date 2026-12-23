@@ -6,14 +6,17 @@ import { Clock3, UserRound } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Find } from "@/components/crm/common";
 import { Grid } from "@/components/admin/data-table";
+import { BranchName, BranchPick } from "@/components/admin/branch-scope";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, Notice, Empty } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { initials, matchesSearch } from "@/lib/text";
 import { formatShortDate, formatTime } from "@/lib/format";
@@ -21,11 +24,13 @@ import { PIN_LENGTH } from "@/modules/auth/pin";
 
 export interface UserRow {
   id: string;
+  /** Chi nhánh của dòng này: một người làm chủ nhiều chi nhánh thì mỗi nơi một dòng. */
+  branchId: string;
   displayName: string;
   username: string;
   loginMethod: "PIN" | "PASSWORD";
   active: boolean;
-  roleId: string | null;
+  roleId: string;
   roleName: string;
   roleCode: string | null;
   loginFrom: string | null;
@@ -33,6 +38,13 @@ export interface UserRow {
   ownDataOnly: boolean;
   lastLoginAt: string | null;
   lockedUntil: string | null;
+}
+
+interface RoleOption {
+  id: string;
+  name: string;
+  code: string | null;
+  branchId: string;
 }
 
 interface Draft {
@@ -65,7 +77,7 @@ function toDraft(u: UserRow | null, roles: { id: string; code: string | null }[]
     id: u.id,
     displayName: u.displayName,
     username: u.username,
-    roleId: u.roleId ?? "",
+    roleId: u.roleId,
     loginMethod: u.loginMethod,
     secret: "",
     loginFrom: u.loginFrom ?? "",
@@ -76,20 +88,23 @@ function toDraft(u: UserRow | null, roles: { id: string; code: string | null }[]
 
 export function UsersClient({
   meId,
-  branchName,
   users,
   roles,
 }: {
   meId: string;
-  branchName: string;
   users: UserRow[];
-  roles: { id: string; name: string; code: string | null }[];
+  /** Vai trò của mọi chi nhánh đang xem; ô chọn vai trò chỉ liệt kê vai trò của chi nhánh đang sửa. */
+  roles: RoleOption[];
 }) {
   const router = useRouter();
+  const apiFetch = useBranchApi();
+  const { all, options, selected: branch, nameOf } = useBranchScope();
+  const showBranch = all && options.length > 1;
   const [filter, setFilter] = useState<"all" | "active" | "inactive">("all");
   const [q, setQ] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>();
-  const [draft, setDraft] = useState<Draft>(() => toDraft(null, roles));
+  // Hộp thoại đang mở cho người của chi nhánh nào; id trống là thêm mới
+  const [open, setOpen] = useState<{ branchId: string; id: string | null } | null>(null);
+  const [draft, setDraft] = useState<Draft>(() => toDraft(null, []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,21 +117,28 @@ export function UsersClient({
       ),
     [users, filter, q],
   );
-  const selected = users.find((u) => u.id === selectedId) ?? null;
-  const isOwner = roles.find((r) => r.id === draft.roleId)?.code === "OWNER";
+  const isOpen = (u: UserRow) => u.id === open?.id && u.branchId === open.branchId;
+  const selected = users.find(isOpen) ?? null;
+  const branchRoles = roles.filter((r) => r.branchId === open?.branchId);
+  const isOwner = branchRoles.find((r) => r.id === draft.roleId)?.code === "OWNER";
 
-  function pick(u: UserRow | null) {
-    setSelectedId(u?.id ?? null);
-    setDraft(toDraft(u, roles));
+  function pick(branchId: string, u: UserRow | null) {
+    setOpen({ branchId, id: u?.id ?? null });
+    setDraft(
+      toDraft(
+        u,
+        roles.filter((r) => r.branchId === branchId),
+      ),
+    );
     setError(null);
   }
 
   function close() {
-    setSelectedId(undefined);
-    setDraft(toDraft(null, roles));
+    setOpen(null);
     setError(null);
   }
   async function save() {
+    if (!open) return;
     setBusy(true);
     setError(null);
     try {
@@ -131,13 +153,17 @@ export function UsersClient({
         ownDataOnly: draft.ownDataOnly,
       };
       if (draft.id) {
-        await apiFetch(`/api/admin/users/${draft.id}`, { method: "PUT", body });
+        await apiFetch(`/api/admin/users/${draft.id}`, {
+          method: "PUT",
+          body,
+          branch: open.branchId,
+        });
         toast.success(
           "Đã lưu người dùng",
           draft.secret ? "Mã đăng nhập mới có hiệu lực ngay." : undefined,
         );
       } else {
-        await apiFetch("/api/admin/users", { body });
+        await apiFetch("/api/admin/users", { body, branch: open.branchId });
 
         toast.success(`Đã thêm ${draft.displayName}`);
       }
@@ -153,7 +179,7 @@ export function UsersClient({
   async function action(url: string, body: unknown, ok: string) {
     setBusy(true);
     try {
-      await apiFetch(url, { body });
+      await apiFetch(url, { body, branch: open?.branchId });
       toast.success(ok);
       router.refresh();
     } catch (e) {
@@ -163,18 +189,22 @@ export function UsersClient({
     }
   }
 
-  const activeCount = users.filter((u) => u.active).length;
+  // Đếm người, không đếm dòng: chủ quán của hai chi nhánh vẫn là một người
+  const people = [...new Map(users.map((u) => [u.id, u])).values()];
+  const activeCount = people.filter((u) => u.active).length;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         crumbs={["Nhân viên", "Người dùng"]}
         title="Người dùng"
-        description={branchName + " · " + users.length + " người dùng"}
+        description={
+          (all ? "Tất cả chi nhánh" : nameOf(branch ?? "")) + " · " + people.length + " người dùng"
+        }
         actions={
-          <Button variant="primary" onClick={() => pick(null)}>
+          <BranchPick variant="primary" onPick={(branchId) => pick(branchId, null)}>
             + Thêm người dùng
-          </Button>
+          </BranchPick>
         }
       />
 
@@ -187,18 +217,27 @@ export function UsersClient({
             items={[
               { value: "all", label: "Tất cả" },
               { value: "active", label: "Đang dùng", count: activeCount },
-              { value: "inactive", label: "Đã ngừng", count: users.length - activeCount },
+              { value: "inactive", label: "Đã ngừng", count: people.length - activeCount },
             ]}
           />
         </div>
-        <Grid labels={["Người dùng", "Vai trò", "Giờ được vào", "Lần cuối", "Trạng thái"]}>
+        <Grid
+          labels={[
+            "Người dùng",
+            ...(showBranch ? ["Chi nhánh"] : []),
+            "Vai trò",
+            "Giờ được vào",
+            "Lần cuối",
+            "Trạng thái",
+          ]}
+        >
           {list.map((u) => (
             <tr
-              key={u.id}
-              onClick={() => pick(u)}
+              key={u.branchId + u.id}
+              onClick={() => pick(u.branchId, u)}
               className={cn(
                 "cursor-pointer border-b border-line-soft last:border-0 hover:bg-soft",
-                u.id === selectedId && "bg-brand-50/60",
+                isOpen(u) && "bg-brand-50/60",
               )}
             >
               <td className="py-3">
@@ -208,7 +247,7 @@ export function UsersClient({
                   aria-label={"Sửa người dùng " + u.displayName}
                   onClick={(e) => {
                     e.stopPropagation();
-                    pick(u);
+                    pick(u.branchId, u);
                   }}
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">
@@ -222,6 +261,11 @@ export function UsersClient({
                   </span>
                 </button>
               </td>
+              {showBranch ? (
+                <td>
+                  <BranchName id={u.branchId} />
+                </td>
+              ) : null}
               <td>
                 {u.roleName}
                 {u.ownDataOnly && u.roleCode !== "OWNER" ? (
@@ -252,12 +296,12 @@ export function UsersClient({
         </Grid>{" "}
         {list.length === 0 ? <Empty title="Không có người dùng phù hợp" /> : null}
       </Card>
-      {selectedId !== undefined && (
+      {open && (
         <Dialog
           open
           onClose={close}
           dismissable={!busy}
-          description={"Chi nhánh làm việc · " + branchName}
+          description={"Chi nhánh làm việc · " + nameOf(open.branchId)}
           title={draft.id ? `Sửa người dùng · ${selected?.displayName ?? ""}` : "Thêm người dùng"}
           size="lg"
           footer={
@@ -298,7 +342,7 @@ export function UsersClient({
                   value={draft.roleId}
                   onChange={(e) => setDraft({ ...draft, roleId: e.target.value })}
                 >
-                  {roles.map((r) => (
+                  {branchRoles.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.name}
                     </option>
@@ -366,20 +410,18 @@ export function UsersClient({
             {!isOwner && (
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Từ giờ">
-                  <Input
-                    type="time"
+                  <TimeInput
                     value={draft.loginFrom}
                     disabled={isOwner}
-                    onChange={(e) => setDraft({ ...draft, loginFrom: e.target.value })}
+                    onChange={(loginFrom) => setDraft({ ...draft, loginFrom })}
                   />
                 </Field>
                 <Field label="Đến giờ">
                   {" "}
-                  <Input
-                    type="time"
+                  <TimeInput
                     value={draft.loginTo}
                     disabled={isOwner}
-                    onChange={(e) => setDraft({ ...draft, loginTo: e.target.value })}
+                    onChange={(loginTo) => setDraft({ ...draft, loginTo })}
                   />
                 </Field>
               </div>

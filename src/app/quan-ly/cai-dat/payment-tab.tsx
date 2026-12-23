@@ -9,11 +9,15 @@ import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
-import { removeDiacritics } from "@/lib/text";
-import { buildVietQr, VIETQR_BANKS, validateVietQrInput } from "@/modules/payments/vietqr";
+import { buildVietQr } from "@/modules/payments/vietqr";
+import { GATEWAYS } from "@/modules/payments/gateway-names";
+import type { GatewaySettings } from "@/modules/payments/gateways";
 import type { SettingsMap } from "@/modules/settings/registry";
+import { BankFields, bankPayload, bankReady, EMPTY_BANK, type BankValue } from "./bank-fields";
+import { GatewayCard } from "./gateway-card";
 
 type Set = <K extends keyof SettingsMap>(k: K, v: SettingsMap[K]) => void;
 type Kind = "CASH" | "BANK" | "CARD" | "APP";
@@ -38,6 +42,10 @@ const KIND_TEXT: Record<Kind, string> = {
 // máy POS quẹt thẻ, mặc định khi mở màn thanh toán, in hóa đơn và két tiền.
 export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
   const { data, reload } = useApi<{ methods: Method[] }>("/api/admin/payment-methods");
+  const gateways = useApi<GatewaySettings>("/api/admin/gateways", ["credit.changed"]);
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const qr = gateways.data?.qr;
   const [edit, setEdit] = useState<Method | null>(null);
   const list = data?.methods ?? [];
   const bank = list.find((m) => m.kind === "BANK");
@@ -56,84 +64,91 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[3fr_2fr]">
-      <Card className="pb-5">
-        <CardHeader
-          title="Hình thức thanh toán"
-          description="Thu ngân thấy các hình thức đang dùng trên màn thanh toán. Sửa xong lưu ngay."
-        />
-        {bank?.active && !bank.bank ? (
-          <Notice tone="gold" className="mx-5 mt-4">
-            Chưa có tài khoản nhận chuyển khoản: màn thanh toán và tạm tính chưa hiện được mã
-            VietQR. Bấm “Chuyển khoản” để thêm.
-          </Notice>
-        ) : null}
-        <div className="mt-3 overflow-x-auto px-5">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line-soft text-left text-xs text-subtle">
-                <th className="py-2 pr-3 font-semibold">Hình thức</th>
-                <th className="py-2 pr-3 font-semibold">Chi tiết</th>
-                <th className="py-2 font-semibold">Đang dùng</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((m) => (
-                <tr key={m.id} className="border-b border-line-soft last:border-0">
-                  <td className="py-3 pr-3 align-top">
-                    {m.kind === "CASH" ? (
-                      <span className="font-semibold">{m.name}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="text-left font-semibold text-brand-700 hover:underline"
-                        onClick={() => setEdit(m)}
-                        data-testid={`sua-hinh-thuc-${m.kind}`}
-                      >
-                        {m.name}
-                      </button>
-                    )}
-                  </td>
-                  <td className="py-3 pr-3 align-top text-ink-2">
-                    {m.kind === "BANK" ? (
-                      m.bank ? (
-                        <span className="num">
-                          {m.bank.bankName} · {m.bank.accountNo} · {m.bank.accountName}
-                        </span>
+      <div className="flex flex-col gap-5">
+        <Card className="pb-5">
+          <CardHeader
+            title="Hình thức thanh toán"
+            description="Thu ngân thấy các hình thức đang dùng trên màn thanh toán. Sửa xong lưu ngay."
+          />
+          {bank?.active && !bank.bank && !qr ? (
+            <Notice tone="gold" className="mx-5 mt-4">
+              Chưa có tài khoản nhận chuyển khoản: màn thanh toán và tạm tính chưa hiện được mã
+              VietQR. Bấm “Chuyển khoản” để thêm.
+            </Notice>
+          ) : null}
+          <div className="mt-3 overflow-x-auto px-5">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-line-soft text-left text-xs text-subtle">
+                  <th className="py-2 pr-3 font-semibold">Hình thức</th>
+                  <th className="py-2 pr-3 font-semibold">Chi tiết</th>
+                  <th className="py-2 font-semibold">Đang dùng</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((m) => (
+                  <tr key={m.id} className="border-b border-line-soft last:border-0">
+                    <td className="py-3 pr-3 align-top">
+                      {m.kind === "CASH" ? (
+                        <span className="font-semibold">{m.name}</span>
                       ) : (
-                        <Badge tone="gold">Chưa cài tài khoản</Badge>
-                      )
-                    ) : m.kind === "CARD" ? (
-                      m.terminals.length ? (
-                        `Máy POS: ${m.terminals.join(", ")}`
+                        <button
+                          type="button"
+                          className="text-left font-semibold text-brand-700 hover:underline"
+                          onClick={() => setEdit(m)}
+                          data-testid={`sua-hinh-thuc-${m.kind}`}
+                        >
+                          {m.name}
+                        </button>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 align-top text-ink-2">
+                      {m.kind === "BANK" ? (
+                        qr ? (
+                          `Đang dùng tài khoản nối với ${GATEWAYS[qr]} ở bên dưới`
+                        ) : m.bank ? (
+                          <span className="num">
+                            {m.bank.bankName} · {m.bank.accountNo} · {m.bank.accountName}
+                          </span>
+                        ) : (
+                          <Badge tone="gold">Chưa cài tài khoản</Badge>
+                        )
+                      ) : m.kind === "CARD" ? (
+                        m.terminals.length ? (
+                          `Máy POS: ${m.terminals.join(", ")}`
+                        ) : (
+                          <span className="text-subtle">
+                            Chưa khai máy POS (không bắt chọn máy)
+                          </span>
+                        )
+                      ) : null}
+                      <div className="text-xs text-subtle">{KIND_TEXT[m.kind]}</div>
+                    </td>
+                    <td className="py-3 align-top">
+                      {m.kind === "APP" ? (
+                        <span className="text-xs text-subtle">Tự có ở đơn app</span>
                       ) : (
-                        <span className="text-subtle">Chưa khai máy POS (không bắt chọn máy)</span>
-                      )
-                    ) : null}
-                    <div className="text-xs text-subtle">{KIND_TEXT[m.kind]}</div>
-                  </td>
-                  <td className="py-3 align-top">
-                    {m.kind === "APP" ? (
-                      <span className="text-xs text-subtle">Tự có ở đơn app</span>
-                    ) : (
-                      <Switch
-                        checked={m.active}
-                        onChange={(v) => void toggle(m, v)}
-                        label={`${m.name} đang dùng`}
-                      />
-                    )}
+                        <Switch
+                          checked={m.active}
+                          onChange={(v) => void toggle(m, v)}
+                          label={`${m.name} đang dùng`}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                <tr>
+                  <td className="py-3 pr-3 align-top font-semibold text-subtle">Điểm, voucher</td>
+                  <td className="py-3 pr-3 text-xs text-subtle" colSpan={2}>
+                    Làm cùng khách hàng thân thiết ở giai đoạn 3.
                   </td>
                 </tr>
-              ))}
-              <tr>
-                <td className="py-3 pr-3 align-top font-semibold text-subtle">Điểm, voucher</td>
-                <td className="py-3 pr-3 text-xs text-subtle" colSpan={2}>
-                  Làm cùng khách hàng thân thiết ở giai đoạn 3.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <GatewayCard {...gateways} />
+      </div>
 
       <Card className="pb-5">
         <CardHeader title="Mặc định khi thanh toán" description="Lưu bằng nút Lưu ở trên cùng." />
@@ -189,7 +204,7 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
               Hóa đơn đang in bằng hộp thoại của trình duyệt nên phần mềm không tự mở được két. Đổi
               cách in ở{" "}
               <Link
-                href="/quan-ly/khu-che-bien"
+                href={link("/quan-ly/khu-che-bien")}
                 className="font-semibold text-brand-700 hover:underline"
               >
                 Khu chế biến, máy in
@@ -200,7 +215,10 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
           <p className="text-xs text-subtle">
             Thu ngân vẫn bỏ chọn được từng lần trên màn thanh toán. Mã QR chuyển khoản trên tạm tính
             bật tắt ở{" "}
-            <Link href="/quan-ly/mau-in" className="font-semibold text-brand-700 hover:underline">
+            <Link
+              href={link("/quan-ly/mau-in")}
+              className="font-semibold text-brand-700 hover:underline"
+            >
               Mẫu in → Tạm tính
             </Link>
             . Đổi cách tự chốt món khi thu tiền ở thẻ “Gọi món, bếp”.
@@ -217,9 +235,6 @@ export function PaymentTab({ s, set }: { s: SettingsMap; set: Set }) {
   );
 }
 
-/** Tên chủ tài khoản như app ngân hàng hiện: chữ in hoa không dấu. */
-const holderName = (v: string) => removeDiacritics(v).toUpperCase();
-
 function BankDialog({
   method,
   onClose,
@@ -229,20 +244,15 @@ function BankDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const apiFetch = useBranchApi();
   const init = method.bank;
-  const known = init ? VIETQR_BANKS.some((b) => b.bin === init.bankBin) : true;
   const [name, setName] = useState(method.name);
-  const [bin, setBin] = useState(init?.bankBin ?? "");
-  const [other, setOther] = useState(!known);
-  const [bankName, setBankName] = useState(init?.bankName ?? "");
-  const [accountNo, setAccountNo] = useState(init?.accountNo ?? "");
-  const [accountName, setAccountName] = useState(init?.accountName ?? "");
+  const [bank, setBank] = useState<BankValue>(init ?? EMPTY_BANK);
   const [busy, setBusy] = useState(false);
   const [qr, setQr] = useState<{ data: string; url: string } | null>(null);
 
-  const error = bin || accountNo ? validateVietQrInput({ bin, accountNo }) : null;
-  const ready = !!bin && !!accountNo && !error;
-  const payload = ready ? buildVietQr({ bin, accountNo }) : null;
+  const ready = bankReady(bank);
+  const payload = ready ? buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo }) : null;
   useEffect(() => {
     if (!payload) return;
     let alive = true;
@@ -262,14 +272,7 @@ function BankDialog({
         body: {
           name,
           active: method.active,
-          config: clear
-            ? null
-            : {
-                bankBin: bin,
-                bankName: other ? bankName : (VIETQR_BANKS.find((b) => b.bin === bin)?.short ?? ""),
-                accountNo,
-                accountName: holderName(accountName),
-              },
+          config: clear ? null : bankPayload(bank),
         },
       });
       toast.success(clear ? "Đã bỏ tài khoản nhận" : "Đã lưu tài khoản nhận chuyển khoản");
@@ -301,9 +304,7 @@ function BankDialog({
               Bỏ tài khoản
             </Button>
           ) : null}
-          <Button variant="ghost" onClick={onClose}>
-            Đóng
-          </Button>
+          <Button onClick={onClose}>Đóng</Button>
           <Button
             variant="primary"
             onClick={() => void save()}
@@ -316,67 +317,14 @@ function BankDialog({
       }
     >
       <div className="grid gap-5 sm:grid-cols-[1fr_220px]">
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <Field label="Tên hiển thị">
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <Field label="Ngân hàng" required>
-            <Select
-              value={other ? "other" : bin}
-              onChange={(e) => {
-                if (e.target.value === "other") {
-                  setOther(true);
-                  setBin("");
-                } else {
-                  setOther(false);
-                  setBin(e.target.value);
-                }
-              }}
-            >
-              <option value="">Chọn ngân hàng</option>
-              {VIETQR_BANKS.map((b) => (
-                <option key={b.bin} value={b.bin}>
-                  {b.short} · {b.name}
-                </option>
-              ))}
-              <option value="other">Ngân hàng khác (nhập mã BIN)</option>
-            </Select>
-          </Field>
-          {other ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Mã BIN" required hint="6 số, hỏi ngân hàng hoặc xem trên napas.com.vn">
-                <Input
-                  inputMode="numeric"
-                  value={bin}
-                  onChange={(e) => setBin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                />
-              </Field>
-              <Field label="Tên ngân hàng">
-                <Input value={bankName} onChange={(e) => setBankName(e.target.value)} />
-              </Field>
-            </div>
-          ) : null}
-          <Field label="Số tài khoản" required error={error}>
-            <Input
-              inputMode="numeric"
-              value={accountNo}
-              onChange={(e) => setAccountNo(e.target.value.replace(/\s/g, ""))}
-              className="num"
-            />
-          </Field>
-          <Field
-            label="Tên chủ tài khoản"
-            hint="Viết như app ngân hàng hiện, ví dụ NGUYEN VAN MINH"
-          >
-            <Input
-              value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
-              onBlur={() => setAccountName(holderName(accountName))}
-            />
-          </Field>
+          <BankFields value={bank} onChange={setBank} />
         </div>
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-[220px] w-[220px] items-center justify-center rounded-[14px] border border-line bg-white p-2">
+          <div className="flex h-[220px] w-[220px] items-center justify-center rounded-card border border-line bg-white p-2">
             {payload && qr?.data === payload ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={qr.url} alt="Mã QR thử" className="h-full w-full" />
@@ -404,6 +352,7 @@ function MethodDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const apiFetch = useBranchApi();
   const [name, setName] = useState(method.name);
   const [terminals, setTerminals] = useState<string[]>(method.terminals);
   const [draft, setDraft] = useState("");
@@ -446,9 +395,7 @@ function MethodDialog({
       description={KIND_TEXT[method.kind]}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Đóng
-          </Button>
+          <Button onClick={onClose}>Đóng</Button>
           <Button
             variant="primary"
             onClick={() => void save()}
@@ -470,7 +417,7 @@ function MethodDialog({
             {terminals.map((t) => (
               <div
                 key={t}
-                className="flex items-center gap-2 rounded-[11px] border border-line px-3 py-2 text-sm"
+                className="flex items-center gap-2 rounded-ctl border border-line px-3 py-2 text-sm"
               >
                 <span className="flex-1">{t}</span>
                 <button

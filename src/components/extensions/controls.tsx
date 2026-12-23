@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Field } from "@/components/ui/field";
+import { DatePicker } from "@/components/ui/date-picker";
 import { usePos } from "@/components/pos/pos-app";
 import type { OrderLine, CatalogProduct } from "@/components/pos/types";
 import { Modal } from "@/components/inventory/common";
@@ -110,20 +111,13 @@ export function ServiceControls({ line }: { line: OrderLine }) {
                 ))}
               </div>
               <Field label="Bắt đầu">
-                <Input
-                  type="datetime-local"
-                  required
-                  name="start"
-                  step="1"
-                  defaultValue={local(span.start)}
-                />
+                <DatePicker withTime required name="start" defaultValue={local(span.start)} />
               </Field>
               <Field label="Kết thúc">
-                <Input
-                  type="datetime-local"
+                <DatePicker
+                  withTime
                   required={span.end != null}
                   name="end"
-                  step="1"
                   defaultValue={span.end == null ? "" : local(span.end)}
                 />
               </Field>

@@ -10,3 +10,10 @@ import type { SessionUser } from "@/modules/auth/session";
 export function requireFullReport(user: SessionUser, what = "Đối soát app") {
   if (!hasFull(user.grants, P.REPORT)) throw forbidden(`${what} cần quyền xem báo cáo của cả quán`);
 }
+
+/** Các chi nhánh đang xem mà người gọi được xem báo cáo của cả quán; không còn nơi nào thì từ chối. */
+export function fullReport(branches: SessionUser[], what = "Đối soát app") {
+  const full = branches.filter((b) => hasFull(b.grants, P.REPORT));
+  if (!full.length) requireFullReport(branches[0], what);
+  return full;
+}

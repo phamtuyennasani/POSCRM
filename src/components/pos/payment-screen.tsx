@@ -1,7 +1,7 @@
 "use client";
 import { converted, minorUnits } from "@/modules/extensions/currency";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useModalFocus } from "@/components/ui/dialog";
 import QRCode from "qrcode";
 import {
@@ -22,7 +22,9 @@ import {
 import { Button, Spinner } from "@/components/ui/button";
 import { Checkbox, Field, Input, Switch, Select } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch } from "@/lib/client/api";
+import { apiFetch, errorMessage } from "@/lib/client/api";
+import { useServerEvents } from "@/lib/client/events";
+import { useApi } from "@/lib/client/use-api";
 import { openSlip, printed } from "@/lib/client/print-slip";
 import type { BrowserSlip, PrintOutcome } from "@/modules/printing/document";
 import { newKey } from "@/lib/client/key";
@@ -33,11 +35,14 @@ import { taxRateLabel } from "@/modules/orders/pricing";
 import { adjustmentText } from "@/modules/orders/adjustment-text";
 import { CARD_TYPES } from "@/modules/payments/labels";
 import { splitShares } from "@/modules/payments/split";
-import { buildVietQr, transferContent } from "@/modules/payments/vietqr";
+import { buildVietQr } from "@/modules/payments/vietqr";
+import { transferMemo } from "@/modules/payments/memo";
+import type { CreditView, OrderTransfer } from "@/modules/guest/desk";
 import { TaxBlock } from "./tax-block";
 import { OrderDiscountDialog } from "./discount-dialogs";
 import { CustomerDialog, SplitEvenDialog, VoidPaymentDialog } from "./payment-dialogs";
 import { Wallet, Deals, type Credit } from "./crm-dialogs";
+import { IncomingMoney } from "./incoming-money";
 import { usePos } from "./pos-app";
 import type { OrderView } from "./types";
 import type { Buyer } from "@/modules/einvoice/buyer";
@@ -68,6 +73,7 @@ interface Done {
   order: OrderView;
   change: number;
   printError: string | null;
+  credit?: boolean; // máy tự ghi thu khi tiền chuyển khoản về
 }
 
 const KIND_ICON: Record<Kind, typeof Banknote> = {
@@ -149,6 +155,46 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     return () => clearTimeout(t);
   }, [loading]);
   const o = done?.order ?? (loading ? null : order);
+
+  // Tiền chuyển khoản về trong lúc màn này đang mở (5.6.8): máy chủ tự ghi thu, đơn đóng lại ở phía máy chủ.
+  // Đơn biến mất hoặc có tin tiền về thì hỏi lại; đúng là vừa tự thu thì hiện "Đã thu đủ".
+  const [firstId] = useState(order?.id ?? null);
+  const watchedId = orderId ?? firstId;
+  const [arrived, setArrived] = useState<string | null>(null); // đơn vừa có tin thu đủ
+  const [checked, setChecked] = useState<string | null>(null); // đơn đã hỏi và không phải tự thu
+  useServerEvents(["credit.changed"], (e) => {
+    const data = (e.data ?? {}) as { orderId?: string; completed?: boolean };
+    if (data.completed && data.orderId === watchedId) setArrived(watchedId);
+  });
+  const gone = !!watchedId && !done && (order?.id !== watchedId || arrived === watchedId);
+  const showCollected = useEffectEvent((view: OrderView) => {
+    setDone({ order: view, change: 0, printError: null, credit: true });
+    // Máy in của quán đã nhận lệnh từ máy chủ. In bằng trình duyệt thì chính màn này phải mở phiếu.
+    if (browserPrint && print)
+      void apiFetch<PrintOutcome>(`/api/orders/${view.id}/receipt`, { body: { first: true } })
+        .then(openSlip)
+        .catch((e) => toast.error("Chưa in được hóa đơn", errorMessage(e)));
+  });
+  useEffect(() => {
+    if (!gone || !watchedId) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const t = await apiFetch<OrderTransfer>(`/api/orders/${watchedId}/transfer`);
+        if (alive && t.autoPaid) {
+          const { order: view } = await apiFetch<{ order: OrderView }>(`/api/orders/${watchedId}`);
+          if (alive) showCollected(view);
+          return;
+        }
+      } catch {
+        /* mạng chập chờn: hiện theo đơn đang có */
+      }
+      if (alive) setChecked(watchedId);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [gone, watchedId]);
   const edit = invoiceEdit && invoiceEdit.id === o?.id ? invoiceEdit : null;
   const requested = o?.paymentRequest;
   const requestId = requested?.status === "PENDING" && !done ? requested.id : null;
@@ -213,11 +259,38 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
   const amount = kind === "CASH" ? Math.min(shown, target) : pick ? target : shown;
   const change = kind === "CASH" ? Math.max(0, shown - target) : 0;
 
-  const bank = kind === "BANK" ? (method?.bank ?? null) : null;
+  // Tài khoản nhận và các khoản tiền đã về của đơn này. Chủ quán bật tắt cổng báo tiền thì mã QR đổi theo ngay.
+  const { data: fetched, reload: reloadTransfer } = useApi<OrderTransfer>(
+    o && !done ? `/api/orders/${o.id}/transfer` : null,
+    ["credit.changed", "payment.setup"],
+  );
+  const live = fetched && fetched.orderId === o?.id ? fetched : null;
+  const bankMethod = methods.find((m) => m.kind === "BANK");
+  const credits = live && bankMethod && !isApp ? live.credits : [];
+  const bank = kind === "BANK" ? ((live ? live.target?.bank : method?.bank) ?? null) : null;
+  const memo = transferMemo(
+    live ? (live.target?.prefix ?? "") : setup.payment.transferPrefix,
+    o?.code ?? "",
+  );
   const qrData =
     bank && amount > 0 && amount <= remaining && o
-      ? buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content: o.code })
+      ? buildVietQr({ bin: bank.bankBin, accountNo: bank.accountNo, amount, content: memo })
       : null;
+  // Còn món chưa gửi bếp thì máy chủ không tự đóng đơn, chờ thu ngân xem lại
+  const hasDraft = !!o?.items.some((i) => i.status === "DRAFT" || i.status === "PENDING_CONFIRM");
+  // Đang nhập hóa đơn công ty: báo máy chủ khoan tự đóng đơn, để hóa đơn không ra sai người mua
+  const holdId = live?.target?.auto && invoiceOn && !done ? (o?.id ?? null) : null;
+  useEffect(() => {
+    if (!holdId) return;
+    const send = (hold: boolean) =>
+      void apiFetch(`/api/orders/${holdId}/transfer`, { body: { hold } }).catch(() => {});
+    send(true);
+    const timer = setInterval(() => send(true), 40_000);
+    return () => {
+      clearInterval(timer);
+      send(false);
+    };
+  }, [holdId]);
   const qrImg = useQrImage(qrData);
   const receiptPrinter = printers.find((p) => p.receipt) ?? null;
 
@@ -342,12 +415,39 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     toast.success("Đã ghi nhận " + formatMoney(amount) + "đ");
     return true;
   }
+  /** Gửi một khoản thu; thu đủ thì hiện màn "Đã thu đủ". */
+  async function submit(body: Record<string, unknown>, label: string, amount: number) {
+    setBusy(true);
+    const r = await mutate(async (cur) => {
+      const res = await apiFetch<PayResult>(`/api/orders/${cur.id}/payments`, {
+        body: { ...body, version: cur.version },
+        idempotencyKey: newKey("pay"),
+      });
+      if (res.completed) await finishWith(res, cur);
+      return res;
+    });
+    setBusy(false);
+    reloadTransfer();
+    if (!r) return;
+    resetEntry();
+    if (r.completed) return;
+    toast.success(
+      `Đã thu ${label} ${formatMoney(amount)}đ`,
+      r.change
+        ? `Tiền thừa trả khách ${formatMoney(r.change)}đ`
+        : `Còn phải thu ${formatMoney(r.remaining)}đ`,
+    );
+    if (r.printError) toast.error("Chưa mở được két", r.printError);
+  }
+
   async function collect() {
     if (blocked || busy || !method || !o) return;
-    setBusy(true);
     const body = {
       methodId: method.id,
       amount,
+      // Tiền đã về đúng số này thì ghi thu luôn khoản đó, khỏi để lại trong danh sách chờ
+      creditId:
+        kind === "BANK" ? credits.find((c) => c.amount === amount && !c.linkable)?.id : undefined,
       foreign: fx ? { code: fx.code, rateId: fx.rateId, minor } : undefined,
       received: kind === "CASH" && !fx ? Math.max(shown, amount) : null,
       cardType: kind === "CARD" ? cardType : null,
@@ -359,26 +459,43 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
       print,
       openDrawer: drawer,
     };
-    const label = kind === "CARD" ? "thẻ" : method.name.toLowerCase();
-    const r = await mutate(async (cur) => {
-      const res = await apiFetch<PayResult>(`/api/orders/${cur.id}/payments`, {
-        body: { ...body, version: cur.version },
-        idempotencyKey: newKey("pay"),
-      });
-      if (res.completed) await finishWith(res, cur);
-      return res;
-    });
-    setBusy(false);
-    if (!r) return;
-    resetEntry();
-    if (r.completed) return;
-    toast.success(
-      `Đã thu ${label} ${formatMoney(amount)}đ`,
-      r.change
-        ? `Tiền thừa trả khách ${formatMoney(r.change)}đ`
-        : `Còn phải thu ${formatMoney(r.remaining)}đ`,
+    await submit(body, kind === "CARD" ? "thẻ" : method.name.toLowerCase(), amount);
+  }
+
+  /** Ghi thu một khoản chuyển khoản đã về mà máy chưa tự ghi được: thiếu, thừa, hoặc quán tắt tự ghi. */
+  async function collectCredit(c: CreditView) {
+    if (busy || !o || !bankMethod) return;
+    if (invoiceOn && !buyerOk) return toast.error("Thông tin hóa đơn công ty chưa đủ");
+    const sum = Math.min(c.amount, remaining);
+    await submit(
+      {
+        methodId: bankMethod.id,
+        creditId: c.id,
+        amount: sum,
+        split: pick && count && sum === target ? { index: pick, count } : null,
+        ...buyerFields,
+        print,
+        openDrawer: drawer,
+      },
+      bankMethod.name.toLowerCase(),
+      sum,
     );
-    if (r.printError) toast.error("Chưa mở được két", r.printError);
+  }
+
+  async function linkCredit(c: CreditView) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await apiFetch("/api/guest-desk", {
+        body: { op: "creditLink", id: c.id },
+        idempotencyKey: newKey("link"),
+      });
+      toast.success("Đã đối chiếu với khoản đã thu");
+    } catch (e) {
+      toast.error("Chưa lưu", errorMessage(e));
+    }
+    setBusy(false);
+    reloadTransfer();
   }
 
   async function completeZero() {
@@ -464,7 +581,7 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
     });
   }
 
-  if (!o && loading && !slow) {
+  if (!o && ((loading && !slow) || (gone && checked !== watchedId))) {
     return (
       <Overlay>
         <div className="m-auto flex items-center gap-3 text-[15px] text-subtle">
@@ -771,6 +888,13 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
             </div>
           ) : (
             <div className="thin-scroll flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:short:gap-2">
+              <IncomingMoney
+                credits={credits}
+                remaining={remaining}
+                busy={busy}
+                onCollect={(c) => void collectCredit(c)}
+                onLink={(c) => void linkCredit(c)}
+              />
               <div
                 role="tablist"
                 aria-label="Hình thức thanh toán"
@@ -953,13 +1077,15 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                         <span className="mt-1 text-xs font-medium text-subtle">
                           Nội dung chuyển khoản
                         </span>
-                        <span className="num font-semibold">{transferContent(o.code)}</span>
+                        <span className="num font-semibold" data-testid="noi-dung-ck">
+                          {memo}
+                        </span>
                       </div>
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2 py-3 text-sm">
                       <p>
-                        Nội dung chuyển khoản <b className="num">{transferContent(o.code)}</b>
+                        Nội dung chuyển khoản <b className="num">{memo}</b>
                       </p>
                       <p className="text-[13px] text-warn-900">
                         Chưa có tài khoản để tạo mã QR. Chủ quán có thể thêm tài khoản ở Quản lý →
@@ -967,6 +1093,26 @@ export function PaymentScreen({ orderId, onClose }: { orderId?: string; onClose:
                       </p>
                     </div>
                   )}
+                  {live?.target?.watched && !credits.length ? (
+                    <p
+                      className="flex items-center gap-2 py-2.5 text-[13px] text-brand-800"
+                      data-testid="cho-tien-ve"
+                    >
+                      <Spinner />
+                      <span>
+                        <b>Đang chờ tiền về.</b>{" "}
+                        {amount < remaining
+                          ? "Khoản chuyển một phần sẽ hiện ở đây để bạn bấm ghi thu."
+                          : !live.target.auto
+                            ? "Màn này tự báo khi nhận được, rồi bạn bấm ghi thu."
+                            : invoiceOn
+                              ? "Đang nhập hóa đơn công ty nên tiền về sẽ chờ bạn bấm ghi thu."
+                              : hasDraft
+                                ? "Còn món chưa gửi bếp nên tiền về sẽ chờ bạn bấm ghi thu."
+                                : "Nhận đủ thì đơn tự hoàn tất, không cần bấm gì."}
+                      </span>
+                    </p>
+                  ) : null}
                   <Checkbox
                     checked={confirmed}
                     className="min-h-11 py-2"
@@ -1294,6 +1440,11 @@ function DoneView({
             <p className="text-sm text-subtle">
               {where} · {o.code} · đơn đã hoàn tất{o.tables.length ? ", bàn đã trống" : ""}
             </p>
+            {done.credit ? (
+              <p className="text-sm font-semibold text-brand-700" data-testid="tu-ghi-thu">
+                Tiền chuyển khoản đã về, máy tự ghi thu
+              </p>
+            ) : null}
           </div>
         </div>
         {done.change > 0 ? (

@@ -120,7 +120,7 @@ test("GĐ6 · khách gửi món từ điện thoại, thu ngân xác minh và t�
     await guest.getByRole("button", { name: "Thêm vào giỏ" }).click();
     await guest.getByRole("button", { name: /Xem giỏ hàng/ }).click();
     await guest
-      .locator('input[name="at"]')
+      .getByLabel("Giờ nhận")
       .fill(new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 16));
     await guest.locator('input[name="name"]').fill("Khách thử");
     await guest.locator('input[name="phone"]').fill(phone);

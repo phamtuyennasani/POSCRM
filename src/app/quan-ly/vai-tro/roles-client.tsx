@@ -10,7 +10,8 @@ import { Card, Notice } from "@/components/ui/card";
 import { Checkbox, Field, Input } from "@/components/ui/field";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope, useUnsaved } from "@/lib/client/branch-scope";
 import {
   roleAllowsPermission,
   PERMISSIONS,
@@ -33,6 +34,8 @@ const GROUPS = ["Bán hàng", "Bếp", "Quản lý", "Hệ thống"] as const;
 export function RolesClient({ roles }: { roles: RoleRow[] }) {
   const ask = useConfirm();
   const router = useRouter();
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [matrix, setMatrix] = useState<Record<string, Record<string, Scope | null>>>(() =>
     Object.fromEntries(
       roles.map((r) => [
@@ -54,6 +57,7 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
       ),
     [roles, matrix],
   );
+  useUnsaved(dirty);
 
   function cycle(role: RoleRow, code: string) {
     if (role.isSystem || !roleAllowsPermission(role.code, code)) return;
@@ -148,14 +152,14 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
           </Button>
         }
       />
-      <div className="grid gap-5 xl:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
         <Card className="h-fit p-5">
           <h2 className="text-[17px] font-bold">Vai trò</h2>
           <div className="mt-3 flex flex-col gap-2.5">
             {roles.map((r) => (
               <div
                 key={r.id}
-                className="flex items-center gap-2 rounded-[12px] border border-line px-3 py-2.5"
+                className="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5"
               >
                 <button
                   className="min-w-0 flex-1 text-left"
@@ -170,23 +174,24 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
                   <div className="text-xs text-subtle">{r.userCount} người</div>
                 </button>
                 {r.code !== "WAITER" ? (
-                  <button
-                    className="text-[15px] font-semibold text-brand-700 hover:text-brand-800"
+                  <Button
+                    size="sm"
                     onClick={() => {
                       setName(`${r.name} (bản sao)`);
                       setDialog({ mode: "copy", role: r });
                     }}
                   >
                     Sao chép
-                  </button>
+                  </Button>
                 ) : null}
                 {!r.isSystem && r.userCount === 0 ? (
                   <button
+                    type="button"
                     aria-label={`Xóa ${r.name}`}
                     onClick={() => remove(r)}
-                    className="text-faint hover:text-danger-700"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-ctl text-faint hover:bg-sunk hover:text-danger-700"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </button>
                 ) : null}
               </div>
@@ -288,7 +293,7 @@ export function RolesClient({ roles }: { roles: RoleRow[] }) {
         description={
           dialog?.mode === "copy"
             ? "Chỉ sao chép quyền bán hàng và bếp. Quyền quản trị và điều hành ca gắn với chức vụ."
-            : undefined
+            : place
         }
         footer={
           <>

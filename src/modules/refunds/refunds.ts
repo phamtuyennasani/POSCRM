@@ -469,9 +469,12 @@ function einvoiceOf(
   }
 }
 
-async function refundRows(branchId: string, where: Prisma.RefundWhereInput): Promise<RefundRow[]> {
+async function refundRows(
+  branchId: string | string[],
+  where: Prisma.RefundWhereInput,
+): Promise<RefundRow[]> {
   const rows = await prisma.refund.findMany({
-    where: { branchId, ...where },
+    where: { branchId: typeof branchId === "string" ? branchId : { in: branchId }, ...where },
     include: {
       items: { orderBy: { id: "asc" } },
       order: { select: { code: true, total: true } },
@@ -491,6 +494,7 @@ async function refundRows(branchId: string, where: Prisma.RefundWhereInput): Pro
     }));
     return {
       id: r.id,
+      branchId: r.branchId,
       code: r.code,
       orderId: r.orderId,
       orderCode: r.order.code,
@@ -529,61 +533,98 @@ export function orderRefunds(branchId: string, orderId: string) {
 /** Số phiếu đọc chi tiết mỗi lượt khi xuất Excel, để một câu lệnh không quá dài. */
 const DETAIL_BATCH = 1000;
 
-/**
- * Danh sách phiếu hoàn theo kỳ (ngày bán hàng lúc lập phiếu), kèm tổng và tỷ lệ trên doanh thu. Đếm và cộng
- * trên mọi phiếu của kỳ; chi tiết chỉ đọc cho phần đang xem, hoặc tất cả khi xuất Excel (`all`).
- */
-export async function listRefunds(
-  branchId: string,
-  raw: unknown,
-  opts: { onlyUser?: string; all?: boolean } = {},
-): Promise<RefundList> {
-  const f = refundFilterSchema.parse(raw);
-  const day = await today(branchId);
-  const a = f.from ?? f.to ?? `${day.slice(0, 8)}01`;
-  const b = f.to ?? (f.from ? a : day);
-  const [from, to] = a <= b ? [a, b] : [b, a];
+/** Phạm vi đọc ở một chi nhánh. `onlyUser`: người chỉ xem phiếu mình lập ở nơi đó. */
+export interface RefundScope {
+  branchId: string;
+  onlyUser?: string;
+}
+
+/** Phiếu hoàn khớp bộ lọc của một chi nhánh, doanh thu cùng kỳ và những người đã duyệt ở nơi đó. */
+async function matching(
+  scope: RefundScope,
+  f: { q?: string; approver?: string },
+  from: string,
+  to: string,
+) {
+  const { branchId } = scope;
   const where: Prisma.RefundWhereInput = {
-    businessDay: { gte: from, lte: to },
-    ...(opts.onlyUser ? { createdBy: opts.onlyUser } : {}),
-  };
-  const matching: Prisma.RefundWhereInput = {
     branchId,
+    businessDay: { gte: from, lte: to },
+    ...(scope.onlyUser ? { createdBy: scope.onlyUser } : {}),
+  };
+  const filtered: Prisma.RefundWhereInput = {
     ...where,
     ...(f.approver ? { approvedBy: f.approver } : {}),
     ...(f.q ? { OR: [{ code: { contains: f.q } }, { order: { code: { contains: f.q } } }] } : {}),
   };
-  const [found, einvoicePending] = await Promise.all([
+  const { start, end } = await dayRange(branchId, from, to);
+  const [found, einvoicePending, revenue, approvers] = await Promise.all([
     prisma.refund.findMany({
-      where: matching,
-      select: { id: true, amount: true },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      where: filtered,
+      select: { id: true, amount: true, createdAt: true },
     }),
     prisma.refund.count({
-      where: { AND: [matching, { einvoiceCorrection: { status: { not: "ISSUED" } } }] },
+      where: { AND: [filtered, { einvoiceCorrection: { status: { not: "ISSUED" } } }] },
+    }),
+    prisma.order.aggregate({
+      where: { branchId, status: "COMPLETED", completedAt: { gte: start, lt: end } },
+      _sum: { total: true },
+    }),
+    prisma.refund.findMany({
+      where: { ...where, approvedBy: { not: null } },
+      select: { approvedBy: true },
+      distinct: ["approvedBy"],
     }),
   ]);
+  return {
+    found,
+    einvoicePending,
+    revenue: revenue._sum.total ?? 0,
+    approverIds: approvers.map((x) => x.approvedBy),
+  };
+}
+
+/**
+ * Danh sách phiếu hoàn theo kỳ (ngày bán hàng lúc lập phiếu), kèm tổng và tỷ lệ trên doanh thu. Đếm và cộng
+ * trên mọi phiếu của kỳ; chi tiết chỉ đọc cho phần đang xem, hoặc tất cả khi xuất Excel (`all`).
+ */
+export function listRefunds(
+  branchId: string,
+  raw: unknown,
+  opts: { onlyUser?: string; all?: boolean } = {},
+): Promise<RefundList> {
+  return listRefundsIn([{ branchId, onlyUser: opts.onlyUser }], raw, { all: opts.all });
+}
+
+/**
+ * Danh sách phiếu hoàn của một hoặc nhiều chi nhánh (trang Quản lý xem gộp, quyết định 146): mỗi nơi đếm, cộng
+ * và lấy doanh thu theo giờ cắt ngày của chính nó rồi mới gộp; lật trang chạy trên danh sách đã gộp.
+ */
+export async function listRefundsIn(
+  scopes: RefundScope[],
+  raw: unknown,
+  opts: { all?: boolean } = {},
+): Promise<RefundList> {
+  const f = refundFilterSchema.parse(raw);
+  // Chưa chọn kỳ thì lấy tháng của ngày bán hàng mới nhất trong các chi nhánh đang xem
+  const day = (await Promise.all(scopes.map((s) => today(s.branchId)))).sort().at(-1)!;
+  const a = f.from ?? f.to ?? `${day.slice(0, 8)}01`;
+  const b = f.to ?? (f.from ? a : day);
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  const parts = await Promise.all(scopes.map((s) => matching(s, f, from, to)));
+  const found = parts
+    .flatMap((p) => p.found)
+    .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime() || y.id.localeCompare(x.id));
   const shown = opts.all ? found : found.slice(f.offset, f.offset + f.limit);
+  const branchIds = scopes.map((s) => s.branchId);
   const rows: RefundRow[] = [];
   for (let i = 0; i < shown.length; i += DETAIL_BATCH) {
     const ids = shown.slice(i, i + DETAIL_BATCH).map((r) => r.id);
-    rows.push(...(await refundRows(branchId, { id: { in: ids } })));
+    rows.push(...(await refundRows(branchIds, { id: { in: ids } })));
   }
-  const { start, end } = await dayRange(branchId, from, to);
-  const revenue =
-    (
-      await prisma.order.aggregate({
-        where: { branchId, status: "COMPLETED", completedAt: { gte: start, lt: end } },
-        _sum: { total: true },
-      })
-    )._sum.total ?? 0;
+  const revenue = parts.reduce((s, p) => s + p.revenue, 0);
   const amount = found.reduce((s, r) => s + r.amount, 0);
-  const approverIds = await prisma.refund.findMany({
-    where: { branchId, ...where, approvedBy: { not: null } },
-    select: { approvedBy: true },
-    distinct: ["approvedBy"],
-  });
-  const names = await userNames(approverIds.map((x) => x.approvedBy));
+  const names = await userNames(parts.flatMap((p) => p.approverIds));
   return {
     from,
     to,
@@ -595,7 +636,7 @@ export async function listRefunds(
       count: found.length,
       revenue,
       rateBp: revenue > 0 ? Math.round((amount * 10000) / revenue) : null,
-      einvoicePending,
+      einvoicePending: parts.reduce((s, p) => s + p.einvoicePending, 0),
     },
   };
 }

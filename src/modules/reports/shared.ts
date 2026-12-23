@@ -69,6 +69,8 @@ export type InvoiceFilter = z.infer<typeof invoiceFilterSchema>;
 
 export interface InvoiceRow {
   id: string;
+  /** Có khi danh sách gộp nhiều chi nhánh */
+  branchId?: string;
   code: string;
   status: InvoiceStatus;
   businessDay: string; // ngày bán hàng lúc đóng đơn
@@ -117,6 +119,8 @@ export interface ReportItem {
 }
 
 export interface CancelLine {
+  /** Có khi báo cáo gộp nhiều chi nhánh */
+  branchId?: string;
   at: string;
   order: string;
   label: string;
@@ -134,6 +138,25 @@ export interface MethodTotal {
   name: string;
   amount: number;
   count: number;
+}
+
+/**
+ * Phần từng dòng của báo cáo gộp nhiều chi nhánh, cộng lại thành con số (quyết định 152): chuỗi trăm chi nhánh thì
+ * không ai đọc nổi danh sách ca hay phiếu thu chi của mọi nơi.
+ */
+export interface SalesSums {
+  shifts: {
+    count: number;
+    open: number;
+    receipts: number;
+    revenue: number;
+    expectedCash: number;
+    /** Số ca đếm tiền bị lệch, và tổng chênh lệch */
+    off: number;
+    difference: number;
+  };
+  vouchers: { kind: "IN" | "OUT"; category: string; count: number; amount: number }[];
+  cancelledOrders: number;
 }
 
 /** Số liệu bán hàng của một kỳ (ngày bán hàng, ca, khoảng ngày). */
@@ -169,6 +192,7 @@ export interface SalesReport {
     lines: CancelLine[];
   };
   cancelledOrders: {
+    branchId?: string;
     code: string;
     label: string;
     reason: string | null;
@@ -181,6 +205,7 @@ export interface SalesReport {
     amount: number;
     byMethod: MethodTotal[];
     list: {
+      branchId?: string;
       code: string;
       order: string;
       at: string;
@@ -194,6 +219,7 @@ export interface SalesReport {
     in: number;
     out: number;
     list: {
+      branchId?: string;
       code: string;
       kind: "IN" | "OUT";
       category: string;
@@ -205,6 +231,7 @@ export interface SalesReport {
     }[];
   };
   shifts: {
+    branchId?: string;
     id: string;
     name: string;
     status: "OPEN" | "CLOSED";
@@ -233,6 +260,8 @@ export interface SalesReport {
   } | null;
   /** Đơn đang mở lúc xem (chỉ có khi kỳ gồm lúc này). */
   open: { orders: number; guests: number; amount: number; paid: number } | null;
+  /** Chỉ có ở báo cáo gộp nhiều chi nhánh: màn hình hiện các số này thay cho danh sách từng dòng. */
+  sums?: SalesSums;
 }
 
 export interface Dashboard {

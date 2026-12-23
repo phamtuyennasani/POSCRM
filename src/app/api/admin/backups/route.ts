@@ -6,11 +6,16 @@ import { prisma } from "@/lib/db";
 import { newId } from "@/lib/id";
 import {
   backupOverview,
+  backupOverviewOf,
   backupSettingsSchema,
   saveBackupSettings,
 } from "@/modules/system/backup-admin";
 
-export const GET = api({ permission: P.SYSTEM }, async ({ user }) => backupOverview(user.branchId));
+export const GET = api({ permission: P.SYSTEM, total: true }, async ({ user, branches }) =>
+  branches.length > 1
+    ? backupOverviewOf(branches.map((b) => b.branchId))
+    : backupOverview(user.branchId),
+);
 
 export const POST = api({ permission: P.SYSTEM }, async ({ user, actor }) => {
   const job = await enqueue({

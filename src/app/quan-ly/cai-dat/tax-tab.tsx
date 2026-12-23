@@ -14,7 +14,8 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { PercentInput } from "@/components/ui/percent-input";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { formatDayKey, formatMoney } from "@/lib/format";
 import { TAX_RATE_LABELS, TAX_RATE_CODES, type TaxRateCodeValue } from "@/modules/menu/labels";
@@ -52,6 +53,7 @@ const ROUNDING = [0, 100, 500, 1000, 2000, 5000, 10000];
 // kèm ngày tự đổi, làm tròn, hạn mức giảm giá của thu ngân, các khoản thu khác.
 export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
   const { data: summary } = useApi<Summary>("/api/admin/tax-summary");
+  const link = useBranchLink();
   const autoSwitch = s["tax.switchDay"] !== "";
   const direct = s["tax.method"] === "DIRECT";
   const c = summary?.counts;
@@ -156,7 +158,7 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
                 Món ăn, đồ uống không cồn; thu khác đặt theo cài đặt chung
               </td>
               <td className="py-2.5">
-                <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
+                <Link href={link("/quan-ly/mon")} className="font-semibold text-brand-700">
                   {c ? `${c.DEFAULT} món` : "…"}
                 </Link>
               </td>
@@ -166,7 +168,7 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
               <td className="font-bold">10%</td>
               <td className="text-ink-2">Luôn 10%, không được giảm thuế</td>
               <td className="py-2.5">
-                <Link href="/quan-ly/mon" className="font-semibold text-brand-700">
+                <Link href={link("/quan-ly/mon")} className="font-semibold text-brand-700">
                   {c ? `${c.ALCOHOL} món` : "…"}
                 </Link>
               </td>
@@ -199,8 +201,9 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Từ ngày">
                 <DateInput
+                  required
                   value={s["tax.switchDay"]}
-                  onChange={(e) => e.target.value && set("tax.switchDay", e.target.value)}
+                  onChange={(v) => v && set("tax.switchDay", v)}
                 />
               </Field>
               <Field label="Thuế suất chung mới">
@@ -227,12 +230,12 @@ export function TaxTab({ s, set }: { s: SettingsMap; set: Set }) {
 
       <SurchargesCard areas={summary?.areas ?? []} />
 
-      <Card className="pb-5">
+      <Card className="pb-5 xl:col-span-2">
         <CardHeader
           title="Hạn mức giảm giá của thu ngân"
           description="Người có quyền giảm giá ở mức “cần PIN quản lý” tự giảm được tới mức này; quá mức thì quản lý nhập PIN. Để 0 là lần nào cũng cần PIN."
         />
-        <div className="mt-4 grid gap-4 px-5 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 px-5 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Giảm giá món tới (%)">
             <Input
               type="number"
@@ -282,6 +285,8 @@ type Draft = Omit<Surcharge, "id"> & { id?: string };
 
 function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
   const { data, reload } = useApi<{ surcharges: Surcharge[] }>("/api/admin/surcharges");
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -339,7 +344,6 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
         description="Phí phục vụ, phụ thu lễ Tết, phí đóng gói... Mỗi khoản có cách tính và thuế suất riêng; lưu ngay khi bấm Lưu trong hộp sửa."
         actions={
           <Button
-            size="sm"
             variant="outline"
             onClick={() =>
               setDraft({
@@ -415,6 +419,7 @@ function SurchargesCard({ areas }: { areas: Summary["areas"] }) {
           setConfirmDelete(false);
         }}
         title={draft?.id ? `Sửa ${draft.name}` : "Thêm khoản thu khác"}
+        description={place}
         footer={
           <>
             {draft?.id ? (

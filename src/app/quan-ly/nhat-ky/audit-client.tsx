@@ -1,13 +1,16 @@
 "use client";
 
+import { BranchName } from "@/components/admin/branch-scope";
+import { ExportLink } from "@/components/admin/export-link";
+import { Chip, Find } from "@/components/crm/common";
 import { Grid } from "@/components/admin/data-table";
 import { useCallback, useEffect, useState } from "react";
-import { Search, Download } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, Empty } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { ACTION_CATEGORIES, actionLabel, describeValue } from "@/modules/audit/labels";
 import { formatShortDate, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -15,6 +18,7 @@ import { toast } from "@/components/ui/toast";
 
 interface Row {
   id: string;
+  branchId: string;
   createdAt: string;
   userName: string | null;
   deviceName: string | null;
@@ -39,7 +43,15 @@ function rangeStart(r: Range): string | undefined {
   return d.toISOString();
 }
 
-export function AuditClient({ users }: { users: { id: string; displayName: string }[] }) {
+export function AuditClient({
+  users,
+}: {
+  users: { id: string; displayName: string; branchIds: string[] }[];
+}) {
+  const apiFetch = useBranchApi();
+  const { all, options, nameOf } = useBranchScope();
+  // Đang xem tất cả chi nhánh: nhật ký của mọi nơi chung một bảng, mỗi dòng ghi chi nhánh
+  const merged = all && options.length > 1;
   const [q, setQ] = useState("");
   const [range, setRange] = useState<Range>("today");
   const [userId, setUserId] = useState("");
@@ -79,7 +91,7 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
         setLoading(false);
       }
     },
-    [params, cursor],
+    [params, cursor, apiFetch],
   );
 
   useEffect(() => {
@@ -88,12 +100,6 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range, userId, category, sensitive, q]);
 
-  const chip = (active: boolean) =>
-    cn(
-      "h-9 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active ? "border-brand-950 bg-brand-950 text-white" : "border-line-2 bg-white hover:bg-sunk",
-    );
-
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -101,26 +107,12 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
         title="Nhật ký thao tác"
         description="Ghi lại ai làm gì, lúc nào, trên thiết bị nào, trước và sau. Không ai sửa hoặc xóa được."
         actions={
-          <a
-            href={`/api/admin/audit?${params({ export: "xlsx" })}`}
-            className="inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-          >
-            <Download size={16} />
-            Xuất file
-          </a>
+          <ExportLink href={`/api/admin/audit?${params({ export: "xlsx" })}`}>Xuất file</ExportLink>
         }
       />
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
-          <label className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-[12px] border border-line-2 px-3 sm:max-w-[260px]">
-            <Search size={15} className="text-subtle" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tìm đối tượng, mã đơn"
-              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
+        <div className="admin-filters px-5 pt-5">
+          <Find q={q} set={setQ} hint="Tìm đối tượng, mã đơn" />
           {(
             [
               ["today", "Hôm nay"],
@@ -129,27 +121,26 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
               ["all", "Tất cả"],
             ] as [Range, string][]
           ).map(([v, l]) => (
-            <button key={v} className={chip(range === v)} onClick={() => setRange(v)}>
+            <Chip key={v} active={range === v} onClick={() => setRange(v)}>
               {l}
-            </button>
+            </Chip>
           ))}
-          <Select
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-            className="h-9 w-auto rounded-full text-[13px] font-semibold"
-          >
+          <Select value={userId} onChange={(e) => setUserId(e.target.value)} className="w-auto">
             <option value="">Người: tất cả</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.displayName}
+                {merged
+                  ? ` · ${
+                      u.branchIds.length === 1
+                        ? nameOf(u.branchIds[0])
+                        : `${u.branchIds.length} chi nhánh`
+                    }`
+                  : ""}
               </option>
             ))}
           </Select>
-          <Select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="h-9 w-auto rounded-full text-[13px] font-semibold"
-          >
+          <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-auto">
             <option value="">Loại: tất cả</option>
             {ACTION_CATEGORIES.map((c) => (
               <option key={c.value} value={c.value}>
@@ -157,14 +148,15 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
               </option>
             ))}
           </Select>
-          <button className={chip(sensitive)} onClick={() => setSensitive((s) => !s)}>
+          <Chip active={sensitive} onClick={() => setSensitive((s) => !s)}>
             Chỉ thao tác nhạy cảm
-          </button>
+          </Chip>
         </div>
         <div className="mt-3 min-w-0 pb-4">
           <Grid
             labels={[
               "Giờ",
+              ...(merged ? ["Chi nhánh"] : []),
               "Người",
               "Thiết bị",
               "Thao tác",
@@ -184,6 +176,11 @@ export function AuditClient({ users }: { users: { id: string; displayName: strin
                     </span>
                   ) : null}
                 </td>
+                {merged ? (
+                  <td className="py-3">
+                    <BranchName id={r.branchId} />
+                  </td>
+                ) : null}
                 <td className="py-3 font-semibold">{r.userName ?? "—"}</td>
                 <td className="py-3 text-subtle">{r.deviceName ?? "—"}</td>
                 <td className={cn("py-3", r.sensitive && "font-medium text-danger-700")}>

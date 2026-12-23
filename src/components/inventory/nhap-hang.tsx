@@ -1,11 +1,13 @@
 "use client";
 import { DateInput } from "@/components/admin/date-input";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
 import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { toMilli } from "@/lib/quantity";
 import { mulRatio } from "@/lib/money";
 import {
@@ -16,9 +18,12 @@ import {
   Text,
   milli,
   Import,
+  PickPlace,
   money,
   qty,
   vnd,
+  only,
+  useBranchColumn,
   useCommand,
   type Data,
 } from "./common";
@@ -45,6 +50,8 @@ function Editor({
   done: () => void;
 }) {
   const { save, busy } = useCommand();
+  const { place } = useBranchScope();
+  const link = useBranchLink();
   const [supplierId, choose] = useState(b?.supplierId ?? d.vendors[0]?.id ?? "");
   const make = (i: Data["ingredients"][number], q = 1000) => ({
     ingredientId: i.id,
@@ -104,7 +111,11 @@ function Editor({
     <Card className="min-w-0">
       <CardHeader
         title={b ? b.code + " · Phiếu tạm" : "Phiếu nhập mới"}
-        description={suggest ? "Kiểm tra giá thực tế và số lượng trước khi nhập." : undefined}
+        description={
+          [place, suggest && "Kiểm tra giá thực tế và số lượng trước khi nhập."]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
       />
       <div className="space-y-4 p-5">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -117,13 +128,13 @@ function Editor({
           />
           {d.access.admin && (
             <Field label="Ngày nhập">
-              <DateInput value={day} onChange={(e) => setDay(e.target.value)} max={d.today} />
+              <DateInput required value={day} onChange={(v) => v && setDay(v)} max={d.today} />
             </Field>
           )}
         </div>
         {!d.vendors.length && (
           <Notice>
-            <Link className="underline" href="/quan-ly/nha-cung-cap">
+            <Link className="underline" href={link("/quan-ly/nha-cung-cap")}>
               Thêm nhà cung cấp
             </Link>{" "}
             để tạo phiếu nhập.
@@ -131,7 +142,7 @@ function Editor({
         )}
         {!d.ingredients.length ? (
           <Empty title="Chưa có nguyên liệu">
-            <Link className="underline" href="/quan-ly/nguyen-lieu">
+            <Link className="underline" href={link("/quan-ly/nguyen-lieu")}>
               Thêm nguyên liệu trước khi nhập kho
             </Link>
           </Empty>
@@ -337,13 +348,14 @@ function Editor({
 function Detail({ d, b }: { d: Data; b: Bill }) {
   const [itemId, setItem] = useState("");
   const { save, busy } = useCommand();
+  const { place } = useBranchScope();
   const selected = b.items.find((l) => l.id === itemId),
     i = d.ingredients.find((i) => i.id === selected?.ingredientId);
   return (
     <Card className="min-w-0">
       <CardHeader
         title={b.code + " · " + d.vendors.find((v) => v.id === b.supplierId)?.name}
-        description={b.day + " · Đã nhập kho"}
+        description={[place, b.day, "Đã nhập kho"].filter(Boolean).join(" · ")}
       />
       <div className="space-y-4 p-5">
         <Grid
@@ -383,7 +395,7 @@ function Detail({ d, b }: { d: Data; b: Bill }) {
       {selected && i && (
         <Modal
           title={"Trả hàng · " + i.name}
-          hint="Tiền hàng được trừ vào công nợ nhà cung cấp."
+          hint={[place, "Tiền hàng được trừ vào công nợ nhà cung cấp."].filter(Boolean).join(" · ")}
           close={() => setItem("")}
           label="Trả hàng nhập"
           busy={busy}
@@ -401,8 +413,14 @@ function Detail({ d, b }: { d: Data; b: Bill }) {
   );
 }
 export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
-  const [selected, set] = useState(suggest ? "suggest" : (d.orders[0]?.id ?? "new"));
+  const { wide, cols } = useBranchColumn();
+  // Phiếu nhập là của một kho. Đang xem gộp thì phiếu mới phải chọn chi nhánh trước, gợi ý nhập cũng vậy.
+  const home = d.places.length === 1 ? d.places[0].branchId : "";
+  const [at, setAt] = useState(home);
+  const [selected, set] = useState(suggest && home ? "suggest" : (d.orders[0]?.id ?? "new"));
   const bill = d.orders.find((o) => o.id === selected);
+  const branch = bill?.branchId ?? at;
+  const local = useMemo(() => only(d, branch), [d, branch]);
   return (
     <div className="space-y-5">
       <PageHeader
@@ -412,9 +430,17 @@ export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
         actions={
           <>
             <Import type="purchase" d={d} />
-            <Button variant="primary" onClick={() => set("new")}>
+            <PickPlace
+              d={d}
+              variant="primary"
+              ask="Lập phiếu nhập cho chi nhánh nào?"
+              onPick={(place) => {
+                setAt(place || home);
+                set("new");
+              }}
+            >
               + Phiếu nhập
-            </Button>
+            </PickPlace>
           </>
         }
       />
@@ -423,7 +449,7 @@ export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
           <CardHeader title="Phiếu nhập gần đây" />
           <div className="max-h-[68vh] overflow-auto p-4">
             {d.orders.length ? (
-              <Grid numeric={[3]} labels={["Phiếu", "Ngày", "Nhà cung cấp", "Tổng", "Trạng thái"]}>
+              <Grid {...cols(["Phiếu", "Ngày", "Nhà cung cấp", "Tổng", "Trạng thái"], [3])}>
                 {d.orders.map((b) => (
                   <tr key={b.id} className={selected === b.id ? "bg-brand-50" : ""}>
                     <td>
@@ -434,6 +460,11 @@ export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
                         {b.code}
                       </button>
                     </td>
+                    {wide && (
+                      <td>
+                        <BranchName id={b.branchId} />
+                      </td>
+                    )}
                     <td>{b.day.slice(5)}</td>
                     <td>{d.vendors.find((v) => v.id === b.supplierId)?.name}</td>
                     <td>{money(b.total)}</td>
@@ -450,16 +481,26 @@ export function Purchases({ d, suggest }: { d: Data; suggest: boolean }) {
             )}
           </div>
         </Card>
-        {bill && !bill.draft ? (
-          <Detail d={d} b={bill} key={bill.id} />
+        {!branch ? (
+          <Card className="min-w-0">
+            <Empty title="Chưa chọn chi nhánh">
+              Bấm + Phiếu nhập rồi chọn chi nhánh để lập phiếu mới.
+            </Empty>
+          </Card>
         ) : (
-          <Editor
-            key={selected}
-            d={d}
-            b={bill}
-            suggest={selected === "suggest"}
-            done={() => set(selected === "blank" ? "new" : "blank")}
-          />
+          <BranchIn branch={branch}>
+            {bill && !bill.draft ? (
+              <Detail d={local} b={bill} key={bill.id} />
+            ) : (
+              <Editor
+                key={selected + branch}
+                d={local}
+                b={bill}
+                suggest={selected === "suggest"}
+                done={() => set(selected === "blank" ? "new" : "blank")}
+              />
+            )}
+          </BranchIn>
         )}
       </div>
     </div>

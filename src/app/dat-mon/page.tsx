@@ -6,6 +6,7 @@ import { ShoppingBag, Clock3, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select } from "@/components/ui/field";
+import { DatePicker } from "@/components/ui/date-picker";
 import { apiFetch, errorMessage } from "@/lib/client/api";
 import { newKey } from "@/lib/client/key";
 import { formatVnd as vnd } from "@/lib/format";
@@ -474,7 +475,7 @@ export default function Page() {
                     </Field>
                   )}
                   <Field label="Giờ nhận">
-                    <Input required type="datetime-local" name="at" />
+                    <DatePicker withTime required name="at" />
                   </Field>
                   <Field label="Tên khách">
                     <Input name="name" required maxLength={80} />

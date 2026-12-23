@@ -1,10 +1,14 @@
 "use client";
 
+import { chipClass } from "@/components/ui/tabs";
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
+import { ExportLink } from "@/components/admin/export-link";
+import { Find } from "@/components/crm/common";
 import { DateInput } from "@/components/admin/date-input";
 import { Grid } from "@/components/admin/data-table";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Download, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +17,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/field";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { cn } from "@/lib/cn";
 import { formatDayKey, formatMoney, formatShortDate, formatTime } from "@/lib/format";
@@ -26,7 +31,9 @@ import type {
 } from "@/modules/app-orders/shared";
 import { ReceiveDialog } from "./receive-dialog";
 
-// Trang "Đối soát app" (2.7.4) theo màn "Đối soát app, giao hàng" của bộ giao diện.
+// Trang "Đối soát app" (2.7.4) theo màn "Đối soát app, giao hàng" của bộ giao diện. Đang xem tất cả chi nhánh
+// thì số tổng cộng mọi nơi, mỗi app của mỗi chi nhánh một dòng; xem từng đơn, đánh dấu đã nhận, hủy lần nhận
+// đều làm ở chi nhánh của dòng đó.
 
 type Preset = "month" | "last" | "7d" | "custom";
 
@@ -45,6 +52,9 @@ function monthBefore(today: string) {
 }
 
 export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
+  const link = useBranchLink();
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
   const [preset, setPreset] = useState<Preset>("month");
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -68,12 +78,8 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
     if (p === "7d") setRange({ from: addDays(today, -6), to: today });
   }
 
-  const chip = (active: boolean) =>
-    cn(
-      "h-9 rounded-full border px-3.5 text-[13px] font-semibold whitespace-nowrap",
-      active ? "border-brand-950 bg-brand-950 text-white" : "border-line-2 bg-white hover:bg-sunk",
-    );
   const t = data?.total;
+  const opened = data?.channels.find((c) => c.channelId === openId);
   const costs = t ? t.commission + t.fee : 0;
   const exportHref = `/api/app-orders?${new URLSearchParams({ ...(shown ?? {}), export: "xlsx" })}`;
 
@@ -83,14 +89,7 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
         crumbs={["Bán hàng", "Đối soát app"]}
         title="Đối soát app"
         description="Tiền phải nhận từ các app giao đồ ăn, sau chiết khấu và phí."
-        actions={
-          <a
-            href={exportHref}
-            className="inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-          >
-            <Download size={16} /> Xuất Excel
-          </a>
-        }
+        actions={<ExportLink href={exportHref} />}
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -102,24 +101,26 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
             ["custom", "Chọn ngày"],
           ] as const
         ).map(([p, text]) => (
-          <button key={p} type="button" className={chip(preset === p)} onClick={() => pick(p)}>
+          <button key={p} type="button" className={chipClass(preset === p)} onClick={() => pick(p)}>
             {text}
           </button>
         ))}
         {preset === "custom" && shown ? (
           <span className="flex flex-wrap items-center gap-2 text-sm">
             <DateInput
+              required
               value={shown.from}
               max={data?.today}
-              onChange={(e) => e.target.value && setRange({ ...shown, from: e.target.value })}
+              onChange={(v) => v && setRange({ ...shown, from: v })}
               className="h-10 w-[160px]"
               aria-label="Từ ngày"
             />
             <span className="text-subtle">đến</span>
             <DateInput
+              required
               value={shown.to}
               max={data?.today}
-              onChange={(e) => e.target.value && setRange({ ...shown, to: e.target.value })}
+              onChange={(v) => v && setRange({ ...shown, to: v })}
               className="h-10 w-[160px]"
               aria-label="Đến ngày"
             />
@@ -151,7 +152,7 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-[16px] bg-brand-950 px-5 py-4 text-white">
+        <div className="rounded-card bg-brand-950 px-5 py-4 text-white">
           <div className="text-[13px] text-white/70">Phải nhận từ app</div>
           <div className="num mt-1 text-[24px] font-bold" data-testid="phai-nhan">
             {t ? `${formatMoney(t.net)}đ` : "—"}
@@ -186,7 +187,7 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
               <>
                 {" "}
                 ở{" "}
-                <Link href="/quan-ly/bang-gia" className="font-semibold text-brand-700">
+                <Link href={link("/quan-ly/bang-gia")} className="font-semibold text-brand-700">
                   Kênh bán, bảng giá
                 </Link>
               </>
@@ -198,7 +199,14 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
         </Card>
       ) : (
         <Card className="min-w-0 overflow-hidden">
-          <CardHeader title="Theo app" description="Bấm vào một app để xem từng đơn" />
+          <CardHeader
+            title="Theo app"
+            description={
+              merged
+                ? "Cộng mọi chi nhánh. Lọc một chi nhánh để xem từng đơn và đánh dấu đã nhận."
+                : "Bấm vào một app để xem từng đơn"
+            }
+          />
           <div className="mt-3 min-w-0">
             <Grid
               labels={[
@@ -211,10 +219,10 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
                 "Phải nhận",
                 "Đã nhận",
                 "Còn lại",
-                "",
+                ...(merged ? [] : [""]),
               ]}
               numeric={[1, 2, 3, 4, 5, 6, 7, 8]}
-              pinActions
+              pinActions={!merged}
             >
               {data.channels.map((c) => (
                 <tr
@@ -223,21 +231,25 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
                   data-testid={`app-${c.name}`}
                 >
                   <td>
-                    <button
-                      type="button"
-                      aria-expanded={openId === c.channelId}
-                      onClick={() => setOpenId(openId === c.channelId ? null : c.channelId)}
-                      className="flex items-center gap-1.5 text-left font-semibold text-brand-700 hover:underline"
-                    >
-                      <ChevronDown
-                        size={16}
-                        className={cn(
-                          "shrink-0 transition-transform",
-                          openId !== c.channelId && "-rotate-90",
-                        )}
-                      />
-                      {c.name}
-                    </button>
+                    {merged ? (
+                      <b>{c.name}</b>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-expanded={openId === c.channelId}
+                        onClick={() => setOpenId(openId === c.channelId ? null : c.channelId)}
+                        className="flex items-center gap-1.5 text-left font-semibold text-brand-700 hover:underline"
+                      >
+                        <ChevronDown
+                          size={16}
+                          className={cn(
+                            "shrink-0 transition-transform",
+                            openId !== c.channelId && "-rotate-90",
+                          )}
+                        />
+                        {c.name}
+                      </button>
+                    )}
                     {c.deleted ? (
                       <div className="pl-[22px] text-xs text-subtle">kênh đã xóa</div>
                     ) : null}
@@ -268,15 +280,17 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
                     {formatMoney(c.remaining)}
                   </td>
                   {/* Ghim bên phải để máy tính bảng không phải kéo ngang mới thấy nút */}
-                  <td className="text-right whitespace-nowrap">
-                    {c.openLines ? (
-                      <Button size="sm" onClick={() => setReceiving(c)}>
-                        Đánh dấu đã nhận
-                      </Button>
-                    ) : c.orders ? (
-                      <Badge tone="green">Đã nhận đủ</Badge>
-                    ) : null}
-                  </td>
+                  {merged ? null : (
+                    <td className="text-right whitespace-nowrap">
+                      {c.openLines ? (
+                        <Button size="sm" onClick={() => setReceiving(c)}>
+                          Đánh dấu đã nhận
+                        </Button>
+                      ) : c.orders ? (
+                        <Badge tone="green">Đã nhận đủ</Badge>
+                      ) : null}
+                    </td>
+                  )}
                 </tr>
               ))}
             </Grid>
@@ -288,28 +302,36 @@ export function ReconClient({ canEditChannels }: { canEditChannels: boolean }) {
         </Card>
       )}
 
-      {data && shown && openId ? (
-        <LinesCard
-          key={openId}
-          channelId={openId}
-          name={data.channels.find((c) => c.channelId === openId)?.name ?? ""}
-          from={data.from}
-          to={data.to}
-        />
+      {data && shown && opened ? (
+        <BranchIn branch={opened.branchId}>
+          <LinesCard
+            key={opened.channelId}
+            channelId={opened.channelId}
+            name={opened.name}
+            from={data.from}
+            to={data.to}
+          />
+        </BranchIn>
       ) : null}
 
       {data?.receipts.length ? <ReceiptsCard receipts={data.receipts} onVoid={setVoiding} /> : null}
 
       {receiving && data ? (
-        <ReceiveDialog
-          channel={receiving}
-          from={data.from}
-          to={data.to}
-          today={data.today}
-          onClose={() => setReceiving(null)}
-        />
+        <BranchIn branch={receiving.branchId}>
+          <ReceiveDialog
+            channel={receiving}
+            from={data.from}
+            to={data.to}
+            today={data.today}
+            onClose={() => setReceiving(null)}
+          />
+        </BranchIn>
       ) : null}
-      {voiding ? <VoidDialog receipt={voiding} onClose={() => setVoiding(null)} /> : null}
+      {voiding ? (
+        <BranchIn branch={voiding.branchId}>
+          <VoidDialog receipt={voiding} onClose={() => setVoiding(null)} />
+        </BranchIn>
+      ) : null}
     </div>
   );
 }
@@ -326,7 +348,7 @@ function Tile({
   tone?: "danger" | "brand";
 }) {
   return (
-    <div className="rounded-[16px] border border-line bg-white px-5 py-4">
+    <div className="rounded-card border border-line bg-white px-5 py-4">
       <div className="text-[13px] text-subtle">{label}</div>
       <div
         className={cn(
@@ -394,16 +416,7 @@ function LinesCard({
               { value: "done", label: "Đã nhận" },
             ]}
           />
-          <label className="flex h-10 w-[220px] items-center gap-2 rounded-[11px] border border-line-2 px-3">
-            <Search size={15} className="text-subtle" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Mã đơn app, mã đơn"
-              aria-label="Tìm đơn app"
-              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
+          <Find q={q} set={setQ} hint="Mã đơn app, mã đơn" label="Tìm đơn app" />
         </div>
       </div>
       {!lines ? (
@@ -455,7 +468,7 @@ function LinesCard({
           </div>
           {rows.length > limit ? (
             <div className="border-t border-line-soft px-5 py-3 text-center">
-              <Button size="sm" onClick={() => setLimit((n) => n + PAGE)}>
+              <Button onClick={() => setLimit((n) => n + PAGE)}>
                 Xem thêm ({rows.length - limit} dòng)
               </Button>
             </div>
@@ -473,6 +486,8 @@ function ReceiptsCard({
   receipts: ReceiptView[];
   onVoid: (r: ReceiptView) => void;
 }) {
+  const { all, options } = useBranchScope();
+  const merged = all && options.length > 1;
   return (
     <Card className="min-w-0 overflow-hidden">
       <CardHeader title="Các lần nhận tiền" description="Đánh dấu nhầm thì hủy rồi làm lại" />
@@ -480,6 +495,7 @@ function ReceiptsCard({
         <Grid
           labels={[
             "Mã",
+            ...(merged ? ["Chi nhánh"] : []),
             "App",
             "Đơn của ngày",
             "Ngày nhận",
@@ -489,7 +505,7 @@ function ReceiptsCard({
             "Ghi chú",
             "",
           ]}
-          numeric={[4, 5, 6]}
+          numeric={[4, 5, 6].map((i) => (merged ? i + 1 : i))}
           pinActions
         >
           {receipts.map((r) => (
@@ -501,6 +517,11 @@ function ReceiptsCard({
               )}
             >
               <td className="font-semibold whitespace-nowrap">{r.code}</td>
+              {merged ? (
+                <td>
+                  <BranchName id={r.branchId} />
+                </td>
+              ) : null}
               <td>{r.channel}</td>
               <td className="num whitespace-nowrap">
                 {r.dayFrom === r.dayTo
@@ -553,6 +574,8 @@ function ReceiptsCard({
 }
 
 function VoidDialog({ receipt, onClose }: { receipt: ReceiptView; onClose: () => void }) {
+  const apiFetch = useBranchApi();
+  const { place } = useBranchScope();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -574,15 +597,14 @@ function VoidDialog({ receipt, onClose }: { receipt: ReceiptView; onClose: () =>
       open
       onClose={onClose}
       title={`Hủy lần nhận ${receipt.code}`}
-      description={`${receipt.channel} · ${receipt.lineCount} đơn, phiếu hoàn · ${formatMoney(receipt.received)}đ. Các đơn sẽ trở về chưa nhận.`}
+      description={`${place ? `${place} · ` : ""}${receipt.channel} · ${receipt.lineCount} đơn, phiếu hoàn · ${formatMoney(receipt.received)}đ. Các đơn sẽ trở về chưa nhận.`}
       dismissable={!busy}
       footer={
         <>
-          <Button size="lg" onClick={onClose} disabled={busy}>
+          <Button onClick={onClose} disabled={busy}>
             Thôi
           </Button>
           <Button
-            size="lg"
             variant="danger-solid"
             loading={busy}
             disabled={!reason.trim()}

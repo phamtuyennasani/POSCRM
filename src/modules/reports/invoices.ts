@@ -12,6 +12,7 @@ import { dayRange, orderLabel, today, userNames } from "./sales";
 import {
   EINVOICE_STATUS_LABEL,
   invoiceFilterSchema,
+  type InvoiceFilter,
   type InvoiceList,
   type InvoiceRow,
   type InvoiceStatus,
@@ -33,22 +34,23 @@ export async function ownShiftIds(branchId: string, userId: string) {
 /** Số đơn đọc chi tiết mỗi lượt khi xuất Excel, để một câu lệnh không quá dài. */
 const DETAIL_BATCH = 1000;
 
-export async function listInvoices(
-  branchId: string,
-  raw: unknown,
-  opts: { onlyUser?: string; all?: boolean } = {},
-): Promise<InvoiceList> {
-  const f = invoiceFilterSchema.parse(raw);
-  const day = await today(branchId);
-  const a = f.from ?? f.to ?? day;
-  const b = f.to ?? a;
-  const [from, to] = a <= b ? [a, b] : [b, a];
+/** Phạm vi đọc ở một chi nhánh. `onlyUser`: người chỉ xem "ca của mình" ở nơi đó. */
+export interface InvoiceScope {
+  branchId: string;
+  onlyUser?: string;
+}
+
+type Closed = { id: string; branchId: string; status: string; total: number; at: Date };
+
+/** Mọi đơn đã đóng của một chi nhánh khớp bộ lọc: đủ để đếm, cộng tiền và xếp thứ tự. */
+async function matching(scope: InvoiceScope, f: InvoiceFilter, from: string, to: string) {
+  const { branchId } = scope;
   const { start, end } = await dayRange(branchId, from, to);
   const range = { gte: start, lt: end };
 
   const and: Prisma.OrderWhereInput[] = [];
-  if (opts.onlyUser) {
-    and.push({ status: "COMPLETED", shiftId: { in: await ownShiftIds(branchId, opts.onlyUser) } });
+  if (scope.onlyUser) {
+    and.push({ status: "COMPLETED", shiftId: { in: await ownShiftIds(branchId, scope.onlyUser) } });
   }
   if (f.shiftId) and.push({ shiftId: f.shiftId });
   if (f.tableId) and.push({ tables: { some: { tableId: f.tableId } } });
@@ -84,7 +86,6 @@ export async function listInvoices(
   ).filter((w) => !f.status || w.status === f.status);
   const where: Prisma.OrderWhereInput = { branchId, OR: byStatus, AND: and };
 
-  // Đếm, cộng tiền và xếp thứ tự trên mọi hóa đơn của kỳ; chi tiết chỉ đọc cho các dòng sẽ hiện.
   const [all, einvoicePending] = await Promise.all([
     prisma.order.findMany({
       where,
@@ -101,21 +102,55 @@ export async function listInvoices(
       where: { AND: [where, { status: "COMPLETED", einvoice: { status: "PENDING" } }] },
     }),
   ]);
-  const closed = all
-    .map((o) => ({
-      ...o,
-      at:
-        (o.status === "COMPLETED"
-          ? o.completedAt
-          : o.status === "CANCELLED"
-            ? o.cancelledAt
-            : null) ?? o.updatedAt,
-    }))
+  const closed: Closed[] = all.map((o) => ({
+    id: o.id,
+    branchId,
+    status: o.status,
+    total: o.total,
+    at:
+      (o.status === "COMPLETED"
+        ? o.completedAt
+        : o.status === "CANCELLED"
+          ? o.cancelledAt
+          : null) ?? o.updatedAt,
+  }));
+  return { closed, einvoicePending };
+}
+
+export function listInvoices(
+  branchId: string,
+  raw: unknown,
+  opts: { onlyUser?: string; all?: boolean } = {},
+): Promise<InvoiceList> {
+  return listInvoicesIn([{ branchId, onlyUser: opts.onlyUser }], raw, { all: opts.all });
+}
+
+/**
+ * Danh sách hóa đơn của một hoặc nhiều chi nhánh (trang Quản lý xem gộp, quyết định 146). Mỗi nơi lọc theo giờ
+ * cắt ngày và phạm vi xem của chính nó rồi mới gộp, nên số tổng luôn bằng tổng từng nơi; lật trang chạy trên
+ * danh sách đã gộp. Mỗi dòng ghi chi nhánh của nó.
+ */
+export async function listInvoicesIn(
+  scopes: InvoiceScope[],
+  raw: unknown,
+  opts: { all?: boolean } = {},
+): Promise<InvoiceList> {
+  const f = invoiceFilterSchema.parse(raw);
+  // Chưa chọn ngày thì lấy ngày bán hàng mới nhất trong các chi nhánh đang xem
+  const day = (await Promise.all(scopes.map((s) => today(s.branchId)))).sort().at(-1)!;
+  const a = f.from ?? f.to ?? day;
+  const b = f.to ?? a;
+  const [from, to] = a <= b ? [a, b] : [b, a];
+
+  // Đếm, cộng tiền và xếp thứ tự trên mọi hóa đơn của kỳ; chi tiết chỉ đọc cho các dòng sẽ hiện.
+  const parts = await Promise.all(scopes.map((s) => matching(s, f, from, to)));
+  const closed = parts
+    .flatMap((p) => p.closed)
     .sort((x, y) => y.at.getTime() - x.at.getTime() || y.id.localeCompare(x.id));
   const shown = opts.all ? closed : closed.slice(f.offset, f.offset + f.limit);
   const rows: InvoiceRow[] = [];
   for (let i = 0; i < shown.length; i += DETAIL_BATCH)
-    rows.push(...(await invoiceRows(branchId, shown.slice(i, i + DETAIL_BATCH))));
+    rows.push(...(await invoiceRows(shown.slice(i, i + DETAIL_BATCH))));
 
   const done = closed.filter((o) => o.status === "COMPLETED");
   return {
@@ -129,20 +164,19 @@ export async function listInvoices(
       revenue: done.reduce((sum, o) => sum + o.total, 0),
       cancelled: closed.filter((o) => o.status === "CANCELLED").length,
       merged: closed.filter((o) => o.status === "MERGED").length,
-      einvoicePending,
+      einvoicePending: parts.reduce((sum, p) => sum + p.einvoicePending, 0),
     },
   };
 }
 
 /** Chi tiết từng dòng, giữ đúng thứ tự đưa vào. `at` là lúc đóng đơn. */
-async function invoiceRows(
-  branchId: string,
-  list: { id: string; at: Date }[],
-): Promise<InvoiceRow[]> {
+async function invoiceRows(list: Closed[]): Promise<InvoiceRow[]> {
+  const branchIds = [...new Set(list.map((o) => o.branchId))];
   const found = await prisma.order.findMany({
-    where: { branchId, id: { in: list.map((o) => o.id) } },
+    where: { branchId: { in: branchIds }, id: { in: list.map((o) => o.id) } },
     select: {
       id: true,
+      branchId: true,
       code: true,
       status: true,
       type: true,
@@ -205,16 +239,21 @@ async function invoiceRows(
   const who = await userNames(
     orders.flatMap((o) => [o.staffId ?? o.createdBy, o.payments.at(-1)?.createdBy]),
   );
-  const s = await getSettings(branchId);
+  // Ngày bán hàng tính theo giờ cắt ngày của chi nhánh có đơn
+  const settings = new Map(
+    await Promise.all(branchIds.map(async (id) => [id, await getSettings(id)] as const)),
+  );
 
   return orders.map((o) => {
     const { at } = o;
+    const s = settings.get(o.branchId)!;
     const sh = shifts.find((x) => x.id === o.shiftId);
     const cashierId = o.payments.at(-1)?.createdBy;
     const staffId = o.staffId ?? o.createdBy;
     const itemDiscount = itemDiscounts.find((d) => d.orderId === o.id)?._sum.discount ?? 0;
     return {
       id: o.id,
+      branchId: o.branchId,
       code: o.code,
       status: o.status as InvoiceStatus,
       businessDay: businessDay(at, s["day.cutoff"], s["day.timezone"]),
@@ -308,4 +347,17 @@ export async function closedOrder(branchId: string, id: string) {
   if (!o || !at) return null;
   const s = await getSettings(branchId);
   return { id: o.id, code: o.code, day: businessDay(at, s["day.cutoff"], s["day.timezone"]) };
+}
+
+/**
+ * Như closedOrder khi chưa biết đơn của chi nhánh nào (trang Quản lý mở từ báo cáo): chỉ tìm trong các chi
+ * nhánh người xem được phép, trả kèm chi nhánh của đơn.
+ */
+export async function closedOrderIn(branchIds: string[], id: string) {
+  const at = await prisma.order.findFirst({
+    where: { id, branchId: { in: branchIds } },
+    select: { branchId: true },
+  });
+  const found = at ? await closedOrder(at.branchId, id) : null;
+  return found && at ? { ...found, branchId: at.branchId } : null;
 }

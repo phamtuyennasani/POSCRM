@@ -7,19 +7,32 @@ import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Notice } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
-import { downloadFile } from "@/lib/client/image";
+import { errorMessage } from "@/lib/client/api";
+import {
+  useBranchApi,
+  useBranchDownload,
+  useBranchLink,
+  useBranchScope,
+} from "@/lib/client/branch-scope";
 
 interface Result {
   imported: number;
   created?: number;
   updated?: number;
   rows: number;
+  /** Dòng ghi tên chi nhánh khác trong file xuất gộp, không nhập vào chi nhánh này. */
+  skipped?: number;
   errors: { row: number; message: string }[];
 }
 
 // Nhập thực đơn từ Excel (1A.1.12): kiểm tra trước, có lỗi thì không nhập dòng nào.
 export function ImportClient() {
+  const apiFetch = useBranchApi();
+  const downloadFile = useBranchDownload();
+  const link = useBranchLink();
+  const { options, selected, nameOf } = useBranchScope();
+  // Quán nhiều chi nhánh thì ghi rõ file đang nhập vào đâu; một chi nhánh thì không cần nhắc
+  const branch = options.length > 1 && selected ? nameOf(selected) : "";
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [checked, setChecked] = useState<Result | null>(null);
@@ -38,7 +51,8 @@ export function ImportClient() {
       if (dryRun) setChecked(r);
       else {
         setDone(r);
-        if (r.errors.length === 0) toast.success(`Đã nhập ${r.imported} món`);
+        if (r.errors.length === 0)
+          toast.success(`Đã nhập ${r.imported} món${branch ? ` vào ${branch}` : ""}`);
       }
     } catch (e) {
       toast.error("Không nhập được", errorMessage(e));
@@ -48,7 +62,7 @@ export function ImportClient() {
   }
 
   return (
-    <div className="flex max-w-4xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <PageHeader
         crumbs={["Thực đơn", "Nhập từ Excel"]}
         title="Nhập thực đơn từ Excel"
@@ -66,8 +80,14 @@ export function ImportClient() {
           </Button>
         }
       />
+      {branch ? (
+        <Notice tone="blue">
+          File sẽ nhập vào thực đơn của <b>{branch}</b>. Muốn nhập cho chi nhánh khác thì chọn chi
+          nhánh đó ở hàng lọc phía trên trước khi chọn file.
+        </Notice>
+      ) : null}
       <Card className="p-5">
-        <div className="flex flex-col items-center gap-3 rounded-[14px] border-2 border-dashed border-line-2 px-6 py-10 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-line-2 px-6 py-10 text-center">
           <FileSpreadsheet size={36} className="text-brand-700" />
           <div className="font-semibold">{file ? file.name : "Chọn file .xlsx"}</div>
           <div className="text-sm text-subtle">
@@ -112,12 +132,13 @@ export function ImportClient() {
             description={
               checked.errors.length
                 ? "Sửa các dòng dưới đây trong file rồi chọn lại file. Chưa có món nào được nhập."
-                : "Bấm Nhập để đưa vào thực đơn."
+                : `Bấm Nhập để đưa vào thực đơn${branch ? ` của ${branch}` : ""}.` +
+                  (checked.skipped ? ` Bỏ qua ${checked.skipped} dòng ghi tên chi nhánh khác.` : "")
             }
             actions={
               checked.errors.length === 0 && !done ? (
                 <Button variant="primary" loading={busy} onClick={() => void send(false)}>
-                  Nhập {checked.rows} món
+                  Nhập {checked.rows} món{branch ? ` vào ${branch}` : ""}
                 </Button>
               ) : null
             }
@@ -149,7 +170,7 @@ export function ImportClient() {
         <Notice tone="green">
           Đã nhập {done.imported} món ({done.created ?? 0} món mới, {done.updated ?? 0} món cập
           nhật).{" "}
-          <Link href="/quan-ly/mon" className="font-semibold underline">
+          <Link href={link("/quan-ly/mon")} className="font-semibold underline">
             Xem thực đơn
           </Link>
         </Notice>

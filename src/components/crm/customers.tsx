@@ -1,6 +1,17 @@
 "use client";
+import { tabClass } from "@/components/ui/tabs";
 import { DateInput } from "@/components/admin/date-input";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { errorMessage } from "@/lib/client/api";
+import {
+  placeLabel,
+  useBranchDownload,
+  useBranchLink,
+  useBranchScope,
+} from "@/lib/client/branch-scope";
+import { BranchIn, BranchName, BranchPick } from "@/components/admin/branch-scope";
+import { toast } from "@/components/ui/toast";
 import { UserRound, Building2, Tags, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
@@ -10,7 +21,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { MultiChips } from "@/components/ui/chips";
 import { matchesSearch } from "@/lib/text";
-import { formatMoney as fmt, formatDayKey } from "@/lib/format";
+import { formatMoney as fmt, formatDate, formatDayKey } from "@/lib/format";
 import { businessDay } from "@/lib/business-day";
 import type { Profile, detail } from "@/modules/crm/profiles";
 import {
@@ -32,7 +43,9 @@ function Edit({
   close,
   groups,
   allowDebt,
+  branchName,
 }: {
+  branchName: string;
   c?: Profile;
   close: () => void;
   groups: Groups;
@@ -67,10 +80,7 @@ function Edit({
     if (k === "birthday")
       return (
         <Field label={labels.birthday}>
-          <DateInput
-            value={form.birthday}
-            onChange={(e) => set({ ...form, birthday: e.target.value })}
-          />
+          <DateInput value={form.birthday} onChange={(birthday) => set({ ...form, birthday })} />
         </Field>
       );
     return (
@@ -94,6 +104,7 @@ function Edit({
       onClose={close}
       dismissable={!busy}
       title={c ? "Sửa hồ sơ" : "Thêm khách"}
+      description={placeLabel(branchName)}
       size="lg"
       footer={
         <>
@@ -204,10 +215,12 @@ function Group({ close, allowDebt }: { close: () => void; allowDebt: boolean }) 
     [auto, toggle] = useState(false),
     [filter, change] = useState(none);
   const { busy, save } = useSave();
+  const { place } = useBranchScope();
   return (
     <Dialog
       open
       title="Tạo nhóm khách"
+      description={place}
       onClose={close}
       size="lg"
       dismissable={!busy}
@@ -244,7 +257,33 @@ function Group({ close, allowDebt }: { close: () => void; allowDebt: boolean }) 
   );
 }
 export function Customers({ data }: { data: Dashboard }) {
-  const { customers, stats, groups, day, wallet } = data;
+  const { all, options, nameOf } = useBranchScope();
+  const downloadFile = useBranchDownload();
+  const link = useBranchLink();
+  // Xem gộp nhiều nơi thì bảng có cột chi nhánh, nhóm khách ghi kèm tên chi nhánh
+  const wide = all && options.length > 1;
+  const [exporting, setExporting] = useState(false);
+  // Chi nhánh nhận khách mới, nhóm mới: nơi đang lọc, hoặc nơi vừa chọn khi đang xem tất cả
+  const [target, setTarget] = useState("");
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      await downloadFile(root + "/excel", "khach-hang.xlsx");
+    } catch (e) {
+      toast.error("Chưa xuất được", errorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+  const { stats, groups, day, wallet } = data;
+  // Gộp nhiều nơi: khách vừa cập nhật lên đầu như khi xem một chi nhánh, không xếp hết nơi này mới tới nơi kia
+  const customers = useMemo(
+    () =>
+      wide
+        ? [...data.customers].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        : data.customers,
+    [data.customers, wide],
+  );
   // Số dư cũ vẫn cần cho đối soát, ngay cả khi quán đã ngừng nhận giao dịch mới.
   const showDebt = wallet.debt || stats.debt !== 0;
   const showPrepaid = wallet.prepaid || stats.issued !== 0 || stats.spent !== 0;
@@ -255,10 +294,22 @@ export function Customers({ data }: { data: Dashboard }) {
     [more, expand] = useState(false),
     [limit, setLimit] = useState(25);
   const month = +day.slice(5, 7);
+  // Xem gộp thì nhóm trùng tên ở các chi nhánh là một dòng
+  const shownGroups = wide
+    ? [...new Map(groups.map((g) => [g.name.trim().toLowerCase(), g])).values()]
+    : groups;
+  const inGroup = (id: string, c: { groupIds: string[] }) => {
+    if (!wide) return c.groupIds.includes(id);
+    const name = groups
+      .find((g) => g.id === id)
+      ?.name.trim()
+      .toLowerCase();
+    return groups.some((g) => g.name.trim().toLowerCase() === name && c.groupIds.includes(g.id));
+  };
   const list = customers.filter(
     (c) =>
       (!q || matchesSearch(c.name + " " + c.phone, q)) &&
-      (!group || c.groupIds.includes(group)) &&
+      (!group || inGroup(group, c)) &&
       (!f.birthday || Number(c.birthday?.slice(5, 7)) === f.birthday) &&
       (!f.days || (c.days ?? 0) >= f.days) &&
       (!f.debt || c.debt > 0) &&
@@ -272,15 +323,25 @@ export function Customers({ data }: { data: Dashboard }) {
         crumbs={["Khách hàng", "Danh sách"]}
         title="Khách hàng"
         description={
-          fmt(count) + " khách · thu ngân thấy hạng, điểm, ghi chú khi gắn khách vào đơn"
+          fmt(count) +
+          (wide ? " khách của " + options.length + " chi nhánh" : " khách") +
+          " · thu ngân thấy hạng, điểm, ghi chú khi gắn khách vào đơn"
         }
         actions={
           <>
             <ExcelImport />
-            <Button onClick={() => window.location.assign(root + "/excel")}>Xuất Excel</Button>
-            <Button variant="primary" onClick={() => set("new")}>
-              + Thêm khách
+            <Button loading={exporting} onClick={exportExcel}>
+              Xuất Excel
             </Button>
+            <BranchPick
+              variant="primary"
+              onPick={(branch) => {
+                setTarget(branch);
+                set("new");
+              }}
+            >
+              + Thêm khách
+            </BranchPick>
           </>
         }
       />
@@ -327,7 +388,7 @@ export function Customers({ data }: { data: Dashboard }) {
             onChange={(e) => pick(e.target.value)}
           >
             <option value="">Mọi nhóm</option>
-            {groups.map((g) => (
+            {shownGroups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
               </option>
@@ -344,10 +405,11 @@ export function Customers({ data }: { data: Dashboard }) {
           </div>
         )}
         <Grid
-          numeric={showDebt ? [3, 4, 6] : [3, 4]}
+          numeric={(showDebt ? [3, 4, 6] : [3, 4]).map((i) => i + Number(wide))}
           labels={[
             "Khách",
             "Điện thoại",
+            ...(wide ? ["Chi nhánh"] : []),
             "Hạng",
             "Điểm",
             "Tổng chi (đ)",
@@ -359,11 +421,16 @@ export function Customers({ data }: { data: Dashboard }) {
           {list.slice(0, limit).map((c) => (
             <tr key={c.id}>
               <td>
-                <Link className="row-name" href={"/quan-ly/khach-hang/" + c.id}>
+                <Link className="row-name" href={link("/quan-ly/khach-hang/" + c.id)}>
                   {c.name}
                 </Link>
               </td>
               <td>{c.phone}</td>
+              {wide && (
+                <td>
+                  <BranchName id={c.branchId} />
+                </td>
+              )}
               <td>
                 <Tag dark={!!c.tier}>{c.tier?.name ?? "Thành viên"}</Tag>
               </td>
@@ -398,14 +465,19 @@ export function Customers({ data }: { data: Dashboard }) {
           <CardHeader
             title="Nhóm khách"
             actions={
-              <Button size="sm" onClick={() => set("group")}>
+              <BranchPick
+                onPick={(branch) => {
+                  setTarget(branch);
+                  set("group");
+                }}
+              >
                 + Nhóm
-              </Button>
+              </BranchPick>
             }
           />
           <div className="p-4">
             <Grid numeric={[2]} labels={["Nhóm", "Loại", "Số khách"]}>
-              {groups.map((g) => (
+              {shownGroups.map((g) => (
                 <tr key={g.id}>
                   <td>
                     <button
@@ -419,7 +491,7 @@ export function Customers({ data }: { data: Dashboard }) {
                     </button>
                   </td>
                   <td>{g.conditions ? "Tự động theo điều kiện" : "Tự tạo"}</td>
-                  <td>{customers.filter((c) => c.groupIds.includes(g.id)).length}</td>
+                  <td>{customers.filter((c) => inGroup(g.id, c)).length}</td>
                 </tr>
               ))}
             </Grid>
@@ -473,8 +545,20 @@ export function Customers({ data }: { data: Dashboard }) {
           )}
         </Card>
       </div>
-      {mode === "new" && <Edit close={() => set("")} groups={groups} allowDebt={wallet.debt} />}
-      {mode === "group" && <Group close={() => set("")} allowDebt={wallet.debt} />}
+      {mode && (
+        <BranchIn branch={target}>
+          {mode === "new" ? (
+            <Edit
+              close={() => set("")}
+              groups={groups.filter((g) => g.branchId === target)}
+              allowDebt={wallet.debt}
+              branchName={nameOf(target)}
+            />
+          ) : (
+            <Group close={() => set("")} allowDebt={wallet.debt} />
+          )}
+        </BranchIn>
+      )}
     </div>
   );
 }
@@ -483,7 +567,9 @@ export function CustomerDetail({
   data,
   groups,
   value,
+  branchName,
 }: {
+  branchName: string;
   data: Awaited<ReturnType<typeof detail>>;
   groups: Groups;
   value: number;
@@ -496,6 +582,8 @@ export function CustomerDetail({
     [amount, change] = useState(0),
     [reason, describe] = useState("");
   const { busy, save } = useSave();
+  // Quay lại danh sách thì giữ chi nhánh đang lọc lúc mở hồ sơ
+  const cn = useSearchParams().get("cn");
   const ledger = tab === 1 ? points : tab === 2 ? debts : prepaid;
   const close = () => {
     set("");
@@ -509,10 +597,14 @@ export function CustomerDetail({
         title={c.name}
         description={
           <>
-            <Link className="text-brand-700" href="/quan-ly/khach-hang">
+            <Link
+              className="text-brand-700"
+              href={"/quan-ly/khach-hang" + (cn ? "?cn=" + encodeURIComponent(cn) : "")}
+            >
               Danh sách khách
             </Link>{" "}
-            · {c.visits} lần đến · lần cuối {c.last ? formatDayKey(c.last) : "chưa mua"}
+            · {c.visits} lần đến · lần cuối {c.last ? formatDayKey(c.last) : "chưa mua"} · tạo tại{" "}
+            {branchName} ngày {formatDate(c.createdAt)}
           </>
         }
         actions={
@@ -537,7 +629,7 @@ export function CustomerDetail({
               : "")
         }
       >
-        <div className="rounded-[16px] bg-brand-950 px-5 py-4 text-[13px] text-white">
+        <div className="rounded-card bg-brand-950 px-5 py-4 text-[13px] text-white">
           Tổng chi<b className="my-1 block text-2xl">{fmt(c.spend)}đ</b>
           {c.visits} hóa đơn
         </div>
@@ -567,19 +659,15 @@ export function CustomerDetail({
       </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(280px,1fr)]">
         <div className="min-w-0">
-          <div className="mb-4 flex gap-3 border-b border-line">
+          <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
             {["Lịch sử ăn uống", "Điểm", showDebt && "Công nợ", showPrepaid && "Thẻ trả trước"].map(
               (name, i) =>
                 name && (
                   <button
                     key={i}
                     onClick={() => pick(i)}
-                    className={
-                      "border-b-2 px-3 py-3 text-sm font-semibold " +
-                      (i === tab
-                        ? "border-brand-700 text-brand-800"
-                        : "border-transparent text-muted")
-                    }
+                    aria-pressed={i === tab}
+                    className={tabClass(i === tab)}
                   >
                     {name}
                   </button>
@@ -587,11 +675,7 @@ export function CustomerDetail({
             )}
           </div>
           <Card className="p-4">
-            {tab === 2 && wallet.debt && (
-              <Button size="sm" onClick={() => set("DEBT")}>
-                Điều chỉnh nợ
-              </Button>
-            )}
+            {tab === 2 && wallet.debt && <Button onClick={() => set("DEBT")}>Điều chỉnh nợ</Button>}
             {c.walletId && (tab === 1 || tab === 3) && (
               <p className="mb-2 text-sm text-subtle">
                 Số dư dùng chung. Lịch sử bên dưới chỉ gồm giao dịch tại chi nhánh này.
@@ -671,7 +755,9 @@ export function CustomerDetail({
           </Card>
         </div>
       </div>
-      {mode === "edit" && <Edit c={c} groups={groups} allowDebt={wallet.debt} close={close} />}
+      {mode === "edit" && (
+        <Edit c={c} groups={groups} allowDebt={wallet.debt} close={close} branchName={branchName} />
+      )}
       {(mode === "POINTS" || (mode === "DEBT" && wallet.debt)) && (
         <Dialog
           open

@@ -1,4 +1,5 @@
 import "server-only";
+import { mapLimit } from "@/lib/map-limit";
 import { prisma } from "@/lib/db";
 import { businessDayRange } from "@/lib/business-day";
 import { formatDate, formatTime } from "@/lib/format";
@@ -159,7 +160,7 @@ async function metrics(branchId: string, from: string, to: string) {
 
 // Chỉ gọi với danh sách đã kiểm tra quyền quản trị trong branchDesk.
 export async function branchReport(ids: string[], from: string, to: string) {
-  const rows = await Promise.all(ids.map((id) => metrics(id, from, to)));
+  const rows = await mapLimit(ids, (id) => metrics(id, from, to));
   const totals = rows.reduce(
     (sum, row) => {
       for (const k of Object.keys(row.totals) as (keyof typeof row.totals)[])

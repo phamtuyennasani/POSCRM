@@ -184,6 +184,12 @@ Mô hình hiện tại dùng nhiều chi nhánh chung một máy chủ tại qu�
 - [x] 6H.9 Hóa đơn điện tử ghi đúng địa điểm kinh doanh của từng chi nhánh (19/12/2026)
 - [x] 6H.10 Mỗi chi nhánh một vai trò Phục vụ: không cho sao chép vai trò này (KE-HOACH quyết định 121) (22/12/2026)
 - [x] 6H.11 Tên chi nhánh luôn hiện ở thanh dưới của màn thu ngân, thay dòng nhắc phím tắt (KE-HOACH quyết định 122) (22/12/2026)
+- [x] 6H.12 Danh sách chi nhánh ở **Quán → Chi nhánh**: thêm, sửa, bật, tắt; báo rõ việc còn dở khi chưa tắt được (KE-HOACH quyết định 141) (23/12/2026)
+- [x] 6H.13 Bỏ lối sang thu ngân, bếp khỏi trang Quản lý (KE-HOACH quyết định 139). Phần chọn chi nhánh đang quản lý ở thanh trên cùng đã thay bằng 6H.16 (23/12/2026)
+- [x] 6H.14 Khách hàng ghi rõ chi nhánh, lọc một hoặc mọi chi nhánh, có trong file Excel; bảng doanh thu từng chi nhánh ở Tổng quan đã bỏ ở 6H.17 (KE-HOACH quyết định 142) (23/12/2026)
+- [x] 6H.15 Trang Quản lý dùng hết chiều ngang, nút và bộ lọc một cỡ, ô ngày giờ dùng chung một thư viện (KE-HOACH quyết định 143, 144) (23/12/2026)
+- [x] 6H.16 Trang Quản lý xem tất cả chi nhánh, lọc từng nơi bằng hàng lọc dưới tiêu đề trang; lệnh lưu luôn ghi rõ chi nhánh; vai trò khác chỉ làm việc ở chi nhánh đăng nhập (KE-HOACH quyết định 146 đến 149) (23/12/2026)
+- [x] 6H.17 Chi nhánh chính tích trong danh sách, trang nào mở ra xem nơi nào; báo cáo xem tất cả là một con số cộng lại, không liệt kê từng chi nhánh, thử với 100 chi nhánh (KE-HOACH quyết định 151, 152) (23/12/2026)
 
 ### Kiểm thử
 
@@ -193,5 +199,9 @@ Mô hình hiện tại dùng nhiều chi nhánh chung một máy chủ tại qu�
 - [x] T6H.4 Điểm của khách dùng ở quán A, quán B thấy số dư đúng sau khi đồng bộ; không âm điểm (19/12/2026)
 - [x] T6H.5 Chuyển hàng: kho gửi trừ, kho nhận cộng đúng số thực nhận, chênh lệch được ghi lại (19/12/2026)
 - [x] T6H.6 Người dùng chỉ thấy dữ liệu chi nhánh mình được phân (19/12/2026)
+- [x] T6H.7 Lưu ở trang Quản lý vào đúng chi nhánh gửi kèm; người không phải chủ quán, chi nhánh đã tắt đều bị chặn (23/12/2026)
+- [x] T6H.8 Tắt chi nhánh: chặn khi còn việc dở, đăng xuất người ở đó, người tắt không bị đăng xuất, bật lại dùng tiếp (23/12/2026)
+- [x] T6H.9 Xem tất cả: số cộng bằng tổng các chi nhánh, không lẫn chi nhánh không có quyền; lệnh ghi thiếu chi nhánh hoặc gửi "tất cả" bị từ chối; sửa một dòng trong danh sách gộp thì ghi vào chi nhánh của dòng đó (23/12/2026)
+- [x] T6H.10 Lúc nào cũng có đúng một chi nhánh chính, kể cả khi hai người cùng đổi; không tắt được nơi đang là chính; báo cáo mở ra là tất cả, trang khác là chi nhánh chính. Với 100 chi nhánh trên dữ liệu thử, không trang báo cáo nào liệt kê chi nhánh, trang Tổng quan mở trong khoảng 1 đến 2 giây (23/12/2026)
 - [ ] M6H.1 Hai quán bán thật cùng lúc trong một ngày
 - [ ] N6H.1 Báo cáo gộp khớp tổng hai quán

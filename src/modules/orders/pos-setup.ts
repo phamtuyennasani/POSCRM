@@ -11,33 +11,36 @@ import { listSurcharges } from "./surcharges";
 import { resolveTaxRate } from "./pricing";
 import { businessDay } from "@/lib/business-day";
 import { listPaymentMethods } from "@/modules/payments/methods";
+import { transferTarget } from "@/modules/payments/transfer";
 import { printerState } from "@/modules/printing/reach";
 
 // Dữ liệu dựng màn thu ngân một lần (1A.5): nhân viên, món tự thêm, lý do hủy, giảm giá, thu khác, cài đặt, máy in.
 export async function getPosSetup(branchId: string) {
-  const [staff, defaults, reasons, settings, printers, surcharges, methods] = await Promise.all([
-    approversFor(branchId, P.ORDER),
-    prisma.defaultOrderItem.findMany({
-      where: { branchId, active: true },
-      orderBy: { createdAt: "asc" },
-    }),
-    listCancelReasons(branchId, true),
-    getSettings(branchId),
-    prisma.printer.findMany({
-      where: { branchId, deletedAt: null, active: true },
-      include: {
-        agent: true,
-        _count: {
-          select: {
-            stations: { where: { active: true, deletedAt: null } },
-            backupStations: { where: { active: true, deletedAt: null } },
+  const [staff, defaults, reasons, settings, printers, surcharges, methods, transfer] =
+    await Promise.all([
+      approversFor(branchId, P.ORDER),
+      prisma.defaultOrderItem.findMany({
+        where: { branchId, active: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      listCancelReasons(branchId, true),
+      getSettings(branchId),
+      prisma.printer.findMany({
+        where: { branchId, deletedAt: null, active: true },
+        include: {
+          agent: true,
+          _count: {
+            select: {
+              stations: { where: { active: true, deletedAt: null } },
+              backupStations: { where: { active: true, deletedAt: null } },
+            },
           },
         },
-      },
-    }),
-    listSurcharges(branchId, true),
-    listPaymentMethods(branchId, true),
-  ]);
+      }),
+      listSurcharges(branchId, true),
+      listPaymentMethods(branchId, true),
+      transferTarget(branchId),
+    ]);
   const products = await prisma.product.findMany({
     where: { id: { in: defaults.map((d) => d.productId) }, deletedAt: null, active: true },
     include: { variants: true },
@@ -117,9 +120,11 @@ export async function getPosSetup(branchId: string) {
         id: m.id,
         kind: m.kind,
         name: m.name,
-        bank: m.bank,
+        // Đang bật cổng báo tiền về thì mã QR dẫn tới tài khoản đã nối với cổng đó (5.6.6)
+        bank: m.kind === "BANK" ? (transfer?.bank ?? null) : null,
         terminals: m.terminals,
       })),
+      transferPrefix: transfer?.prefix ?? "",
       defaultMethod: settings["payment.defaultMethod"],
       defaultAmount: settings["payment.defaultAmount"],
       openDrawerOnCash: settings["payment.openDrawerOnCash"],

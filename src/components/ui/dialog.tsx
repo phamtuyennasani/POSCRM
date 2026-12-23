@@ -15,12 +15,17 @@ function topModal() {
 /** Giữ Tab và Esc ở lớp trên cùng, kể cả khi chồng hộp duyệt PIN lên màn thu tiền. */
 export function useModalFocus(open: boolean, onEscape?: () => void) {
   const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement>(null);
   const close = useEffectEvent(() => onEscape?.());
 
   useLayoutEffect(() => {
     const root = panel.current;
     if (!open || !root) return;
-    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Nhớ nút đã mở hộp để trả tiêu điểm khi đóng. Next.js bản lập trình chạy hiệu ứng này hai lần;
+    // nếu nút đang tắt tạm để chống bấm đúp thì lần hai tiêu điểm đã ở trong hộp, vẫn giữ nút cũ.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && !root.contains(focused)) opener.current = focused;
+    const prev = opener.current;
     const active = () => topModal() === root;
     const onKey = (e: KeyboardEvent) => {
       if (!active() || e.isComposing) return;
@@ -30,6 +35,9 @@ export function useModalFocus(open: boolean, onEscape?: () => void) {
         e.stopImmediatePropagation();
         return;
       }
+      // Bảng chọn ngày giờ mở chồng lên hộp tự giữ Tab và Esc của nó.
+      const picker = root.querySelector("[data-picker]");
+      if (picker && (e.key === "Escape" || picker.contains(e.target as Node))) return;
       if (e.key === "Escape" && !root.hasAttribute("data-pay-root")) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -41,7 +49,7 @@ export function useModalFocus(open: boolean, onEscape?: () => void) {
         (el) =>
           el.tabIndex >= 0 &&
           !el.matches(":disabled") &&
-          !el.closest("[inert]") &&
+          !el.closest("[inert], [data-picker]") &&
           el.getClientRects().length > 0 &&
           getComputedStyle(el).visibility !== "hidden",
       );
@@ -59,7 +67,7 @@ export function useModalFocus(open: boolean, onEscape?: () => void) {
     };
 
     // Chỉ đặt tiêu điểm khi mở. Làm mới đơn và nhập liệu không được kéo về ô đầu.
-    if (active() && !root.contains(prev)) {
+    if (active() && !root.contains(focused)) {
       const focus = root.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ?? root;
       focus.focus({ preventScroll: true });
     }

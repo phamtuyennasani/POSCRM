@@ -1,5 +1,6 @@
 "use client";
 import { DateInput } from "@/components/admin/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 import { useConfirm } from "@/components/ui/confirm";
 
 import { memo, useCallback, useMemo, useState } from "react";
@@ -12,7 +13,8 @@ import { MultiChips } from "@/components/ui/chips";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PercentInput } from "@/components/ui/percent-input";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useUnsaved } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
 import { mulRatio } from "@/lib/money";
@@ -64,8 +66,9 @@ const scopeOf = (l: PriceListScope): PriceListScope => ({
 });
 
 // Trang "Kênh bán, bảng giá" (2.6.1 đến 2.6.3, KE-HOACH 5.3)
-export function PriceListsClient({ initial }: { initial: PriceListPage }) {
+export function PriceListsClient({ intro, initial }: { intro: string; initial: PriceListPage }) {
   const ask = useConfirm();
+  const apiFetch = useBranchApi();
   const [data, setData] = useState(initial);
   const first = initial.lists[0];
   const [draft, setDraft] = useState<PriceListScope | null>(first ? scopeOf(first) : null);
@@ -90,6 +93,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
   const scopeDirty =
     !!draft && (!saved || JSON.stringify(scopeOf(saved)) !== JSON.stringify(draft));
   const dirty = scopeDirty || changedCells.length > 0;
+  useUnsaved(dirty);
   const dineInId = channels.find((c) => c.kind === "DINE_IN")?.id ?? null;
   const overlaps = draft
     ? lists.filter((l) => l.id !== draft.id && mayOverlap(draft, l, dineInId))
@@ -102,7 +106,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
     const next = await apiFetch<PriceListPage>("/api/admin/price-lists");
     setData(next);
     return next;
-  }, []);
+  }, [apiFetch]);
 
   async function open(l: PriceListScope | null) {
     if (l?.id === draft?.id) return;
@@ -185,7 +189,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
       <PageHeader
         crumbs={["Thực đơn", "Kênh bán, bảng giá"]}
         title="Kênh bán, bảng giá"
-        description="Giá theo khung giờ, khu vực hoặc kênh. Đúng một bảng khớp thì thu ngân tự áp; món không có giá riêng bán theo giá niêm yết."
+        description={intro}
         actions={
           <Button variant="primary" onClick={() => open(blank)} data-testid="them-bang-gia">
             + Thêm bảng giá
@@ -205,7 +209,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
                     aria-pressed={draft?.id === l.id}
                     onClick={() => open(l)}
                     className={cn(
-                      "rounded-[12px] border px-3.5 py-3 text-left",
+                      "rounded-xl border px-3.5 py-3 text-left",
                       draft?.id === l.id
                         ? "border-brand-700 bg-brand-50"
                         : "border-transparent hover:bg-sunk",
@@ -225,7 +229,7 @@ export function PriceListsClient({ initial }: { initial: PriceListPage }) {
                 );
               })}
               {draft?.id === NEW ? (
-                <div className="rounded-[12px] border border-brand-700 bg-brand-50 px-3.5 py-3 font-semibold">
+                <div className="rounded-xl border border-brand-700 bg-brand-50 px-3.5 py-3 font-semibold">
                   {draft.name || "Bảng giá mới"}
                   <span className="block text-[13px] font-normal text-subtle">Chưa lưu</span>
                 </div>
@@ -341,30 +345,16 @@ function ScopeForm({
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Hiệu lực từ ngày">
-          <DateInput
-            value={draft.dateFrom ?? ""}
-            onChange={(e) => set({ dateFrom: e.target.value || null })}
-          />
+          <DateInput value={draft.dateFrom ?? ""} onChange={(v) => set({ dateFrom: v || null })} />
         </Field>
         <Field label="Đến hết ngày">
-          <DateInput
-            value={draft.dateTo ?? ""}
-            onChange={(e) => set({ dateTo: e.target.value || null })}
-          />
+          <DateInput value={draft.dateTo ?? ""} onChange={(v) => set({ dateTo: v || null })} />
         </Field>
         <Field label="Từ giờ">
-          <Input
-            type="time"
-            value={draft.timeFrom ?? ""}
-            onChange={(e) => set({ timeFrom: e.target.value || null })}
-          />
+          <TimeInput value={draft.timeFrom ?? ""} onChange={(v) => set({ timeFrom: v || null })} />
         </Field>
         <Field label="Đến giờ" hint="Đúng giờ này là hết áp dụng">
-          <Input
-            type="time"
-            value={draft.timeTo ?? ""}
-            onChange={(e) => set({ timeTo: e.target.value || null })}
-          />
+          <TimeInput value={draft.timeTo ?? ""} onChange={(v) => set({ timeTo: v || null })} />
         </Field>
       </div>
       <Field group label="Ngày trong tuần">
@@ -481,7 +471,7 @@ function PriceTable({
             : "Mọi món đều có giá riêng"
         }
       />
-      <div className="mx-5 mt-4 flex flex-wrap items-end gap-3 rounded-[14px] bg-sunk/70 p-3.5">
+      <div className="mx-5 mt-4 flex flex-wrap items-end gap-3 rounded-card bg-sunk/70 p-3.5">
         <Field label="Tính từ" className="w-[170px]">
           <Select value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="listed">Giá niêm yết</option>

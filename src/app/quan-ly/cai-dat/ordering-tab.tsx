@@ -6,9 +6,11 @@ import { SettingSwitch } from "@/components/admin/setting-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { MultiChips } from "@/components/ui/chips";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import type { SettingsMap } from "@/modules/settings/registry";
 
@@ -114,10 +116,9 @@ export function OrderingTab({
               />
             </Field>
             <Field label="Món hết tự bán lại lúc" hint="Để trống: theo giờ cắt ngày">
-              <Input
-                type="time"
+              <TimeInput
                 value={s["menu.soldOutResetAt"]}
-                onChange={(e) => set("menu.soldOutResetAt", e.target.value)}
+                onChange={(v) => set("menu.soldOutResetAt", v)}
               />
             </Field>
             <Field
@@ -144,6 +145,7 @@ function DefaultItemsCard() {
   const products = useApi<{
     products: { id: string; name: string; kind: string; active: boolean }[];
   }>("/api/admin/menu/products?status=selling");
+  const apiFetch = useBranchApi();
   const saved = useApi<{ items: DefaultItem[] }>("/api/admin/default-items");
   const [draft, setDraft] = useState<DefaultItem[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,20 +174,14 @@ function DefaultItemsCard() {
         title="Món tự thêm khi mở đơn"
         description="Ví dụ khăn lạnh, trà đá: mở bàn là có sẵn trong đơn, xóa được nếu khách không dùng."
         actions={
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!draft}
-            loading={busy}
-            onClick={() => void save()}
-          >
+          <Button variant="primary" disabled={!draft} loading={busy} onClick={() => void save()}>
             Lưu danh sách
           </Button>
         }
       />
       <div className="mt-4 flex flex-col gap-3 px-5">
         {items.map((it, i) => (
-          <div key={i} className="flex flex-col gap-2 rounded-[12px] border border-line-soft p-3">
+          <div key={i} className="flex flex-col gap-2 rounded-xl border border-line-soft p-3">
             <div className="grid grid-cols-[1fr_90px_40px] gap-2">
               <Select
                 value={it.productId}
@@ -207,7 +203,7 @@ function DefaultItemsCard() {
               <button
                 type="button"
                 aria-label="Bỏ món"
-                className="flex items-center justify-center rounded-[10px] text-subtle hover:bg-sunk"
+                className="flex items-center justify-center rounded-ctl text-subtle hover:bg-sunk"
                 onClick={() => setDraft(items.filter((_, j) => j !== i))}
               >
                 <Trash2 size={16} />
@@ -232,7 +228,6 @@ function DefaultItemsCard() {
         ))}
         <Button
           variant="outline"
-          size="sm"
           className="self-start"
           disabled={options.length === 0}
           onClick={() =>

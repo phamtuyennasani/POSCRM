@@ -7,6 +7,7 @@ import { channelKey, closingSeats, PLACE_SELECT, userNames } from "./sales";
 import { resolvePeriod } from "./period";
 import { addDays, ORDER_TYPE_LABEL } from "./shared";
 import {
+  OUTSIDE_MENU,
   periodDays,
   weekdayOf,
   type ChannelSalesRow,
@@ -21,7 +22,6 @@ import {
 // cộng từ cùng một tập hóa đơn (đơn thu đủ tiền trong kỳ) nên tổng nào cũng bằng doanh thu.
 
 const NO_STAFF = "Không rõ nhân viên";
-const OUTSIDE_MENU = "Ngoài thực đơn";
 
 function timeRows(keys: string[]) {
   const rows = new Map<string, TimeRow>(

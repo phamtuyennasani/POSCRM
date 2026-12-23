@@ -119,6 +119,36 @@ export async function backupOverview(branchId: string) {
   };
 }
 
+/**
+ * Xem gộp: các chi nhánh chạy chung một máy chủ nên sao lưu là một. Các lần sao lưu của mọi chi nhánh gom vào
+ * một danh sách; cài đặt hiện theo chi nhánh đầu, kèm cài đặt của từng nơi để lúc lưu chỉ ghi ô vừa sửa.
+ */
+export async function backupOverviewOf(branchIds: string[]) {
+  const each = await Promise.all(
+    branchIds.map(async (branchId) => ({ branchId, o: await backupOverview(branchId) })),
+  );
+  const first = each[0].o;
+  const settings = each.map(({ branchId, o }) => ({ branchId, settings: o.settings }));
+  return {
+    ...first,
+    settings: {
+      ...first.settings,
+      cutoff: [...new Set(settings.map((b) => b.settings.cutoff))].join(", "),
+    },
+    offsite: each
+      .map(({ o }) => o.offsite)
+      .sort((a, b) => (b.lastOkAt ?? "").localeCompare(a.lastOkAt ?? ""))[0],
+    alerts: each.flatMap(({ o }) => o.alerts),
+    rows: each
+      .flatMap(({ branchId, o }) => o.rows.map((r) => ({ ...r, branchId })))
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 40),
+    branches: settings,
+    /** Các chi nhánh đang cài sao lưu khác nhau. */
+    mixed: new Set(settings.map((b) => JSON.stringify({ ...b.settings, cutoff: "" }))).size > 1,
+  };
+}
+
 export const backupSettingsSchema = z.object({
   externalDir: SETTINGS["backup.externalDir"].schema,
   keep: SETTINGS["backup.keep"].schema,

@@ -40,6 +40,7 @@ model Branch {
   stations     Station[]
   printers     Printer[]
   printAgents  PrintAgent[]
+  gatewayLinks GatewayLink[]
 
   categories       Category[]
   products         Product[]
@@ -2432,19 +2433,58 @@ model GuestForm {
 }
 
 model BankCredit {
-  id        String   @id @default(ulid()) @db.Char(26)
-  branchId  String   @map("branch_id") @db.Char(26)
-  reference String   @db.VarChar(100)
-  memo      String   @db.VarChar(160)
-  amount    Int
-  orderId   String?  @map("order_id") @db.Char(26)
-  paymentId String?  @unique @map("payment_id") @db.Char(26)
-  status    String   @db.VarChar(16)
-  createdAt DateTime @default(now()) @map("created_at")
+  id         String    @id @default(ulid()) @db.Char(26)
+  branchId   String    @map("branch_id") @db.Char(26)
+  reference  String    @db.VarChar(100)
+  source     String    @default("CREDIT") @db.VarChar(10) // CREDIT: bộ chuyển tiếp chung; PAY2S; SEPAY
+  // Mã giao dịch của nơi báo, duy nhất trên cả máy chủ: hai chi nhánh dùng chung tài khoản vẫn chỉ nhận một lần
+  externalId String?   @unique @map("external_id") @db.VarChar(120)
+  secondId   String?   @unique @map("second_id") @db.VarChar(120) // mã ở cổng kia, khi hai cổng cùng báo một khoản
+  bankRef    String?   @map("bank_ref") @db.VarChar(100) // mã giao dịch của ngân hàng
+  accountNo  String?   @map("account_no") @db.VarChar(40) // tài khoản nhận
+  memo       String    @db.VarChar(500)
+  amount     Int
+  orderId    String?   @map("order_id") @db.Char(26) // đơn đã khớp, hoặc đơn gợi ý khi chưa khớp
+  paymentId  String?   @unique @map("payment_id") @db.Char(26)
+  applied    Int? // số tiền đã ghi vào đơn; nhỏ hơn amount khi khách chuyển thừa
+  status     String    @db.VarChar(16) // MATCHED, UNMATCHED, PAID, CLOSED
+  reason     String?   @db.VarChar(16) // vì sao chưa tự ghi thu, xem CREDIT_REASONS
+  note       String?   @db.VarChar(255)
+  handledBy  String?   @map("handled_by") @db.Char(26) // để trống khi máy tự ghi thu
+  handledAt  DateTime? @map("handled_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
 
   @@unique([branchId, reference])
   @@index([branchId, status])
+  @@index([orderId])
+  @@index([accountNo, bankRef])
   @@map("bank_credits")
+}
+
+/// Cổng báo tiền về của từng chi nhánh (5.6.6, 5.6.9), mỗi cổng một dòng. Khóa bí mật không đọc lại được trên màn hình.
+model GatewayLink {
+  branchId    String    @map("branch_id") @db.Char(26)
+  provider    String    @db.VarChar(10) // PAY2S, SEPAY
+  enabled     Boolean   @default(false)
+  autoPay     Boolean   @default(true) @map("auto_pay") // giống nhau ở mọi cổng của chi nhánh
+  forQr       Boolean   @default(false) @map("for_qr") // hai cổng cùng bật thì mã QR dùng tài khoản của cổng này
+  tokenHash   String?   @map("token_hash") @db.Char(64) // Pay2S: dấu băm của mã bí mật
+  secret      String?   @db.VarChar(800) // SePay: khóa ký, mã hóa bằng APP_SECRET
+  tokenAt     DateTime? @map("token_at")
+  bankBin     String    @map("bank_bin") @db.Char(6)
+  bankName    String    @map("bank_name") @db.VarChar(100)
+  accountNo   String    @map("account_no") @db.VarChar(40)
+  accountName String    @map("account_name") @db.VarChar(100)
+  operatorId  String    @map("operator_id") @db.Char(26) // người bật tự ghi thu, đứng tên khoản tự ghi thu
+  lastAt      DateTime? @map("last_at")
+  lastNote    String?   @map("last_note") @db.VarChar(255)
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@id([branchId, provider])
+  @@index([bankBin, accountNo])
+  @@map("gateway_links")
 }
 
 model MessageTemplate {

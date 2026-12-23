@@ -4,7 +4,8 @@ import { isAdmin, P } from "@/modules/auth/permissions";
 import { memberships } from "@/modules/extensions/branches";
 import { actorAt, agentName, createAgent, listAgents } from "@/modules/printing/agents";
 
-export const GET = api({ permission: P.MENU }, async ({ user }) => {
+// Xem gộp thì `user` là người gọi ở chi nhánh đầu tiên; trạm của các nơi còn lại nằm trong `others`.
+export const GET = api({ permission: P.MENU, total: true }, async ({ user }) => {
   const owned = isAdmin(user.roleCode)
     ? (await memberships(user.userId)).filter((b) => b.owner)
     : [{ id: user.branchId, name: user.branchName }];

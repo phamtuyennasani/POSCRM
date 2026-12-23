@@ -8,18 +8,21 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { ProductEditor } from "@/components/menu/product-editor";
 import type { CategoryRow, Option, ProductRow } from "@/components/menu/types";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi } from "@/lib/client/branch-scope";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 // Combo cố định và combo tùy chọn (1A.1.8, 1A.1.9).
 export function ComboClient(props: {
+  intro: string;
   categories: CategoryRow[];
   products: ProductRow[];
   stations: Option[];
   modifierGroups: Option[];
   noteGroups: Option[];
 }) {
+  const apiFetch = useBranchApi();
   const [products, setProducts] = useState(props.products);
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const combos = products.filter((p) => p.kind === "COMBO");
@@ -38,7 +41,7 @@ export function ComboClient(props: {
       <PageHeader
         crumbs={["Thực đơn", "Combo"]}
         title="Combo"
-        description="Combo cố định (món và số lượng sẵn) hoặc combo khách tự chọn món trong từng nhóm. Dòng combo mang giá, món con giá 0."
+        description={props.intro}
         actions={
           <Button
             variant="primary"
@@ -53,13 +56,13 @@ export function ComboClient(props: {
         <Notice tone="gold">Cần có món thường trước khi tạo combo.</Notice>
       ) : null}
       <Card className="p-5">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
           {combos.map((c) => (
             <button
               key={c.id}
               onClick={() => setEditing(c.id)}
               className={cn(
-                "flex flex-col gap-1 rounded-[14px] border p-4 text-left hover:bg-soft",
+                "flex flex-col gap-1 rounded-card border p-4 text-left hover:bg-soft",
                 editing === c.id ? "border-brand-700 bg-brand-50/60" : "border-line",
               )}
             >

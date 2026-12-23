@@ -58,6 +58,8 @@ export interface RefundItemView {
 
 export interface RefundRow {
   id: string;
+  /** Chi nhánh lập phiếu: bảng gộp nhiều chi nhánh ghi phiếu của nơi nào, in lại gửi về đúng nơi đó */
+  branchId: string;
   code: string;
   orderId: string;
   orderCode: string;

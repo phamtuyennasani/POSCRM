@@ -1,9 +1,11 @@
 "use client";
+import { Find } from "@/components/crm/common";
 import { useState } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Modal, useCommand } from "@/components/inventory/common";
+import { useBranchScope } from "@/lib/client/branch-scope";
 import type { translations } from "@/modules/extensions/translations";
 import { languages } from "@/lib/display-text";
 type Desk = Awaited<ReturnType<typeof translations>>;
@@ -21,7 +23,8 @@ const lexicon: Record<string, string[]> = {
   "phở bò": ["Beef phở", "牛肉河粉", "소고기 쌀국수", "牛肉のフォー"],
   "cơm chiên": ["Fried rice", "炒饭", "볶음밥", "チャーハン"],
 };
-export function Translations({ rows, entries, receipt }: Desk) {
+export function Translations({ rows, entries, receipt, intro }: Desk & { intro: string }) {
+  const { place } = useBranchScope();
   const [lang, pick] = useState("en"),
     [q, search] = useState(""),
     [item, set] = useState<Desk["rows"][number]>();
@@ -46,8 +49,9 @@ export function Translations({ rows, entries, receipt }: Desk) {
   return (
     <div className="space-y-5">
       <PageHeader
+        crumbs={["Thực đơn", "Bản dịch thực đơn"]}
         title="Bản dịch thực đơn"
-        description="Khách chọn ngôn ngữ trên thực đơn QR. Bếp luôn nhận tên tiếng Việt."
+        description={intro}
       />
       <Card>
         <CardHeader
@@ -55,6 +59,7 @@ export function Translations({ rows, entries, receipt }: Desk) {
           description="Áp dụng cho phiếu tạm tính và hóa đơn."
           actions={
             <Select
+              className="w-44 max-sm:w-full"
               aria-label="Ngôn ngữ phụ trên hóa đơn"
               value={receipt}
               disabled={busy}
@@ -68,14 +73,14 @@ export function Translations({ rows, entries, receipt }: Desk) {
         <div className="p-2" />
       </Card>
       <Card className="p-5">
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <Input
-            aria-label="Tìm nội dung"
-            value={q}
-            placeholder="Tìm món, nhóm, topping, ghi chú…"
-            onChange={(e) => search(e.target.value)}
-          />
-          <Select aria-label="Dịch sang" value={lang} onChange={(e) => pick(e.target.value)}>
+        <div className="admin-filters mb-3">
+          <Find q={q} set={search} hint="Tìm món, nhóm, topping, ghi chú…" label="Tìm nội dung" />
+          <Select
+            className="w-44"
+            aria-label="Dịch sang"
+            value={lang}
+            onChange={(e) => pick(e.target.value)}
+          >
             {opts}
           </Select>
         </div>
@@ -98,7 +103,7 @@ export function Translations({ rows, entries, receipt }: Desk) {
       {item && (
         <Modal
           title={item.name}
-          hint={item.description ?? "Để trống để dùng tiếng Việt."}
+          hint={(place ? place + ". " : "") + (item.description ?? "Để trống để dùng tiếng Việt.")}
           busy={busy}
           close={() => set(undefined)}
           submit={async (f) =>

@@ -101,6 +101,14 @@ test("CRM · tạo khách và mã, nhận bàn đặt trước, tự trừ cọc
     expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
   }
   await page.emulateMedia({ media: "screen" });
+  // CRM chỉ xếp lịch; khách tới thì nhận bàn ở màn thu ngân
+  await expect(button("Nhận bàn")).toHaveCount(0);
+  await page.goto("/thu-ngan");
+  await button("Lịch hẹn").click();
+  await page
+    .getByRole("dialog", { name: "Lịch hẹn", exact: true })
+    .getByRole("button", { name: new RegExp(name) })
+    .click();
   await button("Nhận bàn").click();
   await expect(page.getByTestId("vung-don")).toContainText("Bia Tiger");
   await page.getByTestId("nut-thanh-toan").click();

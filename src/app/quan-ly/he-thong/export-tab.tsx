@@ -1,5 +1,8 @@
 "use client";
 
+import { BranchSelect } from "@/components/admin/branch-scope";
+import { BRANCH_HEADER } from "@/lib/branch-scope";
+import { useBranchScope } from "@/lib/client/branch-scope";
 import { DateInput } from "@/components/admin/date-input";
 import { useState } from "react";
 import { Download } from "lucide-react";
@@ -39,8 +42,14 @@ export function ExportTab({ today }: { today: string }) {
   const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
   const [to, setTo] = useState(today);
   const [busy, setBusy] = useState(false);
+  const { all, options, selected } = useBranchScope();
+  const many = options.length > 1;
+  // Mỗi file là dữ liệu của một chi nhánh: đang xem tất cả thì chọn nơi cần xuất, mặc định chi nhánh chính
+  const [picked, setPicked] = useState(options[0]?.id);
+  const branch = options.find((b) => b.id === (all ? picked : selected));
 
   async function run() {
+    if (!branch) return;
     if (scope === "range" && from > to) {
       toast.error("Khoảng ngày không hợp lệ", "Từ ngày phải trước đến ngày");
       return;
@@ -48,7 +57,10 @@ export function ExportTab({ today }: { today: string }) {
     setBusy(true);
     try {
       const q = scope === "range" ? `?from=${from}&to=${to}` : "";
-      const res = await fetch(`/api/admin/export${q}`, { credentials: "same-origin" });
+      const res = await fetch(`/api/admin/export${q}`, {
+        credentials: "same-origin",
+        headers: { [BRANCH_HEADER]: branch.id },
+      });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
@@ -59,7 +71,9 @@ export function ExportTab({ today }: { today: string }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = fileName(res, "du-lieu.xlsx");
+      const name = fileName(res, "du-lieu.xlsx");
+      // Quán nhiều chi nhánh thì ghi mã chi nhánh vào tên file để file của các nơi không trùng tên
+      a.download = many ? name.replace(/\.xlsx$/, `-${branch.code}.xlsx`) : name;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -76,7 +90,11 @@ export function ExportTab({ today }: { today: string }) {
     <Card className="pb-5">
       <CardHeader
         title="Xuất toàn bộ dữ liệu"
-        description="Một file Excel nhiều trang gồm mọi dữ liệu của quán. Dữ liệu là của quán, mang đi được bất cứ lúc nào."
+        description={
+          many
+            ? "Mỗi chi nhánh một file Excel nhiều trang gồm mọi dữ liệu của chi nhánh đó. Dữ liệu là của quán, mang đi được bất cứ lúc nào."
+            : "Một file Excel nhiều trang gồm mọi dữ liệu của quán. Dữ liệu là của quán, mang đi được bất cứ lúc nào."
+        }
       />
       <div className="flex flex-col gap-4 px-5 pt-4">
         <div className="flex flex-col gap-2">
@@ -95,18 +113,20 @@ export function ExportTab({ today }: { today: string }) {
             <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
               Từ ngày
               <DateInput
+                required
                 value={from}
                 max={today}
-                onChange={(e) => e.target.value && setFrom(e.target.value)}
+                onChange={(v) => v && setFrom(v)}
                 className="w-[170px]"
               />
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
               Đến ngày
               <DateInput
+                required
                 value={to}
                 max={today}
-                onChange={(e) => e.target.value && setTo(e.target.value)}
+                onChange={(v) => v && setTo(v)}
                 className="w-[170px]"
               />
             </label>
@@ -115,7 +135,7 @@ export function ExportTab({ today }: { today: string }) {
             </span>
           </div>
         ) : null}
-        <div className="grid gap-4 rounded-[14px] bg-sunk px-4 py-3.5 text-[13px] sm:grid-cols-2">
+        <div className="grid gap-4 rounded-card bg-sunk px-4 py-3.5 text-[13px] sm:grid-cols-2">
           <div>
             <b className="text-ink">Danh mục · luôn xuất đủ</b>
             <ul className="mt-1.5 list-disc pl-4 text-ink-2">
@@ -135,10 +155,19 @@ export function ExportTab({ today }: { today: string }) {
             </ul>
           </div>
         </div>
-        <div>
-          <Button variant="primary" size="lg" loading={busy} onClick={() => void run()}>
+        <div className="flex flex-wrap items-center gap-3">
+          {many && all ? (
+            <BranchSelect items={options} value={picked ?? ""} onPick={setPicked} />
+          ) : null}
+          <Button variant="primary" loading={busy} disabled={!branch} onClick={() => void run()}>
             <Download size={17} /> {busy ? "Đang xuất…" : "Xuất file Excel"}
           </Button>
+          {many && branch ? (
+            <span className="text-[13px] text-ink-2">
+              File chỉ gồm dữ liệu của {branch.name}
+              {all ? "." : ". Muốn xuất nơi khác thì đổi bộ lọc chi nhánh ở đầu trang."}
+            </span>
+          ) : null}
         </div>
         <Notice tone="gold">
           Không có mã PIN, mật khẩu trong file. Chỉ người có quyền &quot;Xuất toàn bộ dữ liệu&quot;

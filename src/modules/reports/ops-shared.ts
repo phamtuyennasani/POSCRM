@@ -132,6 +132,8 @@ export interface ItemSalesRow {
 }
 
 export interface TableSalesRow {
+  /** Có khi báo cáo gộp nhiều chi nhánh: bàn của nơi nào. Màn hình cộng theo tên khu vực, tệp Excel giữ từng bàn. */
+  branchId?: string;
   areaId: string | null;
   area: string;
   table: string | null; // trống: đơn không ngồi bàn
@@ -152,6 +154,9 @@ export interface ChannelSalesRow {
   fee: number;
   remain: number; // doanh thu − hoàn − chiết khấu − phí (chưa trừ giá vốn)
 }
+
+/** Nhóm của món không còn trong thực đơn. */
+export const OUTSIDE_MENU = "Ngoài thực đơn";
 
 export interface SalesAnalysis extends Period {
   today: string;
@@ -180,12 +185,16 @@ export interface SalesAnalysis extends Period {
 // ───────────────────────────── Hủy món, giảm giá, hoàn tiền (2.10.2) ─────────────────────────────
 
 export interface LossGroup {
+  /** Mã người làm ở bảng "theo người làm": hai người trùng tên vẫn là hai dòng, kể cả khi cộng nhiều chi nhánh */
+  id?: string;
   name: string;
   count: number;
   amount: number;
 }
 
 export interface LossLine {
+  /** Có khi báo cáo gộp nhiều chi nhánh */
+  branchId?: string;
   at: string;
   orderId: string;
   order: string;
@@ -242,6 +251,8 @@ export const ANOMALY_TITLE: Record<AnomalyKind, string> = {
 };
 
 export interface AnomalyEvent {
+  /** Có khi báo cáo gộp nhiều chi nhánh */
+  branchId?: string;
   kind: AnomalyKind;
   at: string;
   /** Đỏ: nên xem ngay. Vàng: để ý. */
@@ -255,6 +266,8 @@ export interface AnomalyEvent {
 }
 
 export interface StaffRate {
+  /** Có khi báo cáo gộp nhiều chi nhánh: tỷ lệ so trong nội bộ chi nhánh này */
+  branchId?: string;
   id: string | null;
   name: string;
   sold: number; // tiền hàng bán ra trước giảm giá
@@ -281,6 +294,8 @@ export interface AnomalyReport extends Period {
   today: string;
   generatedAt: string;
   limits: { prints: number; openMinutes: number; rateTimes: number };
+  /** Báo cáo gộp mà các chi nhánh đặt ngưỡng khác nhau: `limits` chỉ là của nơi đầu tiên */
+  limitsDiffer?: boolean;
   counts: Record<AnomalyKind, number>;
   /** Vài chỗ tiêu biểu ghi dưới mỗi ô đếm */
   samples: Record<AnomalyKind, string[]>;

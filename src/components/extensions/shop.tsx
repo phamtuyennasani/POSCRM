@@ -1,9 +1,10 @@
 "use client";
 
 import { PageHeader } from "@/components/admin/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Textarea } from "@/components/ui/field";
+import { TimeInput } from "@/components/ui/time-input";
 import { useCommand } from "@/components/inventory/common";
 import type { shopDesk } from "@/modules/extensions/shop";
 export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>) {
@@ -11,6 +12,7 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
   return (
     <div className="space-y-5">
       <PageHeader
+        crumbs={["Thực đơn", "Đặt món online"]}
         title="Đặt món online"
         description="Khách đặt trên địa chỉ của quán. Thu ngân đọc mã xác nhận cho khách qua điện thoại. Không gửi SMS."
       />
@@ -19,7 +21,7 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           title="Trang của quán"
           actions={
             <a
-              className="font-semibold text-brand-700"
+              className={buttonClass()}
               href={"/dat-mon?cn=" + encodeURIComponent(code)}
               target="_blank"
               rel="noreferrer"
@@ -29,7 +31,7 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           }
         />
         <form
-          className="max-w-2xl space-y-4 p-5"
+          className="space-y-4 p-5"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
@@ -44,10 +46,10 @@ export function ShopDesk({ config, code }: Awaited<ReturnType<typeof shopDesk>>)
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Mở nhận đơn">
-              <Input type="time" required name="start" defaultValue={config.start} />
+              <TimeInput required name="start" defaultValue={config.start} />
             </Field>
             <Field label="Ngừng nhận">
-              <Input type="time" required name="end" defaultValue={config.end} />
+              <TimeInput required name="end" defaultValue={config.end} />
             </Field>
           </div>
           <p className="text-sm text-subtle">

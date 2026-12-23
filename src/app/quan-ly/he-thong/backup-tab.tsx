@@ -4,12 +4,14 @@ import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CloudUpload, HardDrive, Printer } from "lucide-react";
+import { BranchName } from "@/components/admin/branch-scope";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty, Notice } from "@/components/ui/card";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchLink, useBranchScope, useUnsaved } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { formatDateTime } from "@/lib/format";
 import type { BackupRow, BackupRowState } from "@/modules/system/backup-admin";
@@ -17,9 +19,11 @@ import type { SystemAlert } from "@/modules/system/alerts";
 
 // Sao lưu (1B.7.1, KE-HOACH 5.10): cài đặt, các lần sao lưu và kết quả chép ra ổ cứng ngoài.
 
+type Settings = { externalDir: string; keep: number; afterShiftClose: boolean; cutoff: string };
+
 interface Overview {
   dir: string;
-  settings: { externalDir: string; keep: number; afterShiftClose: boolean; cutoff: string };
+  settings: Settings;
   localCount: number;
   localBytes: number;
   externalCount: number | null;
@@ -27,7 +31,11 @@ interface Overview {
   offsite: { on: boolean; lastOkAt: string | null; count: number | null };
   domain: boolean;
   alerts: SystemAlert[];
-  rows: BackupRow[];
+  /** Xem tất cả chi nhánh thì mỗi dòng ghi thêm chi nhánh đã chạy lần sao lưu đó. */
+  rows: (BackupRow & { branchId?: string })[];
+  /** Chỉ có khi xem tất cả chi nhánh: cài đặt của từng nơi và các nơi có đang cài khác nhau không. */
+  branches?: { branchId: string; settings: Settings }[];
+  mixed?: boolean;
 }
 
 const STATE: Record<BackupRowState, { label: string; tone: Tone }> = {
@@ -50,7 +58,19 @@ function size(bytes: number) {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+const patch = (s: Settings) => ({
+  externalDir: s.externalDir.trim(),
+  keep: s.keep,
+  afterShiftClose: s.afterShiftClose,
+});
+
+// Các chi nhánh chạy chung một máy chủ nên sao lưu là một: xem tất cả chi nhánh thì các lần sao lưu gom vào một
+// danh sách, cài đặt sửa ở đây ghi cho mọi chi nhánh; lọc một chi nhánh thì xem và sửa riêng nơi đó.
 export function BackupTab() {
+  const apiFetch = useBranchApi();
+  const link = useBranchLink();
+  const { all, options, nameOf } = useBranchScope();
+  const showBranch = all && options.length > 1;
   const { data, error, setData } = useApi<Overview>("/api/admin/backups", ["queue.changed"]);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,11 +80,16 @@ export function BackupTab() {
   }, [error]);
   const form = draft ?? data?.settings ?? null;
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(data?.settings);
+  useUnsaved(dirty);
 
   async function run() {
     setBusy(true);
     try {
-      await apiFetch("/api/admin/backups", { method: "POST" });
+      // Một lần sao lưu chép cả cơ sở dữ liệu nên đang xem tất cả thì gửi qua chi nhánh đầu tiên là đủ
+      await apiFetch("/api/admin/backups", {
+        method: "POST",
+        branch: data?.branches?.[0].branchId,
+      });
       toast.success("Đã bắt đầu sao lưu", "Kết quả hiện trong danh sách sau vài giây.");
     } catch (e) {
       toast.error("Không sao lưu được", errorMessage(e));
@@ -74,18 +99,29 @@ export function BackupTab() {
   }
 
   async function save() {
-    if (!form) return;
+    if (!form || !data) return;
     setSaving(true);
     try {
-      const next = await apiFetch<Overview>("/api/admin/backups", {
-        method: "PATCH",
-        body: {
-          externalDir: form.externalDir.trim(),
-          keep: form.keep,
-          afterShiftClose: form.afterShiftClose,
-        },
-      });
-      setData(next);
+      if (data.branches) {
+        // Chỉ ghi những ô vừa sửa vào từng chi nhánh; ô không đụng tới thì mỗi nơi giữ nguyên
+        const now = patch(form);
+        const was = patch(data.settings);
+        const changed = Object.fromEntries(
+          (Object.keys(now) as (keyof typeof now)[])
+            .filter((k) => now[k] !== was[k])
+            .map((k) => [k, now[k]]),
+        );
+        for (const b of data.branches)
+          await apiFetch("/api/admin/backups", {
+            method: "PATCH",
+            body: { ...patch(b.settings), ...changed },
+            branch: b.branchId,
+          });
+        setData(await apiFetch<Overview>("/api/admin/backups"));
+      } else
+        setData(
+          await apiFetch<Overview>("/api/admin/backups", { method: "PATCH", body: patch(form) }),
+        );
       setDraft(null);
       toast.success("Đã lưu cài đặt sao lưu");
     } catch (e) {
@@ -95,9 +131,9 @@ export function BackupTab() {
     }
   }
 
-  async function retry(id: string) {
+  async function retry(id: string, branch?: string) {
     try {
-      await apiFetch(`/api/admin/queue/${id}/retry`, { method: "POST" });
+      await apiFetch(`/api/admin/queue/${id}/retry`, { method: "POST", branch });
       toast.success("Đã cho chạy lại");
     } catch (e) {
       toast.error("Không chạy lại được", errorMessage(e));
@@ -112,6 +148,15 @@ export function BackupTab() {
         <CardHeader title="Sao lưu tự động" />
         {form ? (
           <div className="flex flex-col gap-4 px-5 pt-3 text-sm">
+            {data?.branches ? (
+              <Notice tone={data.mixed ? "gold" : "blue"}>
+                Các chi nhánh chạy chung một máy chủ nên sao lưu là một. Ô nào sửa ở đây thì lưu cho
+                mọi chi nhánh.
+                {data.mixed
+                  ? ` Hiện các chi nhánh cài khác nhau, bên dưới là cài đặt của ${nameOf(data.branches[0].branchId)}. Lọc từng chi nhánh để xem và sửa riêng.`
+                  : null}
+              </Notice>
+            ) : null}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="font-semibold">Mỗi đêm</div>
@@ -215,11 +260,26 @@ export function BackupTab() {
           }
         />
         <div className="mt-3 min-w-0">
-          <Grid labels={["Thời gian", "Loại", "Dung lượng", "Kết quả", ""]} numeric={[2]}>
+          <Grid
+            labels={[
+              "Thời gian",
+              "Loại",
+              ...(showBranch ? ["Chi nhánh"] : []),
+              "Dung lượng",
+              "Kết quả",
+              "",
+            ]}
+            numeric={[showBranch ? 3 : 2]}
+          >
             {data?.rows.map((r) => (
               <tr key={r.id} className="border-b border-line-soft align-top last:border-0">
                 <td className="num py-3 whitespace-nowrap">{formatDateTime(r.at)}</td>
                 <td className="py-3 whitespace-nowrap">{r.reason}</td>
+                {showBranch ? (
+                  <td className="py-3">
+                    <BranchName id={r.branchId ?? ""} />
+                  </td>
+                ) : null}
                 <td className="num py-3 text-right whitespace-nowrap">
                   {r.bytes != null ? size(r.bytes) : "—"}
                 </td>
@@ -236,7 +296,7 @@ export function BackupTab() {
                 </td>
                 <td className="py-3 text-right">
                   {r.retryJobId ? (
-                    <Button size="sm" onClick={() => void retry(r.retryJobId!)}>
+                    <Button size="sm" onClick={() => void retry(r.retryJobId!, r.branchId)}>
                       Chạy lại
                     </Button>
                   ) : null}
@@ -253,7 +313,7 @@ export function BackupTab() {
               chủ. Khôi phục ghi đè toàn bộ dữ liệu nên không có nút khôi phục ở đây.
             </span>
             <Link
-              href="/quan-ly/he-thong/khoi-phuc"
+              href={link("/quan-ly/he-thong/khoi-phuc")}
               className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap"
             >
               <Printer size={15} /> Hướng dẫn khôi phục

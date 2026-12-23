@@ -67,13 +67,13 @@ export async function freeTable(page: Page, table: string) {
 export async function cancelCurrentOrder(page: Page) {
   await page.getByRole("button", { name: "Hủy đơn", exact: true }).click();
   await page.getByRole("button", { name: "Mở nhầm bàn" }).click();
-  await page.getByTestId("xac-nhan-huy-don").click();
-  const pin = page.getByRole("dialog", { name: "Cần quản lý duyệt" });
-  const needPin = await pin
-    .waitFor({ state: "visible", timeout: 2_000 })
-    .then(() => true)
-    .catch(() => false);
-  if (needPin) {
+  // Máy chủ trả lời thì mới biết có cần PIN không; lần gọi đầu sau khi mở máy chủ có thể mất vài giây.
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => /\/api\/orders\/[^/]+\/cancel$/.test(r.url())),
+    page.getByTestId("xac-nhan-huy-don").click(),
+  ]);
+  if (answer.status() === 403) {
+    const pin = page.getByRole("dialog", { name: "Cần quản lý duyệt" });
     for (const d of SEED.manager.pin)
       await pin.getByRole("button", { name: d, exact: true }).click();
   }

@@ -1,4 +1,5 @@
 "use client";
+import { tabClass } from "@/components/ui/tabs";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
@@ -64,8 +65,7 @@ function Filters({
         <DateInput
           required
           value={from}
-          onChange={(e) => {
-            const next = e.currentTarget.value;
+          onChange={(next) => {
             if (next && (from === end || end < next || end > addDays(next, 365))) finish(next);
             start(next);
           }}
@@ -77,7 +77,7 @@ function Filters({
           value={end}
           min={from}
           max={from ? addDays(from, 365) : undefined}
-          onChange={(e) => finish(e.currentTarget.value)}
+          onChange={finish}
         />
       </Field>
       <Button className="col-span-2 sm:col-span-1" loading={pending} type="submit">
@@ -170,20 +170,15 @@ export function BranchReport({ branches, scope, day, to, report, branchId, onMov
           hint={report.rows.length + " chi nhánh · Không tính admin"}
         />
       </div>
-      <Card className="min-w-0 overflow-hidden">
-        <div className="grid grid-cols-2 gap-1 border-b border-line px-3 pt-3 sm:flex sm:gap-5 sm:px-5">
+      <Card className="admin-list-panel min-w-0">
+        <div className="flex gap-1 overflow-x-auto border-b border-line px-2 [scrollbar-width:none]">
           {tabs.map((t) => (
             <button
               key={t}
               type="button"
               aria-pressed={t === tab}
               onClick={() => pick(t)}
-              className={cn(
-                "border-b-2 px-2 py-3 text-sm font-semibold",
-                t === tab
-                  ? "border-brand-700 text-brand-700"
-                  : "border-transparent text-subtle hover:text-ink",
-              )}
+              className={tabClass(t === tab)}
             >
               {t}
             </button>

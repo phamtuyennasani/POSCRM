@@ -2,7 +2,6 @@
 
 import { DateInput } from "@/components/admin/date-input";
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
 import { Pills } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { useApi } from "@/lib/client/use-api";
@@ -24,8 +23,21 @@ export const periodText = (p: Period) =>
     : `Ngày bán hàng ${formatDayKey(p.from)} – ${formatDayKey(p.to)}`;
 
 /**
- * Tải một báo cáo vận hành (2.10) theo kỳ. Kỳ ghi lên địa chỉ trang để mở hóa đơn xong quay lại vẫn
- * đúng kỳ đang xem. `loading` là đang hiện số của kỳ trước trong lúc chờ kỳ mới.
+ * Ghi tham số lên địa chỉ trang, giữ nguyên các tham số khác (bộ lọc chi nhánh ?cn=). Giá trị null là bỏ tham
+ * số đó. Nhờ vậy đổi bộ lọc chi nhánh hay mở trang khác rồi quay lại vẫn đúng kỳ, đúng ngày đang xem.
+ */
+export function replaceQuery(values: Record<string, string | null>) {
+  const q = new URLSearchParams(window.location.search);
+  for (const [name, value] of Object.entries(values))
+    if (value == null) q.delete(name);
+    else q.set(name, value);
+  window.history.replaceState(null, "", q.size ? `?${q}` : window.location.pathname);
+}
+
+/**
+ * Tải một báo cáo vận hành (2.10) theo kỳ, của chi nhánh đang lọc hoặc gộp mọi chi nhánh. Kỳ ghi lên địa chỉ
+ * trang để mở hóa đơn xong quay lại vẫn đúng kỳ đang xem. `loading` là đang hiện số của kỳ trước trong lúc chờ
+ * kỳ mới.
  */
 export function usePeriodReport<T extends Period>(
   api: string,
@@ -42,11 +54,7 @@ export function usePeriodReport<T extends Period>(
   function change(p: PeriodPreset, next: Period) {
     setPreset(p);
     setPeriod(next);
-    window.history.replaceState(
-      null,
-      "",
-      `?${new URLSearchParams({ tu: next.from, den: next.to })}`,
-    );
+    replaceQuery({ tu: next.from, den: next.to });
   }
   return {
     period,
@@ -92,18 +100,20 @@ export function PeriodBar({
       {preset === "custom" ? (
         <span className="flex flex-wrap items-center gap-2 text-sm">
           <DateInput
+            required
             value={period.from}
             max={today}
-            onChange={(e) => setDay("from", e.target.value)}
-            className="h-10 w-[160px]"
+            onChange={(v) => setDay("from", v)}
+            className="w-40"
             aria-label="Từ ngày"
           />
           <span className="text-subtle">đến</span>
           <DateInput
+            required
             value={period.to}
             max={today}
-            onChange={(e) => setDay("to", e.target.value)}
-            className="h-10 w-[160px]"
+            onChange={(v) => setDay("to", v)}
+            className="w-40"
             aria-label="Đến ngày"
           />
         </span>
@@ -116,13 +126,4 @@ export function PeriodBar({
   );
 }
 
-export function ExportLink({ href }: { href: string }) {
-  return (
-    <a
-      href={href}
-      className="inline-flex h-10 items-center gap-2 rounded-[11px] border border-line-2 bg-white px-3.5 text-sm font-semibold hover:bg-sunk"
-    >
-      <Download size={16} /> Xuất Excel
-    </a>
-  );
-}
+export { ExportLink } from "@/components/admin/export-link";

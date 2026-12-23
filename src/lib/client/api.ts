@@ -1,5 +1,7 @@
 "use client";
 
+import { BRANCH_HEADER } from "@/lib/branch-scope";
+
 // Gọi API JSON của máy chủ từ trình duyệt. Lỗi trả về dạng { error: { code, message } }.
 
 export class ApiError extends Error {
@@ -35,9 +37,12 @@ export async function apiFetch<T = unknown>(
     approval?: Approval | null;
     signal?: AbortSignal;
     idempotencyKey?: string;
+    /** Chi nhánh của lệnh. Trang Quản lý dùng useBranchApi để tự điền; bỏ trống là theo phiên đăng nhập. */
+    branch?: string;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { accept: "application/json" };
+  if (opts.branch) headers[BRANCH_HEADER] = opts.branch;
   const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers["content-type"] = "application/json";
   if (opts.approval) headers["x-approval"] = JSON.stringify(opts.approval);

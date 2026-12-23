@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Pills } from "@/components/ui/tabs";
 import { ExportLink, PeriodBar, usePeriodReport } from "@/components/reports/period-bar";
-import { ReportTable, type Column } from "@/components/reports/report-table";
+import { ReportTable, useBranchColumn, type Column } from "@/components/reports/report-table";
+import { useBranchLink } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatShortDate, formatSpan, formatTime } from "@/lib/format";
 import {
@@ -28,7 +29,8 @@ import {
 } from "@/modules/reports/ops-shared";
 
 // Trang "Dấu hiệu bất thường" (2.10.3) theo bộ giao diện: bốn ô đếm, danh sách sự việc, tỷ lệ hủy
-// món và giảm giá của từng người so với phần còn lại của quán.
+// món và giảm giá của từng người so với phần còn lại của quán. Xem nhiều chi nhánh thì sự việc của mọi nơi
+// vào chung một danh sách, còn tỷ lệ vẫn so trong nội bộ từng chi nhánh.
 
 const times = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 
@@ -42,10 +44,37 @@ export function AnomalyClient({
   canSettings: boolean;
 }) {
   const remote = useRemoteReport();
+  const link = useBranchLink();
   const { period, preset, change, data, error, loading, exportHref } =
     usePeriodReport<AnomalyReport>("/api/reports/anomalies", today, initial);
   const [kind, setKind] = useState<AnomalyKind | null>(null);
   const events = data?.events.filter((e) => !kind || e.kind === kind) ?? [];
+  const branch = useBranchColumn(events);
+  const columns: Column<AnomalyEvent>[] = [
+    EVENT_TIME,
+    ...branch,
+    ...EVENT_COLUMNS,
+    // Trang xem từ xa không mở được hóa đơn
+    ...(remote
+      ? []
+      : [
+          {
+            header: "",
+            cell: (e: AnomalyEvent) =>
+              e.order ? (
+                <Link
+                  href={link(`/quan-ly/hoa-don?don=${e.order.id}`)}
+                  className="font-semibold text-brand-700"
+                >
+                  Xem đơn
+                </Link>
+              ) : e.kind === "DRAWER" ? null : (
+                <span className="text-subtle">Chưa đóng</span>
+              ),
+            className: "whitespace-nowrap",
+          },
+        ]),
+  ];
 
   return (
     <div className="flex flex-col gap-5">
@@ -83,11 +112,12 @@ export function AnomalyClient({
               title={kind ? ANOMALY_TITLE[kind] : "Sự việc"}
               description={
                 <>
-                  In tạm tính từ {data.limits.prints} lần, đơn mở quá{" "}
-                  {formatSpan(data.limits.openMinutes)} thì liệt kê.{" "}
+                  {data.limitsDiffer
+                    ? "Mỗi chi nhánh liệt kê theo ngưỡng in tạm tính và thời gian mở đơn đã đặt cho chi nhánh đó."
+                    : `In tạm tính từ ${data.limits.prints} lần, đơn mở quá ${formatSpan(data.limits.openMinutes)} thì liệt kê.`}{" "}
                   {canSettings && !remote ? (
                     <Link
-                      href="/quan-ly/cai-dat?tab=bao-cao"
+                      href={link("/quan-ly/cai-dat?tab=bao-cao")}
                       className="font-semibold text-brand-700"
                     >
                       Đổi ngưỡng
@@ -112,8 +142,9 @@ export function AnomalyClient({
                 testId="bang-su-viec"
                 rows={events}
                 rowKey={(e, n) => `${n}-${e.kind}-${e.at}`}
-                columns={remote ? EVENT_COLUMNS.slice(0, -1) : EVENT_COLUMNS}
-                minWidth={700}
+                columns={columns}
+                minWidth={branch.length ? 840 : 700}
+                page={branch.length ? 20 : undefined}
                 empty={
                   kind ? "Không có sự việc loại này trong kỳ." : "Không có dấu hiệu nào trong kỳ."
                 }
@@ -154,7 +185,7 @@ function Tile({
       aria-pressed={active}
       data-testid={`dau-hieu-${kind}`}
       className={cn(
-        "min-w-0 rounded-[16px] border border-t-4 border-line bg-white px-4 py-4 text-left hover:bg-[#fbfaf7]",
+        "min-w-0 rounded-card border border-t-4 border-line bg-white px-4 py-4 text-left hover:bg-[#fbfaf7]",
         n === 0 ? "border-t-brand-200" : red ? "border-t-danger-600" : "border-t-warn-500",
         active && "ring-2 ring-brand-700",
       )}
@@ -168,16 +199,17 @@ function Tile({
   );
 }
 
+const EVENT_TIME: Column<AnomalyEvent> = {
+  header: "Giờ",
+  cell: (e) => (
+    <>
+      {formatTime(e.at)} <span className="text-subtle">{formatShortDate(e.at)}</span>
+    </>
+  ),
+  className: "num whitespace-nowrap",
+};
+
 const EVENT_COLUMNS: Column<AnomalyEvent>[] = [
-  {
-    header: "Giờ",
-    cell: (e) => (
-      <>
-        {formatTime(e.at)} <span className="text-subtle">{formatShortDate(e.at)}</span>
-      </>
-    ),
-    className: "num whitespace-nowrap",
-  },
   {
     header: "Loại",
     cell: (e) => <Badge tone={e.severe ? "red" : "amber"}>{ANOMALY_LABEL[e.kind]}</Badge>,
@@ -192,25 +224,15 @@ const EVENT_COLUMNS: Column<AnomalyEvent>[] = [
   },
   { header: "Nhân viên", cell: (e) => e.by ?? "–" },
   { header: "Người duyệt", cell: (e) => e.approvedBy ?? "–", className: "text-ink-2" },
-  {
-    header: "",
-    cell: (e) =>
-      e.order ? (
-        <Link href={`/quan-ly/hoa-don?don=${e.order.id}`} className="font-semibold text-brand-700">
-          Xem đơn
-        </Link>
-      ) : e.kind === "DRAWER" ? null : (
-        <span className="text-subtle">Chưa đóng</span>
-      ),
-    className: "whitespace-nowrap",
-  },
 ];
 
 function Rates({ r }: { r: AnomalyReport }) {
   const [basis, setBasis] = useState<RateBasis>("actor");
   const rows = r.rates[basis];
+  const branch = useBranchColumn(rows);
   const columns: Column<StaffRate>[] = [
     { header: "Nhân viên", cell: (x) => <span className="font-semibold">{x.name}</span> },
+    ...branch,
     {
       header: "Tiền hàng",
       cell: (x) => (x.sold ? formatMoney(x.sold) : "–"),
@@ -248,7 +270,10 @@ function Rates({ r }: { r: AnomalyReport }) {
       cell: (x) => percentText(x.discountAmount, x.sold),
       right: true,
     },
-    { header: "So với phần còn lại của quán", cell: (x) => <Compare x={x} /> },
+    {
+      header: branch.length ? "So với phần còn lại của chi nhánh" : "So với phần còn lại của quán",
+      cell: (x) => <Compare x={x} />,
+    },
   ];
   return (
     <Card className="min-w-0 overflow-hidden">
@@ -259,7 +284,9 @@ function Rates({ r }: { r: AnomalyReport }) {
             {basis === "actor"
               ? "Tính cho người bấm hủy, bấm giảm giá; tiền hàng là món người đó nhập."
               : "Tính cho nhân viên phụ trách đơn, dù ai bấm."}{" "}
-            Đánh dấu khi gấp {times(r.limits.rateTimes)} lần trở lên và có từ {RATE_MIN_COUNT} lần.
+            {r.limitsDiffer
+              ? `Đánh dấu theo ngưỡng của từng chi nhánh, khi có từ ${RATE_MIN_COUNT} lần.`
+              : `Đánh dấu khi gấp ${times(r.limits.rateTimes)} lần trở lên và có từ ${RATE_MIN_COUNT} lần.`}
           </p>
         </div>
         <Pills
@@ -272,9 +299,9 @@ function Rates({ r }: { r: AnomalyReport }) {
         <ReportTable
           testId="bang-ty-le"
           rows={rows}
-          rowKey={(x) => x.id ?? "-"}
+          rowKey={(x) => `${x.branchId ?? ""}-${x.id ?? ""}`}
           columns={columns}
-          minWidth={820}
+          minWidth={branch.length ? 960 : 820}
         />
       </div>
     </Card>

@@ -79,27 +79,37 @@ async function roleInBranch(branchId: string, roleId: string) {
   return role;
 }
 
-export async function listUsers(branchId: string) {
+/**
+ * Người dùng của các chi nhánh đang xem, mỗi người ở mỗi chi nhánh một dòng vì vai trò đặt riêng từng nơi:
+ * chủ quán của hai chi nhánh hiện hai dòng.
+ */
+export async function listUsersOf(branchIds: string[]) {
   const rows = await prisma.user.findMany({
-    where: { deletedAt: null, branchRoles: { some: { branchId } } },
-    include: { branchRoles: { where: { branchId }, include: { role: true } } },
+    where: { deletedAt: null, branchRoles: { some: { branchId: { in: branchIds } } } },
+    include: {
+      branchRoles: { where: { branchId: { in: branchIds } }, include: { role: true } },
+    },
     orderBy: [{ active: "desc" }, { createdAt: "asc" }],
   });
-  return rows.map((u) => ({
-    id: u.id,
-    displayName: u.displayName,
-    username: u.username,
-    loginMethod: u.loginMethod,
-    active: u.active,
-    roleId: u.branchRoles[0]?.roleId ?? null,
-    roleName: u.branchRoles[0]?.role.name ?? "—",
-    roleCode: u.branchRoles[0]?.role.code ?? null,
-    loginFrom: u.loginFrom,
-    loginTo: u.loginTo,
-    ownDataOnly: u.ownDataOnly,
-    lastLoginAt: u.lastLoginAt,
-    lockedUntil: u.lockedUntil && u.lockedUntil > new Date() ? u.lockedUntil : null,
-  }));
+  const now = new Date();
+  return rows.flatMap((u) =>
+    u.branchRoles.map((r) => ({
+      id: u.id,
+      branchId: r.branchId,
+      displayName: u.displayName,
+      username: u.username,
+      loginMethod: u.loginMethod,
+      active: u.active,
+      roleId: r.roleId,
+      roleName: r.role.name,
+      roleCode: r.role.code,
+      loginFrom: u.loginFrom,
+      loginTo: u.loginTo,
+      ownDataOnly: u.ownDataOnly,
+      lastLoginAt: u.lastLoginAt,
+      lockedUntil: u.lockedUntil && u.lockedUntil > now ? u.lockedUntil : null,
+    })),
+  );
 }
 
 export async function createUser(actor: AuditActor, input: UserInput) {
@@ -140,12 +150,14 @@ export async function createUser(actor: AuditActor, input: UserInput) {
 }
 
 // Mật khẩu, trạng thái và khóa đăng nhập được lưu chung cho mọi cơ sở.
+// Tính cả chi nhánh đã tắt: chủ quán tắt một nơi rồi vẫn phải sửa được tài khoản của mình và của người cùng quản trị.
 async function requireAccountScope(actor: AuditActor, roles: { branchId: string }[]) {
   if (roles.length > 1)
     await requireBranchAdmin(
       prisma,
       actor.userId,
       roles.map((r) => r.branchId),
+      { includeOff: true },
     );
 }
 

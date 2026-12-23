@@ -19,11 +19,23 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-[13px] rounded-lg",
+  sm: "h-8 px-3 text-[13px] rounded-ctl",
   md: "h-10 px-4 text-sm rounded-ctl",
   lg: "h-12 px-5 text-[15px] rounded-ctl",
   xl: "h-14 px-6 text-base rounded-xl",
 };
+
+const base =
+  "inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform] select-none";
+
+/** Liên kết trông như nút: dùng lớp này để cao, bo góc và cỡ chữ luôn bằng `Button`. */
+export function buttonClass({
+  variant = "outline",
+  size = "md",
+  className,
+}: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
+  return cn(base, variants[variant], sizes[size], className);
+}
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -49,12 +61,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       disabled={disabled || loading}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform] select-none enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100 disabled:cursor-not-allowed",
-        variants[variant],
-        sizes[size],
-        className,
-      )}
+      className={buttonClass({
+        variant,
+        size,
+        className: cn(
+          "enabled:active:scale-[0.98] motion-reduce:enabled:active:scale-100 disabled:cursor-not-allowed",
+          className,
+        ),
+      })}
       {...rest}
     >
       {loading ? <Spinner /> : null}

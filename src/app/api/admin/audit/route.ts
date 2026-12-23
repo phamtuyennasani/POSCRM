@@ -1,23 +1,29 @@
 import ExcelJS from "exceljs";
 import { api } from "@/server/api";
 import { P } from "@/modules/auth/permissions";
-import { auditFilterSchema, queryAudit } from "@/modules/audit/query";
+import { auditFilterSchema, exported, queryAudit } from "@/modules/audit/query";
 import { actionLabel, describeValue } from "@/modules/audit/labels";
-import { writeAudit } from "@/modules/audit/audit";
-import { prisma } from "@/lib/db";
+import { branchCell, branchColumns } from "@/modules/reports/excel";
 import { formatDateTime } from "@/lib/format";
 
-// Nhật ký thao tác: lọc theo người, thời gian, loại; xuất file Excel (0.4.3).
-export const GET = api({ permission: P.SYSTEM }, async ({ req, user, actor }) => {
+// Nhật ký thao tác: lọc theo người, thời gian, loại; xuất file Excel (0.4.3). Trang Quản lý đang xem tất cả chi
+// nhánh thì gộp nhật ký của mọi nơi, file xuất có thêm cột Chi nhánh.
+export const GET = api({ permission: P.SYSTEM, total: true }, async ({ req, branches, actor }) => {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const exportXlsx = sp.export === "xlsx";
   const filter = auditFilterSchema.parse({ ...sp, limit: exportXlsx ? 5000 : sp.limit });
-  const result = await queryAudit(user.branchId, filter);
+  const result = await queryAudit(
+    branches.map((b) => b.branchId),
+    filter,
+  );
   if (!exportXlsx) return result;
 
+  const names = new Map(branches.map((b) => [b.branchId, b.branchName]));
+  const branchName = branches.length > 1 ? (id: string) => names.get(id) ?? "" : undefined;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Nhật ký thao tác");
   ws.columns = [
+    ...branchColumns(branchName),
     { header: "Thời gian", key: "at", width: 18 },
     { header: "Người", key: "user", width: 16 },
     { header: "Thiết bị", key: "device", width: 16 },
@@ -31,6 +37,7 @@ export const GET = api({ permission: P.SYSTEM }, async ({ req, user, actor }) =>
   ws.getRow(1).font = { bold: true };
   for (const r of result.rows) {
     ws.addRow({
+      branch: branchCell(branchName, r),
       at: formatDateTime(r.createdAt),
       user: r.userName ?? "",
       device: r.deviceName ?? "",
@@ -44,10 +51,9 @@ export const GET = api({ permission: P.SYSTEM }, async ({ req, user, actor }) =>
       sensitive: r.sensitive ? "Có" : "",
     });
   }
-  await writeAudit(prisma, actor, {
-    action: "data.export",
-    entityType: "audit_logs",
-    entityLabel: `Nhật ký thao tác (${result.rows.length} dòng)`,
+  await exported(actor, branches, "audit_logs", (branchId) => {
+    const count = result.rows.filter((r) => r.branchId === branchId).length;
+    return `Nhật ký thao tác (${count} dòng)`;
   });
   const buf = await wb.xlsx.writeBuffer();
   return new Response(new Uint8Array(buf as ArrayBuffer), {

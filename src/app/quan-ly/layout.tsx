@@ -1,11 +1,12 @@
-import { RemoteReports } from "@/components/reports/remote";
+import { RemoteNav, RemoteReports } from "@/components/reports/remote";
 import { headers } from "next/headers";
 import { zone } from "@/modules/access/zone";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/modules/audit/audit";
 import { redirect } from "next/navigation";
 import { pageUser } from "@/server/auth";
-import { AdminSidebar } from "@/components/admin/sidebar";
+import { AdminShell } from "@/components/admin/shell";
+import { ownedBranches } from "@/modules/extensions/branches";
 import { ADMIN_PERMISSIONS } from "@/components/admin/nav";
 import { ApprovalProvider } from "@/components/auth/approval";
 import { P } from "@/modules/auth/permissions";
@@ -24,14 +25,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
       { action: "remote.view", entityType: "session", entityId: user.sessionId },
     );
     return (
-      <main className="admin-main mx-auto max-w-[1520px] space-y-6 p-4 sm:p-6">
+      <main className="admin-main space-y-6 p-4 sm:p-6">
         <nav className="print:hidden flex flex-wrap items-center gap-5 rounded-xl bg-brand-950 p-4 text-sm font-semibold text-white">
-          <a href="/quan-ly">Tổng quan</a>
-          <a href="/quan-ly/bao-cao">Cuối ngày</a>
-          <a href="/quan-ly/bao-cao/ban-hang">Bán hàng</a>
-          <a href="/quan-ly/bao-cao/huy-giam-hoan">Hủy, giảm, hoàn</a>
-          <a href="/quan-ly/bao-cao/bat-thuong">Bất thường</a>
-          <form className="ml-auto" method="POST" action="/api/auth/logout">
+          <RemoteNav />
+          <form method="POST" action="/api/auth/logout" className="ml-auto">
             <button>Đăng xuất</button>
           </form>
         </nav>
@@ -39,25 +36,18 @@ export default async function AdminLayout({ children }: LayoutProps<"/quan-ly">)
       </main>
     );
   }
-  const [idleMinutes, kitchenScreenEnabled] = await Promise.all([
-    getSetting(user.branchId, "auth.idleLockMinutes"),
-    getSetting(user.branchId, "kitchen.screenEnabled"),
-  ]);
+  const idleMinutes = await getSetting(user.branchId, "auth.idleLockMinutes");
   return (
     <ApprovalProvider>
       <IdleLock minutes={idleMinutes} />
-      <div className="flex min-h-screen flex-col lg:flex-row">
-        <AdminSidebar
-          user={{ name: user.displayName, roleName: user.roleName, roleCode: user.roleCode }}
-          grants={user.grants}
-          kitchenScreenEnabled={kitchenScreenEnabled}
-          canPos={!!(user.grants[P.ORDER] || user.grants[P.PAYMENT])}
-        />
-        <main className="admin-main mx-auto w-full min-w-0 max-w-[1560px] flex-1 px-4 py-5 sm:p-6 xl:p-8">
-          {user.grants[P.SYSTEM] ? <SystemAlerts /> : null}
-          {children}
-        </main>
-      </div>
+      <AdminShell
+        user={{ name: user.displayName, roleName: user.roleName, roleCode: user.roleCode }}
+        grants={user.grants}
+        branches={await ownedBranches(user.userId)}
+      >
+        {user.grants[P.SYSTEM] ? <SystemAlerts /> : null}
+        {children}
+      </AdminShell>
     </ApprovalProvider>
   );
 }

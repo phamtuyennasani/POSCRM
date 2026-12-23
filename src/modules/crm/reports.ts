@@ -1,32 +1,36 @@
 import "server-only";
+import { mapLimit } from "@/lib/map-limit";
 import { walletFeatures } from "./wallet-config";
 import { prisma } from "@/lib/db";
 import { businessDay, localParts } from "@/lib/business-day";
 import { profiles, policy } from "./profiles";
 import { timing, ruleSchema } from "./discounts";
 
-export async function overview(branchId: string) {
+/** Khách của chi nhánh `branchId`; `also` thêm khách các chi nhánh khác khi chủ quán xem gộp (4.1.16). */
+export async function overview(branchId: string, also: string[] = []) {
+  const ids = [branchId, ...also.filter((id) => id !== branchId)];
+  const where = { branchId: { in: ids } };
   const [customers, groups, tiers, rules, manual, received, returned, kept] = await Promise.all([
-    profiles(prisma, branchId),
-    prisma.customerGroup.findMany({ where: { branchId }, orderBy: { name: "asc" } }),
+    mapLimit(ids, (id) => profiles(prisma, id)).then((lists) => lists.flat()),
+    prisma.customerGroup.findMany({ where, orderBy: { name: "asc" } }),
     prisma.customerTier.findMany({ where: { branchId }, orderBy: { threshold: "asc" } }),
     policy(prisma, branchId),
     prisma.pointTransaction.findMany({
-      where: { branchId, kind: "ADJUST" },
+      where: { ...where, kind: "ADJUST" },
       include: { customer: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
     prisma.prepaidTransaction.aggregate({
-      where: { branchId, kind: { in: ["SELL", "TOPUP"] } },
+      where: { ...where, kind: { in: ["SELL", "TOPUP"] } },
       _sum: { amount: true },
     }),
     prisma.prepaidTransaction.aggregate({
-      where: { branchId, kind: { in: ["PAY", "VOID"] } },
+      where: { ...where, kind: { in: ["PAY", "VOID"] } },
       _sum: { amount: true },
     }),
     prisma.reservationDeposit.aggregate({
-      where: { branchId, kind: "KEEP" },
+      where: { ...where, kind: "KEEP" },
       _sum: { amount: true },
     }),
   ]);
@@ -157,5 +161,31 @@ export async function campaigns(branchId: string) {
         0,
       ),
     },
+  };
+}
+
+/** Gắn chi nhánh vào từng dòng khi gộp danh sách của nhiều nơi. */
+const tagged = <T extends object>(rows: T[], branchId: string) =>
+  rows.map((row) => ({ ...row, branchId }));
+
+/**
+ * Khuyến mại của các chi nhánh đang xem (quyết định 146): mỗi nơi tính bằng `campaigns` rồi nối danh sách và
+ * cộng số. Món, nhóm món, nhóm khách, hạng mang theo chi nhánh để lúc tạo chỉ chọn được thứ của nơi đó.
+ */
+export async function campaignsOf(branchIds: string[]) {
+  const parts = await mapLimit(branchIds, async (branchId) => ({
+    branchId,
+    ...(await campaigns(branchId)),
+  }));
+  const sum = (key: "count" | "saved" | "revenue") => parts.reduce((s, p) => s + p.stats[key], 0);
+  return {
+    programs: parts
+      .flatMap((p) => p.programs)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    products: parts.flatMap((p) => tagged(p.products, p.branchId)),
+    categories: parts.flatMap((p) => tagged(p.categories, p.branchId)),
+    groups: parts.flatMap((p) => tagged(p.groups, p.branchId)),
+    tiers: parts.flatMap((p) => tagged(p.tiers, p.branchId)),
+    stats: { count: sum("count"), saved: sum("saved"), revenue: sum("revenue") },
   };
 }

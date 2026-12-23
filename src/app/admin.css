@@ -4,6 +4,17 @@
     --section-space: 20px;
     --admin-inset: 20px;
     overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  body:has(.admin-main) .dialog-body {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-chip {
+    min-height: 40px;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   .admin-main
@@ -74,12 +85,12 @@
     padding-block: 8px;
     line-height: 20px;
   }
-  .admin-main :is(.ui-pills, .admin-filters) button[aria-pressed="true"] {
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-chip[aria-pressed="true"] {
     color: var(--color-brand-800);
     background: var(--color-brand-50);
     border-color: var(--color-brand-600);
   }
-  .admin-main .ui-pills button[aria-pressed="true"] .num {
+  :is(.admin-main, body:has(.admin-main) .dialog-panel) .ui-chip[aria-pressed="true"] .num {
     color: var(--color-brand-800);
     background: var(--color-brand-100);
   }
@@ -120,6 +131,10 @@
   }
   body:has(.admin-main) .dialog-body :where(.grid > *, .flex > label, fieldset) {
     min-width: 0;
+  }
+  /* Nút cuối hộp thoại cùng cỡ với nút trên trang; màn thu ngân giữ 44px cho dễ chạm. */
+  body:has(.admin-main) .dialog-foot > :is(button, a) {
+    min-height: 40px;
   }
   body:has(.admin-main) .dialog-foot > button {
     font-size: 14px;
@@ -289,7 +304,6 @@
       flex-basis: 100%;
     }
     .admin-main .admin-actions :where(button, a:not(:has(button))) {
-      min-height: 44px;
       padding-inline: 10px;
     }
     .admin-main .admin-search {
@@ -299,11 +313,9 @@
     .admin-main :is(.admin-filters, .ui-pills) > button {
       flex-grow: 1;
       justify-content: center;
-      min-height: 44px;
     }
     .admin-main .admin-filters > select {
       flex-grow: 1;
-      min-height: 44px;
     }
     .admin-main .ui-stat {
       padding: 12px;

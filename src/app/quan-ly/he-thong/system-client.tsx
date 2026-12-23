@@ -2,13 +2,15 @@
 
 import { Grid } from "@/components/admin/data-table";
 import { useEffect, useState } from "react";
+import { BranchIn, BranchName } from "@/components/admin/branch-scope";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Empty, Notice, Stat } from "@/components/ui/card";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Pills, Tabs } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { apiFetch, errorMessage } from "@/lib/client/api";
+import { errorMessage } from "@/lib/client/api";
+import { useBranchApi, useBranchScope } from "@/lib/client/branch-scope";
 import { useApi } from "@/lib/client/use-api";
 import { useConnectionStatus, useServerEvents } from "@/lib/client/events";
 import { formatTime } from "@/lib/format";
@@ -18,6 +20,7 @@ import { DeviceApprovals } from "@/components/auth/device-list";
 
 interface Job {
   id: string;
+  branchId: string;
   type: string;
   label: string | null;
   status: "PENDING" | "RUNNING" | "RETRYING" | "DONE" | "FAILED" | "WAITING" | "SENT" | "HELD";
@@ -52,21 +55,54 @@ const STATUS: Record<Job["status"], { label: string; tone: Tone }> = {
 
 type Tab = "queue" | "backup" | "live" | "export";
 
+/** Tên thẻ trên địa chỉ trang (?tab=...). */
+const TAB_PARAM: Record<Tab, string> = {
+  queue: "hang-doi",
+  backup: "sao-luu",
+  live: "ket-noi",
+  export: "xuat",
+};
+
+/**
+ * Việc của cả máy chủ (sao lưu, thử kết nối, duyệt máy) vẫn phải gửi kèm một chi nhánh cụ thể. Đang xem tất cả
+ * thì gửi qua chi nhánh đầu tiên, vì các chi nhánh chạy chung một máy chủ.
+ */
+function useServerBranch() {
+  const { all, options } = useBranchScope();
+  return all ? options[0]?.id : undefined;
+}
+
 export function SystemClient({
   canSystem,
   canExport,
   deviceApproval,
   today,
-  initialTab,
+  tab: opened,
 }: {
   canSystem: boolean;
   canExport: boolean;
   /** Chạy trên tên miền thì máy mới phải được duyệt (8A.3). */
   deviceApproval: boolean;
   today: string;
-  initialTab: Tab;
+  tab?: string;
 }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const allowed: Tab[] = [
+    ...(canSystem ? (["queue", "backup", "live"] as const) : []),
+    ...(canExport ? (["export"] as const) : []),
+  ];
+  const [tab, setTab] = useState<Tab>(
+    () => allowed.find((t) => TAB_PARAM[t] === opened) ?? allowed[0],
+  );
+  const serverBranch = useServerBranch();
+
+  // Ghi thẻ đang mở vào địa chỉ để đổi chi nhánh xong vẫn ở đúng thẻ đó
+  function openTab(next: Tab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", TAB_PARAM[next]);
+    window.history.replaceState(null, "", url);
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -76,7 +112,7 @@ export function SystemClient({
       />
       <Tabs<Tab>
         value={tab}
-        onChange={setTab}
+        onChange={openTab}
         items={[
           ...(canSystem
             ? [
@@ -103,7 +139,13 @@ export function SystemClient({
                 description="Máy lạ biết PIN cũng không vào được khi chưa duyệt."
               />
               <div className="px-5 pt-3">
-                <DeviceApprovals />
+                {serverBranch ? (
+                  <BranchIn branch={serverBranch}>
+                    <DeviceApprovals />
+                  </BranchIn>
+                ) : (
+                  <DeviceApprovals />
+                )}
               </div>
             </Card>
           ) : null}
@@ -115,6 +157,9 @@ export function SystemClient({
 }
 
 function QueueTab() {
+  const apiFetch = useBranchApi();
+  const { all, options } = useBranchScope();
+  const showBranch = all && options.length > 1;
   const [type, setType] = useState("");
   const { data, error } = useApi<{
     counts: { pending: number; retrying: number; failed: number; doneToday: number };
@@ -124,9 +169,9 @@ function QueueTab() {
     if (error) toast.error("Không tải được hàng đợi", error);
   }, [error]);
 
-  async function retry(id: string) {
+  async function retry(job: Job) {
     try {
-      await apiFetch(`/api/admin/queue/${id}/retry`, { method: "POST" });
+      await apiFetch(`/api/admin/queue/${job.id}/retry`, { method: "POST", branch: job.branchId });
       toast.success("Đã đưa việc vào chạy lại");
     } catch (e) {
       toast.error("Không chạy lại được", errorMessage(e));
@@ -162,6 +207,7 @@ function QueueTab() {
           <Grid
             labels={[
               "Loại việc",
+              ...(showBranch ? ["Chi nhánh"] : []),
               "Đối tượng",
               "Tạo lúc",
               "Số lần thử",
@@ -169,11 +215,16 @@ function QueueTab() {
               "Lỗi gần nhất",
               "",
             ]}
-            numeric={[3]}
+            numeric={[showBranch ? 4 : 3]}
           >
             {data?.jobs.map((j) => (
               <tr key={j.id} className="border-b border-line-soft last:border-0">
                 <td className="py-3 font-semibold">{TYPE_LABEL[j.type] ?? j.type}</td>
+                {showBranch ? (
+                  <td>
+                    <BranchName id={j.branchId} />
+                  </td>
+                ) : null}
                 <td>{j.label ?? "—"}</td>
                 <td className="num">{formatTime(j.createdAt)}</td>
                 <td className="num">{j.attempts}</td>
@@ -192,7 +243,7 @@ function QueueTab() {
                 </td>
                 <td className="text-right">
                   {["FAILED", "RETRYING", "HELD"].includes(j.status) ? (
-                    <Button size="sm" onClick={() => retry(j.id)}>
+                    <Button size="sm" onClick={() => retry(j)}>
                       Chạy lại
                     </Button>
                   ) : null}
@@ -212,6 +263,8 @@ function QueueTab() {
 }
 
 function LiveTab() {
+  const apiFetch = useBranchApi();
+  const branch = useServerBranch();
   const status = useConnectionStatus();
   const [pings, setPings] = useState<
     { from: string; device: string | null; sentAt: string; receivedAt: string }[]
@@ -223,13 +276,13 @@ function LiveTab() {
   });
   async function ping() {
     try {
-      await apiFetch("/api/admin/realtime-test", { method: "POST" });
+      await apiFetch("/api/admin/realtime-test", { method: "POST", branch });
     } catch (e) {
       toast.error("Không gửi được", errorMessage(e));
     }
   }
   return (
-    <Card className="max-w-3xl pb-5">
+    <Card className="pb-5">
       <CardHeader
         title="Thử cập nhật tức thời"
         description="Mở trang này trên hai thiết bị. Bấm ở máy này, máy kia phải thấy trong vòng 2 giây."
@@ -251,7 +304,7 @@ function LiveTab() {
       </div>
       <ul className="mt-3 flex flex-col gap-2 px-5">
         {pings.map((p, i) => (
-          <li key={i} className="rounded-[12px] border border-line px-3.5 py-2.5 text-sm">
+          <li key={i} className="rounded-xl border border-line px-3.5 py-2.5 text-sm">
             <b>{p.from}</b> {p.device ? `(${p.device})` : ""} gửi lúc {formatTime(p.sentAt)} · nhận
             sau{" "}
             <b>{Math.max(0, new Date(p.receivedAt).getTime() - new Date(p.sentAt).getTime())} ms</b>

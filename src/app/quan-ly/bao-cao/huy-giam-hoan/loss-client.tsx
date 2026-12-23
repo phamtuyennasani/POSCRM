@@ -9,7 +9,13 @@ import { Card, CardHeader, Empty } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { ExportLink, PeriodBar, usePeriodReport } from "@/components/reports/period-bar";
 import { Kpi } from "@/components/reports/report-view";
-import { ReportTable, Share, type Column } from "@/components/reports/report-table";
+import {
+  ReportTable,
+  Share,
+  useBranchColumn,
+  type Column,
+} from "@/components/reports/report-table";
+import { useBranchLink } from "@/lib/client/branch-scope";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatShortDate, formatTime } from "@/lib/format";
 import {
@@ -173,6 +179,7 @@ function Discounts({ r }: { r: LossReport }) {
 
 function Refunds({ r }: { r: LossReport }) {
   const remote = useRemoteReport();
+  const link = useBranchLink();
   return (
     <>
       <Groups
@@ -190,7 +197,10 @@ function Refunds({ r }: { r: LossReport }) {
           ) : (
             <>
               Phiếu lập trong kỳ. In lại, xem món đã hoàn ở trang{" "}
-              <Link href="/quan-ly/phieu-hoan-tien" className="font-semibold text-brand-700">
+              <Link
+                href={link("/quan-ly/phieu-hoan-tien")}
+                className="font-semibold text-brand-700"
+              >
                 Phiếu hoàn tiền
               </Link>
               .
@@ -210,35 +220,40 @@ function Refunds({ r }: { r: LossReport }) {
 function Groups({ sets }: { sets: [string, LossGroup[]][] }) {
   return (
     <div className="flex flex-wrap gap-4">
-      {sets.map(([title, rows]) => {
-        const whole = rows.reduce((a, x) => a + x.amount, 0);
-        const max = Math.max(0, ...rows.map((x) => x.amount));
-        const columns: Column<LossGroup>[] = [
-          { header: "Tên", cell: (x) => <span className="font-semibold">{x.name}</span> },
-          { header: "Số lần", cell: (x) => x.count, right: true },
-          { header: "Số tiền", cell: (x) => <b>{formatMoney(x.amount)}</b>, right: true },
-          {
-            header: "Tỷ trọng",
-            cell: (x) => <Share part={x.amount} whole={whole} max={max} />,
-            right: true,
-          },
-        ];
-        return (
-          <Card key={title} className="min-w-0 flex-[1_1_400px] overflow-hidden">
-            <CardHeader title={title} />
-            <div className="mt-3">
-              <ReportTable
-                rows={rows}
-                rowKey={(x, n) => `${n}-${x.name}`}
-                columns={columns}
-                minWidth={380}
-                empty="Không có lần nào trong kỳ."
-              />
-            </div>
-          </Card>
-        );
-      })}
+      {sets.map(([title, rows]) => (
+        <Group key={title} title={title} rows={rows} />
+      ))}
     </div>
+  );
+}
+
+function Group({ title, rows }: { title: string; rows: LossGroup[] }) {
+  const whole = rows.reduce((a, x) => a + x.amount, 0);
+  const max = Math.max(0, ...rows.map((x) => x.amount));
+  const columns: Column<LossGroup>[] = [
+    { header: "Tên", cell: (x) => <span className="font-semibold">{x.name}</span> },
+    { header: "Số lần", cell: (x) => x.count, right: true },
+    { header: "Số tiền", cell: (x) => <b>{formatMoney(x.amount)}</b>, right: true },
+    {
+      header: "Tỷ trọng",
+      cell: (x) => <Share part={x.amount} whole={whole} max={max} />,
+      right: true,
+    },
+  ];
+  return (
+    <Card className="min-w-0 flex-[1_1_400px] overflow-hidden">
+      <CardHeader title={title} />
+      <div className="mt-3">
+        <ReportTable
+          rows={rows}
+          rowKey={(x, n) => `${n}-${x.name}`}
+          columns={columns}
+          minWidth={380}
+          page={10}
+          empty="Không có lần nào trong kỳ."
+        />
+      </div>
+    </Card>
   );
 }
 
@@ -262,6 +277,8 @@ function Lines({
   testId?: string;
 }) {
   const remote = useRemoteReport();
+  const link = useBranchLink();
+  const branch = useBranchColumn(lines);
   const columns: Column<LossLine>[] = [
     {
       header: "Lúc",
@@ -272,6 +289,7 @@ function Lines({
       ),
       className: "num whitespace-nowrap",
     },
+    ...branch,
     {
       header: "Đơn",
       cell: (l) => (
@@ -283,7 +301,7 @@ function Lines({
                 <span>{l.order}</span>
               ) : (
                 <Link
-                  href={`/quan-ly/hoa-don?don=${l.orderId}`}
+                  href={link(`/quan-ly/hoa-don?don=${l.orderId}`)}
                   className="font-semibold text-brand-700"
                 >
                   {l.order}
@@ -326,7 +344,8 @@ function Lines({
           rows={lines}
           rowKey={(l, n) => `${n}-${l.orderId}`}
           columns={columns}
-          minWidth={what ? 860 : 700}
+          minWidth={(what ? 860 : 700) + (branch.length ? 140 : 0)}
+          page={branch.length ? 20 : undefined}
           empty="Không có lần nào trong kỳ."
         />
       </div>

@@ -1,6 +1,6 @@
 # Giai đoạn 5: Nhân viên và kết nối ra ngoài quán
 
-**19/12/2026 · Đang thực hiện.** Đã triển khai 36/38 mục phần mềm và đạt 14/14 mục kiểm thử tự động trên máy thử. Còn đường hầm HTTPS và thử dịch vụ báo có thật. Chưa đưa vào vận hành. Điều kiện nghiệm thu GĐ2 và các mục C, M, N vẫn còn. Dùng sổ quỹ GĐ4 và hồ sơ khách GĐ3. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
+**23/12/2026 · Đang thực hiện.** Đã triển khai 41/43 mục phần mềm và đạt 24/24 mục kiểm thử tự động trên máy thử. Đã viết xong phần báo tiền về qua Pay2S và SePay. Còn đường hầm HTTPS và thử với tài khoản Pay2S hoặc SePay thật. Chưa đưa vào vận hành. Điều kiện nghiệm thu GĐ2 và các mục C, M, N vẫn còn. Dùng sổ quỹ GĐ4 và hồ sơ khách GĐ3. Xem [hướng dẫn vận hành](../VAN-HANH.md#19-nhân-viên-và-kết-nối).
 
 Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3, 8, 12; [DOI-CHIEU-KIOTVIET.md](../DOI-CHIEU-KIOTVIET.md) nhóm C, D, I, J.
 
@@ -14,7 +14,7 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 - [ ] C5.2 Các ca làm việc của quán
 - [ ] C5.3 Tài khoản Zalo chính thức của quán; nhà cung cấp tin nhắn SMS (nếu muốn gửi tin)
 - [ ] C5.4 Đồng ý mở đường truy cập từ internet vào máy chủ tại quán, và chọn dịch vụ đường hầm
-- [ ] C5.5 Đồng ý dùng một dịch vụ báo biến động số dư để tự xác nhận tiền về (có phí)
+- [ ] C5.5 Đồng ý dùng một dịch vụ báo biến động số dư để tự xác nhận tiền về (có phí) · đã chọn Pay2S và SePay ngày 23/12/2026 (KE-HOACH quyết định 130, 135), còn chờ tài khoản của quán trên ít nhất một cổng
 
 ## Công việc
 
@@ -63,11 +63,16 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 
 ### 5.6 Tự xác nhận tiền về
 
-- [ ] 5.6.1 Thử dịch vụ báo biến động số dư với tài khoản của quán; ghi kết quả vào cuối file · ⛔ chờ C5.5 duyệt nhà cung cấp và tài khoản thử
+- [ ] 5.6.1 Thử dịch vụ báo biến động số dư với tài khoản của quán; ghi kết quả vào cuối file · ⛔ chờ C5.5 và máy chủ có tên miền HTTPS
 - [x] 5.6.2 Khớp tiền về với đơn theo nội dung chuyển khoản và số tiền (19/12/2026)
 - [x] 5.6.3 Khớp được thì báo trên thu ngân, tùy chọn tự hoàn tất đơn và in hóa đơn (19/12/2026)
 - [x] 5.6.4 Đọc số tiền qua loa máy thu ngân (19/12/2026)
 - [x] 5.6.5 Không khớp được thì thu ngân xác nhận tay như cũ; danh sách khoản tiền chưa khớp (19/12/2026)
+- [x] 5.6.6 Nối Pay2S: migration `pay2s_links`, mã QR có mã chi nhánh và mã đơn, nhận webhook giao dịch `POST /api/pay2s`, kiểm tra mã bí mật, ghi mỗi giao dịch một lần (23/12/2026)
+- [x] 5.6.7 Cài Pay2S theo từng chi nhánh ở Cài đặt chung · Thanh toán: bật tắt, tài khoản, địa chỉ webhook để chép, mã bí mật không hiện lại (23/12/2026)
+- [x] 5.6.8 Màn thu ngân: đơn đang mở tự báo khi tiền về đủ; ghi khoản thiếu, thừa; đối chiếu khoản đã thu tay; đóng khoản không thuộc đơn nào kèm lý do (23/12/2026)
+- [x] 5.6.9 Nối SePay: migration `sepay` đổi `pay2s_links` thành `gateway_links`, nhận webhook `POST /api/sepay`, kiểm tra chữ ký HMAC-SHA256 và giờ gửi, nhận cả tài khoản ảo, tự thêm chữ SEVQR cho VietinBank (23/12/2026)
+- [x] 5.6.10 Bật tắt riêng Pay2S và SePay ở Cài đặt chung · Thanh toán; bật cả hai thì chọn tài khoản trên mã QR và mỗi lần khách chuyển vẫn chỉ ghi một khoản (23/12/2026)
 
 ### 5.7 Tin nhắn và thông báo
 
@@ -95,6 +100,16 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 - [x] T5.12 Tin nhắn: lỗi gửi được xếp lại hàng đợi; không gửi trùng (19/12/2026)
 - [x] T5.13 Mất internet: mọi chức năng trong quán vẫn chạy, việc cần internet nằm chờ (19/12/2026)
 - [x] T5.14 Phục vụ và thu ngân cùng xác nhận một lượt QR: chỉ gửi bếp một lần; lượt quá hạn chưa xác nhận thì tự hủy và khách được báo (19/12/2026)
+- [x] T5.15 Mã QR đúng số còn phải thu ở màn thu ngân và phiếu tạm tính, nội dung đọc lại ra đúng chi nhánh và đơn; tắt Pay2S thì mã trở lại như cũ (23/12/2026)
+- [x] T5.16 Webhook Pay2S: sai mã, thiếu mã, sai chi nhánh bị từ chối; đủ tiền thì tự ghi thu; gói gửi trùng, gửi lại, gửi cùng lúc chỉ ghi một khoản (23/12/2026)
+- [x] T5.17 Thiếu, thừa, sai nội dung, đơn đã thu hoặc đã hủy không tự đóng đơn; thu ngân ghi, đối chiếu hoặc đóng lại đúng số tiền (23/12/2026)
+- [x] T5.18 Hai chi nhánh trùng mã đơn: tiền vào đúng chi nhánh; mã của chi nhánh khác tài khoản không ghi nhầm (23/12/2026)
+- [x] T5.19 Mã bí mật không có trong câu trả lời của máy chủ, nhật ký, cài đặt chung; chỉ người có quyền cài đặt mới sửa được (23/12/2026)
+- [x] T5.20 Trọn luồng trên Chrome: bật Pay2S, tiền về đủ thì màn đang mở tự báo, chuyển thiếu rồi chuyển nốt, đóng khoản sai nội dung, tắt lại (23/12/2026)
+- [x] T5.21 Webhook SePay: sai khóa, quá 5 phút, gói bị sửa, thiếu chữ ký, sai chi nhánh bị từ chối; đủ tiền thì tự ghi thu; gửi lại, gửi cùng lúc chỉ ghi một khoản; tin gửi thử không ghi tiền (23/12/2026)
+- [x] T5.22 Bật tắt hai cổng: mã QR không tự đổi tài khoản; hai cổng cùng báo một lần chuyển chỉ ghi một khoản, kể cả khi khách chuyển thiếu; hai người chuyển bằng nhau vẫn ra hai khoản (23/12/2026)
+- [x] T5.23 Khóa SePay không có trong câu trả lời, nhật ký; trong cơ sở dữ liệu chỉ có bản mã hóa, chép sang chi nhánh khác không dùng được (23/12/2026)
+- [x] T5.24 Trọn luồng trên Chrome: gạt nút bật SePay, tiền về thì màn đang mở tự báo, bật cả hai cổng, tắt cả hai (23/12/2026)
 
 ### Thủ công trên thiết bị thật
 
@@ -115,6 +130,21 @@ Quản lý được ca làm, chấm công, lương, hoa hồng. Chủ quán xem 
 - [ ] N5.5 Bạn nhận được báo cáo cuối ngày tự gửi
 
 ## Ghi chú kết quả thử
+
+**23/12/2026 · Thêm SePay, bật tắt hai cổng.** Đọc tài liệu tại developer.sepay.vn ngày 23/12/2026 rồi mới viết. Mọi bài thử dùng gói tin giả theo bảng "Payload" của SePay, ký bằng khóa giả, không gọi tới SePay hay Pay2S.
+
+- **Xác thực** · Chữ ký tính trên giờ gửi và nguyên văn gói tin. Sai khóa, sửa một chữ, quá 5 phút, thiếu chữ ký, sai chi nhánh hoặc SePay đang tắt đều trả 401 và không ghi gì. Đã thử trên bản dựng thật sau hai tên miền giả lập: đúng chữ ký thì 200, sai thì 401, tên miền lạ thì 404.
+- **Hai cổng cùng báo** · Bỏ thử phần ghép hai cổng thì sáu bài kiểm thử hỏng, trong đó có bài khách chuyển thiếu một nửa: tin của cổng kia bị tính thành nửa còn lại và đơn tự đóng. Có phần ghép thì cả sáu bài đạt.
+- **Địa chỉ máy của SePay** · SePay có công bố danh sách địa chỉ IP nhưng báo trước là có thể đổi. Phần mềm không chặn theo danh sách này vì chữ ký đã đủ chắc, chặn theo danh sách cũ thì có ngày mất tin.
+- **Chưa thử được** · Webhook thật và nút Gửi thử thật của SePay, chuyển khoản thật, hai cổng thật cùng báo một khoản (cần xem hai bên có ghi cùng mã đơn trong nội dung như phần mềm chờ đợi không). Để mở 5.6.1, M5.5, N5.4.
+
+**23/12/2026 · Báo tiền về qua Pay2S.** Đọc tài liệu tại developer.pay2s.vn ngày 23/12/2026 rồi mới viết. Mọi bài thử dùng gói webhook giả theo mẫu trong tài liệu kỹ thuật và mã bí mật giả, không gọi tới Pay2S.
+
+- **Xác thực** · Webhook giao dịch của Pay2S gửi mã bí mật ở tiêu đề `Authorization: Bearer`, không có chữ ký trên nội dung. Phần mềm so mã trước khi đọc gói; sai mã, thiếu mã, sai chi nhánh hoặc Pay2S đang tắt đều trả 401 và không ghi gì.
+- **Tài liệu của Pay2S có hai chỗ khác nhau** · Trang "Tạo Hook" vẽ gói tin phẳng, trang "Tài liệu kỹ thuật Webhook" để giao dịch trong danh sách `transactions`. Phần mềm làm theo trang kỹ thuật. Lần nối thật đầu tiên (5.6.1) cần xem lịch sử webhook để chắc gói tin đúng dạng này.
+- **Chống ghi trùng** · Theo mã giao dịch của Pay2S, thêm một lớp theo số tài khoản, mã giao dịch ngân hàng, số tiền và nội dung. Đã thử sáu lượt gửi cùng lúc, chỉ có một khoản thu.
+- **Trọn luồng trên Chrome** · Bật Pay2S ở trang Quản lý, mở đơn, gửi gói bằng `curl`: đủ tiền thì màn đang mở tự hiện "Đã thu đủ"; thiếu, thừa, món chưa gửi bếp, đang nhập hóa đơn công ty thì hiện số tiền đã về và chờ bấm.
+- **Chưa thử được** · Webhook thật từ Pay2S, chuyển khoản thật, thời gian từ lúc khách chuyển tới lúc màn thu ngân báo, chạy sau tên miền của VPS. Để mở 5.6.1, M5.5, N5.4.
 
 **19/12/2026 · Phạm vi đã thử.** 36 mục tính theo phần mềm đã lập trình. Kết nối ngoài dùng cổng mô phỏng. Các ô M và N giữ nguyên cho thiết bị của quán và người nghiệm thu.
 

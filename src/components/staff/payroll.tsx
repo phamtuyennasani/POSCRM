@@ -1,10 +1,11 @@
 "use client";
 import { DateInput } from "@/components/admin/date-input";
-import { payPeriod, paidWork } from "./pay-labels";
+import { payPeriod, paidWork, payStats } from "./pay-labels";
 import { useState } from "react";
+import { useBranchLink, useBranchScope } from "@/lib/client/branch-scope";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, Empty } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import {
@@ -40,14 +41,14 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
     [item, pick] = useState("");
   const { busy, save } = useCommand(),
     run = (data: unknown) => save(data, "/api/admin/staff");
+  const { place } = useBranchScope(),
+    link = useBranchLink();
   const p = d.periods.find((x) => x.id === period) ?? d.periods[0];
   const rows = p?.items.map((i) => ({ ...i, s: i.summary as unknown as Slip })) ?? [];
   const row = rows.find((r) => r.id === item);
   const person = d.staff.find((e) => e.id === employee) ?? d.staff[0],
     terms = person?.commissions[0];
   const targets = (terms?.targets ?? []) as Contract["targets"];
-  const sum = (fn: (r: (typeof rows)[number]) => number) =>
-    vnd(rows.reduce((n, r) => n + fn(r), 0));
   const start = today.slice(0, 8) + "01";
   return (
     <div className="space-y-5">
@@ -96,14 +97,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
           </>
         }
       />
-      <Stats
-        rows={[
-          ["Tổng chi phí lương", sum((r) => r.s.gross)],
-          ["Đã ứng", sum((r) => r.advance)],
-          ["Còn phải trả", sum((r) => (r.paidAt ? 0 : r.net))],
-          ["Hoa hồng, thưởng", sum((r) => r.s.commission + r.s.bonus)],
-        ]}
-      />
+      <Stats rows={payStats(rows)} />
       <Card className="p-4">
         <Grid
           numeric={[2, 3, 4, 5, 6, 7, 8, 9]}
@@ -292,7 +286,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
           </form>
         </Card>
       ) : !person ? (
-        <a href="/quan-ly/lich-lam-viec" className="text-brand-700">
+        <a href={link("/quan-ly/lich-lam-viec")} className={buttonClass()}>
           Thêm hồ sơ nhân viên
         </a>
       ) : null}
@@ -362,6 +356,7 @@ export function Payroll({ d, today }: { d: Data; today: string }) {
       {actions[modal] && (
         <Modal
           title={actions[modal]}
+          hint={place}
           close={() => set("")}
           busy={busy}
           label={actions[modal]}

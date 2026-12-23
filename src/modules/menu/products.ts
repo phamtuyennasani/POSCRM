@@ -163,6 +163,15 @@ export async function listProducts(branchId: string, filter: z.infer<typeof prod
     });
 }
 
+/** Món của nhiều chi nhánh cho trang Món xem gộp: từng nơi vẫn đọc như cũ, mỗi dòng ghi thêm chi nhánh. */
+export async function listProductsOf(
+  branchIds: string[],
+  filter: z.infer<typeof productFilterSchema>,
+) {
+  const lists = await Promise.all(branchIds.map((branchId) => listProducts(branchId, filter)));
+  return lists.flatMap((rows, i) => rows.map((r) => ({ ...r, branchId: branchIds[i] })));
+}
+
 export async function getProduct(branchId: string, productId: string) {
   const p = await prisma.product.findFirst({
     where: { id: productId, branchId, deletedAt: null },

@@ -32,9 +32,22 @@ export const money = (header: string, key: string, width = 14): Partial<ExcelJS.
   style: { numFmt: MONEY },
 });
 
-export async function invoicesWorkbook(rows: InvoiceRow[]) {
+/** Tên chi nhánh theo mã. Chỉ truyền khi tệp gộp nhiều chi nhánh: các trang tính chi tiết có thêm cột "Chi nhánh". */
+export type BranchLabel = (id: string) => string;
+
+export const branchColumns = (name?: BranchLabel): Partial<ExcelJS.Column>[] =>
+  name ? [{ header: "Chi nhánh", key: "branch", width: 22 }] : [];
+
+/** Ô "Chi nhánh" của một dòng; dòng tổng không thuộc nơi nào thì để trống. */
+export const branchCell = (name: BranchLabel | undefined, row: object) => {
+  const id = (row as { branchId?: string }).branchId;
+  return name && id ? name(id) : "";
+};
+
+export async function invoicesWorkbook(rows: InvoiceRow[], branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   const ws = sheet(wb, "Hóa đơn", [
+    ...branchColumns(branchName),
     { header: "Mã", key: "code", width: 14 },
     { header: "Ngày bán hàng", key: "day", width: 14 },
     { header: "Giờ đóng đơn", key: "at", width: 18 },
@@ -59,6 +72,7 @@ export async function invoicesWorkbook(rows: InvoiceRow[]) {
   for (const r of rows) {
     const done = r.status === "COMPLETED";
     ws.addRow({
+      branch: branchCell(branchName, r),
       code: r.code,
       day: formatDayKey(r.businessDay),
       at: formatDateTime(r.closedAt),
@@ -84,7 +98,7 @@ export async function invoicesWorkbook(rows: InvoiceRow[]) {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-export async function reportWorkbook(r: SalesReport) {
+export async function reportWorkbook(r: SalesReport, branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   const sum = sheet(wb, "Tổng hợp", [
     { header: r.title, key: "label", width: 36 },
@@ -148,6 +162,7 @@ export async function reportWorkbook(r: SalesReport) {
 
   if (r.shifts.length) {
     const sh = sheet(wb, "Theo ca", [
+      ...branchColumns(branchName),
       { header: "Ca", key: "name", width: 16 },
       { header: "Người mở", key: "openedBy", width: 14 },
       { header: "Người kết", key: "closedBy", width: 14 },
@@ -161,6 +176,7 @@ export async function reportWorkbook(r: SalesReport) {
     ]);
     for (const s of r.shifts)
       sh.addRow({
+        branch: branchCell(branchName, s),
         name: s.name,
         openedBy: s.openedBy,
         closedBy: s.closedBy ?? "Đang mở",
@@ -175,6 +191,7 @@ export async function reportWorkbook(r: SalesReport) {
   }
 
   const cash = sheet(wb, "Thu chi", [
+    ...branchColumns(branchName),
     { header: "Phiếu", key: "code", width: 12 },
     { header: "Loại phiếu", key: "kind", width: 11 },
     { header: "Lý do", key: "category", width: 28 },
@@ -186,6 +203,7 @@ export async function reportWorkbook(r: SalesReport) {
   ]);
   for (const v of r.vouchers.list)
     cash.addRow({
+      branch: branchCell(branchName, v),
       code: v.code,
       kind: CASH_KIND_LABEL[v.kind],
       category: v.category,
@@ -198,6 +216,7 @@ export async function reportWorkbook(r: SalesReport) {
 
   if (r.refunds.list.length) {
     const refunds = sheet(wb, "Hoàn tiền", [
+      ...branchColumns(branchName),
       { header: "Phiếu", key: "code", width: 12 },
       { header: "Hóa đơn gốc", key: "order", width: 14 },
       { header: "Lúc", key: "at", width: 18 },
@@ -208,6 +227,7 @@ export async function reportWorkbook(r: SalesReport) {
     ]);
     for (const x of r.refunds.list)
       refunds.addRow({
+        branch: branchCell(branchName, x),
         code: x.code,
         order: x.order,
         at: formatDateTime(x.at),
@@ -219,6 +239,7 @@ export async function reportWorkbook(r: SalesReport) {
   }
 
   const cancels = sheet(wb, "Hủy món", [
+    ...branchColumns(branchName),
     { header: "Lúc", key: "at", width: 18 },
     { header: "Đơn", key: "order", width: 14 },
     { header: "Bàn", key: "label", width: 14 },
@@ -232,6 +253,7 @@ export async function reportWorkbook(r: SalesReport) {
   ]);
   for (const c of r.cancels.lines)
     cancels.addRow({
+      branch: branchCell(branchName, c),
       at: formatDateTime(c.at),
       order: c.order,
       label: c.label,
@@ -246,9 +268,10 @@ export async function reportWorkbook(r: SalesReport) {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-export async function refundsWorkbook(rows: RefundRow[]) {
+export async function refundsWorkbook(rows: RefundRow[], branchName?: BranchLabel) {
   const wb = new ExcelJS.Workbook();
   const ws = sheet(wb, "Phiếu hoàn tiền", [
+    ...branchColumns(branchName),
     { header: "Phiếu", key: "code", width: 12 },
     { header: "Hóa đơn gốc", key: "order", width: 14 },
     { header: "Ngày bán hàng", key: "day", width: 14 },
@@ -264,6 +287,7 @@ export async function refundsWorkbook(rows: RefundRow[]) {
   ]);
   for (const r of rows)
     ws.addRow({
+      branch: branchCell(branchName, r),
       code: r.code,
       order: r.orderCode,
       day: formatDayKey(r.businessDay),
@@ -281,9 +305,14 @@ export async function refundsWorkbook(rows: RefundRow[]) {
 }
 
 /** Đối soát app (2.7.4): tổng theo app, từng đơn để dò với bảng kê của app, các lần nhận. */
-export async function reconWorkbook(report: ReconReport, lines: ReconLine[]) {
+export async function reconWorkbook(
+  report: ReconReport,
+  lines: ReconLine[],
+  branchName?: BranchLabel,
+) {
   const wb = new ExcelJS.Workbook();
   const sums = sheet(wb, "Theo app", [
+    ...branchColumns(branchName),
     { header: "App", key: "name", width: 20 },
     { header: "Số đơn", key: "orders", width: 9 },
     money("Doanh thu theo giá kênh", "gross", 24),
@@ -295,10 +324,17 @@ export async function reconWorkbook(report: ReconReport, lines: ReconLine[]) {
     money("Còn lại", "remaining"),
   ]);
   for (const c of [...report.channels, { ...report.total, name: "Tổng" }])
-    sums.addRow({ ...c, refunds: -c.refunds, commission: -c.commission, fee: -c.fee });
+    sums.addRow({
+      ...c,
+      branch: branchCell(branchName, c),
+      refunds: -c.refunds,
+      commission: -c.commission,
+      fee: -c.fee,
+    });
   sums.lastRow!.font = { bold: true };
 
   const ws = sheet(wb, "Từng đơn", [
+    ...branchColumns(branchName),
     { header: "App", key: "channel", width: 16 },
     { header: "Mã đơn app", key: "app", width: 18 },
     { header: "Đơn", key: "order", width: 14 },
@@ -314,6 +350,7 @@ export async function reconWorkbook(report: ReconReport, lines: ReconLine[]) {
   ]);
   for (const l of lines)
     ws.addRow({
+      branch: branchCell(branchName, l),
       channel: l.channel,
       app: l.appOrderCode,
       order: l.orderCode,
