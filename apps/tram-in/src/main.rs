@@ -1,5 +1,5 @@
-//! Trạm in PosCRM: chương trình nhỏ trên máy Windows ở mỗi chi nhánh. Tự gọi ra máy chủ của quán qua HTTPS
-//! để lấy phiếu, gửi tới máy in LAN hoặc máy in đã cài trong Windows, rồi báo kết quả (docs/plans/GD8, 8B).
+//! Trạm in PosCRM: chương trình nhỏ trên máy Windows hoặc Mac ở mỗi chi nhánh. Tự gọi ra máy chủ của quán qua
+//! HTTPS để lấy phiếu, gửi tới máy in LAN hoặc máy in đã cài trong máy, rồi báo kết quả (docs/plans/GD8, 8B).
 //! Chương trình chỉ chuyển lệnh in: không có mẫu in hay quy tắc bán hàng ở đây.
 
 // Bản đóng gói không mở cửa sổ lệnh; bản biên dịch thử thì có, để xem được lỗi.
@@ -13,9 +13,12 @@ mod journal;
 mod local_ui;
 mod log;
 #[cfg_attr(windows, path = "windows/mod.rs")]
-#[cfg_attr(not(windows), path = "other.rs")]
+#[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "other.rs")]
 mod platform;
 mod printer;
+#[cfg(any(windows, target_os = "macos"))]
+mod status;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -105,7 +108,7 @@ fn run_console(args: &[String]) -> ExitCode {
 }
 
 pub fn runtime() -> Result<tokio::runtime::Runtime, Failure> {
-    // Một luồng là đủ: trạm gần như chỉ chờ mạng. Việc phải đứng chờ (bộ in của Windows) có luồng riêng, xong
+    // Một luồng là đủ: trạm gần như chỉ chờ mạng. Việc phải đứng chờ (bộ in của máy) có luồng riêng, xong
     // việc thì tự đóng.
     Ok(tokio::runtime::Builder::new_current_thread()
         .enable_all()

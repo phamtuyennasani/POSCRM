@@ -1,5 +1,5 @@
-# Kiểm thử Trạm in trên Windows thật (GĐ8 · 8B): in qua bộ in của Windows, cài dịch vụ, tự bật lại, gỡ sạch.
-name: Trạm in Windows
+# Kiểm thử Trạm in trên Windows và Mac thật (GĐ8 · 8B): in qua bộ in của máy, cài, tự bật lại, cập nhật, gỡ sạch.
+name: Trạm in
 on:
   push:
     paths: ["apps/tram-in/**", ".github/workflows/tram-in.yml"]
@@ -102,6 +102,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Trạm đã cài chạy không đúng" }
           Chay $daCai "go"
           Cho "gỡ sạch" { -not (Get-Service PosCRMTramIn -ErrorAction SilentlyContinue) -and -not (Test-Path $daCai) -and -not (Test-Path $duLieu) }
+
+  mac:
+    runs-on: macos-latest # chip Apple
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/tram-in
+    env:
+      TRAM_IN_MAY_IN: TramInThu
+      TRAM_IN_KHOA: ${{ github.workspace }}/../thu.khoa
+    steps:
+      - uses: actions/checkout@v6
+      - name: Cài Rust
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/tram-in/target
+          key: tram-in-${{ runner.os }}-${{ hashFiles('apps/tram-in/Cargo.lock') }}
+      - name: Tạo máy in thử
+        run: sudo lpadmin -p TramInThu -E -v socket://127.0.0.1:19100 -m raw && lpstat -v
+      - name: Kiểm thử
+        run: cargo test --locked --workspace
+      - name: Đóng gói bằng khóa thử, và một bản mới hơn để thử tự cập nhật
+        run: |
+          TRAM_IN_DIR="$RUNNER_TEMP/phat-hanh" cargo run --locked -p dong-goi -- mac
+          echo 99.0.0 > PHIEN-BAN
+          TRAM_IN_DIR="$RUNNER_TEMP/ban-moi" cargo run --locked -p dong-goi -- mac
+          git checkout PHIEN-BAN
+      - name: Cài, tự bật lại, cài đè, ghép, cập nhật, in, gỡ
+        run: sudo -E "$(command -v node)" kiem-thu/mac.mjs "$RUNNER_TEMP/phat-hanh" "$RUNNER_TEMP/ban-moi"
 
   # Máy làm phần mềm có thể là Mac hoặc Linux: đóng gói từ đó cũng phải ra tệp chạy.
   dong-goi-cheo:

@@ -6,9 +6,15 @@ import path from "node:path";
 import { prisma } from "@/lib/db";
 import { newId } from "@/lib/id";
 import type { AuditActor } from "@/modules/audit/audit";
-import { createAgent, removeAgent, renewAgentCode, requestScan } from "@/modules/printing/agents";
-import { newer } from "@/modules/printing/agent-release";
-import { pollForAgent } from "@/modules/printing/agent-poll";
+import {
+  createAgent,
+  listAgents,
+  removeAgent,
+  renewAgentCode,
+  requestScan,
+} from "@/modules/printing/agents";
+import { newer, type AgentPlatform } from "@/modules/printing/agent-release";
+import { pollForAgent, pollSchema } from "@/modules/printing/agent-poll";
 import { decideHeld, printQueue, sweepDeliveries } from "@/modules/printing/delivery";
 import { kitchenPrintVersion } from "@/modules/printing/kitchen-print";
 import { queuePrint, type PrintPayload } from "@/modules/printing/print-service";
@@ -39,11 +45,15 @@ class Station {
     readonly id: string,
     readonly key: string,
   ) {}
-  static async pair(name: string, by = actor, opts: { scan?: boolean } = {}) {
+  static async pair(
+    name: string,
+    by = actor,
+    opts: { scan?: boolean; platform?: AgentPlatform } = {},
+  ) {
     const { id, code } = await createAgent(by, name);
     const r = await pairRoute.POST(
       request("/api/tram-in/ghep", {
-        body: { code, computer: "PC-THU", version: "1.0.0" },
+        body: { code, computer: "PC-THU", version: "1.0.0", platform: opts.platform },
         headers: { "x-forwarded-for": `10.9.8.${++seq % 250}` },
       }),
       noParams,
@@ -56,10 +66,10 @@ class Station {
   private req(url: string, body: unknown) {
     return request(url, { body, headers: { authorization: `TramIn ${this.key}` } });
   }
-  poll(holding: string[] = [], ms = 0) {
+  poll(holding: string[] = [], ms = 0, platform: AgentPlatform = "windows") {
     return pollForAgent(
       this.req("/api/tram-in/lay", {}),
-      { version: "1.0.0", holding, scanning: false },
+      { version: "1.0.0", platform, holding, scanning: false },
       ms,
     );
   }
@@ -72,8 +82,8 @@ class Station {
   devices(devices: object[]) {
     return deviceRoute.POST(this.req("/api/tram-in/may-in", { devices }), noParams);
   }
-  installer() {
-    return installerRoute.GET(this.req("/api/tram-in/bo-cai", undefined), noParams);
+  installer(query = "") {
+    return installerRoute.GET(this.req(`/api/tram-in/bo-cai${query}`, undefined), noParams);
   }
   /** Giả như trạm đã im lặng một lúc. */
   async silent(ms = 31_000) {
@@ -199,7 +209,7 @@ describe("T8B.1 ghép trạm và phân quyền theo chi nhánh", () => {
     expect(r.status).toBe(403);
     const none = request("/api/tram-in/lay", { body: {} });
     await expect(
-      pollForAgent(none, { version: "", holding: [], scanning: false }, 0),
+      pollForAgent(none, { version: "", platform: "windows", holding: [], scanning: false }, 0),
     ).rejects.toMatchObject({
       status: 401,
     });
@@ -470,6 +480,48 @@ describe("8B.7 và 8B.10 máy in tìm thấy, bộ cài", () => {
       expect(Buffer.from(await (await s.installer()).arrayBuffer()).equals(exe)).toBe(true);
       writeFileSync(path.join(dir, "TramIn.exe"), Buffer.from("MZ bị đổi"));
       expect((await s.poll()).release).toBeNull();
+    } finally {
+      delete process.env.TRAM_IN_DIR;
+    }
+  });
+
+  it("máy Mac nhận đúng bản Mac, máy Windows không bị đưa nhầm", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "tram-in-"));
+    process.env.TRAM_IN_DIR = dir;
+    const put = (installer: string, info: string, version: string) => {
+      const body = Buffer.from(`${installer} ${version}`);
+      const sha256 = createHash("sha256").update(body).digest("hex");
+      writeFileSync(path.join(dir, installer), body);
+      writeFileSync(
+        path.join(dir, info),
+        JSON.stringify({ version, sha256, size: body.length, signature: "x" }),
+      );
+    };
+    try {
+      const mac = await Station.pair("Quầy Mac", actor, { platform: "mac" });
+      const windows = await Station.pair("Quầy Windows");
+      const listed = async (s: Station) => {
+        const { installers, agents } = await listAgents(actor.branchId);
+        return { installers, outdated: agents.find((a) => a.id === s.id)!.outdated };
+      };
+      put("TramIn.exe", "ban.json", "1.2.0");
+      expect((await mac.poll([], 0, "mac")).release).toBeNull(); // mới có bản Windows
+      expect(await listed(mac)).toEqual({
+        installers: { windows: expect.any(Number), mac: null },
+        outdated: false,
+      });
+      expect((await listed(windows)).outdated).toBe(true);
+
+      put("TramIn-Mac.zip", "ban-mac.json", "1.3.0");
+      expect((await mac.poll([], 0, "mac")).release).toMatchObject({ version: "1.3.0" });
+      expect((await windows.poll()).release).toMatchObject({ version: "1.2.0" });
+      expect((await listed(mac)).outdated).toBe(true);
+      const file = await mac.installer("?may=mac");
+      expect(await file.text()).toBe("TramIn-Mac.zip 1.3.0");
+      expect(file.headers.get("content-disposition")).toContain('"TramIn-Mac.zip"');
+      expect(await (await windows.installer()).text()).toBe("TramIn.exe 1.2.0");
+      // Trạm Windows bản cũ chưa biết báo hệ điều hành.
+      expect(pollSchema.parse({ version: "1.0.0" }).platform).toBe("windows");
     } finally {
       delete process.env.TRAM_IN_DIR;
     }

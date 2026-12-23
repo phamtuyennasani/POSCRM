@@ -36,10 +36,15 @@ pub struct Release {
 }
 
 impl Release {
-    /// Phải giống phần ký trong dong-goi/src/main.rs
+    /// Phải giống phần ký trong dong-goi/src/main.rs. Bản Mac ký kèm tên hệ điều hành, để máy chủ có đưa nhầm bản
+    /// của máy khác thì trạm cũng không nhận.
     pub fn message(&self) -> String {
+        let product = match platform::NAME {
+            "mac" => "PosCRM TramIn mac",
+            _ => "PosCRM TramIn",
+        };
         format!(
-            "PosCRM TramIn\n{}\n{}\n{}",
+            "{product}\n{}\n{}\n{}",
             self.version, self.sha256, self.size
         )
     }
@@ -190,7 +195,7 @@ impl Agent {
             .send(
                 cfg,
                 Method::GET,
-                "/api/tram-in/bo-cai",
+                &format!("/api/tram-in/bo-cai?may={}", platform::NAME),
                 None,
                 Duration::from_secs(10 * 60),
             )
@@ -225,8 +230,8 @@ impl Agent {
 
 pub const CHECK_COMMAND: &str = "kiem-tra";
 
-/// Mở thử bản mới trước khi thay. Phần quay về bản cũ nằm trong chính chương trình, nên bản mới mà Windows
-/// không mở được (phần mềm diệt virus chặn, Windows cũ thiếu hàm) thì không tự quay về được.
+/// Mở thử bản mới trước khi thay. Phần quay về bản cũ nằm trong chính chương trình, nên bản mới mà máy
+/// không mở được (phần mềm diệt virus chặn, hệ điều hành cũ thiếu hàm) thì không tự quay về được.
 pub fn can_start(exe: &Path, version: &str) -> Result<(), Failure> {
     let mut child = Command::new(exe)
         .arg(CHECK_COMMAND)

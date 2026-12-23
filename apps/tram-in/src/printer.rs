@@ -34,7 +34,7 @@ pub async fn send_ticket(p: Printer, data: Vec<u8>) -> Result<(), PrintError> {
     }
     if let Some(name) = p.windows.filter(|n| !n.is_empty()) {
         let deadline = std::time::Instant::now() + Duration::from_secs(60);
-        return spawn_blocking(move || platform::send_windows(&name, &data, deadline))
+        return spawn_blocking(move || platform::send_system(&name, &data, deadline))
             .await
             .unwrap_or_else(|e| Err(PrintError::Unsure(format!("Lỗi khi gửi phiếu: {e}"))));
     }
@@ -74,13 +74,23 @@ pub async fn send_lan(
     let mut conn = connect(host, port, testing)
         .await
         .map_err(PrintError::Failed)?;
-    let sent = matches!(timeout(stall, conn.write_all(data)).await, Ok(Ok(())));
-    // Báo hết dữ liệu rồi chờ máy in nhận đủ.
-    let _ = conn.shutdown().await;
-    let received = if sent {
-        wait_received(&mut conn, data.len(), stall).await
+    let mut sent = 0;
+    while sent < data.len() {
+        // Máy in chậm mà vẫn nhận thì chờ, dù cả phiếu lâu hơn `stall`.
+        match timeout(stall, conn.write(&data[sent..])).await {
+            Ok(Ok(n)) if n > 0 => sent += n,
+            _ => break,
+        }
+    }
+    let received = if sent == data.len() {
+        // Báo hết dữ liệu rồi chờ máy in nhận đủ.
+        if !platform::COUNT_FIRST {
+            let _ = conn.shutdown().await;
+        }
+        wait_received(&mut conn, sent, stall).await
     } else {
-        Err(platform::delivery(&conn, data.len()).map_or(1, |d| d.bytes))
+        let _ = conn.shutdown().await;
+        Err(platform::delivery(&conn, sent).map_or(1, |d| d.bytes))
     };
     received.map_err(|bytes| {
         // Bỏ phần còn nằm trong bộ nhớ của máy tính, để nó không tự in ra lúc máy in chạy lại.
@@ -128,6 +138,9 @@ async fn wait_received(conn: &mut TcpStream, len: usize, stall: Duration) -> Res
             all: true,
         });
         if d.all {
+            if platform::COUNT_FIRST {
+                let _ = conn.shutdown().await;
+            }
             // Chờ thêm cho máy in đóng kết nối. Đóng ngay khi máy in còn gửi trạng thái về có thể làm mất phần
             // cuối phiếu.
             if !closed && !broken {
@@ -159,12 +172,13 @@ async fn wait_received(conn: &mut TcpStream, len: usize, stall: Duration) -> Res
 }
 
 fn connect_reason(e: &io::Error) -> String {
-    const WSAEHOSTDOWN: i32 = 10064;
+    // Windows gọi lỗi này là WSAEHOSTDOWN, macOS là EHOSTDOWN.
+    const HOST_DOWN: i32 = if cfg!(windows) { 10064 } else { 64 };
     match e.kind() {
         ErrorKind::ConnectionRefused => "từ chối kết nối (máy in tắt hoặc sai cổng)".into(),
         ErrorKind::TimedOut => "không phản hồi sau 5 giây".into(),
         ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => UNREACHABLE.into(),
-        _ if e.raw_os_error() == Some(WSAEHOSTDOWN) => UNREACHABLE.into(),
+        _ if e.raw_os_error() == Some(HOST_DOWN) => UNREACHABLE.into(),
         _ => format!("lỗi: {e}"),
     }
 }

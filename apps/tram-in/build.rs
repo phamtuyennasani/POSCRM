@@ -2,13 +2,17 @@
 
 use std::{env, fs, path::PathBuf};
 
+#[path = "bieu-tuong.rs"]
+mod icon;
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=bieu-tuong.rs");
     if env::var_os("CARGO_CFG_WINDOWS").is_none() {
         return;
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(out.join("bieu-tuong.png"), draw_icon(32)).unwrap();
+    fs::write(out.join("bieu-tuong.png"), icon::draw(32, 0.0)).unwrap();
     // Trạm in chỉ đóng gói cho Windows 64-bit của Intel và AMD.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
         let object = out.join("tai-nguyen.o");
@@ -44,49 +48,6 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
   </dependentAssembly></dependency>
 </assembly>"#;
 
-/// Vẽ logo: ô bo góc xanh đậm, hình thoi vàng. Mỗi điểm lấy mẫu 8x8 cho mịn cạnh.
-fn draw_icon(size: u32) -> Vec<u8> {
-    const N: u32 = 8;
-    const GREEN: [f64; 3] = [12.0, 59.0, 45.0];
-    const GOLD: [f64; 3] = [212.0, 176.0, 106.0];
-    let s = f64::from(size);
-    let (r, half) = (s * 0.22, s * 0.24);
-    let mut pixels = Vec::new();
-    for y in 0..size {
-        for x in 0..size {
-            let (mut inside, mut mark) = (0.0, 0.0);
-            for (i, j) in (0..N * N).map(|k| (k % N, k / N)) {
-                let at = |p: u32, k: u32| f64::from(p) + (f64::from(k) + 0.5) / f64::from(N);
-                let (px, py) = (at(x, i), at(y, j));
-                let dx = (r - px).max(px - (s - r)).max(0.0);
-                let dy = (r - py).max(py - (s - r)).max(0.0);
-                if dx * dx + dy * dy > r * r {
-                    continue;
-                }
-                inside += 1.0;
-                if (px - s / 2.0).abs() / (half * 0.9) + (py - s / 2.0).abs() / half <= 1.0 {
-                    mark += 1.0;
-                }
-            }
-            if inside == 0.0 {
-                pixels.extend([0; 4]);
-                continue;
-            }
-            let mix = |c: usize| (GREEN[c] + (GOLD[c] - GREEN[c]) * mark / inside).round() as u8;
-            let alpha = (inside / f64::from(N * N) * 255.0).round() as u8;
-            pixels.extend([mix(0), mix(1), mix(2), alpha]);
-        }
-    }
-    let mut out = Vec::new();
-    let mut png = png::Encoder::new(&mut out, size, size);
-    png.set_color(png::ColorType::Rgba);
-    png.set_depth(png::BitDepth::Eight);
-    let mut writer = png.write_header().unwrap();
-    writer.write_image_data(&pixels).unwrap();
-    writer.finish().unwrap();
-    out
-}
-
 struct Resource {
     kind: u32,
     id: u32,
@@ -109,7 +70,7 @@ fn resources(sizes: &[u32]) -> Vec<u8> {
     let mut group = Vec::new();
     put!(group, 0u16, 1u16, sizes.len() as u16);
     for (id, &size) in (1u32..).zip(sizes) {
-        let data = draw_icon(size);
+        let data = icon::draw(size, 0.0);
         let side = size as u8; // 256 ghi là 0
         group.extend([side, side, 0, 0]);
         put!(group, 1u16, 32u16, data.len() as u32, id as u16);

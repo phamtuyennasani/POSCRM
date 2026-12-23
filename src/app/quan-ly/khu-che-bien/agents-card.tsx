@@ -15,8 +15,11 @@ import type { AgentList } from "@/modules/printing/agents";
 export type Agent = AgentList["agents"][number];
 export type AgentDevice = Agent["devices"][number];
 
-const INSTALLER = "/api/admin/print-agents/bo-cai";
-/** Trạm in ghi thêm vào cuối mô tả khi Windows báo máy in đang tắt (apps/tram-in/src/windows/spool.rs). */
+const PLATFORMS = [
+  { id: "windows", name: "Windows", short: "Bản Windows" },
+  { id: "mac", name: "Mac chip Apple", short: "Bản Mac" },
+] as const;
+/** Trạm in ghi thêm vào cuối mô tả khi máy in đang tắt (spool.rs và cups.rs trong apps/tram-in/src). */
 const OFF = " · đang tắt";
 const downloadLink =
   "inline-flex h-10 items-center gap-2 rounded-ctl border border-line-2 bg-white px-4 text-sm font-semibold hover:bg-sunk";
@@ -28,6 +31,26 @@ function useShopAddress() {
     () => window.location.origin.replace(/^https:\/\//, ""),
     () => "",
   );
+}
+
+/** Nút tải bộ cài cho từng loại máy đã đóng gói; chưa có bản nào thì không hiện gì. */
+function Installers({ sizes, detail }: { sizes: AgentList["installers"]; detail?: boolean }) {
+  return PLATFORMS.map(({ id, name, short }) => {
+    const size = sizes[id];
+    if (!size) return null;
+    return (
+      <a
+        key={id}
+        href={`/api/admin/print-agents/bo-cai?may=${id}`}
+        download
+        className={downloadLink}
+        aria-label={`Tải bộ cài cho ${name}`}
+      >
+        <Download size={16} aria-hidden />
+        {detail ? `Tải cho ${name} (${(size / 1048576).toFixed(1).replace(".", ",")} MB)` : short}
+      </a>
+    );
+  });
 }
 
 // Trạm in của chi nhánh (8B.7): ghép, xem trạng thái, máy in tìm thấy, đổi tên, đổi máy tính, gỡ.
@@ -55,6 +78,7 @@ export function AgentsCard({
   const [busy, setBusy] = useState(false);
   const address = useShopAddress();
   const agents = data?.agents ?? [];
+  const hasInstaller = PLATFORMS.some((p) => data?.installers[p.id]);
   const target = pairing ? agents.find((a) => a.id === pairing.id) : null;
   // Mã đã được dùng: trạm vừa ghép xong.
   const done = !!target && target.paired && !target.codeExpiresAt;
@@ -104,16 +128,11 @@ export function AgentsCard({
       <Card className="pb-5">
         <CardHeader
           title="Trạm in"
-          description="Chương trình trên máy tính Windows ở chi nhánh, nhận phiếu qua internet rồi in ra máy LAN hoặc USB."
+          description="Chương trình trên máy tính Windows hoặc Mac ở chi nhánh, nhận phiếu qua internet rồi in ra máy LAN hoặc USB."
           actions={
             canSettings ? (
               <div className="flex flex-wrap gap-2">
-                {data?.release ? (
-                  <a href={INSTALLER} download className={downloadLink}>
-                    <Download size={16} aria-hidden />
-                    Tải bộ cài
-                  </a>
-                ) : null}
+                {data ? <Installers sizes={data.installers} /> : null}
                 <Button variant="primary" onClick={() => setNaming({ id: null, name: "" })}>
                   + Thêm trạm in
                 </Button>
@@ -228,7 +247,8 @@ export function AgentsCard({
         ) : data ? (
           <Notice className="mx-5 mt-3">
             Chưa có trạm in. Khi phần mềm chạy trên internet, máy chủ không thấy được máy in trong
-            quán, nên mỗi chi nhánh cần một máy tính Windows chạy Trạm in để in phiếu bếp và mở két.
+            quán, nên mỗi chi nhánh cần một máy tính Windows hoặc Mac chạy Trạm in để in phiếu bếp
+            và mở két.
           </Notice>
         ) : null}
 
@@ -276,19 +296,24 @@ export function AgentsCard({
           ) : pairing ? (
             <ol className="flex list-decimal flex-col gap-4 pl-5 text-sm">
               <li>
-                Trên máy tính Windows ở quán, tải và mở bộ cài Trạm in, bấm Yes khi Windows hỏi.
-                <div className="mt-2">
-                  {data?.release ? (
-                    <a href={INSTALLER} download className={downloadLink}>
-                      <Download size={16} aria-hidden />
-                      Tải bộ cài ({(data.release.size / 1048576).toFixed(1).replace(".", ",")} MB)
-                    </a>
-                  ) : (
-                    <span className="text-warn-900">
-                      Máy chủ chưa có bộ cài. Người cài đặt phần mềm cần đóng gói Trạm in trước.
-                    </span>
-                  )}
-                </div>
+                Trên máy tính ở quán, tải bộ cài Trạm in rồi mở. Máy hỏi quyền thì đồng ý.
+                {data && hasInstaller ? (
+                  <>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Installers sizes={data.installers} detail />
+                    </div>
+                    {data.installers.mac ? (
+                      <p className="mt-2 text-subtle">
+                        Máy Mac chặn lần mở đầu tiên: vào Cài đặt hệ thống, Quyền riêng tư & Bảo
+                        mật, kéo xuống cuối rồi bấm Vẫn mở.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="mt-2 text-warn-900">
+                    Máy chủ chưa có bộ cài. Người cài đặt phần mềm cần đóng gói Trạm in trước.
+                  </div>
+                )}
               </li>
               <li>
                 Nhập địa chỉ của quán: <b className="break-all">{address}</b>

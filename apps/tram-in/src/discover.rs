@@ -19,7 +19,7 @@ const PRINTER_PORT: u16 = 9100;
 /// Tìm máy in đã cài trong Windows và máy in mạng mở cổng 9100. Chỉ thử mở kết nối, không gửi gì, vì máy in
 /// văn phòng cũng dùng cổng này và sẽ in ra giấy bất cứ thứ gì nhận được.
 pub async fn find_printers() -> Vec<Device> {
-    let (mut out, targets) = spawn_blocking(|| (platform::windows_printers(), local_targets()))
+    let (mut out, targets) = spawn_blocking(|| (platform::system_printers(), local_targets()))
         .await
         .unwrap_or_default();
     out.extend(scan_lan(targets, PRINTER_PORT).await);

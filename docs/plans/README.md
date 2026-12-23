@@ -16,7 +16,7 @@ Tài liệu gốc về nghiệp vụ và thiết kế: [KE-HOACH.md](../KE-HOACH
 | 5 | [GD5-nhan-vien-ket-noi.md](GD5-nhan-vien-ket-noi.md) | Nhân viên, truy cập từ xa, khách tự gọi món |
 | 6 | [GD6-mo-rong.md](GD6-mo-rong.md) | Tám nhóm mở rộng |
 | 7 | [GD7-ung-dung-phuc-vu-flutter.md](GD7-ung-dung-phuc-vu-flutter.md) | Ứng dụng phục vụ viết bằng Flutter |
-| 8 | [GD8-vps-tram-in.md](GD8-vps-tram-in.md) | Mỗi quán một VPS, Trạm in Windows, máy in nối thẳng internet |
+| 8 | [GD8-vps-tram-in.md](GD8-vps-tram-in.md) | Mỗi quán một VPS, Trạm in Windows và Mac, máy in nối thẳng internet |
 
 Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạn 3, 4 làm theo thứ tự nào cũng được; 5 và 6 có điều kiện riêng ghi ở đầu từng file. Giai đoạn 7 (ứng dụng phục vụ Flutter) làm khi các giai đoạn trước đã xong. Giai đoạn 8 phải xong chặng 8A trước khi quán đầu tiên chạy thật trên VPS.
 
@@ -26,7 +26,7 @@ Thứ tự: 0 → 1 → 2 là bắt buộc. Sau Giai đoạn 2, các giai đoạ
 
 - **Kiểm thử trên dữ liệu riêng** đạt 586/586 bài Vitest, 70 kịch bản Chrome (2 bài cần dữ liệu riêng được bỏ qua) và 46/46 bài Flutter. Bản phần mềm chép ra thư mục mới, cài và chạy giống cách của bộ cài cũng đạt.
 - **Chưa thử được** bộ cài, chứng chỉ HTTPS và nơi giữ bản sao lưu trên VPS thật. Các mục 8A.1, 8A.7, 8A.9, T8A.2 chờ C8.1; gửi bản sao thật chờ C8.4.
-- **Trạm in Windows (8B)** đã viết xong: ghép bằng mã một lần, in máy LAN và USB, mở két, chống in lặp khi rớt mạng, hỏi thu ngân với phiếu chờ quá lâu. Đã in thử trọn đường từ máy chủ tới máy in giả. Chương trình ở quán viết bằng Rust, đạt bài thử tự động trên Windows của GitHub: cài, bị tắt ngang thì tự bật lại, tự cập nhật, in qua bộ in của Windows và qua mạng, gỡ sạch. **Chưa chạy trên máy in thật** nên M8B.1 đến M8B.3 còn mở. Xem [hướng dẫn cài](../VAN-HANH.md#trạm-in-windows).
+- **Trạm in Windows (8B)** đã viết xong: ghép bằng mã một lần, in máy LAN và USB, mở két, chống in lặp khi rớt mạng, hỏi thu ngân với phiếu chờ quá lâu. Đã in thử trọn đường từ máy chủ tới máy in giả. Chương trình ở quán viết bằng Rust, đạt bài thử tự động trên Windows của GitHub: cài, bị tắt ngang thì tự bật lại, tự cập nhật, in qua bộ in của Windows và qua mạng, gỡ sạch. Bản cho Mac chip Apple (23/12/2026) đã chạy trên một máy Mac với máy in giả. **Chưa chạy trên máy in thật** nên M8B.1 đến M8B.5 còn mở. Xem hướng dẫn cài trên [Windows](../VAN-HANH.md#trạm-in-windows) và [Mac](../VAN-HANH.md#trạm-in-trên-mac).
 - **Chưa làm** máy in nối thẳng internet (8C) và in tạm tính từ ứng dụng phục vụ (8D.5).
 
 **19/12/2026 · [Giai đoạn 6](GD6-mo-rong.md)** đã triển khai 49/52 mục phần mềm và đạt 27/28 mục kiểm thử tự động. Tám nhóm đều có chức năng dùng trên máy quán. Còn dịch qua Internet, đọc cân trực tiếp, kết nối và thử hai máy chủ độc lập. Trang nhận đơn, lịch báo cáo và đồng bộ đều mặc định tắt. Xem [hướng dẫn vận hành](../VAN-HANH.md#20-dịch-vụ-mở-rộng-tại-quán).
@@ -66,8 +66,8 @@ Số trong bảng là số mục đã xong trên tổng số mục của kế ho
 | 5. Nhân viên, kết nối | 36/38 | 14/14 | 0/7 | 0/5 | 0/5 |
 | 6. Mở rộng | 51/54 | 27/28 | 0/7 | 0/8 | 0/0 |
 | 7. Ứng dụng phục vụ (Flutter) | 17/19 | 4/4 | 0/3 | 0/2 | 0/2 |
-| 8. VPS, Trạm in | 24/35 | 9/11 | 0/7 | 0/5 | 0/6 |
-| **Tổng** | **418/443** | **160/163** | **0/61** | **0/47** | **0/35** |
+| 8. VPS, Trạm in | 27/36 | 10/12 | 0/9 | 0/5 | 0/6 |
+| **Tổng** | **421/444** | **161/164** | **0/63** | **0/47** | **0/35** |
 
 Bảng này lấy từ lệnh đếm tự động, không điền tay:
 

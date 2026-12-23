@@ -7,7 +7,7 @@ import type { PrintAgent } from "@/generated/prisma/client";
 import { limit, limitKey } from "@/modules/access/zone";
 import { writeAudit, type AuditActor } from "@/modules/audit/audit";
 import { publish } from "@/modules/realtime/bus";
-import { currentRelease, newer } from "./agent-release";
+import { currentRelease, newer, platformSchema, type AgentPlatform } from "./agent-release";
 import { agentAlive, printerState } from "./reach";
 
 // Trạm in (8B.1, 8B.2, 8B.7): ghép bằng mã một lần, mỗi trạm một khóa riêng, chỉ thấy phiếu của chi
@@ -143,7 +143,7 @@ export async function setOnline(a: Pick<PrintAgent, "id" | "branchId">, online: 
 // ── Phía trạm in gọi tới ──
 
 const deviceSchema = z.object({
-  kind: z.enum(["lan", "windows"]),
+  kind: z.enum(["lan", "windows"]), // windows: đã cài trong Windows hoặc trong máy Mac
   name: z.string().max(255),
   host: z.string().max(100).default(""),
   port: z.number().int().min(0).max(65535).default(0),
@@ -156,6 +156,7 @@ export const pairSchema = z.object({
   code: z.string().max(40),
   computer: z.string().trim().max(100).default(""),
   version: z.string().trim().max(40).default(""),
+  platform: platformSchema,
 });
 
 export async function pairAgent(input: z.infer<typeof pairSchema>, ip: string | null) {
@@ -183,6 +184,7 @@ export async function pairAgent(input: z.infer<typeof pairSchema>, ip: string | 
           pairedAt: new Date(),
           computer: input.computer || null,
           version: input.version || null,
+          platform: input.platform,
           scanRequestedAt: new Date(),
           scannedAt: null,
         },
@@ -226,10 +228,17 @@ export async function authAgent(req: Request) {
 }
 export type AuthedAgent = Awaited<ReturnType<typeof authAgent>>;
 
-export async function agentSeen(a: AuthedAgent, version: string) {
+export async function agentSeen(
+  a: AuthedAgent,
+  { version, platform }: { version: string; platform: AgentPlatform },
+) {
   await prisma.printAgent.update({
     where: { id: a.id },
-    data: { lastSeenAt: new Date(), ...(version && version !== a.version ? { version } : {}) },
+    data: {
+      lastSeenAt: new Date(),
+      platform,
+      ...(version && version !== a.version ? { version } : {}),
+    },
   });
   await setOnline(a, true);
 }
@@ -249,17 +258,24 @@ export function wantsScan(a: Pick<PrintAgent, "scanRequestedAt" | "scannedAt">) 
 // ── Trang Quản lý ──
 
 export async function listAgents(branchId: string) {
-  const [rows, release] = await Promise.all([
+  const [rows, windows, mac] = await Promise.all([
     prisma.printAgent.findMany({
       where: { branchId, deletedAt: null },
       include: { printers: { where: { deletedAt: null }, select: { id: true } } },
       orderBy: { createdAt: "asc" },
     }),
-    currentRelease(),
+    currentRelease("windows"),
+    currentRelease("mac"),
   ]);
   const now = Date.now();
+  const releases = { windows, mac };
+  const outdated = (a: PrintAgent) => {
+    const release = releases[platformSchema.parse(a.platform)];
+    return !!release && !!a.version && newer(release.version, a.version);
+  };
   return {
-    release: release ? { version: release.version, size: release.size } : null,
+    /** Dung lượng bộ cài đang có cho từng loại máy, null là chưa đóng gói. */
+    installers: { windows: windows?.size ?? null, mac: mac?.size ?? null },
     agents: rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -271,7 +287,7 @@ export async function listAgents(branchId: string) {
           : null,
       computer: a.computer,
       version: a.version,
-      outdated: !!release && !!a.version && newer(release.version, a.version),
+      outdated: outdated(a),
       lastSeenAt: a.lastSeenAt?.toISOString() ?? null,
       scanning: agentAlive(a, now) && wantsScan(a),
       scannedAt: a.scannedAt?.toISOString() ?? null,

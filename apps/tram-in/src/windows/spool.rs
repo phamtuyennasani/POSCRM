@@ -33,7 +33,7 @@ fn buffer(bytes: u32) -> Vec<u64> {
     vec![0; bytes as usize / 8 + 1]
 }
 
-pub fn windows_printers() -> Vec<Device> {
+pub fn system_printers() -> Vec<Device> {
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
     let (mut need, mut count) = (0, 0);
     // SAFETY: lần gọi đầu chỉ hỏi độ dài; lần sau truyền đúng độ dài vùng nhớ, và `list` đọc trong lúc `buf`
@@ -123,7 +123,7 @@ impl<'a> Spool<'a> {
     /// Cho biết máy in có đang ở trạng thái không in được không.
     fn trouble(&self) -> Option<&'static str> {
         let mut need = 0;
-        // SAFETY: như `windows_printers`.
+        // SAFETY: như `system_printers`.
         let (attributes, status) = unsafe {
             GetPrinterW(self.handle, 2, null_mut(), 0, &mut need);
             if need == 0 {
@@ -178,7 +178,7 @@ impl<'a> Spool<'a> {
     /// RAW thì driver xử lý lại và in ra chữ rác.
     fn datatype(&self) -> &'static str {
         let mut need = 0;
-        // SAFETY: như `windows_printers`.
+        // SAFETY: như `system_printers`.
         unsafe {
             GetPrinterDriverW(self.handle, null(), 8, null_mut(), 0, &mut need);
             if (need as usize) < size_of::<DRIVER_INFO_8W>() {
@@ -440,7 +440,7 @@ fn is(e: &io::Error, code: u32) -> bool {
 
 /// Gửi phiếu rồi theo dõi tới khi ra giấy. Windows nhận phiếu cả khi máy in đang tắt và sẽ in dồn lúc máy bật
 /// lại, nên phiếu kẹt thì phải xóa khỏi hàng của Windows và báo lỗi để máy chủ xử lý.
-pub fn send_windows(name: &str, data: &[u8], deadline: Instant) -> Result<(), PrintError> {
+pub fn send_system(name: &str, data: &[u8], deadline: Instant) -> Result<(), PrintError> {
     let s = Spool::open(name).map_err(PrintError::Failed)?;
     if let Some(why) = s.trouble() {
         return Err(PrintError::Failed(format!("Máy in {name} {why}")));
@@ -491,7 +491,7 @@ mod tests {
             eprintln!("bỏ qua: chưa khai báo máy in thử");
             return;
         };
-        let found = windows_printers();
+        let found = system_printers();
         for name in [&file, &direct, &network] {
             let known = found.iter().any(|d| d.name == *name);
             assert!(known, "không thấy {name}: {found:?}");
@@ -501,7 +501,7 @@ mod tests {
         let soon = || Instant::now() + Duration::from_secs(45);
 
         for (name, paper) in [(&file, paper.clone()), (&direct, format!("{paper}.thang"))] {
-            assert_eq!(send_windows(name, &data, soon()), Ok(()), "{name}");
+            assert_eq!(send_system(name, &data, soon()), Ok(()), "{name}");
             let until = soon();
             while fs::read(&paper).unwrap_or_default().len() < data.len() && Instant::now() < until
             {
@@ -513,7 +513,7 @@ mod tests {
         // Máy in mạng đang tắt mà Windows không biết. Với Windows, lúc này giống hệt máy in đã nhận đủ mà chưa đóng
         // kết nối ở dưới, nên cũng phải báo không rõ.
         let started = Instant::now();
-        let off = send_windows(&network, &data, soon());
+        let off = send_system(&network, &data, soon());
         println!(
             "\n::notice title=Máy in mạng đang tắt::{off:?} sau {:?}",
             started.elapsed()
@@ -531,10 +531,10 @@ mod tests {
 
         let print = |data: &[u8]| {
             let (name, data) = (network.clone(), data.to_vec());
-            thread::spawn(move || send_windows(&name, &data, soon()))
+            thread::spawn(move || send_system(&name, &data, soon()))
         };
         let (calls, got) = while_printer_reads(calls, || {
-            assert_eq!(send_windows(&network, &data, soon()), Ok(()));
+            assert_eq!(send_system(&network, &data, soon()), Ok(()));
         });
         let sizes: Vec<_> = got.iter().map(Vec::len).collect();
         println!("\n::notice title=Các kết nối của một phiếu in qua mạng::{sizes:?} byte");
@@ -551,7 +551,7 @@ mod tests {
                 println!("\n::notice title=Trạng thái khi in ở {name}::{ways:x?}");
                 for _ in 0..TRIES {
                     assert_eq!(
-                        send_windows(name, &data, soon()),
+                        send_system(name, &data, soon()),
                         Ok(()),
                         "{name}: {ways:x?}"
                     );

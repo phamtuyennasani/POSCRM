@@ -205,7 +205,7 @@ Mỗi máy in khai báo ở thẻ **Máy in** chọn một trong hai cách nối
 
 | Nối qua | Dùng khi nào |
 | --- | --- |
-| **Trạm in** | Phần mềm chạy trên VPS. Dùng được máy in LAN và máy in USB. Xem [Trạm in Windows](#trạm-in-windows). |
+| **Trạm in** | Phần mềm chạy trên VPS. Dùng được máy in LAN và máy in USB. Xem [Trạm in Windows](#trạm-in-windows), [Trạm in trên Mac](#trạm-in-trên-mac). |
 | **Máy chủ gửi thẳng** | Máy chủ đặt tại quán, cùng mạng với máy in LAN. |
 
 - Máy in nhiệt nối mạng (cổng 9100) nên đặt địa chỉ cố định giống máy chủ (mục 2).
@@ -252,6 +252,34 @@ Máy in USB phải cài driver trong Windows trước. Máy in mạng mà một 
 - **Ghép máy này sang quán hoặc trạm khác**: bấm **Gỡ** trên trang Quản lý trước, trang của trạm mới hiện lại ô nhập mã. Không bỏ ghép ngay trên máy được, để người dùng chung máy không làm ngừng in.
 - **Cập nhật**: trạm tự lấy bản mới từ máy chủ khi rảnh, có kiểm tra chữ ký. Bản mới không chạy được thì tự quay về bản cũ.
 - **Gỡ khỏi máy**: Windows → Settings → Apps → **Trạm in PosCRM** → Uninstall.
+
+### Trạm in trên Mac
+
+Dùng cho máy Mac chip Apple (M1 trở lên), macOS 13 trở lên. Mac chip Intel không dùng được. Ghép, in, xử lý phiếu chờ, đổi máy tính và tự cập nhật giống [Trạm in Windows](#trạm-in-windows); phần dưới đây chỉ ghi chỗ khác. **Chưa chạy thử trên máy in thật** (M8B.4, M8B.5).
+
+**Đóng gói bộ cài**, trên máy Mac có mã nguồn và Rust:
+
+```bash
+pnpm tram-in:dong-goi-mac
+```
+
+Lệnh này dùng chung khóa ký và thư mục với bản Windows, hai bản nằm cạnh nhau. Trang Quản lý hiện nút tải của bản nào đã đóng gói.
+
+**Cài ở chi nhánh:**
+
+1. Lấy mã ghép ở trang **Khu chế biến, máy in**, bấm **Tải cho Mac chip Apple**. Trình duyệt chưa tự giải nén thì bấm đúp vào `TramIn-Mac.zip`.
+2. Mở `TramIn`. macOS chặn lần đầu vì bộ cài chưa có chứng thư của Apple: bấm **Xong** (Done), vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống cuối, bấm **Vẫn mở** (Open Anyway) rồi xác nhận.
+3. Nhập mật khẩu máy Mac khi được hỏi. Trang của trạm tự mở, nhập địa chỉ quán và mã ghép.
+4. Chọn máy in và **In thử** trên trang Quản lý.
+
+Máy in USB phải thêm vào máy Mac trước, ở **Cài đặt hệ thống → Máy in & Máy quét**. Hãng không có driver cho Mac thì chọn **Generic PostScript Printer**: trạm gửi thẳng lệnh in, không qua driver. Máy in LAN không cần thêm, trạm tự tìm.
+
+**Dùng hằng ngày:**
+
+- Trạm chạy từ lúc bật máy, không cần đăng nhập. Máy bật **FileVault** thì mỗi lần khởi động lại phải có người nhập mật khẩu một lần, trước đó trạm chưa chạy.
+- Bấm biểu tượng máy in ở thanh menu để xem tình trạng và mở trang của trạm. Biểu tượng mờ là chưa in được. Lỡ ẩn thì mở `TramIn` trong thư mục **Ứng dụng**.
+- Không để máy tự ngủ trong giờ bán: **Cài đặt hệ thống → Năng lượng** (máy xách tay: **Pin → Tùy chọn**), bật mục ngăn máy tự ngủ khi màn hình tắt.
+- **Gỡ khỏi máy**: bấm biểu tượng → **Gỡ Trạm in khỏi máy này…**. Chỉ kéo `TramIn` vào Thùng rác thì trạm vẫn chạy.
 
 ## 8. Mất internet
 

@@ -1,4 +1,4 @@
-//! Phần thay thế để chạy thử và kiểm thử trên máy lập trình. Bản dùng ở quán là bản Windows.
+//! Phần thay thế để chạy thử và kiểm thử trên Linux. Bản dùng ở quán là bản Windows và bản Mac.
 
 use std::{
     process::{Command, ExitCode},
@@ -12,6 +12,9 @@ use crate::{
     update::Updater,
 };
 
+pub const NAME: &str = "khac";
+pub const COUNT_FIRST: bool = false;
+
 pub fn seal(b: &[u8]) -> Result<Vec<u8>, Failure> {
     Ok(b.to_vec())
 }
@@ -19,17 +22,17 @@ pub fn unseal(b: &[u8]) -> Result<Vec<u8>, Failure> {
     Ok(b.to_vec())
 }
 
-pub fn windows_printers() -> Vec<Device> {
+pub fn system_printers() -> Vec<Device> {
     Vec::new()
 }
 
-pub fn send_windows(_name: &str, _data: &[u8], _deadline: Instant) -> Result<(), PrintError> {
+pub fn send_system(_name: &str, _data: &[u8], _deadline: Instant) -> Result<(), PrintError> {
     Err(PrintError::Failed(
-        "Máy này không phải Windows nên không in được máy in USB".into(),
+        "Máy này không phải Windows hay Mac nên không in được máy in USB".into(),
     ))
 }
 
-/// Chỉ Windows mới cần hỏi: ở đây trả lời "không biết".
+/// Chỉ bản dùng ở quán mới cần hỏi: ở đây trả lời "không biết".
 pub fn delivery(_: &tokio::net::TcpStream, _len: usize) -> Option<Delivery> {
     None
 }
@@ -51,6 +54,6 @@ pub fn computer_name() -> String {
 pub fn setup_updater(_: &mut Updater) {}
 
 pub fn run(_args: &[String]) -> ExitCode {
-    eprintln!("Trạm in dùng trên Windows. Chạy thử trên máy này: TramIn chay");
+    eprintln!("Trạm in dùng trên Windows và Mac. Chạy thử trên máy này: TramIn chay");
     ExitCode::from(2)
 }

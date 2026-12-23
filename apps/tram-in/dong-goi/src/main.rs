@@ -1,5 +1,12 @@
-//! Đóng gói Trạm in thành một tệp TramIn.exe cho Windows, ký, rồi đặt vào thư mục phat-hanh để trang Quản lý
-//! cho tải về và các trạm đang chạy tự cập nhật (8B.10). Chạy từ thư mục gốc: pnpm tram-in:dong-goi
+//! Đóng gói Trạm in, ký, rồi đặt vào thư mục phat-hanh để trang Quản lý cho tải về và các trạm đang chạy tự cập
+//! nhật (8B.10). Chạy từ thư mục gốc:
+//!
+//! - `pnpm tram-in:dong-goi` ra TramIn.exe cho Windows
+//! - `pnpm tram-in:dong-goi-mac` ra TramIn-Mac.zip cho Mac chip Apple, chỉ chạy được trên máy Mac
+
+#[path = "../../bieu-tuong.rs"]
+mod icon;
+mod mac;
 
 use std::{
     env,
@@ -19,7 +26,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const PUBLIC_KEY_FILE: &str = "khoa-cong-khai.txt";
 
 /// Trên Windows dùng công cụ của Microsoft. Trên Mac và Linux dùng mingw-w64 để biên dịch chéo.
-const TARGET: &str = if cfg!(windows) {
+const WINDOWS_TARGET: &str = if cfg!(windows) {
     "x86_64-pc-windows-msvc"
 } else {
     "x86_64-pc-windows-gnu"
@@ -36,6 +43,12 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<()> {
+    let for_mac = match env::args().nth(1).as_deref() {
+        None => false,
+        Some("mac") if cfg!(target_os = "macos") => true,
+        Some("mac") => return Err("bản Mac chỉ đóng gói được trên máy Mac".into()),
+        Some(other) => return Err(format!("không hiểu {other:?}, chỉ có: mac").into()),
+    };
     let root = env::var_os("CARGO_MANIFEST_DIR")
         .map(PathBuf::from)
         .and_then(|d| d.parent().map(Path::to_owned))
@@ -51,26 +64,35 @@ fn run() -> Result<()> {
 
     let out = env::var_os("TRAM_IN_DIR").map_or_else(|| root.join("phat-hanh"), PathBuf::from);
     fs::create_dir_all(&out)?;
-    let exe = out.join("TramIn.exe");
-    fs::copy(build(&root, &version, &public)?, &exe)?;
+    let (package, info_file, product) = if for_mac {
+        let exe = build(&root, mac::TARGET, &version, &public)?;
+        let package = out.join("TramIn-Mac.zip");
+        mac::bundle(&exe, &version, &package)?;
+        (package, "ban-mac.json", "PosCRM TramIn mac")
+    } else {
+        let exe = build(&root, WINDOWS_TARGET, &version, &public)?;
+        let package = out.join("TramIn.exe");
+        fs::copy(exe, &package)?;
+        (package, "ban.json", "PosCRM TramIn")
+    };
 
-    let data = fs::read(&exe)?;
+    let data = fs::read(&package)?;
     let sha: String = Sha256::digest(&data)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     // Phải giống Release::message() trong src/update.rs
-    let message = format!("PosCRM TramIn\n{version}\n{sha}\n{}", data.len());
+    let message = format!("{product}\n{version}\n{sha}\n{}", data.len());
     let info = json!({
         "version": version,
         "sha256": sha,
         "size": data.len(),
         "signature": BASE64.encode(key.sign(message.as_bytes()).to_bytes()),
     });
-    fs::write(out.join("ban.json"), format!("{info:#}\n"))?;
+    fs::write(out.join(info_file), format!("{info:#}\n"))?;
     println!(
         "Đã đóng gói Trạm in {version}: {} ({:.1} MB)",
-        exe.display(),
+        package.display(),
         data.len() as f64 / f64::from(1 << 20)
     );
     Ok(())
@@ -85,9 +107,13 @@ fn valid_version(v: &str) -> bool {
 }
 
 /// Biên dịch bản dùng thật và trả về đường dẫn tệp chạy.
-fn build(root: &Path, version: &str, public: &str) -> Result<PathBuf> {
-    // Gộp thư viện C vào tệp chạy: máy ở quán có thể chưa cài Visual C++ Redistributable.
-    let mut flags = vec!["-Ctarget-feature=+crt-static".to_owned()];
+fn build(root: &Path, target: &str, version: &str, public: &str) -> Result<PathBuf> {
+    let windows = target == WINDOWS_TARGET;
+    let mut flags = Vec::new();
+    if windows {
+        // Gộp thư viện C vào tệp chạy: máy ở quán có thể chưa cài Visual C++ Redistributable.
+        flags.push("-Ctarget-feature=+crt-static".to_owned());
+    }
     // Không để đường dẫn trên máy đóng gói (có tên người dùng) nằm trong tệp chạy.
     let cargo_home = env::var_os("CARGO_HOME")
         .map(PathBuf::from)
@@ -101,26 +127,27 @@ fn build(root: &Path, version: &str, public: &str) -> Result<PathBuf> {
     let status = Command::new(cargo)
         .current_dir(root)
         .args(["build", "--release", "--locked", "--package", "tram-in"])
-        .args(["--target", TARGET, "--target-dir", "target"])
+        .args(["--target", target, "--target-dir", "target"])
         .env("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f"))
         .env("TRAM_IN_BAN", version)
         .env("TRAM_IN_KHOA_CONG_KHAI", public)
+        .env("MACOSX_DEPLOYMENT_TARGET", mac::OLDEST)
         .status()?;
     if !status.success() {
-        return Err(if cfg!(windows) {
+        return Err(if cfg!(windows) || !windows {
             "biên dịch lỗi, xem các dòng ở trên".into()
         } else {
             format!(
-                "biên dịch lỗi. Trên Mac cần: brew install mingw-w64 && rustup target add {TARGET}"
+                "biên dịch lỗi. Trên Mac cần: brew install mingw-w64 && rustup target add {target}"
             )
             .into()
         });
     }
     Ok(root
         .join("target")
-        .join(TARGET)
+        .join(target)
         .join("release")
-        .join("TramIn.exe"))
+        .join(if windows { "TramIn.exe" } else { "TramIn" }))
 }
 
 /// Đọc khóa ký ở ngoài thư mục mã nguồn, chưa có thì tạo. Mất khóa thì các trạm đang chạy không nhận bản mới

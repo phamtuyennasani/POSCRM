@@ -208,8 +208,12 @@ impl Agent {
                 live.restart = Some(restart.clone());
                 live.scanning
             };
-            let body =
-                json!({ "version": VERSION, "holding": self.holding(), "scanning": scanning });
+            let body = json!({
+                "version": VERSION,
+                "platform": platform::NAME,
+                "holding": self.holding(),
+                "scanning": scanning,
+            });
             let reply = tokio::select! {
                 r = self.http.post::<PollReply>(&cfg, "/api/tram-in/lay", &body, POLL_TIMEOUT) => r,
                 () = restart.cancelled() => {

@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { subscribe } from "@/modules/realtime/bus";
 import { agentSeen, authAgent, wantsScan } from "./agents";
-import { currentRelease } from "./agent-release";
+import { currentRelease, platformSchema } from "./agent-release";
 import { reconcile, takeTickets, type PrintTicket } from "./delivery";
 
 // Trạm in hỏi việc (8B.3): có phiếu thì trả ngay, chưa có thì giữ kết nối tới 20 giây. Trạm tự gọi ra nên
@@ -12,6 +12,7 @@ export const POLL_MS = 20_000;
 
 export const pollSchema = z.object({
   version: z.string().max(40).default(""),
+  platform: platformSchema,
   /** Mã các phiếu trạm đang in hoặc đã in mà chưa báo được. */
   holding: z.array(z.string().max(40)).max(500).default([]),
   /** Trạm đang tìm máy in: không nhắc lại, nếu không trạm sẽ hỏi liên tục. */
@@ -64,7 +65,7 @@ export async function pollForAgent(req: Request, input: z.infer<typeof pollSchem
   let tickets: PrintTicket[] = [];
   let scan = false;
   try {
-    await agentSeen(agent, input.version);
+    await agentSeen(agent, input);
     await reconcile(agent, input.holding, started);
     for (;;) {
       if (req.signal.aborted || polls.get(agent.id) !== turn) break;
@@ -84,6 +85,6 @@ export async function pollForAgent(req: Request, input: z.infer<typeof pollSchem
     scan,
     agent: agent.name,
     branch: agent.branch.name,
-    release: await currentRelease(),
+    release: await currentRelease(input.platform),
   };
 }

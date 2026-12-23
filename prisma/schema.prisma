@@ -330,7 +330,7 @@ model Station {
   @@map("stations")
 }
 
-/// Trạm in (8B): chương trình trên máy Windows ở chi nhánh, tự gọi ra máy chủ lấy phiếu rồi in.
+/// Trạm in (8B): chương trình trên máy Windows hoặc Mac ở chi nhánh, tự gọi ra máy chủ lấy phiếu rồi in.
 model PrintAgent {
   id              String    @id @default(ulid()) @db.Char(26)
   branchId        String    @map("branch_id") @db.Char(26)
@@ -341,6 +341,7 @@ model PrintAgent {
   keyHash         String?   @unique @map("key_hash") @db.Char(64)
   computer        String?   @db.VarChar(100)
   version         String?   @db.VarChar(40)
+  platform        String    @default("windows") @db.VarChar(10) // windows | mac, để đưa đúng bản cập nhật
   devices         Json? // máy in trạm tìm thấy
   scanRequestedAt DateTime? @map("scan_requested_at")
   scannedAt       DateTime? @map("scanned_at")
@@ -365,7 +366,7 @@ model Printer {
   // Cách nối (8B.1): "server" máy chủ gửi thẳng qua mạng, "agent" qua trạm in của chi nhánh
   via         String   @default("server") @db.VarChar(10)
   agentId     String?  @map("agent_id") @db.Char(26)
-  windowsName String?  @map("windows_name") @db.VarChar(255) // máy in đã cài trong Windows (USB)
+  windowsName String?  @map("windows_name") @db.VarChar(255) // máy in đã cài trong Windows hoặc máy Mac (USB)
   host       String    @db.VarChar(100) // địa chỉ IP trong mạng quán
   port       Int       @default(9100)
   paperWidth Int       @default(80) @map("paper_width") // 58 hoặc 80 (mm)

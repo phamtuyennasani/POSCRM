@@ -9,6 +9,7 @@ use crate::{
     VERSION,
     config::{Config, clean_server},
     journal::cut,
+    platform,
     update::Release,
 };
 
@@ -28,7 +29,7 @@ pub struct Ticket {
 pub struct Printer {
     pub id: String,
     pub name: String,
-    /// Tên máy in trong Windows; không có thì là máy in mạng ở `host`:`port`.
+    /// Tên máy in trong Windows hoặc trong máy Mac; không có thì là máy in mạng ở `host`:`port`.
     pub windows: Option<String>,
     pub host: String,
     pub port: u16,
@@ -36,7 +37,7 @@ pub struct Printer {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Device {
-    pub kind: &'static str, // lan, windows
+    pub kind: &'static str, // lan, hoặc windows: đã cài trong Windows hay trong máy Mac
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -186,7 +187,12 @@ impl Http {
             server,
             ..Config::default()
         };
-        let body = json!({ "code": code, "computer": cut(computer, 100), "version": VERSION });
+        let body = json!({
+            "code": code,
+            "computer": cut(computer, 100),
+            "version": VERSION,
+            "platform": platform::NAME,
+        });
         let r: Reply = self
             .post(&target, "/api/tram-in/ghep", &body, Duration::from_secs(20))
             .await?;

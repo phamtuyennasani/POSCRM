@@ -544,7 +544,7 @@ fn lan_printer(
     then: impl FnOnce(std::net::TcpStream) + Send + 'static,
 ) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    // Bộ nhớ nhận nhỏ như máy in thật, nếu không Windows nhận hộ cả phiếu.
+    // Bộ nhớ nhận nhỏ như máy in thật, nếu không máy tính nhận hộ cả phiếu.
     SockRef::from(&listener).set_recv_buffer_size(8192).unwrap();
     let port = listener.local_addr().unwrap().port();
     let paper = std::thread::spawn(move || {
@@ -567,6 +567,15 @@ type Ending = fn(std::net::TcpStream);
 /// Ngắt kết nối ngay, không đóng êm.
 fn cut_off(c: std::net::TcpStream) {
     SockRef::from(&c).set_linger(Some(Duration::ZERO)).unwrap();
+}
+
+/// Nghe trạm báo hết dữ liệu rồi mới ngắt. macOS không giữ số đếm sau khi đứt, nên máy in ngắt đúng lúc nhận byte
+/// cuối thì trạm trên Mac không biết chắc và sẽ hỏi thu ngân.
+fn cut_off_at_end(mut c: std::net::TcpStream) {
+    if platform::COUNT_FIRST {
+        assert_eq!(c.read(&mut [0]).unwrap(), 0);
+    }
+    cut_off(c);
 }
 
 const STALL: Duration = Duration::from_millis(700);
@@ -608,7 +617,7 @@ async fn may_in_lan_nhan_du_thi_da_in() {
             std::thread::sleep(Duration::from_secs(3));
             drop(c);
         }),
-        ("ngắt ngang", cut_off),
+        ("ngắt ngang", cut_off_at_end),
     ];
     for (how, then) in endings {
         let (port, paper) = lan_printer(data.len(), then);
@@ -621,12 +630,12 @@ async fn may_in_lan_nhan_du_thi_da_in() {
 /// Máy in chậm nhưng vẫn nhận thì chờ, dù lâu hơn thời hạn kẹt.
 #[tokio::test]
 async fn may_in_lan_cham_thi_cho() {
-    let data = vec![7; 200_000];
+    let data = vec![7; 500_000];
     let len = data.len();
     let (port, paper) = lan_printer(0, move |mut c| {
         let (mut got, mut part) = (0, [0; 8192]);
         while got < len {
-            std::thread::sleep(Duration::from_millis(60));
+            std::thread::sleep(Duration::from_millis(25));
             got += c.read(&mut part).unwrap();
         }
     });
@@ -641,10 +650,16 @@ async fn may_in_lan_cham_thi_cho() {
 }
 
 /// Hết giấy hoặc mất điện giữa chừng: không được báo đã in.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]
 async fn may_in_lan_ket_thi_bao_khong_ro() {
-    let data = vec![7; 200_000];
+    // macOS nhận hộ máy in giả khoảng 310 KB và giữ thêm khoảng 170 KB chờ gửi: phiếu vừa lọt hết vào bộ nhớ của
+    // máy tính, và phiếu còn chưa đưa hết vào đó.
+    let sizes: &[usize] = if cfg!(windows) {
+        &[200_000]
+    } else {
+        &[400_000, 900_000]
+    };
     let endings: [(&str, Ending); 2] = [
         ("ngừng nhận", |c| {
             std::thread::sleep(Duration::from_secs(2));
@@ -652,12 +667,16 @@ async fn may_in_lan_ket_thi_bao_khong_ro() {
         }),
         ("mất điện", cut_off),
     ];
-    for (how, then) in endings {
+    for ((how, then), size) in endings
+        .into_iter()
+        .flat_map(|e| sizes.iter().map(move |s| (e, *s)))
+    {
+        let data = vec![7; size];
         let (port, paper) = lan_printer(12_288, then);
         let sent = send_lan("127.0.0.1", port, &data, true, STALL).await;
         assert!(
             matches!(sent, Err(PrintError::Unsure(_))),
-            "{how}: {sent:?}"
+            "{how}, {size}: {sent:?}"
         );
         paper.join().unwrap();
     }
@@ -950,8 +969,8 @@ async fn phieu_that_khong_gui_toi_may_nay() {
     };
     let e = send_ticket(no_printer, vec![1]).await.unwrap_err();
     assert!(
-        e.to_string().contains("Windows"),
-        "phải in qua Windows: {e}"
+        e.to_string().contains("May in khong co that") || e.to_string().contains("Windows"),
+        "phải in qua bộ in của máy: {e}"
     );
 }
 
@@ -978,7 +997,7 @@ fn doc_phieu_cua_may_chu() {
 fn khoa_ma_hoa_theo_may() {
     let mut sealed = platform::seal(b"khoa-cua-tram").unwrap();
     assert_eq!(platform::unseal(&sealed).unwrap(), b"khoa-cua-tram");
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos")) {
         assert!(
             !sealed.windows(13).any(|w| w == b"khoa-cua-tram"),
             "khóa còn nguyên trong tệp"
@@ -992,10 +1011,10 @@ fn khoa_ma_hoa_theo_may() {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn may_in_khong_co() {
-    let e = platform::send_windows("May in khong co that", b"x", Instant::now()).unwrap_err();
+    let e = platform::send_system("May in khong co that", b"x", Instant::now()).unwrap_err();
     assert!(
         e.to_string().contains("Không thấy máy in"),
         "phải báo rõ: {e}"

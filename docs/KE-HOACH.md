@@ -1,6 +1,6 @@
 # Kế hoạch xây dựng PosCRM cho nhà hàng
 
-Cập nhật: 22/12/2026 (lần 10: mỗi quán chạy trên một VPS riêng, thêm Giai đoạn 8 gồm Trạm in Windows và máy in nối thẳng internet, quyết định 113 đến 126; lần 9, 14/12/2026: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
+Cập nhật: 23/12/2026 (thêm Trạm in cho Mac chip Apple, quyết định 128; lần 10, 22/12/2026: mỗi quán chạy trên một VPS riêng, thêm Giai đoạn 8 gồm Trạm in Windows và máy in nối thẳng internet, quyết định 113 đến 126; lần 9, 14/12/2026: phần mềm web không làm giao diện cho điện thoại, chỉ máy tính và tablet, quyết định 19; lần 8: ứng dụng phục vụ viết bằng Flutter, làm sau cùng thành Giai đoạn 7, quyết định 18; bắt đầu viết code; lần 7: cho kế hoạch khớp với bộ giao diện đã vẽ, chi tiết ở mục 10; lần 6: chuyển sơ đồ bàn theo mặt bằng kéo thả sang nhóm Nâng cấp lần sau, thu ngân chỉ dùng sơ đồ dạng lưới; lần 5: chuyển 13 mục "không làm" sang nhóm Nâng cấp lần sau ở mục 13; lần 4: thêm Giai đoạn 6 gồm tám nhóm chức năng mở rộng; lần 3: đối chiếu đầy đủ với KiotViet nhà hàng, bổ sung chức năng thiếu và các cải tiến, sửa phần pháp lý theo Nghị định 254/2026). Trạng thái: đã duyệt, đang làm Giai đoạn 0 (bắt đầu 14/12/2026).
 
 Tài liệu đi kèm:
 
@@ -67,7 +67,7 @@ Về pháp lý hóa đơn điện tử: văn bản hiện hành là **Nghị đ�
    ┌──────────┬─────────┴──┬──────────────┬────────────────┐
 ┌──┴─────┐ ┌──┴────┐ ┌─────┴─────┐ ┌──────┴──────┐ ┌───────┴────────┐
 │Thu ngân│ │Phục vụ│ │Màn hình   │ │ Trạm in     │ │ Máy in nối     │
-│        │ │ (app) │ │bếp        │ │ (Windows)   │ │ thẳng internet │
+│        │ │ (app) │ │bếp        │ │ (Win, Mac)  │ │ thẳng internet │
 └────────┘ └───────┘ └───────────┘ └──────┬──────┘ └────────────────┘
                                           │ LAN, USB
                                    Máy in hóa đơn, bếp, két
@@ -930,7 +930,7 @@ Ngày 22/12/2026 bạn quyết định mỗi quán mua một VPS để chạy ph
 
 - **8.0 In tạm thời** (đã xong): bật tắt phiếu bếp; hóa đơn, tạm tính và các phiếu ở quầy in bằng hộp thoại của trình duyệt.
 - **8A Lên VPS**: tên miền và HTTPS cho từng quán, duyệt thiết bị trước khi đăng nhập bằng PIN, sao lưu ra ngoài VPS, bộ cài và cập nhật.
-- **8B Trạm in Windows**: chương trình nhỏ trên một máy tính ở mỗi chi nhánh, nhận phiếu từ VPS rồi in ra máy LAN hoặc USB, mở két. Máy in, khổ giấy, khu bếp khai báo trên trang Quản lý theo từng chi nhánh.
+- **8B Trạm in cho Windows và Mac**: chương trình nhỏ trên một máy tính ở mỗi chi nhánh, nhận phiếu từ VPS rồi in ra máy LAN hoặc USB, mở két. Máy in, khổ giấy, khu bếp khai báo trên trang Quản lý theo từng chi nhánh.
 - **8C Máy in nối thẳng internet**: máy in tự lấy phiếu từ VPS, không cần máy tính; làm theo model quán chọn.
 - **8D Ứng dụng phục vụ**: chỉ hỏi tên và PIN, chi nhánh lấy theo tài khoản, không nhập địa chỉ (quyết định 117).
 - Nghiệm thu: một chi nhánh chạy trọn một ngày trên VPS, phiếu bếp ra giấy trong vòng 3 giây, rớt mạng rồi nối lại không in lặp và không mất phiếu.
@@ -1193,6 +1193,7 @@ Ngày 22/12/2026 bạn quyết định mỗi quán mua một VPS để chạy ph
 | 125 | Trạm in hóa đơn mất kết nối thì phiếu ở quầy tự chuyển sang hộp thoại in của trình duyệt, không xếp hàng chờ | GĐ8 · 8B.11 |
 | 126 | Trạm đã nhận phiếu rồi mất liên lạc và phiếu phải sang máy dự phòng thì đầu phiếu ghi **CÓ THỂ ĐÃ IN**, để bếp đối chiếu trước khi làm | GĐ8 · 8B.6 |
 | 127 | Trạm in viết lại bằng Rust theo yêu cầu ngày 22/12/2026. Thay quyết định 123, các điểm khác của quyết định đó giữ nguyên: một tệp chạy, không cần cài thêm gì trên máy quán, Windows 10 hoặc 11 bản 64-bit. Cách nói chuyện với máy chủ, tệp dữ liệu trên máy và khóa ký không đổi. Đóng gói trên máy Mac phải cài thêm mingw-w64 | GĐ8 · 8B |
+| 128 | Thêm Trạm in cho Mac chip Apple theo yêu cầu ngày 23/12/2026, macOS 13 trở lên, dùng chung mã nguồn với bản Windows nên cách in, chống in lặp và trang của trạm giống nhau. Trạm chạy nền từ lúc bật máy, cài và gỡ hỏi mật khẩu máy Mac một lần. Máy chủ giữ hai bản cài, mỗi trạm chỉ nhận bản của máy mình. Không làm cho Mac chip Intel | GĐ8 · 8B.12 |
 
 ## 11. Ngoài phạm vi
 

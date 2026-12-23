@@ -1,7 +1,7 @@
 # Giai đoạn 8: Chạy trên VPS, Trạm in và máy in qua internet
 
-Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong và chạy đủ trên máy Windows của GitHub: cài, tự cập nhật, in qua bộ in của Windows và máy in mạng, gỡ sạch. **Chưa thử với máy in thật** nên M8B.1 đến M8B.3 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
-Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 126.
+Trạng thái ngày 22/12/2026: đã xong phần in tạm thời (8.0) và phần đăng nhập của ứng dụng phục vụ (8D.1 đến 8D.4). Chặng 8A đã viết đủ code, **chưa chạy trên VPS thật** nên 8A.1, 8A.7, 8A.9 và T8A.2 còn để mở, chờ C8.1. Chặng 8B đã viết xong và chạy đủ trên máy Windows của GitHub: cài, tự cập nhật, in qua bộ in của Windows và máy in mạng, gỡ sạch. Bản cho Mac chip Apple viết xong ngày 23/12/2026, đã chạy trên một máy Mac với máy in giả. **Chưa thử với máy in thật** nên M8B.1 đến M8B.5 còn để mở. Chặng 8C và 8D.5 mới lập kế hoạch.
+Tham chiếu: [KE-HOACH.md](../KE-HOACH.md) mục 3 (hướng mới), mục 8 (Giai đoạn 8), quyết định 113 đến 128.
 
 ## Kết quả cần đạt
 
@@ -12,8 +12,8 @@ Mỗi quán có một VPS và một tên miền riêng, ví dụ `https://tenqua
 | Cách in | Cần gì ở chi nhánh | Phiếu bếp tự in | Mở két | Dùng khi nào |
 |---|---|:-:|:-:|---|
 | **Hộp thoại của trình duyệt** (8.0, đã xong) | Máy in đã cài trên máy thu ngân | Không | Không | Tạm thời, tới khi có Trạm in |
-| **Trạm in Windows** (8B) | Một máy tính Windows luôn bật trong giờ bán, thường là máy thu ngân | Có | Có | Cách chính. Dùng được máy in LAN và USB phổ thông |
-| **Máy in nối thẳng internet** (8C) | Máy in có sẵn chức năng tự lấy lệnh từ máy chủ, cắm mạng là chạy | Có | Có, nếu máy hỗ trợ | Chi nhánh không có máy tính Windows, quầy nhỏ, bếp ở xa |
+| **Trạm in** (8B) | Một máy tính Windows hoặc Mac chip Apple luôn bật trong giờ bán, thường là máy thu ngân | Có | Có | Cách chính. Dùng được máy in LAN và USB phổ thông |
+| **Máy in nối thẳng internet** (8C) | Máy in có sẵn chức năng tự lấy lệnh từ máy chủ, cắm mạng là chạy | Có | Có, nếu máy hỗ trợ | Chi nhánh không có máy tính, quầy nhỏ, bếp ở xa |
 
 Ba cách dùng chung danh sách máy in, khu chế biến, mẫu in, hàng đợi và mã chống in lặp đã có. Một chi nhánh trộn được nhiều cách, ví dụ hóa đơn qua Trạm in, quầy bar dùng máy in nối thẳng internet.
 
@@ -23,7 +23,7 @@ Ba cách dùng chung danh sách máy in, khu chế biến, mẫu in, hàng đợ
 
 - [ ] C8.1 VPS và tên miền cho quán đầu tiên (nhà cung cấp, cấu hình, ai giữ tài khoản)
 - [ ] C8.2 Danh sách máy in từng chi nhánh: hãng, model, cổng LAN hay USB, đặt ở đâu
-- [ ] C8.3 Máy tính sẽ cài Trạm in ở từng chi nhánh: phiên bản Windows, có luôn bật trong giờ bán không
+- [ ] C8.3 Máy tính sẽ cài Trạm in ở từng chi nhánh: Windows hay Mac, phiên bản nào, có luôn bật trong giờ bán không
 - [ ] C8.4 Nơi giữ bản sao lưu ngoài VPS
 - [ ] C8.5 Mạng 4G dự phòng cho từng chi nhánh (mất internet là không gọi món và thu tiền trên phần mềm được)
 - [ ] C8.6 Có mua máy in nối thẳng internet không, model nào (xem 8C)
@@ -65,13 +65,13 @@ Ba cách dùng chung danh sách máy in, khu chế biến, mẫu in, hàng đợ
 - [ ] M8A.2 Rút internet của quán trong giờ thử: màn thu ngân và ứng dụng báo rõ, có mạng lại thì tiếp tục đúng đơn
 - [ ] N8A.1 Bạn xác nhận đưa quán đầu tiên lên VPS
 
-## 8B. Trạm in Windows
+## 8B. Trạm in Windows và Mac
 
 ### Cách hoạt động
 
 1. Phần mềm trên VPS dựng phiếu và lệnh in như hiện nay, xếp vào hàng đợi của chi nhánh.
 2. Trạm in tự gọi ra VPS qua HTTPS và giữ kết nối để nhận phiếu ngay khi có.
-3. Trạm in gửi tới máy in LAN (cổng 9100) hoặc máy in USB đã cài trong Windows, rồi báo kết quả.
+3. Trạm in gửi tới máy in LAN (cổng 9100) hoặc máy in USB đã cài trong Windows hay máy Mac, rồi báo kết quả.
 4. Trạm in chỉ chuyển lệnh, không chứa mẫu in hay quy tắc bán hàng. Đổi mẫu in trên trang Quản lý thì không phải cập nhật máy ở quán.
 
 Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm trạm in** → hiện mã ghép dùng một lần, hết hạn sau 10 phút → cài Trạm in, nhập địa chỉ quán và mã → trạm gửi về danh sách máy in tìm thấy → chọn khổ giấy, việc cần in (hóa đơn, bếp nóng, quầy bar…) và in thử.
@@ -89,16 +89,21 @@ Cấu hình một lần ở mỗi chi nhánh: trang Quản lý bấm **Thêm tr�
 - [x] 8B.9 Chương trình Windows: chạy nền cùng máy (không cần đăng nhập), biểu tượng ở khay hệ thống, tìm máy in LAN và USB, khóa lưu mã hóa theo máy, nhật ký
 - [x] 8B.10 Bộ cài một tệp, tự cập nhật có kiểm tra chữ ký, gỡ sạch
 - [x] 8B.11 Khi trạm đã chạy, chuyển hóa đơn từ hộp thoại trình duyệt sang máy in của trạm bằng cùng cài đặt ở 8.0.1
+- [x] 8B.12 Bản cho Mac chip Apple: chạy nền từ lúc bật máy, biểu tượng ở thanh menu, in máy LAN và máy USB qua bộ in của macOS, bộ cài riêng, tự cập nhật và gỡ sạch; trang Quản lý có nút tải cho từng loại máy (23/12/2026)
 - [x] T8B.1 Mã ghép dùng lần hai hoặc quá hạn bị từ chối; trạm chi nhánh A không lấy được phiếu chi nhánh B; trạm bị thu hồi thì ngừng nhận ngay
 - [x] T8B.2 Rớt mạng đúng lúc vừa in xong: nối lại không in lần hai, trạng thái thành "đã in"
 - [x] T8B.3 Trạm tắt 15 phút rồi bật: phiếu bếp cũ chờ xác nhận, phiếu mới in ngay
 - [x] T8B.4 Hai trạm cùng chi nhánh: mỗi phiếu chỉ một trạm in
+- [x] T8B.5 Trên máy Mac: cài, bị tắt ngang thì tự bật lại, tự cập nhật, in qua mạng đúng từng byte, gỡ sạch; máy Mac và máy Windows không nhận nhầm bản cập nhật của nhau (23/12/2026)
+  - Cài thử bằng quyền người dùng vào thư mục riêng, máy in là máy giả. Phần in qua bộ in của macOS thử với bộ in giả. Cài bằng mật khẩu và in qua bộ in thật nằm trong bài thử trên GitHub, chưa chạy.
 - [ ] M8B.1 Windows thật với một máy in LAN và một máy in USB: đúng dấu, đúng khổ, cắt giấy, mở két
 - [ ] M8B.2 Gửi bếp từ điện thoại qua 4G tới lúc giấy ra trong vòng 3 giây
 - [ ] M8B.3 Khởi động lại máy tính, không đăng nhập Windows: trạm tự nối lại
+- [ ] M8B.4 Máy Mac thật: cài từ trang Quản lý, một máy in LAN và một máy in USB in đúng dấu, đúng khổ, cắt giấy, mở két
+- [ ] M8B.5 Khởi động lại máy Mac, không đăng nhập: trạm tự nối lại; cho máy ngủ rồi thức dậy thì in tiếp
 - [ ] N8B.1 Bạn dùng Trạm in trọn một ca ở một chi nhánh
 
-**Công nghệ** (chốt 22/12/2026, quyết định 127, thay Go ở quyết định 123): Rust, đóng gói một tệp `TramIn.exe` cho Windows 10 và 11 bản 64-bit. In máy USB, chạy như dịch vụ và khay hệ thống gọi thẳng hàm có sẵn của Windows. Mã nguồn ở `apps/tram-in`.
+**Công nghệ** (chốt 22/12/2026, quyết định 127, thay Go ở quyết định 123): Rust, đóng gói một tệp `TramIn.exe` cho Windows 10 và 11 bản 64-bit. In máy USB, chạy như dịch vụ và khay hệ thống gọi thẳng hàm có sẵn của Windows. Bản Mac (23/12/2026, quyết định 128) dùng chung mã nguồn, đóng gói thành `TramIn.app`, gọi thẳng launchd, CUPS và AppKit có sẵn của macOS. Mã nguồn ở `apps/tram-in`.
 
 ## 8C. Máy in nối thẳng internet
 

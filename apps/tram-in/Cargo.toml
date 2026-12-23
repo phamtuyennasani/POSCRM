@@ -45,6 +45,35 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+getrandom = "0.4"
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "NSAlert",
+  "NSApplication",
+  "NSButton",
+  "NSCell",
+  "NSControl",
+  "NSImage",
+  "NSMenu",
+  "NSMenuItem",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSStatusBar",
+  "NSStatusBarButton",
+  "NSStatusItem",
+  "NSView",
+  "objc2-core-foundation",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "NSArray",
+  "NSRunLoop",
+  "NSString",
+  "NSTimer",
+] }
+
 [target.'cfg(not(windows))'.dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
@@ -60,4 +89,4 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort" # lỗi nặng thì dừng hẳn để Windows tự bật lại dịch vụ
+panic = "abort" # lỗi nặng thì dừng hẳn để Windows hoặc macOS tự bật lại trạm

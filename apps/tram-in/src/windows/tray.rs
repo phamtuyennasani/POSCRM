@@ -3,9 +3,7 @@
 
 use std::{
     cell::RefCell,
-    io::{Read, Write},
     mem::zeroed,
-    net::TcpStream,
     process::Command,
     ptr::{null, null_mut},
     sync::atomic::{AtomicBool, Ordering},
@@ -14,7 +12,6 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
     System::LibraryLoader::GetModuleHandleW,
@@ -28,7 +25,7 @@ use windows_sys::Win32::{
 };
 
 use super::{APP_TITLE, installed_exe, open_page, trim_memory, wide};
-use crate::{LOCAL_ADDR, VERSION};
+use crate::{VERSION, status};
 
 const CLASS: &str = "PosCRMTramInKhay";
 const WM_TRAY: u32 = WM_APP + 1;
@@ -254,28 +251,6 @@ fn menu(window: HWND) {
     }
 }
 
-/// Chỉ lấy phần cần dùng, và để dạng chữ: dịch vụ có thể đang chạy bản khác với biểu tượng.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Status {
-    version: String,
-    state: String,
-}
-
-/// Hỏi thẳng bằng một kết nối thường: biểu tượng mở suốt ngày, không đáng nạp cả phần gọi HTTPS cho một câu hỏi.
-fn ask_status() -> Option<Status> {
-    const LIMIT: Duration = Duration::from_secs(5);
-    let mut conn = TcpStream::connect_timeout(&LOCAL_ADDR.parse().ok()?, LIMIT).ok()?;
-    conn.set_read_timeout(Some(LIMIT)).ok()?;
-    let request =
-        format!("GET /api/trang-thai HTTP/1.1\r\nHost: {LOCAL_ADDR}\r\nConnection: close\r\n\r\n");
-    conn.write_all(request.as_bytes()).ok()?;
-    let mut raw = Vec::new();
-    conn.take(1 << 20).read_to_end(&mut raw).ok()?;
-    let body = raw.windows(4).position(|w| w == b"\r\n\r\n")? + 4;
-    serde_json::from_slice(&raw[body..]).ok()
-}
-
 fn watch_status(window: usize, tips: &Sender<String>, asked: &Receiver<()>) {
     let post = |message| {
         // SAFETY: cửa sổ đã đóng thì Windows chỉ báo lỗi.
@@ -283,18 +258,8 @@ fn watch_status(window: usize, tips: &Sender<String>, asked: &Receiver<()>) {
     };
     let mut last = String::new();
     loop {
-        let status = ask_status();
-        let tip = match &status {
-            None => "chưa chạy",
-            Some(s) => match s.state.as_str() {
-                "chua-ghep" => "chưa ghép với quán",
-                "dang-noi" => "đang nối",
-                "dang-noi-tot" => "sẵn sàng in",
-                "mat-ket-noi" => "mất kết nối",
-                "da-go" => "đã bị gỡ",
-                _ => "",
-            },
-        };
+        let status = status::ask(Duration::from_secs(5));
+        let tip = status::label(status.as_ref());
         if status.is_some_and(|s| !s.version.is_empty() && s.version != VERSION) {
             REOPEN.store(true, Ordering::Relaxed);
             post(WM_CLOSE);

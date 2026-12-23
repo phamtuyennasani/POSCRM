@@ -40,9 +40,12 @@ use windows_sys::{
 
 pub use install::run;
 pub use service::setup_updater;
-pub use spool::{send_windows, windows_printers};
+pub use spool::{send_system, system_printers};
 
 use crate::{Failure, LOCAL_ADDR, printer::Delivery};
+
+/// Tên hệ điều hành báo cho máy chủ, để nhận đúng bản cập nhật.
+pub const NAME: &str = "windows";
 
 const APP_TITLE: &str = "Trạm in PosCRM";
 const SERVICE_NAME: &str = "PosCRMTramIn";
@@ -160,6 +163,9 @@ fn check(ok: BOOL) -> io::Result<()> {
         Ok(())
     }
 }
+
+/// Windows giữ số đếm cả khi kết nối đã đứt, nên báo hết dữ liệu trước cũng được.
+pub const COUNT_FIRST: bool = false;
 
 /// Hỏi Windows máy in đã xác nhận nhận được bao nhiêu byte. Windows nhận cả phiếu vào bộ nhớ của mình ngay khi
 /// gửi, nên gửi không lỗi chưa có nghĩa là máy in đã nhận. Windows 10 trước bản 1703 không trả lời được.
